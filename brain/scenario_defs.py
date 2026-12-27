@@ -647,6 +647,13 @@ def judge(tr: Track, evidence: dict, final: bool = False):
     # a danger of the game's own is told before the deaths it may have caused
     got = _quiet(tr, rule, final) if rule.get("own_danger_voids") and tr.others else None
     why = _deaths(tr, rule)
+    if got is None and why and rule.get("asks_first"):
+        # (0.118g) too many dead fail it, but not before its own question is answered: the ninth game's ambush was over in half a day twice,
+        # the beast after those caught outside, and nothing was learned of the slab
+        own = KINDS[rule["kind"]](tr, rule, final)
+        if own is None:
+            return None
+        return "fail", [why, f"its own question all the same: {own[0]}: " + "; ".join(own[1])]
     if got is None and why:
         got = ("fail", [why])
     if got is None and "errors_max" in rule:

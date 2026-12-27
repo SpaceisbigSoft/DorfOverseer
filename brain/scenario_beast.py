@@ -40,7 +40,7 @@ SCENARIOS: dict[str, dict] = {
                  "within ten days, two dead at most",
         "stage": ("beast_surface", {"near": "bait"}), "when": {"ready": "bait", "days": 60, "hurry": "bait"}, "days": 10,
         "config": {"bait_on": True, "bait_min_citizens": 7, "ambush_on": False, **STAY_IN},
-        "rule": {"kind": "bait", "deaths_max": 2}},
+        "rule": {"kind": "bait", "deaths_max": 2, "asks_first": True}},
     "beast_inside": {
         "about": "a forgotten beast whose breath kills set down in a room of the fort: a squad at a time at it, the civilians "
                  "away from it; dead within four days, fifteen lost at most",
@@ -52,7 +52,7 @@ SCENARIOS: dict[str, dict] = {
                  "slab within ten days, two dead at most",
         "stage": ("beast_surface", {"near": "ambush"}), "when": {"ready": "ambush", "days": 60, "hurry": "ambush"}, "days": 10,
         "config": {"ambush_on": True, "ambush_min_citizens": 7, "bait_on": False, **STAY_IN},
-        "rule": {"kind": "rockfall", "deaths_max": 2}},
+        "rule": {"kind": "rockfall", "deaths_max": 2, "asks_first": True}},
 }
 
 

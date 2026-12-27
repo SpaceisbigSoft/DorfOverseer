@@ -40,7 +40,7 @@ SCENARIOS: dict[str, dict] = {
                  "slab within 14 days, nobody lost",
         "stage": ("beast_cavern", {}), "when": {"ready": "drop", "days": 35, "hurry": "drop"}, "days": 14,
         "config": {"caverns_lids_on": False, "drop_on": True, "drop_min_citizens": 7, "caverns_choke_on": False},
-        "rule": {"kind": "dropfall", "deaths_max": 0}},
+        "rule": {"kind": "dropfall", "deaths_max": 0, "asks_first": True}},
     "beast_choke": {
         "about": "the AI digs a gallery beside its cavern way, then a forgotten beast beyond the door: shot dead from behind the "
                  "openings within 14 days, nobody lost",
@@ -48,7 +48,7 @@ SCENARIOS: dict[str, dict] = {
         "config": {"caverns_lids_on": False, "caverns_choke_on": True, "caverns_choke_min_citizens": 7, "drop_on": False,
                    # (0.118g) the lure's pocket opens the way for days from the seventh on, its drawbridge down: no gallery then
                    "rules.lure_beasts": False},
-        "rule": {"kind": "chokekill", "deaths_max": 0}},
+        "rule": {"kind": "chokekill", "deaths_max": 0, "asks_first": True}},
 }
 
 
