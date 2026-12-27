@@ -45,7 +45,9 @@ SCENARIOS: dict[str, dict] = {
         "about": "the AI digs a gallery beside its cavern way, then a forgotten beast beyond the door: shot dead from behind the "
                  "openings within 14 days, nobody lost",
         "stage": ("beast_cavern", {"quiet": True}), "when": {"ready": "choke", "days": 30, "hurry": "choke"}, "days": 14,
-        "config": {"caverns_lids_on": False, "caverns_choke_on": True, "caverns_choke_min_citizens": 7, "drop_on": False},
+        "config": {"caverns_lids_on": False, "caverns_choke_on": True, "caverns_choke_min_citizens": 7, "drop_on": False,
+                   # (0.118g) the lure's pocket opens the way for days from the seventh on, its drawbridge down: no gallery then
+                   "rules.lure_beasts": False},
         "rule": {"kind": "chokekill", "deaths_max": 0}},
 }
 
