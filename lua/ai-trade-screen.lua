@@ -163,6 +163,8 @@ local function click(x, y)
     gps.mouse_x, gps.mouse_y = ox, oy
 end
 
+click_tile = click               -- (0.118) for ai-trade-choose
+
 -- DFHack's confirm tool asks before trading or leaving the screen (seen in
 -- game, 0.56.0): its question turned off for one call only (in memory, the
 -- settings file untouched), then back on.
@@ -558,8 +560,10 @@ end
 -- caravans stood at the depot, DF first asks which one (choosing_merchant), and until one is picked `mer` and the goods
 -- are the LAST visit's: freed memory (its people read 711 and -459805616). A pcall doesn't stop that: nothing behind
 -- `mer` or `good` is read unless `mer` is one of the caravans of now (the pointers compared, nothing followed).
-function live_mer(t)
+-- raw: the caravan itself, also in the frames in which DF makes the picked one's lists of goods (ai-trade-choose).
+function live_mer(t, raw)
     if t.choosing_merchant == true then return nil, 'choosing' end
+    if FILLING and not raw then return nil, 'filling' end
     local m = t.mer
     if m then
         for _, c in ipairs(df.global.plotinfo.caravans) do if c == m then return c end end
@@ -569,7 +573,7 @@ end
 
 -- whose screen it is: the caravan's key, or 'choosing' / 'gone'
 local function screen_key(t)
-    local m, why = live_mer(t)
+    local m, why = live_mer(t, true)
     if m then return caravan_key(m) end
     return why
 end
@@ -621,7 +625,7 @@ function forget_gone()
         if k then here[k], any = true, true end
     end
     if not any then UNREADABLE = nil end             -- (looked for again at the next visit)
-    for _, t in ipairs({DONE, TRIES or {}}) do
+    for _, t in ipairs({DONE, TRIES or {}, PICKS or {}}) do
         for k in pairs(t) do if not here[k] then t[k] = nil end end
     end
     local list, keep = U.site_get(DONE_KEY, {}), {}
@@ -629,7 +633,7 @@ function forget_gone()
     if #keep < #list then U.site_put(DONE_KEY, keep) end
 end
 function forget()
-    DONE, TRIES, LOAD_WATCH, UNREADABLE, OPEN_AFTER, LAST_OPEN, OPENED_FOR, OPEN_CLICKED_AT, CHOOSER = {}, {}, {}, nil, nil, nil, nil, nil, nil
+    DONE, TRIES, LOAD_WATCH, UNREADABLE, OPEN_AFTER, LAST_OPEN, OPENED_FOR, OPEN_CLICKED_AT, CHOOSER, FILLING, PICKS = {}, {}, {}, nil, nil, nil, nil, nil, nil, nil, {}
 end
 function is_done(c)
     local k = caravan_key(c)
@@ -647,26 +651,27 @@ end
 function close_screen(unloading)
     local trade = trade_screen()
     if not trade.open then return {ok = true, closed = true} end
+    -- (0.118) two caravans, the screen asks which: one picked by its line, and the screen stays open for the deal
+    local asked
+    if unloading and trade.choosing_merchant == true then
+        local okp, r = pcall(pick_merchant)
+        asked = okp and r or {error = tostring(r):sub(1, 160)}
+        if asked.picked then return {ok = true, closed = false, picked = asked.picked, chooser = asked} end
+        CHOOSER = true                                 -- asked once: opened again when one of them has left
+    end
+    if not trade.open then return {ok = true, closed = true, chooser = asked} end
     local mer, why = live_mer(trade)
     local asks
     if not mer then
-        -- (0.118) no caravan picked: none is done with; what the screen says goes into the answer (no log has shown it yet)
+        -- (0.118) no caravan picked: none is done with; what the screen says goes into the answer
         OPEN_AFTER = trade_now() + UNLOAD_RETRY_TICKS
-        asks = {why = why, at_depot = at_depot_now()}
         if why == 'choosing' then
             CHOOSER = true
-            pcall(function() asks.listed = #trade.merlist end)
-            pcall(function()
-                local gps = df.global.gps
-                local rows, unread = reqscript('ai-screen-buttons').rows_in(0, 0, gps.dimx - 1, gps.dimy - 1)
-                asks.text = unread or {}
-                for y, row in ipairs(rows or {}) do
-                    if row:find('%S') and #asks.text < 40 then
-                        table.insert(asks.text, (y - 1) .. ': ' .. row:gsub('%s%s%s+', '   '):sub(1, 120))
-                    end
-                end
-            end)
-        end
+            local okr, r = pcall(read_chooser, trade)
+            asks = asked or okr and r or {error = tostring(r):sub(1, 160)}
+        else asks = asked or {} end
+        asks.at_depot = at_depot_now()
+        asks.why = why
     elseif unloading then
         -- opened too early: the merchants can't unload while the screen holds
         -- time still. Closed, not counted as traded; opened again later.

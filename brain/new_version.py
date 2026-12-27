@@ -54,7 +54,7 @@ PLACES = [
      "try: \"game names the AI relies on\""),
     ("clicks: the title screen", "lua/ai-title.lua", "try: it loads the save that way"),
     ("clicks: trade, meetings, the World screen and the messenger, the light of the diplomat",
-     "lua/ai-trade-screen.lua, ai-trade-depot.lua, ai-diplomacy.lua, ai-meeting-open.lua, ai-mission-send*.lua",
+     "lua/ai-trade-screen.lua, ai-trade-choose.lua, ai-trade-depot.lua, ai-diplomacy.lua, ai-meeting-open.lua, ai-mission-send*.lua",
      "NOTHING here: only a caravan, a diplomat or a mission in a game shows it"),
     ("version pins of the tests", "brain/tools/gen_df_names.py and gen_df_fields.py TAG, tests/test_df_names.py",
      "changed by hand once a version is taken: run both with the new tag, then the suite"),

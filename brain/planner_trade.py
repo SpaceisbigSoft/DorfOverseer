@@ -202,6 +202,8 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
         proposals.append(Proposal("close_trade", {"type": "close_trade", "unloading": True},
                                   "the trade screen opened while the merchants were still unloading (time stands "
                                   "still while it's open): close it and open it again once they're done", 2))
+    elif screen.get("open") and screen.get("by_ai") and screen.get("no_caravan") == "filling":
+        notes.append("the trade screen: one of the two caravans was just picked, its goods are being listed")
     elif screen.get("open") and screen.get("by_ai"):
         # (0.118) nobody there to trade with any more, an offer of the merchants' still up, or the mood that brought a
         # hermit to the depot is over: time stands still, so none of it changes by itself
@@ -210,8 +212,9 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
                                   ("two caravans are at the depot and the trade screen asks which one"
                                    if screen.get("no_caravan") == "choosing" else
                                    "the trade screen is open and no deal can be made on it")
-                                  + " (time stands still while it's open): close it"
-                                  + (", tried again later in the visit" if again else ""), 2))
+                                  + " (time stands still while it's open): "
+                                  + ("one picked by its name, else " if screen.get("no_caravan") == "choosing" else "")
+                                  + "close it" + (", tried again later in the visit" if again else ""), 2))
     elif here and trader.get("at_depot") and not trader.get("can_open"):
         # (0.105.35) kept a Needs you: DFHack can't open the trade screen, the
         # AI clicks the depot's Trade button, and only the player can show it
