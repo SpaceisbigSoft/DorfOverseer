@@ -211,8 +211,10 @@ def _state(s: dict) -> dict | None:
     bows = [(float(_d(q.get("power"))["bow"]), int(q["members"])) for q in rows
             if isinstance(_d(q.get("power")).get("bow"), (int, float))]
     marks = [(q["range"], int(q["members"])) for q in rows if isinstance(_d(q.get("range")).get("xp"), (int, float))]      # (0.118)
+    men = [_int(r.get("shooting")) for r, _ in marks]
     return {"xp": round(sum(r["xp"] * m for r, m in marks) / sum(m for _, m in marks), 1) if len(marks) == len(rows) else None,
-            "at": sum(_int(r.get("shooting")) or 0 for r, _ in marks) if marks else None,
+            # (0.118n) of every squad, or it is no count: one of two read as half the men at the targets
+            "at": sum(men) if len(men) == len(rows) and None not in men else None,
             "have": have, "members": n, "bow": round(sum(b * m for b, m in bows) / sum(m for _, m in bows), 2) if bows else None,
             "calm": s.get("civ_alert") is not True and not any(q.get("orders") for q in rows),
             "range": sum(max(0, (_int(q["ammo"].get("units")) or 0) - (_int(q["ammo"].get("reserve_units")) or 0)) for q in rows),
