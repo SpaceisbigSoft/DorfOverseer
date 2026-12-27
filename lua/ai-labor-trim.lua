@@ -232,10 +232,13 @@ end
 -- a marked shrub looked unmarked and was marked again every week: in game 7 the Monastery had 1,210 gathering jobs on
 -- some 110 shrubs by the year's end (1,360 marks), the Hermit hold 702. What stands, a tile at a time, the fruit zones'
 -- apart: at = {["x,y,z"] = true}, n = shrubs with a job, twice = the second and later jobs of one, nobody at them.
+-- (0.118) The job kept of several: a dwarf's, else one that isn't suspended, else the oldest. A shrub whose only job is
+-- suspended may be marked again: the new job takes its place.
 function gather_standing()
     local out, one, zones = {at = {}, n = 0, twice = {}}, {}, nil
     local GATHER, SHRUB = df.job_type.GatherPlants, df.tiletype_shape.SHRUB
     local link = GATHER and df.global.world.jobs.list.next
+    local function rank(j) return has_worker(j) and 2 or j.flags.suspend and 0 or 1 end
     while link do
         local j = link.item
         link = link.next
@@ -245,16 +248,15 @@ function gather_standing()
             local attrs = tt and df.tiletype.attrs[tt]
             if attrs and attrs.shape == SHRUB then
                 local k = x .. ',' .. y .. ',' .. z
-                out.at[k] = true
+                if rank(j) > 0 then out.at[k] = true end
                 zones = zones or gather_zones()
                 if not zone_job(j, zones) then
                     if not one[k] then
                         one[k], out.n = j, out.n + 1
-                    elseif not has_worker(j) then table.insert(out.twice, j)
-                    elseif not has_worker(one[k]) then
+                    elseif rank(j) > rank(one[k]) then
                         table.insert(out.twice, one[k])
                         one[k] = j
-                    end
+                    elseif not has_worker(j) then table.insert(out.twice, j) end
                 end
             end
         end
