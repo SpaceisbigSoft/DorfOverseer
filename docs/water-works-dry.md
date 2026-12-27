@@ -115,7 +115,7 @@ steps, the levers and the watcher are the fort's own. Same command as every scen
 
 | Scene | Passes when | Unlocks |
 |---|---|---|
-| `works_irrigation` | planted within 60 days, gate shut | the farm room |
+| `works_irrigation` | half the floor under farm plots within 60 days, gate shut (0.118e: the last wet tile takes DF some 50 days) | the farm room |
 | `works_irrigation_leak` | gate shut within 400 ticks of a wet leak | the watcher |
 | `works_step` | as the first, from a pond three levels high, the hall dry | `works_step_on` |
 | `works_moat` | filled, gate tried, then shut within 400 ticks of a leak | the moat |
