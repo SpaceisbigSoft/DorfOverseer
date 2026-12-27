@@ -131,7 +131,7 @@ function rank(rows, max, turn)
     local room = math.max(0, max - (#rows - many))
     -- (0.118) a quarter of their places go by turns through the younger ones: the oldest may be rows the sweep leaves alone
     -- for good (parked levels), and no other was ever looked at
-    local by_turn = turn and many > room and room // 4 or 0
+    local by_turn = turn and many > room and room > 0 and math.max(1, room // 4) or 0
     local first, rest, nth = room - by_turn, many - (room - by_turn), 0
     for _, r in ipairs(rows) do
         local common = r.kind == 'order' or r.kind == 'project'
