@@ -346,8 +346,11 @@ function look()
     end
     WATCH.first = nil
     for _, m in ipairs(out) do
-        local r, friends = marks[m.id], 0
-        for _, o in ipairs(out) do if o.ready and dist(o, m) <= TOGETHER then friends = friends + 1 end end
+        local r, friends, his = marks[m.id], 0, group_at(m.x, m.y, m.z)
+        -- (0.118: as target() has it, one across a river is no company)
+        for _, o in ipairs(out) do
+            if o.ready and dist(o, m) <= TOGETHER and (o == m or his ~= 0 and group_at(o.x, o.y, o.z) == his) then friends = friends + 1 end
+        end
         local ok, mad = pcall(M.insane_own, m.u)
         if m.kind == 'kill' and friends >= FRIENDS then
             if r then WATCH.joined = WATCH.joined + 1 end
@@ -357,7 +360,7 @@ function look()
             if r and not stands(m, r) then r = nil end
             -- (0.118) one told to stand on his own tile doesn't stand out the HOLD with an enemy at him; let go, he stands again
             -- only once it is twice as far
-            local d, at_his = nearest(m, foes), r and r.x == m.x and r.y == m.y and r.z == m.z
+            local d, at_his = nearest(m, foes), r and flat(r, m) <= 2 and r.z == m.z      -- (a step aside in the fight is his place still)
             WATCH.close = WATCH.close or {}
             WATCH.close[m.id] = m.kind == 'kill' and d <= (WATCH.close[m.id] and 2 or 1) * FIGHT or nil
             m.close = WATCH.close[m.id]
