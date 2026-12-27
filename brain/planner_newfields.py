@@ -22,6 +22,14 @@ first year's food and drink. Read by planner_farms and planner_stores.
                         41, 67 and 68, on the floors of finished halls; the other four forts had a farm level marked
                         on day 18. Now the farm level is placed first; the shops go beside or under it, and are still
                         dug first (`urgent`). tests/embark_world.py: farm refused before on two such hills, both placed now.
+  (0.118h) no field in two years
+                        the night of 27 Dec, a new Deep mine: ten asks, each refused (no soil within a corridor of its one
+                        stair), and the field under the sky taken off the ask each time, because the type builds nothing up
+                        there. 65 seeds of underground crops and some 110 of brewable surface crops lay unused; all its drink
+                        came of wild plants, and from summer of the second year there was none to brew: 12.4 drinks a
+                        head on day 151 fell to 0.4 (32 dwarves). Now the last resort of every type is a field under the sky by the
+                        gate (sky_last), and a fort without a field gathers for its stills from the drink's target, not
+                        from 2 a head (wild_brew).
 """
 from __future__ import annotations
 
@@ -117,6 +125,38 @@ def sky_fields(s: dict, cfg: dict) -> bool:
     """May the fort's first field lie under the open sky?"""
     n = seeds_for(s, False)
     return n is None or n >= cfg["seeds_per_plot"] or (seeds_for(s, True) or 0) < cfg["seeds_per_plot"]
+
+
+def sky_last(s: dict, memory, cfg: dict) -> bool:
+    """(0.118h) No soil under the ground, as the last search said, no field there, and seeds that grow under the sky."""
+    if cfg.get("farm_sky_last_on") is False or not getattr(memory, "farm_failure", ""):
+        return False
+    fm = _d(s.get("farms"))
+    return ("error" not in fm and "farms" not in _d(s.get("_errors")) and not _n(fm.get("plots_underground"))
+            and (seeds_for(s, False) or 0) >= cfg["seeds_per_plot"])
+
+
+def sky_asked(memory, action: dict, ok, now: int) -> None:
+    """A refused ask that looked under the sky too is kept: only then has the wait after a refusal a reason up there."""
+    if ok is True:
+        memory.ext.pop("farm_sky", None)
+    elif ok is False and action.get("outside"):
+        memory.ext["farm_sky"] = {"at": now}
+
+
+def sky_unasked(memory) -> bool:
+    return not isinstance(memory.ext.get("farm_sky"), dict)
+
+
+def wild_brew(s: dict, memory, cfg: dict) -> bool:
+    """(0.118h) A fort without a field, its drink under the target and little a still can brew: the wild plants are all its
+    drink, and by winter few stand. (The ordinary line, 2 drinks a head, came on day 313 of the Deep mine's second year.)"""
+    from planner_farms import drink_below_target, has_farms
+    if cfg.get("gather_wild_brew_on") is False or {"stocks", "supplies", "farms"} & set(_d(s.get("_errors"))) or has_farms(s):
+        return False
+    pop, sup = _n(_d(s.get("dwarves")).get("total")), _d(s.get("supplies"))
+    return (pop > 0 and "brewable_plants" in sup and drink_below_target(s, pop, cfg, memory)
+            and _n(sup.get("brewable_plants")) + _n(sup.get("brewable_growths")) < pop)
 
 
 def fields_soon(s: dict, memory, cfg: dict, now: int) -> bool | None:
