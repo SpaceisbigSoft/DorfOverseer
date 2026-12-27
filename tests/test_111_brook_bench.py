@@ -157,12 +157,12 @@ def _():
     assert "no citizens" in b.stage(kind="irrigation").error
 
 
-@test("bench: the farm room from a pool in the rock to its plots: passed, six parts laid down, the pool's water its own")
+@test("bench: the farm room from a pool in the rock to its plots: passed, its parts laid down, the pool's water its own")
 def _():
     b = Bench()
     start = b.W.tick
     r = b.stage(kind="irrigation")
-    assert r.ok and r.what == "works" and r.parts == 6 and r.pool == 25, dict(r)
+    assert r.ok and r.what == "works" and r.parts == 26 and r.pool == 25, dict(r)
     f = b.play("irrigation", 60, lambda f: f.stage == "done" and f.gate == "closed")
     assert f.stage == "done" and f.opened_at and f.shut_at and f.hurt == 0, plain(f)
     out, why = verdict("works_irrigation", b, start)
@@ -299,7 +299,7 @@ def _():
 def _():
     for t in ("StoneFloor1", "OpenSpace"):
         assert t in NAMES["tiletype"]["v"] and f"tiletype.{t}" in SRC
-    parts = re.findall(r"\{'(\w+)', \d[},]", SRC)
+    parts = re.findall(r"\{'(\w+)', \d+[},]", SRC)
     assert len(parts) == 10 and all(p in NAMES["item_type"]["v"] for p in parts), parts
     f = (ROOT / "lua/ai-feat-scenario.lua").read_text(encoding="utf-8")
     assert "STAGE.works = " in f and "r.works_told = " in f and len(f.encode()) < 60000

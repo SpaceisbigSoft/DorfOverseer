@@ -268,7 +268,9 @@ local function fill(tiles, magma)
 end
 
 -- the work's parts at a dwarf inside, all of one stone that stands magma; the fort's own stay where they are
-WORK_ITEMS = {{'FLOODGATE', 1}, {'TRAPPARTS', 4}, {'HATCH_COVER', 1}}
+-- (0.118) a lever and its link want three mechanisms: fort B's siege lane, wells and gates take twenty before them (the eighth game:
+-- 27 days for a link, and a leak's scene has 40)
+WORK_ITEMS = {{'FLOODGATE', 1}, {'TRAPPARTS', 24}, {'HATCH_COVER', 1}}
 SHOP_PARTS = {{'ANVIL', 1}, {'BOULDER', 4}}
 PUMP_ITEMS = {{'TRAPPARTS', 8}, {'BLOCKS', 6}, {'PIPE_SECTION', 6}, {'TRAPCOMP', 6, 'ITEM_TRAPCOMP_ENORMOUSCORKSCREW'}}      -- (a pump: a block, a pipe, a corkscrew; axles, wheel and mill are the fort's own work)
 JOB_ITEMS = {{'BAR', 2}}
