@@ -113,6 +113,7 @@ BLIND_S = 240              # no facts for this long: no evidence
 STOP_S = 90                # the keeper stops by itself within this
 STOP_RUN = "stop-run"      # (0.110) a file in the run's folder: the run ends as by Ctrl+C
 CLOSE_S = 120
+CRASH_KEEP = 2_000_000       # (0.118) the last bytes kept of each file a crashed game left
 WORKS_S = 60               # an answer of the works bench within this
 ELSEWHERE_DAYS = 40        # (0.115) what the bench itself ordered at another place: no longer waited for
 PHASE_DAYS = 28            # a moon: the longest wait for its phase
@@ -334,6 +335,7 @@ class Slot:
         from bridge import Bridge
         from dfhack import configured_port, port_env
         say(f"Starting {self.exe}")
+        self.launched_at = time.time() - 2
         self.proc = subprocess.Popen([self.exe], cwd=str(Path(self.exe).parent), env=port_env(configured_port()),
                                      creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
         self.bridge = Bridge()
@@ -460,13 +462,34 @@ class Slot:
         """The process this run started, by its own handle; never one found by name, path or port."""
         if self.proc is None:
             return
-        if self.proc.poll() is None:
+        if self.proc.poll() is not None:
+            self.keep_crash()
+        else:
             self.proc.kill()
             self.proc.wait(CLOSE_S)                 # (TimeoutExpired: told, and the run is void)
         self.info["game_closed"] = self.proc.poll() is not None
         others = self.pids()
         if others:
             self.info["left_running"] = others      # not this run's: only named
+
+    def keep_crash(self) -> None:
+        """(0.118) The game ended by itself: what it wrote of that goes to the run's folder before the next start of this
+        copy empties stderr.log, where DFHack puts the Lua lines that ran (27 Dec: two crashes, both lost that way)."""
+        self.info["game_died"] = self.proc.poll()
+        try:
+            home, out = Path(self.exe).parent, self.rundir / "game-crash"
+            since = getattr(self, "launched_at", 0)
+            found = [home / n for n in ("stderr.log", "stdout.log", "errorlog.txt", "crashlog.txt")]
+            found += sorted((home / "crashlogs").glob("*")) if (home / "crashlogs").is_dir() else []
+            kept = []
+            for f in found:
+                if f.is_file() and f.stat().st_mtime >= since:
+                    out.mkdir(parents=True, exist_ok=True)
+                    (out / f.name).write_bytes(f.read_bytes()[-CRASH_KEEP:])
+                    kept.append(f.name)
+            self.info["crash_files"] = kept
+        except OSError as e:
+            self.info["crash_files"] = f"not kept: {e}"
 
     # the overseer
 
