@@ -36,7 +36,7 @@ def _():
     m = Memory()
     assert not cycle(m, fort(0, cut_off=1)) and not cycle(m, fort(0.5, cut_off=1))
     p = cycle(m, fort(1.1, cut_off=1))
-    assert [(x.rule, x.action) for x in p] == [("stuck_caravan", {"type": "free_caravan", "entity": 300, "step": "depot"})], p
+    assert [(x.rule, x.action) for x in p] == [("cut_off_caravan", {"type": "free_caravan", "entity": 300, "step": "depot"})], p
     O.note_caravan_try(p[0], {"ok": True, "moved": 1}, m, T0)
     assert not m.outside.get("stuck"), "no step of the way out is used up by it"
     assert not cycle(m, fort(1.5)) and not cycle(m, fort(3, cut_off=1)), "the day starts anew"

@@ -263,7 +263,9 @@ def note_caravan_try(p, r, memory, now: int) -> None:
     if a.get("type") != "free_caravan" or a.get("dry_run"):
         return
     if a.get("step") == "depot":
-        return                                  # (0.118c) no step of the way out: a merchant brought to his fellows
+        # (0.118c) no step of the way out: a merchant brought to his fellows. (0.118o) When: the next caravan's turn first
+        _mem(memory, True).setdefault("cut_off_tried", {})[str(a.get("entity"))] = now
+        return
     step = a.get("step") if a.get("step") in STEPS else "walk"
     o = _mem(memory, True)
     books = o.setdefault("stuck", {})
@@ -373,28 +375,29 @@ def drought_cause(s: dict, memory, cfg: dict) -> tuple:
                        "the wealth the fort created, as the outgoing caravan reports it", False)
 
 
-def _cut_off_rule(s: dict, memory, cfg: dict, proposals: list) -> bool:
+def _cut_off_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     """(0.118c) A merchant who can reach neither the depot nor the map's edge for a day, his fellows at the depot: taken to
-    them. DF holds the trade screen at "still unloading" until all are there: game 8's Garden fort sold nothing all year."""
+    them. DF holds the trade screen at "still unloading" until all are there: game 8's Garden fort sold nothing all year.
+    (0.118o) A rule of its own beside the others: as a stuck_caravan it was booked as a walk off the map, waited 14 days after
+    each of those, and while it was refused or waited no caravan was sent off and no wave called."""
     days = _d(cfg).get("tradewide_cut_off_days", 1)
     if not days:
-        return False
-    for c in map(_d, _l(_d(s.get("migration")).get("caravans"))):
+        return
+    tried = _d(_mem(memory).get("cut_off_tried"))
+    for c in sorted(map(_d, _l(_d(s.get("migration")).get("caravans"))), key=lambda c: tried.get(str(c.get("entity")), 0)):
         since = _d(_mem(memory).get("cut_off")).get(str(c.get("entity")))
         if int(c.get("cut_off") or 0) and isinstance(since, int) and abs_tick(s) - since >= days * TICKS_PER_DAY:
-            proposals.append(Proposal("stuck_caravan", {"type": "free_caravan", "entity": c.get("entity"), "step": "depot"},
+            proposals.append(Proposal("cut_off_caravan", {"type": "free_caravan", "entity": c.get("entity"), "step": "depot"},
                                       f"{c['cut_off']} merchant(s) of a caravan can walk neither to the depot nor off the map, "
                                       "and DF lets nobody trade until all are there: take them to the others at the depot", 2))
-            return True
-    return False
+            return
 
 
 def _drought_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     """No migrant wave for h9_drought_days: the cause said, and what the AI
     controls done (a stuck caravan's merchants sent off; a wave called)."""
     o = _mem(memory)
-    if _cut_off_rule(s, memory, cfg, proposals):
-        return
+    _cut_off_rule(s, memory, cfg, proposals)
     rules_ = player_rules(s)
     mode, _n = growth_mode(s, cfg) if isinstance(s.get("settings"), dict) else ("target", None)
     if mode == "shrink" or rules_.get("fort_goal") == "maintain":
