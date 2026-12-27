@@ -525,6 +525,7 @@ function step(kind, opts)
                 for _, u in ipairs(citizens() or {}) do
                     for _, c in ipairs(p.tiles) do
                         if c.z < b.z and u.x == c.x and u.y == c.y and u.z == c.z then
+                            unlock_hatch(h.id)      -- (0.118o) an older bridge locked it before the link: his only way out
                             return wait('someone is still under its hatch: it is locked once they are out')
                         end
                     end
