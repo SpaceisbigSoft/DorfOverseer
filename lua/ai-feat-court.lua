@@ -163,9 +163,9 @@ function court_place(a)
         local out = {ok = true, zone_id = id, swap = poor.value, value = best.value, x = poor.b.x1, y = poor.b.y1,
                      statues = #mine, dry_run = dry or nil}
         if dry then return out end
-        local ok, gone = pcall(dfhack.buildings.deconstruct, poor.b)
-        if not ok or gone == false then return {ok = false, error = 'the poorest statue could not be taken down'} end
-        SPOTS[id] = {x = poor.b.x1, y = poor.b.y1}
+        local ok = pcall(dfhack.buildings.deconstruct, poor.b)      -- (0.118: false is "ordered, a dwarf's job", not "refused": every standing one)
+        if not ok then return {ok = false, error = 'the poorest statue could not be taken down'} end
+        SPOTS[id] = {x = out.x, y = out.y}              -- (0.118) not poor.b's: one gone at once is freed
         return out
     end
     return no(cut > 0 and 'every free tile left is somebody\'s way through the room' or 'no free floor in zone ' .. id
