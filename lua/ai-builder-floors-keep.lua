@@ -169,7 +169,7 @@ end
 -- out): {{x, y, key}} on the map, from the stair outward. The Merchant city of 26 Dec: a dining hall with 6 tiles of hall of
 -- its own hung on a bedrooms level's 132. Raised to the front of the digging, it was raised where nobody could stand; the
 -- hall stayed at the ordinary level, and the dining hall was given up after 58 days. Three
--- levels of that year went so, and one or more of the three others given up as unreached in nine first years.
+-- levels of that year went so.
 -- {} when nothing is in the way or it can't be told.
 function hall_way(p, jobs)
     local ok, out = pcall(function()
