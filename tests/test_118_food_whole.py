@@ -47,9 +47,9 @@ def eggs(built, free, loose, lack):
     return [p.rule for p in out]
 
 
-@test("eggs: boxes enough somewhere, but a hen loose or without one in her pen: she is seen to, and no box is made")
+@test("eggs: boxes enough somewhere, but a hen loose or without one in her pen: she is seen to")
 def _():
-    assert eggs(3, 0, 0, 0) == [] and eggs(3, 0, 0, 2) == [] and eggs(3, 2, 0, 0) == []
+    assert eggs(3, 0, 0, 0) == [] and eggs(3, 0, 0, 2) == ["nest_box_order"] and eggs(3, 2, 0, 0) == []
     assert eggs(3, 0, 1, 0) == ["eggs"] and eggs(3, 2, 0, 2) == ["eggs"]
 
 

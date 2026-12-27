@@ -751,6 +751,11 @@ function dump_bodies(ctx, want, max, res, dry_run)
     end)
 end
 
+local function for_moods(it, kind, ctx)      -- a bone, shell or hair the moods are short of (ai-bodies)
+    local ok, keep = pcall(function() return reqscript('ai-bodies').keep_part(it, kind, ctx) end)
+    return ok and keep == true
+end
+
 -- (0.110 4.8) May this one, lying beside a dump and not marked, be marked again: true and its kind, or
 -- false and why not. The one test for dump_near and for the report's near_refuse (they counted apart:
 -- 14-63 items reported, not one of them taken).
@@ -763,8 +768,7 @@ local function near_takes(it, ctx)
     if not (it.flags.forbid or it.flags.rotten or BODY_KINDS[kind] or IS_CLOTHES[kind] and wear(it) >= 2 and not is_metal(it)) then
         return false, 'sound'
     end
-    local okk, keep = pcall(function() return reqscript('ai-bodies').keep_part(it, kind, ctx) end)
-    if okk and keep == true then return false, 'for_moods' end       -- (ai-bodies takes it off the dump list again)
+    if for_moods(it, kind, ctx) then return false, 'for_moods' end       -- (ai-bodies takes it off the dump list again)
     local why = blocked(it, it.pos.x, it.pos.y, it.pos.z, 'dumped', ctx)
     if why then return false, why end
     return true, kind
@@ -911,6 +915,8 @@ local function removable(it, ctx)
     local okc, inside = pcall(dfhack.items.getContainedItems, it)
     if okc and type(inside) == 'table' and #inside > 0 then return false, 'container' end
     if U.fort_remains(it, U.item_kind(it), ctx) then return false, 'own_remains' end
+    -- (0.118) a mood still gets it out of the dump (ai-moods free_items); removed, it is gone
+    if for_moods(it, U.item_kind(it), ctx) then return false, 'for_moods' end
     local why = blocked(it, it.pos.x, it.pos.y, it.pos.z, 'dumped', ctx)
     if why then return false, why end
     return true

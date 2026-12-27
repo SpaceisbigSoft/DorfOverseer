@@ -468,7 +468,7 @@ def drop_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                                   "so that the next heap has its turn", 3))
         break
     book = _d(m.ext.get(BOOK))
-    if not isinstance(_d(s.get(BOOK)).get("ore"), dict):
+    if not isinstance(_d(s.get(BOOK)).get("ore"), (dict, list)):          # (no ore at all: [])
         return                                          # an older bridge: no stock_look
     bars_too = _d(s.get(BOOK)).get("bars_look") is True       # (0.118)
     for heap, r in sorted(_dead(m, abs_tick(s)).items()):

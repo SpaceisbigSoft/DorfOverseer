@@ -297,6 +297,7 @@ def _():
     assert act(lua, w, "potash", "potash_feed", "{plot = 4}").need == 3 and f.farm_flags.seasonal_fertilize
     assert w.potash.report().done is None and act(lua, w, "potash", "potash_feed", "{plot = 4}").rejected
     f.current_fertilization = 3
+    w.tick = w.tick + 84 * 1200                                      # (0.118: DF feeds it when the next season begins)
     assert w.potash.report().done is True
     assert act(lua, w, "potash", "potash_done").fed and not f.farm_flags.seasonal_fertilize and w.potash.report().fed == 1
     f.current_fertilization = 0

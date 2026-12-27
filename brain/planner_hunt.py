@@ -501,7 +501,8 @@ def _retreat(s: dict, memory, cfg: dict, targets: dict, squads: dict, hunts: lis
             old = _d(off.get(str(tid)))
             if tid in killers:                       # (0.109.1) rested, however the hunt ended
                 kind = "time"
-                off[str(tid)] = {"tick": now, "why": "time", "tries": _int(old.get("tries")) + 1}
+                same = since and old.get("since") == since        # (0.118) its recall not carried out yet: counted once
+                off[str(tid)] = {"tick": now, "why": "time", "tries": _int(old.get("tries")) + (0 if same else 1), "since": since}
             elif kind == "time":
                 # (R29 W6) E 25 Nov: 207 sent at one Agitated Giant Wren 7 times, each
                 # recalled after 3 days (setdefault kept the first time-out's tick, so
@@ -764,8 +765,9 @@ def note_hunt_cycle(s: dict, memory, cfg: dict) -> list:
                 or isinstance(tick, bool):
             continue
         k = fight_key({"kinds": kinds})
-        key = f"{tick}:{k}:{out}"
-        if key in learned:
+        # (0.118) and its target: two hunts of a kind may end on one tick. (The key without it: a save of before)
+        key = f"{tick}:{k}:{out}:{_id(e.get('target_id'))}"
+        if key in learned or f"{tick}:{k}:{out}" in learned:
             continue
         learned.append(key)
         lost = _int(e.get("lost")) if _num(e.get("lost")) is not None else _int(e.get("soldiers_lost"))

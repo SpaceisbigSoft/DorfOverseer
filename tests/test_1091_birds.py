@@ -417,7 +417,7 @@ def _():
 def _():
     m = Memory()
     hunt(m=m)
-    r, _m, _s, _n = hunt(m=m)
+    r, _m, _s, _n = hunt(m=m, since=5 * DAY)                             # (0.118: another hunt, not one recall asked twice)
     assert "not hunted again" in r[0].reason and m.hunt_seen["off"]["18971"]["why"] == "reach", r
 
 
