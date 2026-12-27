@@ -27,6 +27,7 @@ STILL_S = 3600
 SAVE_S = 600                  # from the asked save to the close
 LOOK_S = 60
 STATUS_MAX_S = 300            # the overseer's last word of the game older than this: not known, counted anew
+CLOSE_WORD_S = 120            # ...and to close the game a word this young: it may have gone on since an older one
 _AWAKE = {"at": float("-inf")}
 
 
@@ -102,7 +103,7 @@ class Still:
                 self.rv._dfhack().run("quicksave")
             except Exception:  # noqa: BLE001  (its newest save is what there is)
                 pass
-        elif self.quiet - self.asked >= SAVE_S and self.rv.close_game(
+        elif self.quiet - self.asked >= SAVE_S and self.wall() - self.word_at <= CLOSE_WORD_S and self.rv.close_game(
                 self.wall(), f"the game's date has not moved for {int(self.quiet) // 60} minutes"):
             self.mark, self.quiet, self.asked = None, 0.0, None
 
