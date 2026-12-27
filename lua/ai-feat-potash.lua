@@ -88,6 +88,8 @@ function report()
     if d.id then
         local all, some = fed_of(b)
         out.got = some or nil
+        -- (0.118) full before the season has turned: potash of this season's crop, not what was asked for
+        all = all and now >= till(d.tick) - WAIT_TICKS
         out.done = b == nil or all or now < (d.tick or 0) or now > till(d.tick) or nil
     end
     return out

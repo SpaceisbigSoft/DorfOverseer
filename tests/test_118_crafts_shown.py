@@ -58,6 +58,7 @@ def _():
     f.max_fertilization, f.current_fertilization = 2, 1
     assert w.potash.report().done is None and w.potash.report().got is True
     f.current_fertilization = 2
+    w.tick = w.tick + SEASON                                              # (DF feeds it when the next one begins)
     assert w.potash.report().done is True
     assert T.act(lua, w, "potash", "potash_done").fed is True and w.potash.report().fed == 1
 
