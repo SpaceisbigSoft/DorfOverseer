@@ -14,10 +14,13 @@
 --@ module = true
 
 LONG, NEAR, FAR, UP = 30, 12, 40, 4
-SECONDS, BEAT = 2, 50
+SECONDS, BEAT = 4, 50
+LEVELS = 6                      -- the busiest fort levels tried: the AI's own search for a cistern takes so many (CISTERN_LEVELS)
+TURN = TURN or 0               -- (0.118) the level the next asking begins with, when this one's time ran out
 TUNNEL, REACH = 40, 60          -- the search's: nothing further off is looked at (the caverns' lake, the real brook)
 ASKS_MAX = 600                  -- askings of the survey and its plan at most
 FULL = 7
+EARLY = {dig = true, digging = true}      -- a cistern at these has moved no water yet: its plug is still rock
 
 local function try(f, ...)
     local ok, v = pcall(f, ...)
@@ -32,6 +35,12 @@ function GAME.now() return df.global.cur_year * 403200 + df.global.cur_year_tick
 function GAME.tile(x, y, z) return reqscript('ai-builder').tile_info(x, y, z) end
 function GAME.folk() return reqscript('ai-waterworks').citizens() or {} end
 function GAME.data() return reqscript('ai-builder').cistern_data() end
+function GAME.unmark(list)
+    local W = reqscript('ai-waterworks')
+    W.undesignate(list)
+    W.cancel_dig_jobs(list)
+end
+function GAME.retire(why) return reqscript('ai-builder').cistern_retire(false, why) end
 function GAME.status() return reqscript('ai-builder').cistern_status() end
 function GAME.survey(a) return reqscript('ai-bridge').act_survey_water(a) end
 function GAME.step(a) return reqscript('ai-bridge').act_cistern_step(a) end
@@ -60,36 +69,52 @@ function bed()
     local folk, sx, sy, on = GAME.folk(), 0, 0, {}
     if #folk == 0 then return nil, 'no citizens' end
     for _, c in ipairs(folk) do sx, sy, on[c.z] = sx + c.x, sy + c.y, (on[c.z] or 0) + 1 end
-    local mx, my, zw = sx // #folk, sy // #folk, nil
-    for z, n in pairs(on) do if not zw or n > on[zw] or n == on[zw] and z > zw then zw = z end end
+    local mx, my, levels, seen = sx // #folk, sy // #folk, {}, {}
+    for z in pairs(on) do levels[#levels + 1] = z end
+    table.sort(levels, function(a, b) return on[a] > on[b] or on[a] == on[b] and a > b end)
+    while #levels > LEVELS do table.remove(levels) end
     local till, looks = os.clock() + SECONDS, 0
+    -- (each tile is read once: the beds overlap)
+    local function rock(x, y, z)
+        local n = (z * 1000 + y) * 1000 + x
+        if seen[n] == nil then seen[n] = whole(GAME.tile(x, y, z)) == true end
+        return seen[n]
+    end
     local function fits(x, y, z, dx, dy)
         for i = -1, LONG do
             for side = -1, 1 do
                 for dz = -1, 1 do
-                    if not whole(GAME.tile(x + i * dx + side * dy, y + i * dy + side * dx, z + dz)) then return false end
+                    if not rock(x + i * dx + side * dy, y + i * dy + side * dx, z + dz) then return false end
                 end
             end
         end
         return true
     end
-    for r = NEAR, FAR, 2 do
-        for up = 0, UP do
-            for off = -LONG, 0, 5 do
-                for _, d in ipairs({{r, off, 0, 1}, {-r, off, 0, 1}, {off, r, 1, 0}, {off, -r, 1, 0}}) do
-                    looks = looks + 1
-                    if os.clock() > till then return nil, ('no whole rock for a brook\'s bed among %d places looked at'):format(looks) end
-                    local x, y, z = mx + d[1], my + d[2], zw + up
-                    if x > 1 and y > 1 and fits(x, y, z, d[3], d[4]) then
-                        local out = {}
-                        for i = 0, LONG - 1 do out[#out + 1] = {x = x + i * d[3], y = y + i * d[4], z = z} end
-                        return out
+    -- (0.118) every level the AI looks for a cistern on, not the busiest alone: over fort B's the halls and the open sky leave no
+    -- such run of rock, ten levels further down there is more of it
+    for n = 1, #levels do
+        local zw = levels[(TURN + n - 1) % #levels + 1]
+        for r = NEAR, FAR, 2 do
+            for up = 0, UP do
+                for off = -LONG, 0, 5 do
+                    for _, d in ipairs({{r, off, 0, 1}, {-r, off, 0, 1}, {off, r, 1, 0}, {off, -r, 1, 0}}) do
+                        looks = looks + 1
+                        if os.clock() > till then
+                            TURN = (TURN + n - 1) % #levels
+                            return nil, ('no whole rock for a brook\'s bed among %d places looked at, down to level %d of %d: the time ran out'):format(looks, n, #levels)
+                        end
+                        local x, y, z = mx + d[1], my + d[2], zw + up
+                        if x > 1 and y > 1 and fits(x, y, z, d[3], d[4]) then
+                            local out = {}
+                            for i = 0, LONG - 1 do out[#out + 1] = {x = x + i * d[3], y = y + i * d[4], z = z} end
+                            return out
+                        end
                     end
                 end
             end
         end
     end
-    return nil, ('no whole rock for a brook\'s bed %d-%d tiles from the fort\'s middle'):format(NEAR, FAR)
+    return nil, ('no whole rock for a brook\'s bed %d-%d tiles from the fort\'s middle, by none of its %d busiest levels (%s)'):format(NEAR, FAR, #levels, table.concat(levels, ', '))
 end
 
 -- == What is seen ==
@@ -173,10 +198,19 @@ end
 function stage(a, dry, T)
     local g = T.danger_about(false)
     if g then return reject('there is already a threat on the map (' .. T.plain_name(g) .. ')') end
-    if GAME.data() then return reject('this fort has a cistern under way already') end
+    -- (0.118) one the fort began itself, still being dug, is set aside on the bench's copy: with this scene's own switch on, fort B
+    -- began one from the caverns' lake while the scenes before this one waited, and the second go found it there
+    local own = GAME.data()
+    if own and not EARLY[own.stage] then return reject(('this fort has a cistern under way already (%s)'):format(tostring(own.stage))) end
     local tiles, why = bed()
     if not tiles then return reject(why) end
     if dry then return {ok = true, dry_run = true, spot = tiles[1]} end
+    if own then
+        local marked = digs(own.plan)
+        local r = GAME.retire('set aside by the bench')
+        if not r.ok then return reject('this fort has a cistern under way already, and it can\'t be set aside: ' .. tostring(r.error)) end
+        GAME.unmark(marked)
+    end
     for _, c in ipairs(tiles) do GAME.bed(c) end
     for _, c in ipairs(tiles) do GAME.water(c) end
     local mid = tiles[#tiles // 2]
