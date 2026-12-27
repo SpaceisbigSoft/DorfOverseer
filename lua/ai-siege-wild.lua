@@ -1,5 +1,5 @@
 -- ai-siege-wild: a wild animal near the dwarves: is it at grips with one, does it only defend
--- itself, is it wildlife at all, where can a squad stand against one that flies. And (0.118, for room) engines_use.
+-- itself, is it wildlife at all, where can a squad stand against one that flies. And (0.118, for room) engines_use, engine_set.
 --
 -- (0.110) A part of ai-siege (split off when it neared its size limit), not a script of its own:
 -- ai-siege.lua loads it into its own environment; field_watch there asks these.
@@ -92,4 +92,16 @@ function engines_use(on, fire)
     if not on then set = {} end
     if n > 0 or not on then PART_LOCALS.U.site_put(USE_KEY, set) end
     return n
+end
+
+-- (0.110) A new engine named, kept as the AI's and turned (its resting way too) to shoot along {dx, dy}
+ENGINE_WAY = {Up = {0, -1}, Down = {0, 1}, Left = {-1, 0}, Right = {1, 0}}
+function engine_set(b, way, name)
+    pcall(function() b.name = name end)
+    PART_LOCALS.note_engine(b.id)
+    local o = way and (way[1] > 0 and 'East' or way[1] < 0 and 'West' or way[2] > 0 and 'South' or 'North')
+    local v = o and df.siegeengine_orientation[o]
+    local okf = type(v) == 'number' and pcall(function() b.facing = v end)
+    if okf then pcall(function() b.resting_orientation = v end) end
+    return okf or nil
 end

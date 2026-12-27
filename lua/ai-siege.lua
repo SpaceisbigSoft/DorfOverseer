@@ -543,18 +543,6 @@ function archer_post(entrance_id, squad_ids, dry_run)
             refused = #refused > 0 and refused or nil}
 end
 
--- (0.110) A new engine named, kept as the AI's and turned (its resting way too) to shoot along {dx, dy}
-ENGINE_WAY = {Up = {0, -1}, Down = {0, 1}, Left = {-1, 0}, Right = {1, 0}}
-function engine_set(b, way, name)
-    pcall(function() b.name = name end)
-    note_engine(b.id)
-    local o = way and (way[1] > 0 and 'East' or way[1] < 0 and 'West' or way[2] > 0 and 'South' or 'North')
-    local v = o and df.siegeengine_orientation[o]
-    local okf = type(v) == 'number' and pcall(function() b.facing = v end)
-    if okf then pcall(function() b.resting_orientation = v end) end
-    return okf or nil
-end
-
 -- A ballista (or catapult) behind an entrance's fortifications, facing out;
 -- buildingplan waits for its parts.
 function place_engine(entrance_id, kind, dry_run)
@@ -1136,7 +1124,7 @@ end
 
 -- this file's locals the part uses: set once here
 PART_LOCALS = {U = U, is = is, entrances_of = entrances_of}
-PART_LOCALS.engine_ids = ai_engine_ids       -- (engines_use is in ai-siege-wild)
+PART_LOCALS.engine_ids, PART_LOCALS.note_engine = ai_engine_ids, note_engine       -- (engines_use, engine_set: ai-siege-wild)
 
 PARTS = {'wild', 'invite'}
 -- each part marks the version it came with; started afresh at each load, so
