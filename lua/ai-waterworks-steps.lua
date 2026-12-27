@@ -473,7 +473,7 @@ function step(kind, opts)
         set_name(l.id, p.lever.name)
         for _, b in ipairs(p.builds or {}) do
             local bb = building(b.x, b.y, b.z, b.kind)
-            if b.lock then lock_hatch(bb.id) end
+            if b.lock then unlock_hatch(bb.id) end      -- (0.118) locked once the gate under it is linked: the only way down to it
             if b.kind == 'Bridge' then wk.bridge_id = bb.id end
         end
         local r = link(l.id, g.id, p.kind == 'magma' and mechanism_safe or nil)
@@ -483,6 +483,14 @@ function step(kind, opts)
     end
     if wk.stage == 'linking' then
         if not is_linked(wk.lever_id, wk.gate_id) then
+            if not dry and not wk.hatch_free then        -- (0.118: a link begun by an older bridge)
+                for _, b in ipairs(p.builds or {}) do
+                    local h = b.lock and building(b.x, b.y, b.z, b.kind)
+                    if h then unlock_hatch(h.id) end
+                end
+                wk.hatch_free = true
+                save()
+            end
             if link_pending(wk.lever_id) or dry then return wait('the lever is being linked to the floodgate') end
             wk.relinks = (wk.relinks or 0) + 1
             if wk.relinks > 3 then return hold('the lever\'s link to the floodgate was lost 3 times: the AI retires it') end
@@ -500,6 +508,21 @@ function step(kind, opts)
             save()
         end
         if dry then return {ok = true, dry_run = true, stage = 'filling'} end
+        for _, b in ipairs(p.builds or {}) do
+            if b.lock then                       -- (0.118) the mechanic is up again: now it is locked
+                local h = building(b.x, b.y, b.z, b.kind)
+                if not h then designate_all({b}, 'build') end
+                if not h or not h.built then return wait('the hatch over its stair is placed again') end
+                for _, u in ipairs(citizens() or {}) do
+                    for _, c in ipairs(p.tiles) do
+                        if c.z < b.z and u.x == c.x and u.y == c.y and u.z == c.z then
+                            return wait('someone is still under its hatch: it is locked once they are out')
+                        end
+                    end
+                end
+                lock_hatch(h.id)
+            end
+        end
         works_watch_resume(st)               -- (0.111)
         return advance('filling', {})
     end
