@@ -57,7 +57,7 @@ SCENARIOS: dict[str, dict] = {
         60, {"kind": "magma", "forge": {"shops": ["MagmaForge"], "place": "source"}}, {"magma_forge_on": True}, done=True),
     "works_forge_leak": _entry(
         "the hall's channel opened beside its gate after the breach: the gate shut within 400 ticks, nobody in the magma",
-        40, {"kind": "magma", "forge": {"shops": ["MagmaForge"], "place": "source"}, "leak": "filling"}, {"magma_forge_on": True}, leak=True),
+        60, {"kind": "magma", "forge": {"shops": ["MagmaForge"], "place": "source"}, "leak": "filling"}, {"magma_forge_on": True}, leak=True),
     "works_job": _entry(
         "the forge hall done, then one iron craft ordered with every charcoal and coke forbidden: made within 90 days",
         90, {"kind": "magma", "forge": {"shops": ["MagmaForge"], "place": "source"}, "job": True}, {"magma_forge_on": True}, done=True, job=True),

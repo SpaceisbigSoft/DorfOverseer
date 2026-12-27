@@ -297,8 +297,9 @@ local function free_floor(x, y, z, ground)
         return des.pile
     end)
     if okp and pile then return false end
-    if ground then return GROUND[t.shape] == true end
-    return t.shape == 'FLOOR'
+    if ground and GROUND[t.shape] ~= true or not ground and t.shape ~= 'FLOOR' then return false end
+    -- (0.118g) a big work's ground is no free floor: the still's pile was laid in the farm room as it was dug, and its water waited on it for good
+    return work_at(x, y, z) == nil
 end
 
 -- The nearest w x h of free floor 2..reach tiles from the box (never touching it).
