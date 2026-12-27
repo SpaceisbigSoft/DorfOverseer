@@ -2038,6 +2038,7 @@ def _():
       W.set(71, 56, 70, {shape = 'FLOOR', building = true})          -- the door
       W.set(73, 58, 70, {shape = 'FLOOR'})                           -- the quarry's gap
       W.set(69, 57, 70, {shape = 'FLOOR', zones = {'Office'}})       -- another room's floor: never walled
+      B.planned_walls = function() return {} end
       B.room_zones = function() return {{id = 1, x1 = 70, y1 = 57, x2 = 72, y2 = 59, z = 70}} end
       B.building_kind_at = function(x, y, z)
         if x == 71 and y == 56 then return 'Door' end

@@ -390,6 +390,7 @@ if LuaRuntime is not None:
             if x == 71 and y == 56 then return 'Door' end
             if x == 72 and y == 59 then return 'Bed' end
           end
+          B.planned_walls = function() return {} end
           B.units_on_tiles = function() return 0 end
         """, B, W)
         gaps, rooms, total = B.room_gaps(40)

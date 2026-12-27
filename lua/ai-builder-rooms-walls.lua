@@ -100,6 +100,9 @@ end
 function room_gaps(limit)
     local open_set = designed_open()
     local walled = {}           -- (0.105.33 L5) the walls accepted so far
+    -- (0.118) and those of an earlier pass nobody has built yet: read as open floor, they were the way round that let a third wall
+    -- shut a reserve's gallery for good (27 Dec, reserve_beasts: two walls, a third three days later, then all three built)
+    for _, w in ipairs(planned_walls()) do walled[w.x .. ',' .. w.y .. ',' .. w.z] = true end
     local seen, out, rooms, total = {}, {}, 0, 0
     for _, r in ipairs(room_zones()) do
         local ring = {}
