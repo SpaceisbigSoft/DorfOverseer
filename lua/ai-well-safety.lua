@@ -641,6 +641,8 @@ function door_blocked(o, cits, data)
                 if beyond[c.x .. ',' .. c.y .. ',' .. c.z] then return c.name or ('unit ' .. tostring(c.id)) end
             end
             local opts = {stairs = true, under = true, hatch = true}
+            local who = rescue_top(p) and rescue_below(p, cits)      -- (0.118) on the rescue stair: beyond it too
+            if who then return who end
             if d.kind == 'door' then
                 -- the stair column's top step is beyond a gallery's door too
                 local g = geom(p)
@@ -666,11 +668,12 @@ function door_seal_skip(o, data)
         local d = is_cavern_well(p) and type(p.fort_door) == 'table' and p.fort_door or nil
         if d and d.x == o.x and d.y == o.y and d.z == o.z then
             if d.kind ~= 'door' or p.phase == 'cancelled' then return nil end
-            -- (0.118) a rescue stair with no built hatch is a way round the shaft's gate: the door is shut
+            -- (0.118) a rescue stair with no locked hatch (or one that can't be read) is a way round the shaft's gate: the door is shut
             local top = rescue_top(p)
             local lid = top and building_on(top.x, top.y, top.z)
             local tt = top and builder().tile_info(top.x, top.y, top.z)
-            if tt and (tt.shape == 'STAIR_DOWN' or tt.shape == 'STAIR_UPDOWN') and not (lid and lid.type == 'Hatch' and lid.built) then return nil end
+            if top and (not tt or tt.shape == 'STAIR_DOWN' or tt.shape == 'STAIR_UPDOWN')
+                and not (lid and lid.type == 'Hatch' and lid.built and lid.locked) then return nil end
             local okg, g = pcall(builder().shaft_gate_state, p)
             local st = okg and type(g) == 'table' and g.state or nil
             if st == 'open' or st == 'closed' or st == 'pulling' then
@@ -707,7 +710,7 @@ function watch_once(data, cits)
     data = data or B.load_projects()
     -- (0.118) in the column: residents and the insane too (as column_block), and nobody known when they could not
     -- be read: then no level is dug on, no held job let go
-    local folk = cits or everybody()
+    local folk = everybody()             -- (never the caller's list: the step's has the citizens alone)
     cits = cits or citizens()
     local now = now_tick()
     local res = {changed = false, suspended = 0, released = 0, advanced = 0, logged = 0, wells = 0}

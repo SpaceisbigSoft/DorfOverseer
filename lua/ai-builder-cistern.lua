@@ -104,7 +104,8 @@ function cistern_pool_fills(x, y, z, n)
     if not CISTERN_POOL then return false end
     local units = 0
     local ext = water_extent(x, y, z, CISTERN_MIN_SURFACE_WATER, function(t) units = units + (tonumber(t.depth) or 0) end)
-    return units >= (ext + n) * CISTERN_POOL_MEAN
+    -- (grown past the least since: big enough, and not read to its end)
+    return ext >= CISTERN_MIN_SURFACE_WATER or units >= (ext + n) * CISTERN_POOL_MEAN
 end
 
 -- (0.100, review) Is this water safe to let into a cistern under the fort?

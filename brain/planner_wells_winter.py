@@ -438,7 +438,10 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
     if pool:
         _survey_cistern(s, cfg, proposals, pool, need, 2 if patients or parched or jailed(s) else 3)
         return
-    if (_pool_on(cfg) and not _d(_d(s.get("water")).get("cistern")) and "error" not in _d(s.get("water"))
+    water = _d(s.get("water"))
+    if (_pool_on(cfg) and water and not _d(water.get("cistern")) and "error" not in water
+            and (rules_ or {}).get("water_works", True) and not cfg.get("cistern_hold")
+            and not (patients or parched or jailed(s))          # (nobody who needs water now waits for a survey)
             and _d(s.get("date")).get("season") == "spring"):
         notes.append(f"{need}: the water survey first, for a cistern let full from a pool beats one filled by bucket")
         return

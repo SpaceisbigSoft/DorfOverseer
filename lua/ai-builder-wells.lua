@@ -265,9 +265,10 @@ function find_shore_well_spot(reserved, reach)
                                             local n = tile_info(x + dx, y + dy, z - 1)
                                             if n and n.liquid and not n.magma and not n.feature then
                                                 if n.salt then ok_around = false end
+                                                -- (0.118) any of them, a shallow one and the second ring's too: it feeds the water beside it
+                                                flowing = flowing or n.material == 'RIVER' or n.material == 'BROOK'
                                                 if math.abs(dx) <= 1 and math.abs(dy) <= 1 and n.depth >= 3 then
                                                     water = water or n
-                                                    flowing = flowing or n.material == 'RIVER' or n.material == 'BROOK'      -- (0.118) any of them
                                                     stagnant = stagnant or n.stagnant
                                                 end
                                             elseif not rock(n) then

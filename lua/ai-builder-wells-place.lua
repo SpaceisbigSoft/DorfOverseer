@@ -793,11 +793,14 @@ function place_well_in(params, now, dry_run)
     for _, g in ipairs(gallery) do
         pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd' .. pri}}, spot.z, g.x, g.y)
     end
-    for _, c in ipairs(chamber) do      -- (r2 h2)
+    for i, c in ipairs(chamber) do      -- (r2 h2)
         local okc, sc = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd' .. pri}}, c.z, c.x, c.y)
         if not okc or stat(sc, 'dig_designated') ~= 1 then      -- (0.118) half a chamber is none: all taken back, the old ones kept
             pcall(quickfort_apply, 'dig', dig, spot.z, spot.x, spot.y, 'undo')
-            for _, u in ipairs(chamber) do pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd'}}, u.z, u.x, u.y, 'undo') end
+            for k = 1, i - 1 do                             -- (what it marked itself: the rest may be another's)
+                local u = chamber[k]
+                pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd'}}, u.z, u.x, u.y, 'undo')
+            end
             return {ok = false, error = 'the game refused to dig a tile of the winter cistern\'s chamber'}
         end
     end
