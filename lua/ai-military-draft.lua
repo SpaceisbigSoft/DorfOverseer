@@ -466,7 +466,9 @@ function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard, glas
                     if pick and reqscript('ai-nobles').write_appointment(fort, a, idx, pos, pick.unit)
                             and seat_leader(pick.unit, sq) then
                         seated = true
-                        tools_off(pick.unit)
+                        -- (0.118: a volunteer who leads the training squad keeps his tools, as in make_squad)
+                        local okt, tm = pcall(function() return reqscript('ai-training-squad').marks() end)
+                        if not (okt and type(tm) == 'table' and tm[tostring(squad_id)]) then tools_off(pick.unit) end
                         appointed_leader = txt and txt(dfhack.units.getReadableName(pick.unit)) or tostring(pick.id)
                     end
                 end
