@@ -372,6 +372,42 @@ local function top(counts, n, describe)
     return out
 end
 
+-- (0.118, package 6.6) The masterpieces made in this fort by those who live in it now: DF keeps with every maker the
+-- events of his (history_figure info.masterpieces.events). Read on from where the last look ended, MASTER_LOOKS events a
+-- call: {n, makers, by = {item, improvement, engraving, food, dye, construction = n}, partial}. Reads only.
+MASTER_LOOKS = 3000
+MASTER = MASTER or {}      -- figure id -> {site, seen, n, by}
+MASTER_KINDS = {MASTERPIECE_CREATED_ITEM = 'item', MASTERPIECE_CREATED_ITEM_IMPROVEMENT = 'improvement', MASTERPIECE_CREATED_ENGRAVING = 'engraving',
+                MASTERPIECE_CREATED_FOOD = 'food', MASTERPIECE_CREATED_DYE_ITEM = 'dye', MASTERPIECE_CREATED_ARCH_CONSTRUCT = 'construction'}
+
+function masterpieces(order)
+    local site, left = df.global.plotinfo.site_id, MASTER_LOOKS
+    local out = {n = 0, makers = 0, by = {}}
+    for _, p in ipairs(order) do
+        local hf = df.historical_figure.find(p.u.hist_figure_id)
+        local list = hf and hf.info and hf.info.masterpieces and hf.info.masterpieces.events
+        if list then
+            local m = MASTER[hf.id]
+            if not m or m.site ~= site or m.seen > #list then       -- another world, or an older save of this one
+                m = {site = site, seen = 0, n = 0, by = {}}
+                MASTER[hf.id] = m
+            end
+            while m.seen < #list and left > 0 do
+                local ev = df.history_event.find(list[m.seen])
+                m.seen, left = m.seen + 1, left - 1
+                if ev and ev.site == site then
+                    local kind = MASTER_KINDS[df.history_event_type[ev:getType()]] or 'other'
+                    m.n, m.by[kind] = m.n + 1, (m.by[kind] or 0) + 1
+                end
+            end
+            if m.seen < #list then out.partial = true end
+            if m.n > 0 then out.n, out.makers = out.n + m.n, out.makers + 1 end
+            for k, n in pairs(m.by) do out.by[k] = (out.by[k] or 0) + n end
+        end
+    end
+    return out
+end
+
 -- The citizens' taste, summed over the grown-ups (once in 3 days: each
 -- citizen's soul and the free furniture read): how many hold each leaning,
 -- where their rooms would go, their values and dreams, the most liked
@@ -453,5 +489,7 @@ function citizens_taste(units, txt)
     out.furnish_ready = okp and #plan or 0
     if okp and #plan == 0 and why then out.furnish_why = why end
     out.strange_mood = strange_mood_now(order) or nil
+    local okm, master = pcall(masterpieces, order)
+    if okm then out.masterpieces = master end
     return out
 end

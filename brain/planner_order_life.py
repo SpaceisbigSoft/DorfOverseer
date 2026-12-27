@@ -313,7 +313,7 @@ def summary(memory, n_open: int, waiting: int, cfg: dict) -> dict:
     stuck = sum(causes.values())
     return {"open": n_open, "waiting": waiting, "ended": len(rec), "stuck": stuck,
             "stuck_pct": round(100 * stuck / len(rec), 1) if len(rec) >= 20 else None, "causes": causes,
-            "never": sorted(r for r in _d(t.get("by")) if _never(memory, r, cfg)), "gems_set": _row(memory, "encrust_goods")[1]}
+            "never": sorted(r for r in _d(t.get("by")) if _never(memory, r, cfg)), "gems_set": sum(_row(memory, r)[1] for r in DECOR)}      # (0.118c) in goods and in furniture
 
 
 def _bare(s: dict) -> bool:
