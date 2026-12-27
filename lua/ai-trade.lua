@@ -762,7 +762,23 @@ end
 -- (0.105.113 item10) an item's weight in DF's units (Γ): volume x density /
 -- 100000 a unit (a bauxite figurine 100 x 3100: 3.1, as DF's own count), with
 -- what it holds; 0 where the game gives neither
+-- (0.118) DF's own reckoning (item.weight, with stack and contents) where every good on the table has it (all_weighed)
+DF_WEIGHTS = false
+function df_weight(item)
+    local ok, w = pcall(function()
+        return item.flags.weight_computed == true and item.weight.whole + item.weight.fraction / 1000000
+    end)
+    return ok and w or nil
+end
+function all_weighed(trade)
+    for side = 0, 1 do
+        for i = 0, #trade.good[side] - 1 do if not df_weight(trade.good[side][i]) then return false end end
+    end
+    return true
+end
 function weight_of(item, depth)
+    local own = DF_WEIGHTS and df_weight(item)
+    if own then return own end
     local ok, w = pcall(function()
         return item:getVolume() * item:getSolidDensity() * math.max(1, stack(item)) / 100000
     end)
@@ -862,7 +878,7 @@ OFFER_SLACK = 1.5
 function dense_first(offers, target, max_weight)
     local list = {}
     for _, o in ipairs(offers) do if o.value > 0 then table.insert(list, o) end end
-    local function dens(o) return o.value / math.max(o.weight or 0, 0.01) end
+    local function dens(o) return o.value / math.max(o.weight or 0, 0.001) end
     table.sort(list, function(a, b)
         local da, db = dens(a), dens(b)
         if da ~= db then return da > db end
@@ -925,6 +941,7 @@ end
 
 local function sides(trade, txt)
     local mer = trade.mer
+    DF_WEIGHTS = all_weighed(trade)
     if trade_terms() then trade_terms().KINDS = nil end        -- (0.110 4.2) the fort's kinds read afresh
     local banned = ban_check()
     local cands, offers = {}, {}
@@ -1059,12 +1076,11 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
     local cands, offers = sides(trade, txt)
     local have = 0
     for _, o in ipairs(offers) do have = have + o.value end
-    if max_weight and have > 0 then
-        local _, light = dense_first(offers, math.huge, max_weight)
-        have = light
-    end
+    local whole = have
+    if max_weight and have > 0 then have = select(2, dense_first(offers, math.huge, max_weight)) end
     if have == 0 then return {ok = false, rejected = true, error = 'none of the fort\'s crafts are at the depot to pay with'} end
     local buys, spent = pick_buys(cands, wants or {}, math.floor(have / margin))
+    if max_weight then buys, spent, have = room_of_buys(cands, offers, wants or {}, margin, max_weight, buys, spent, have, whole) end
     -- (0.105.123 item22) what the merchants carry of the first wants (units on
     -- sale per key): 25 Nov, the deals asked silk first and bought food, and
     -- nothing said whether any silk was on sale
@@ -1114,7 +1130,7 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
     local r = {ok = true, dry_run = dry_run or nil, on_sale = on_sale, buy_value = spent, give_value = paid, bought = bought, margin = margin,
             fallback = fallback, max_weight = max_weight, goodwill = target > least and target - least or nil,
             brought = tonumber(trade.mer.import_value), offered = have, civ = F and tonumber(trade.mer.entity) or nil,
-            give_weight = math.floor(give_w * 10 + 0.5) / 10, buy_weight = math.floor(buy_w * 10 + 0.5) / 10,
+            give_weight = math.floor(give_w * 100 + 0.5) / 100, buy_weight = math.floor(buy_w * 100 + 0.5) / 100, carts = carts(trade),
             given = #given, given_sample = {table.unpack(given, 1, math.min(8, #given))},
             calibrated = buttons().Trade ~= nil,
             can_search = UNREADABLE ~= true}      -- (r2 h5) the Trade button looked for by its word

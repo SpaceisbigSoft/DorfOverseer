@@ -65,9 +65,36 @@ WRONG_REPLIES = {Offer = true, Seize = true, OfferJoke = true, SeizeJoke = true}
 -- and pressed again (press_lighter), the caravan not marked done for it
 WEIGHT_REPLIES = {Weight1 = true, Weight2 = true}
 TRADE_REPLIES.Weight1, TRADE_REPLIES.Weight2 = true, true    -- the Trade button's answer all the same
-WEIGHT_RETRIES = 3
+-- (0.118) the real limit read (room_in) and offered; where it can't be, down in small steps to the first yes. Game 8:
+-- 124.6 over refused, 60% of it a guess, and the year's one trade bought 525 of the 784 asked. The merchants' patience
+-- was untouched by the refusal (haggle_fail_count 0)
+WEIGHT_STEPS = {0.85, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5}
+WEIGHT_RETRIES = #WEIGHT_STEPS + 1
 WEIGHT_HAGGLE_MAX = 2      -- the caravan's haggle_fail_count at which no try more is made
-WEIGHT_CUT = {Weight1 = 0.6, Weight2 = 0.4}
+
+-- What the merchants' animals and wagons bear (caravan_state.total_capacity, DF's supportedweight) and what their own
+-- goods weigh, in every deal's answer; `weighed`: all goods weighed by DF itself.
+function carts(trade)
+    local ok, r = pcall(function()
+        local c, w = trade.mer.total_capacity, 0
+        for i = 0, #trade.good[MERCHANT] - 1 do
+            if not trade.goodflag[MERCHANT][i].contained then w = w + weight_of(trade.good[MERCHANT][i]) end
+        end
+        return {capacity = c.whole + c.fraction / 1000000, theirs = math.floor(w * 100 + 0.5) / 100, weighed = DF_WEIGHTS}
+    end)
+    return ok and r or nil
+end
+
+-- Pure: the most the fort's goods may outweigh the bought ones, by the carts `c`, after `refused` was too much; nil:
+-- not to be told. Whether DF counts the merchants' own goods in total_capacity no source says: the capacity itself,
+-- then less their goods, and only a figure below the refused one and not under half of it (small steps go first).
+function room_in(c, refused)
+    if not (c and c.weighed) then return nil end
+    for _, room in ipairs({c.capacity, c.capacity - c.theirs}) do
+        if room < refused - 1e-3 and room >= refused / 2 then return room end
+    end
+    return nil
+end
 
 -- Pure: what a press did, from the talk line before and after, whether the
 -- goods moved and whether a counter-offer came up: 'worked' (a trade
@@ -439,14 +466,31 @@ function press(name, txt)
     return p
 end
 
+-- (0.118) What is bought leaves the merchants' carts, so its weight is room for as much more of the fort's goods: the
+-- purchase picked again with that room, kept while the goods that then fit still pay for it.
+function room_of_buys(cands, offers, wants, margin, max_weight, buys, spent, have, whole)
+    for _ = 1, 4 do
+        local w = 0
+        for _, b in ipairs(buys) do w = w + (b.weight or 0) end
+        local more = math.min(whole, (select(2, dense_first(offers, math.huge, max_weight + w))))
+        if more <= have then break end
+        local b2, s2 = pick_buys(cands, wants, math.floor(more / margin))
+        local w2 = 0
+        for _, b in ipairs(b2) do w2 = w2 + (b.weight or 0) end
+        if s2 <= spent or select(2, dense_first(offers, math.huge, max_weight + w2)) < s2 * margin then break end
+        buys, spent, have = b2, s2, more
+    end
+    return buys, spent, have
+end
+
 -- (0.105.113 item10) after a Weight1/Weight2 answer (r: the deal's ticks,
 -- p: the press): the deal ticked again with the fort's goods outweighing the
--- bought ones by at most WEIGHT_CUT of the last try (the goods most valuable
--- for their weight first), pressed again, up to WEIGHT_RETRIES times; still
+-- bought ones by at most the carts' room, else a WEIGHT_STEPS of the last try (the goods most
+-- valuable for their weight first), pressed again, up to WEIGHT_RETRIES times; still
 -- too heavy, or nothing lighter to give: the screen closed, the caravan done.
 -- Returns the last deal and press, with the tries.
 function press_lighter(r, p, wants, margin, txt, extra)
-    local tries = {}
+    local tries, step = {}, 0
     while p and p.too_heavy and #tries < WEIGHT_RETRIES do
         local net = (r.give_weight or 0) - (r.buy_weight or 0)
         local okh, fails = pcall(function() return trade_screen().mer.haggle_fail_count end)
@@ -457,7 +501,9 @@ function press_lighter(r, p, wants, margin, txt, extra)
         if net <= 0 or fails >= WEIGHT_HAGGLE_MAX then break end
         clear(trade_screen())
         if trade_terms() then margin = math.max(margin or 0, r.margin or 0) end     -- (0.106) not under what was tried
-        local r2 = deal(wants, margin, false, txt, extra, net * (WEIGHT_CUT[p.answer] or 0.5))
+        local most = room_in(r.carts, net)
+        if not most then step = step + 1; most = net * (WEIGHT_STEPS[step] or 0.5) end
+        local r2 = deal(wants, margin, false, txt, extra, most)
         if not r2.ok or r2.rejected or r2.waiting then
             tries[#tries].next_error = r2.error
             break

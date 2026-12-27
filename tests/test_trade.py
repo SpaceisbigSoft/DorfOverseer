@@ -576,9 +576,9 @@ def _():
     tr = lua.eval("function(env) return env.df.global.game.main_interface.trade end")(env)
     assert tr.open and not env.is_done(tr.mer), "the screen closed or the caravan marked done on Weight1"
     r, p = env.press_lighter(r, p, wants, 1.2, None, None)
-    # under 7.5 x 0.6 = 4.5: the amulet and one figurine (45) pay for the cloth only
+    # under 7.5 x 0.85 = 6.375 (0.118): the amulet and one figurine (45) pay for the cloth only
     assert presses() == 2 and p.answer == "Trade" and p.traded and p.closed, dict(p)
-    assert r.give_weight <= 4.5 and abs(r.max_weight - 4.5) < 1e-6 and r.weight_tries[1].answer == "Weight1", dict(r)
+    assert r.give_weight <= 4.5 and abs(r.max_weight - 6.375) < 1e-6 and r.weight_tries[1].answer == "Weight1", dict(r)
     assert r.weight_tries[1].give_weight == 7.5, dict(r.weight_tries[1])
 
 
