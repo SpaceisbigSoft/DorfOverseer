@@ -327,6 +327,52 @@ def _cistern_buckets(s: dict, proposals: list) -> None:
                               "make more", 3, True))
 
 
+def _pool_on(cfg: dict) -> bool:
+    from util import conf_soft
+    return conf_soft(cfg, "water_pool_cistern_on") is True
+
+
+def _pool_plan(s: dict, memory, cfg: dict, rules_: dict, threat: bool) -> dict:
+    """(0.118) The survey's cistern plan, wanted before the bucket cistern: let full through a tunnel
+    and shut in. {} when switched off, none is planned, one stands already, or its water is ice.
+    Seven new forts of 26 Dec: none of their ten bucket cisterns stayed over 3/7; most stood at 2/7 for months,
+    beside a pool of 595 sevenths 20 tiles off."""
+    w = _d(s.get("water"))
+    plan = _d(w.get("cistern"))
+    if (not _pool_on(cfg) or not plan or plan.get("none") or "cavern" in str(plan.get("source") or "").lower()
+            or not rules_.get("water_works", True) or cfg.get("cistern_hold") or threat
+            or isinstance(w.get("cistern_status"), dict) or not fill_water_liquid(s, memory, cfg)):
+        return {}
+    return plan
+
+
+def _bucket_failed(memory, cfg: dict, slow: bool) -> bool:
+    """(0.118) The small bucket cistern (one that filled as a project) has had its weeks of liquid water and
+    stayed under 3/7: a second does no better (three forts of 26 Dec dug one: 2/7, 0/7, 3/7 then 2/7)."""
+    from util import conf_soft
+    book = _book(memory)
+    return bool(slow and book and book.get("small") and conf_soft(cfg, "water_bucket_once_on") is not False)
+
+
+def _survey_cistern(s: dict, cfg: dict, proposals: list, plan: dict, why: str, pri: int) -> None:
+    """The survey's cistern asked for as the winter's water, in place of the cistern rule's own step."""
+    dangers = [x for x in _l(_d(s.get("deep")).get("dangers")) if isinstance(x, dict) and not x.get("caged")]
+    step = {"type": "cistern_step", "prefs": {"freezes": True, "cavern_danger": any(
+        "cavern" in str(x.get("layer") or "").lower() for x in dangers)}}
+    if cfg["cistern_tunnel_max"] != 30:
+        step["tunnel"] = int(cfg["cistern_tunnel_max"])
+    if "far_reach" in _far_args(cfg):
+        step["far_reach"] = _far_args(cfg)["far_reach"]
+    from planner_wells_caverns import brook_arg
+    step.update(brook_arg(cfg))
+    proposals[:] = [p for p in proposals if not (p.rule == "cistern" and _d(p.action).get("type") == "cistern_step"
+                                                 and not any(k in p.action for k in ("shut", "retire", "relink")))]
+    proposals.append(Proposal(WINTER_WATER_RULE, step,
+                              f"{why}: dig a 5x5 cistern at elevation {plan.get('elevation')}, "
+                              f"filled from the {plan.get('source')} while it is liquid, through a "
+                              f"{plan.get('tunnel')}-tile tunnel and a floodgate, a well over it", pri))
+
+
 def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rules_: dict | None = None) -> None:
     """(r1 g3) A water source that works in winter, before the first winter
     ends (see winter_wells): a cavern well first, else the survey's cistern.
@@ -351,13 +397,18 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
     coming = [p for p in open_ if p.get("kind") == "well" and not _d(p.get("summary")).get("shore")]
     patients = int(_d(s.get("dwarves")).get("needs_medical_care") or 0)
     parched = int(_d(s.get("society")).get("parched") or 0)
+    threat = bool(_d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"))
+    pool = _pool_plan(s, memory, cfg, rules_ or {}, threat)      # (0.118)
+    book = _book(memory)
+    if fills and book is not None:
+        book["small"] = True
     if fills:
         thirsty = " and ".join(x for x in (f"{patients} injured" if patients else "", f"{parched} parched" if parched else "",
                                            f"{jailed(s)} jailed" if jailed(s) else "") if x)
         _filling_step(s, memory, cfg, proposals, notes, need, thirsty)
         # (0.107.4) the ice came with it under 3/7: no water from it before spring, so the other
         # sources below are looked at too (was: nothing else until the bridge's 112 days were up)
-        if (fill_water_liquid(s, memory, cfg) is not False
+        if not pool and (fill_water_liquid(s, memory, cfg) is not False
                 or any(int(p["filling"].get("depth") or 0) >= WELL_MIN_DEPTH for p in fills)):
             return
     if coming:
@@ -382,8 +433,15 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
                      f"bucket ({depth if isinstance(depth, int) else 0}/7; the well draws from {WELL_MIN_DEPTH}/7)"
                      + ("; the water it is filled from is frozen now" if season else ""))
         _source_zone(s, memory, cfg, proposals, notes, "the winter cistern")
-        if not season and not slow:
+        if not season and not slow and not pool:
             return
+    if pool:
+        _survey_cistern(s, cfg, proposals, pool, need, 2 if patients or parched or jailed(s) else 3)
+        return
+    if (_pool_on(cfg) and not _d(_d(s.get("water")).get("cistern")) and "error" not in _d(s.get("water"))
+            and _d(s.get("date")).get("season") == "spring"):
+        notes.append(f"{need}: the water survey first, for a cistern let full from a pool beats one filled by bucket")
+        return
     pressing = bool(patients or parched or jailed(s) or season)
     max_open = pr.get("max_open") or 2
     extra = int(cfg.get("g3_winter_well_slots", 2) if pressing else cfg.get("g3_extra_well_slots", 1))
@@ -393,7 +451,6 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
     over_cap = len(open_) >= max_open
     pri = 2 if pressing else 3
     rules_ = rules_ or {}
-    threat = bool(_d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"))
     # (r2 h2) the winter cistern may be asked for: switched on, water works
     # allowed, none filling already, no recent refusal, no threat abroad
     from planner_dryland import dry_land                # (0.118) a glacier's fort dug one after another, and nothing to fill them from
@@ -401,6 +458,8 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
     cistern_wait = (f"nothing to fill it from ({dry})" if dry else "one is being filled" if fills or (filling and not slow) else _winter_cistern_wait(s, memory, cfg)
                     or ("" if rules_.get("water_works", True) else "water works are off in the Rules tab")
                     or ("enemies can reach the dwarves" if threat else ""))
+    if not cistern_wait and _bucket_failed(memory, cfg, slow):
+        cistern_wait = "one never filled, a second would not either"
     # (y2) a small fort (or one whose cavern nobody has found): the winter cistern first, before
     # any shaft into a cavern or a cistern with a tunnel and a floodgate: 4 tiles to dig, and
     # nothing has to come true together (soldiers, a lever, a hatch, 3 mechanisms)
@@ -449,21 +508,7 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
             and not isinstance(w.get("cistern_status"), dict) and not threat
             # (0.107.4) a tunnel to cavern water is a way into the caverns too
             and not ("cavern" in str(plan.get("source") or "").lower() and shut_in_by_enemies(s, cfg, memory))):
-        dangers = [x for x in _l(_d(s.get("deep")).get("dangers")) if isinstance(x, dict) and not x.get("caged")]
-        step = {"type": "cistern_step", "prefs": {"freezes": True, "cavern_danger": any(
-            "cavern" in str(x.get("layer") or "").lower() for x in dangers)}}
-        if cfg["cistern_tunnel_max"] != 30:
-            step["tunnel"] = int(cfg["cistern_tunnel_max"])
-        if "far_reach" in _far_args(cfg):
-            step["far_reach"] = _far_args(cfg)["far_reach"]
-        from planner_wells_caverns import brook_arg
-        step.update(brook_arg(cfg))
-        proposals[:] = [p for p in proposals if not (p.rule == "cistern" and _d(p.action).get("type") == "cistern_step"
-                                                     and not any(k in p.action for k in ("shut", "retire", "relink")))]
-        proposals.append(Proposal("winter_water", step,
-                                  f"{need}, and {why_not}: dig a 5x5 cistern at elevation {plan.get('elevation')}, "
-                                  f"filled from the {plan.get('source')} while it is liquid, through a "
-                                  f"{plan.get('tunnel')}-tile tunnel and a floodgate, a well over it", pri))
+        _survey_cistern(s, cfg, proposals, plan, f"{need}, and {why_not}", pri)
         return
     cw = (f"no cistern site: {plan.get('why')}" if plan.get("none") else
           "no cistern plan yet (the water survey)" if not plan else "the cistern waits (water works off, a threat near, or one already planned)")

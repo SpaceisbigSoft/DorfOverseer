@@ -28,7 +28,8 @@ def brook_arg(cfg: dict) -> dict:
     """(0.111) What the cistern's searches get: the survey's own tile of a brook looked at too (it is one tile wide, and
     their samples take every second). Off as shipped: the field is not sent and the bridge stands on no."""
     from util import conf_soft
-    return {"brook": True} if conf_soft(cfg, "water_brook_on") is True else {}
+    return {**({"brook": True} if conf_soft(cfg, "water_brook_on") is True else {}),
+            **({"pool": True} if conf_soft(cfg, "water_pool_cistern_on") is True else {})}   # (0.118) a pool under 100 tiles
 
 # (0.105.33 B4) the wells' own settings (merged into PLANNER_CONFIG, as planner_threats does)
 WELLS_CONFIG = {

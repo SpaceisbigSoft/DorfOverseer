@@ -552,7 +552,9 @@ function rescue_close_due(p, cits)
             end
             return nil
         end
-        if (tonumber(h.fails) or 0) >= DOOR_TRIES then return nil end
+        -- (0.118) refused DOOR_TRIES times: asked again a week later, not left open for good
+        if (tonumber(h.fails) or 0) >= DOOR_TRIES and tonumber(h.tried) and now_tick() - h.tried < 7 * DAY
+            and now_tick() >= h.tried then return nil end
     end
     local t = builder().tile_info(top.x, top.y, top.z)
     if not t or t.building or t.designated then return nil end
@@ -579,7 +581,7 @@ function rescue_close(p, cits, dry_run)
     local ok, st = pcall(B.quickfort_apply, 'build', {{x = 0, y = 0, text = 'H'}}, top.z, top.x, top.y)
     local fails = type(p.rescue.hatch) == 'table' and tonumber(p.rescue.hatch.fails) or 0
     if not ok or B.stat(st, 'build_designated') ~= 1 then
-        p.rescue.hatch = {x = top.x, y = top.y, z = top.z, fails = fails + 1}
+        p.rescue.hatch = {x = top.x, y = top.y, z = top.z, fails = fails + 1, tried = now_tick()}
         return {stage = 'refused', error = ('the game would not place a hatch over the rescue stair at x%d y%d')
             :format(top.x, top.y)}
     end
@@ -671,7 +673,8 @@ function door_blocked(o, cits, data)
                 -- the stair column's top step is beyond a gallery's door too
                 local g = geom(p)
                 for _, c in ipairs(cits) do
-                    if c.x == g.lid.x and c.y == g.lid.y and c.z == g.lid.z then return c.name end
+                    if c.x == g.lid.x and c.y == g.lid.y and c.z == g.lid.z
+                        or c.x == g.x and c.y == g.y and c.z == g.top then return c.name end      -- (0.118) on the well's own tile too
                 end
             end
             return first_name(below_rows(p, cits, opts))
@@ -691,6 +694,11 @@ function door_seal_skip(o, data)
         local d = is_cavern_well(p) and type(p.fort_door) == 'table' and p.fort_door or nil
         if d and d.x == o.x and d.y == o.y and d.z == o.z then
             if d.kind ~= 'door' or p.phase == 'cancelled' then return nil end
+            -- (0.118) a rescue stair with no built hatch is a way round the shaft's gate: the door is shut
+            local top = rescue_top(p)
+            local lid = top and building_on(top.x, top.y, top.z)
+            local tt = top and builder().tile_info(top.x, top.y, top.z)
+            if tt and (tt.shape == 'STAIR_DOWN' or tt.shape == 'STAIR_UPDOWN') and not (lid and lid.type == 'Hatch' and lid.built) then return nil end
             local okg, g = pcall(builder().shaft_gate_state, p)
             local st = okg and type(g) == 'table' and g.state or nil
             if st == 'open' or st == 'closed' or st == 'pulling' then
@@ -725,6 +733,9 @@ function watch_once(data, cits)
     local B = builder()
     local own = data == nil          -- loaded here: saved here too
     data = data or B.load_projects()
+    -- (0.118) in the column: residents and the insane too (as column_block), and nobody known when they could not
+    -- be read: then no level is dug on, no held job let go
+    local folk = cits or everybody()
     cits = cits or citizens()
     local now = now_tick()
     local res = {changed = false, suspended = 0, released = 0, advanced = 0, logged = 0, wells = 0}
@@ -771,8 +782,8 @@ function watch_once(data, cits)
                 by_col[g.x .. ',' .. g.y] = {p = p, g = g}
                 -- the next level of a bottom-up shaft, nobody in the column
                 local nz = type(p.up) == 'table' and type(p.up.zs) == 'table' and p.up.zs[1] or nil
-                if nz then
-                    local busy = first_name(below_rows(p, cits, {upto = nz}))
+                if nz and folk then
+                    local busy = first_name(below_rows(p, folk, {upto = nz}))
                     local okv, stage, z = pcall(B.well_up_advance, p, false, busy)
                     if okv and stage == 'designated' then
                         res.advanced, res.changed = res.advanced + 1, true
@@ -812,7 +823,7 @@ function watch_once(data, cits)
             local w = by_col[j.x .. ',' .. j.y]
             local busy
             if w then
-                for _, c in ipairs(cits) do
+                for _, c in ipairs(folk or cits) do
                     if c.x == w.g.x and c.y == w.g.y and c.z <= j.z and c.z >= w.g.hz - 1 then busy = c break end
                 end
             end
@@ -824,13 +835,14 @@ function watch_once(data, cits)
                     log('suspended', ('cavern well %d: the dig at z%d held while %s stands in the shaft\'s column (z%d)')
                         :format(w.p.id, j.z, tostring(busy.name), busy.z), {project_id = w.p.id, unit = busy.id})
                 end
-            elseif not busy and j.suspended and mine(j, w) then
+            elseif not busy and folk and j.suspended and mine(j, w) then
                 if set_suspended(j, false) then
                     STATE.suspended[j.id] = nil
                     if w then mark(w, j, false) end
                     res.released = res.released + 1
                 end
             elseif not j.suspended and w then
+                STATE.suspended[j.id] = nil
                 mark(w, j, false)          -- let go by someone else: no longer the guard's
             end
         end

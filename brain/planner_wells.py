@@ -207,7 +207,7 @@ def _well_rule(s: dict, memory, traits: dict, cfg: dict, proposals: list, notes:
         notes.append(f"the game refused the last well over its hole ({memory.well_failure[:100]}): "
                      f"tried again after {days} days, on another spot (or to the cavern)")
     # no ordinary spot: the AI decides whether a well into a cavern is worth it
-    if memory.well_failure and not cavern_failure and len(open_) < limit:
+    if memory.well_failure and not cavern_failure and (len(open_) < limit or need_slots_free(s)):
         need = cavern_well_need(s, cfg, patients) or (f"{parched} parched dwarves need water" if parched else "") or dry
         safe = cavern_well_safe(s, cfg, urgent)
         if safe is True and shaft_danger:
@@ -228,7 +228,7 @@ def _well_rule(s: dict, memory, traits: dict, cfg: dict, proposals: list, notes:
     elif cavern_failure:
         notes.append(f"no cavern well either: {cavern_failure}")
     say_failure(False)
-    if len(open_) >= limit:
+    if len(open_) >= limit and not need_slots_free(s):      # (0.118) as another well's: the needs' own place
         notes.append("no well yet: waiting for a free building slot")
         return
     action = {"type": "place_well"}

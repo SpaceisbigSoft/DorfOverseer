@@ -104,7 +104,7 @@ function far_reach_of(a, brook)
         B.CISTERN_FAR_REACH = r
         B.SHORE_FAR_REACH = r
         -- (0.111) a brook one tile wide a source too; (0.114 review) not sent = off: it stayed on till the game was closed
-        if brook then B.CISTERN_RIVER_GOAL = a.brook == true end
+        if brook then B.CISTERN_RIVER_GOAL, B.CISTERN_POOL = a.brook == true, a.pool == true end      -- (0.118) pool: a small surface pool too
     end)
 end
 

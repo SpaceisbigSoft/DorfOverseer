@@ -629,15 +629,14 @@ function open_way(uid, dry_run, max_dig)
     -- fort must not reach the outside past a gate, a cavern or a danger,
     -- unless the dwarf's own side already does (then nothing new is opened)
     local far = {x = r.to.x, y = r.to.y, z = p.z}
+    -- (0.118) both ends asked: a dwarf outside a sealed fort had its wall opened to them
     local exposed, ecap = exposure(far, T, dangers, prot)
-    if exposed then
-        local own, ocap = exposure(p, T, dangers, prot)
-        if ecap or not own or ocap then
-            return {ok = false, rejected = true, exposed = exposed,
-                    error = ('opened, the way would join the fort to %s'):format(exposed)}
-        end
-        out.exposed_already = own
+    local own, ocap = exposure(p, T, dangers, prot)
+    if ecap or ocap or (exposed and true or false) ~= (own and true or false) then
+        return {ok = false, rejected = true, exposed = exposed or own or true,
+                error = ('opened, the way would join the fort to %s'):format(tostring(exposed or own or 'ground that could not be looked over'))}
     end
+    out.exposed_already = own
     local steps = {}
     for i, s in ipairs(r.steps) do
         if i <= 8 then table.insert(steps, ('%s x%d y%d'):format(s.kind, s.x, s.y)) end

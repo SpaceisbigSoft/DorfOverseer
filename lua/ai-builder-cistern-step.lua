@@ -429,6 +429,10 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             return cistern_close_gaps(d, p, gaps, dry_run, save_cistern)
         end
         if not dry_run and (d.sealing or d.unsealed_why) then d.sealing, d.unsealed_why = nil, nil; save_cistern(d) end
+        if type(p.shaft) ~= 'table' then      -- (0.118) no diagonal breaks the pressure here: looked at once more
+            local safe, unsafe = water_body_safe(p.water.x, p.water.y, zi)
+            if not safe then return wait(unsafe .. ': the plug waits') end
+        end
         if dry_run then return {ok = true, dry_run = true, stage = 'plug'} end
         if zi == z then
             forbid_items_on(inside, z)
