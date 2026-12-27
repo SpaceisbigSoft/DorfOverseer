@@ -753,6 +753,9 @@ end
 -- clicked blind) and the Needs you comes back.
 OPEN_TRIES_PER_VISIT = 3
 OPEN_RETRY_TICKS = 600
+-- (0.118d) 27 Dec, three games: 12 of 24 openings came to nothing, 3 in a row at the Deep mine's elves, who left untraded. The one text
+-- kept was the map's and the camera's caption, no "Trade Depot": the sheet was not on the screen yet. Looked at again till it is.
+OPEN_LOOK_FRAMES, OPEN_LOOKS = 6, 12
 SEARCH_NOT_BEFORE = {depot = true, goods = true, agreement = true, agreements = true}
 TRIES = TRIES or {}
 UNREADABLE = UNREADABLE or nil
@@ -822,6 +825,12 @@ local function sheet_sample(rows)
     return out
 end
 
+-- Pure: does the text read hold the depot's sheet (its title)?
+function sheet_drawn(rows)
+    for _, r in ipairs(rows or {}) do if r:lower():find('trade depot', 1, true) then return true end end
+    return false
+end
+
 function open_screen(dry_run, txt)
     local trade = trade_screen()
     if trade.open then return {ok = true, open = true, note = 'already open'} end
@@ -883,7 +892,9 @@ function open_screen(dry_run, txt)
     local x, y
     if b then x, y = button_at(b) end
     OPEN_CLICKED_AT, OPENED_FOR = os.time(), nil
-    dfhack.timeout(3, 'frames', function()
+    local looks, shut, look = 0, nil, nil
+    look = function()
+        looks = looks + 1
         -- (0.105.47 review) a guess clicked only where the sheet reads "Trade"
         -- (0.105.48, K3) the AI halted since the sheet opened: no click, the sheet shut
         local okh, halted = pcall(function() return reqscript('ai-status').is_halted() end)
@@ -924,10 +935,15 @@ function open_screen(dry_run, txt)
         if not b then
             local spot, found, rows, n = find_depot_trade()
             sample = sheet_sample(rows)
+            if not spot and looks < OPEN_LOOKS and (found == 'blank' or found == 'none' and not sheet_drawn(rows)) then
+                if not vs.open and not shut then shut, vs.open = true, true end      -- shut meanwhile (its id still the depot's): up again, once
+                dfhack.timeout(OPEN_LOOK_FRAMES, 'frames', look)
+                return
+            end
             if not spot then
                 close_sheet()
                 if found == 'unreadable' then UNREADABLE = true end
-                LAST_OPEN = {clicked = false, search = found, sheet = sample, guess_refused = refused,
+                LAST_OPEN = {clicked = false, search = found, sheet = sample, guess_refused = refused, looks = looks, shut = shut,
                              error = found == 'unreadable' and 'the depot sheet\'s text can\'t be read: not clicked blind'
                                      or found == 'blank' and 'the depot\'s sheet showed no text yet'
                                      or 'no Trade button found on the depot\'s sheet'}
@@ -939,7 +955,7 @@ function open_screen(dry_run, txt)
         end
         local okc, err = pcall(click, x, y)
         LAST_OPEN = {clicked = okc, error = not okc and tostring(err) or nil, opened = trade.open,
-                     guessed = (how == 'guess') or nil, how = how, at = {x, y}, sheet = sample}
+                     guessed = (how == 'guess') or nil, how = how, at = {x, y}, sheet = sample, looks = looks}
         if trade.open then
             OPENED_FOR = screen_key(trade)
             close_sheet()
@@ -969,7 +985,8 @@ function open_screen(dry_run, txt)
                 if LAST_OPEN then LAST_OPEN.guess_missed = (how == 'guess') or nil; LAST_OPEN.missed = true end
             end)
         end
-    end)
+    end
+    dfhack.timeout(3, 'frames', look)
     return {ok = true, clicking = true, at = b and {x, y} or nil, guessed = (b and b.default) or nil,
             search = not b or nil}
 end
