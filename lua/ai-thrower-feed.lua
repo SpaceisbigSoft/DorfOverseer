@@ -89,29 +89,39 @@ local function lies(it, TH, ways)
     return p ~= nil and ways[TH.GAME.group(p)] == true, p
 end
 
--- the stack to keep for it: {id, free, range, d}, the best first by free, the range's, the nearest
-local function pick(b, TH, ways, taken)
-    local owner, best = {}, nil
+local function bolts(it, TH) return try(function() return it.subtype.id end) == TH.BOLTS end
+
+-- whose each listed stack is, and how many bolts he can spare. (0.118o) What a squad keeps for the fight is counted in the bolts it may
+-- fight with: those for practice alone are no part of it, and none of them is missed there
+local function owners(TH)
+    local owner = {}
     for _, sq in ipairs(TH.GAME.squads()) do
         local units = 0
         for _, a in ipairs(sq.ammo.ammunition) do
-            for _, id in ipairs(a.assigned) do
+            for _, id in ipairs(a.flags.use_combat and a.assigned or {}) do
                 local it = GAME.item(id)
-                if it then units = units + it:getStackSize() end
+                if it and bolts(it, TH) then units = units + it:getStackSize() end
             end
         end
         local spare = units - FIGHT * GAME.men(sq)
         for _, a in ipairs(sq.ammo.ammunition) do
             for _, id in ipairs(a.assigned) do
-                owner[id] = {spare = spare, range = a.flags.use_training == true, fetched = has(sq.ammo.ammo_items, id)}
+                owner[id] = {spare = a.flags.use_combat and spare or math.huge, range = a.flags.use_training == true,
+                             fetched = has(sq.ammo.ammo_items, id)}
             end
         end
     end
     for _, a in ipairs(TH.GAME.hunters()) do for _, id in ipairs(a.assigned) do owner[id] = {spare = -1} end end
+    return owner
+end
+local function spared(o, it) return not o or not o.fetched and o.spare >= it:getStackSize() end
+
+-- the stack to keep for it: {id, free, range, d}, the best first by free, the range's, the nearest
+local function pick(b, TH, ways, taken, owner)
+    local best = nil
     for _, it in ipairs(TH.GAME.ammo()) do
         local o = owner[it.id]
-        if try(function() return it.subtype.id end) == TH.BOLTS and not taken[it.id] and not it.flags.in_job
-                and (not o or not o.fetched and o.spare >= it:getStackSize()) then
+        if bolts(it, TH) and not taken[it.id] and not it.flags.in_job and spared(o, it) then
             local ok, p = lies(it, TH, ways)
             if ok then
                 local r = {id = it.id, rank = not o and 0 or o.range and 1 or 2,
@@ -146,16 +156,19 @@ function settle(on)
     for _, b in ipairs(GAME.engines()) do
         local k = tostring(b.id)
         if GAME.inside(b) < FILL then
-            local ways, h = TH.beside(b), was[k]
+            local ways, h, owner = TH.beside(b), was[k], owners(TH)
             local it = h and GAME.item(h.item)
-            if not it or not lies(it, TH, ways) then
-                local r = pick(b, TH, ways, taken)
+            -- (0.118o) DF listed it again, and now a hunter has it or its squad can't miss it: theirs (but one on a job already is waited for)
+            local free = it and spared(owner[h.item], it)
+            if not it or not lies(it, TH, ways) or not free and not it.flags.in_job then
+                local r = pick(b, TH, ways, taken, owner)
+                free = true
                 h = r and {item = r.id, at = t} or nil
                 if h then taken[h.item], changed = true, true end
             end
             if h then
                 now[k] = h
-                unclaim(h.item)
+                if free then unclaim(h.item) end
             end
             local j = TH.load_job(b)
             if j and not j.flags.suspend and not TH.GAME.worker(j) then GAME.first(j) end
