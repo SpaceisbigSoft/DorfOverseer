@@ -120,7 +120,7 @@ def _note_choke(tr, f: dict) -> None:
         got["near"] = True
     got["unsafe"] = c.get("unsafe") or got["unsafe"]
     there = bool(c.get("hatch")) and c.get("hatch_for") == "fight" and (c.get("manned") or 0) > 0
-    if "resolved" not in tr.steps:
+    if "resolved" not in tr.steps or there and tr.steps["resolved"] == tr.now:      # (or came between two looks, and are there at its end)
         got["there"] = there                         # (0.117: at the last look before its end, not once upon a time)
     if there and got["manned"] is None:
         got["manned"] = tr.day()
