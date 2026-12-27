@@ -1103,7 +1103,10 @@ function vault_rescue()
                 local b = VAULT_DO.unit(id)
                 if b and not dfhack.units.isDead(b) and vault_at(b, v) and not vault_move(b, v, t) then out = false end
             end
-            if gone and not v.removing and select(2, pcall(VAULT_DO.remove, {x = v.door.x, y = v.door.y, z = v.z})) == true then v.phase, v.removing = 'open', t end
+            if gone and not v.removing then
+                if select(2, pcall(VAULT_DO.remove, {x = v.door.x, y = v.door.y, z = v.z})) == true then v.phase, v.removing = 'open', t
+                elseif shape_at(v.door.x, v.door.y, v.z) == 'WALL' then out = false end      -- (0.118) his record stays till his wall is to come down
+            end
             if out then d.inside[uid], n = nil, n + 1 end
             dirty = true
         end
