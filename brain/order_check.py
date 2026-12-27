@@ -330,7 +330,7 @@ def order_feasible(recipe, s: dict, action: dict | None = None, cfg: dict = PLAN
         magma = FUEL_SHOPS.get(shop or "")
         has_magma = magma and int({**_d(b.get("workshops")), **_d(b.get("furnaces"))}.get(magma) or 0) > 0
         fuel = _fuel(s)
-        if not has_magma and fuel is not None and fuel <= 0:
+        if not has_magma and (known or not magma) and fuel is not None and fuel <= 0:      # (0.118) unread is not "no magma"
             return {"ok": False, "missing": "fuel", "what": "no charcoal or coke (and no magma workshop of its kind)"}
     if n["labour"]:
         h = _holders(n["labour"], s)
