@@ -512,11 +512,11 @@ local function let_out(uid, c, u, t, dry, memo)
 end
 
 -- false (0.118): a door of it would not be unlocked: he stays on record, fed, and it is tried again
-local function free(uid, c, u, dry)
+local function free(uid, c, u, dry, gone)      -- gone: he is out of it already; the door is its other holder's, burrow and piles go
     if dry then return end
     if c.kind == 'vault' then if u then pcall(function() reqscript('ai-lurkers').wall_out(u) end) end return end      -- (0.112)
     c.unlock_error = set_doors(c, false)
-    if c.unlock_error then return false end
+    if c.unlock_error and not gone then return false end
     pcall(function()
         local b = burrow_named(CELL_PREFIX .. uid, false)
         if b then

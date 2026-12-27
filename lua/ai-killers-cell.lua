@@ -298,7 +298,7 @@ local function behind_rock(uid, u, d, t, dry, out)
         out.no_wall = tostring(ok and why or key):sub(1, 120)
         return false
     end
-    if c then free(uid, c, u, false) end                     -- (he stands behind his wall by now: a lock left keeps nobody in)
+    if c then free(uid, c, u, false, true) end               -- (he stands behind his wall by now: a lock left keeps nobody in)
     d.cells[uid] = {zone = key, kind = 'vault', tick = t, doors = {}, locked = true}
     pcall(keep_apart, u, nil, false)
     table.insert(out.locked, name_of(u))
