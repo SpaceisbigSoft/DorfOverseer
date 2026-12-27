@@ -38,6 +38,8 @@ CONFIG = {
     "orders_gate_days": 5,          # a meal stood so long at a kitchen whose skill gate keeps every free cook out
     "orders_gate_rest_days": 56,    # and the gate stays down so long
     "orders_gate_double_on": True,  # (0.114) twice as long each time it had to come down again, a year at most
+    "orders_pieces_keep_on": True,  # (0.118h) pieces the placed buildings wait for, their job only short of hands: not taken off
+    "orders_pieces_keep_days": 56,  # for so long: then the sweep ends it (planner_stuck, DEFAULT_DAYS order)
     "orders_rest_on": True,         # (0.113) taken off with little made: a rest before it is ordered again
     "orders_rest_days": 7,
     "orders_rest_most": 56,
@@ -121,6 +123,23 @@ def cause_of(o: dict, s: dict, cfg: dict, memory=None) -> tuple:
         return "hands", (f"its job waited at the bench, {j['holders']} dwarves have the labour and none came" if j.get("holders")
                          else "its job waited at the bench and nobody came")
     return "material", "no job came of it: the game found no material or no bench with room"
+
+
+def pieces_wait(k, what: str, days: int, s: dict, cfg: dict, memory=None) -> bool:
+    """(0.118h) An order that is not cancelled as stuck: placed buildings wait for its pieces, its job lies ready at the bench
+    and only hands are short. Hermit hold, 27 Dec, 251: one mason's bench, 12 to 28 jobs; doors and cabinets were cancelled
+    on days 446 and 450 (the door's job had been put first the day before) and not ordered again for 29 days, a level of
+    seven rooms stood 142 days without them. A cancel brings no hands, and another order takes the same place in the queue."""
+    if _d(cfg).get("orders_pieces_keep_on", CONFIG["orders_pieces_keep_on"]) is False or not on(cfg):
+        return False
+    if days >= int(_d(cfg).get("orders_pieces_keep_days", CONFIG["orders_pieces_keep_days"])):
+        return False
+    from planner_building_stores import PLANNED_RECIPES, planned_wants
+    if not any(n and (what.endswith("_" + {"box": "chest"}.get(t, t).replace(" ", "_")) or what in PLANNED_RECIPES.get(t, ("", ()))[1])
+               for t, n in planned_wants(s).items()):
+        return False
+    o = next((o for o in _l(s.get("orders")) if isinstance(o, dict) and str(o.get("id")) == str(k)), None)
+    return o is not None and cause_of(o, s, cfg, memory)[0] == "hands"
 
 
 def _rows(s: dict) -> dict:

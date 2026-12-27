@@ -279,7 +279,9 @@ def _stack_at(r: dict) -> str:
     """Where a stack was, with DF's rot counter and its flags (lua/ai-meal-stacks.lua)."""
     at = f" at ({r.get('x')}, {r.get('y')}, {r.get('z')})" if r.get("x") is not None else ""
     return (f"{game_text(str(r.get('place') or 'nowhere known'), 60)}{at}, rot {_int(r.get('rot'))}"
-            + (f", {game_text(str(r['flags']), 80)}" if r.get("flags") else ""))
+            + (f", {game_text(str(r['flags']), 80)}" if r.get("flags") else "")
+            + (f", there for {_int(r['here'])} day(s)" if r.get("here") is not None else "")          # (0.118h)
+            + (f", before that: {game_text(str(r['prior']), 60)}" if r.get("prior") else ""))
 
 
 def stacks_words(s: dict, seen: dict) -> str:

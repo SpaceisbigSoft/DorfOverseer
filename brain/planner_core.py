@@ -354,6 +354,8 @@ def _stuck_again_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
             continue
         if supply_order_kept(s, what, cfg):   # (r1g8) drink and meals in a pinch stay
             continue
+        if __import__("planner_order_life").pieces_wait(k, what, days, s, cfg, memory):       # (0.118h) hands are short, not the order
+            continue
         try:
             oid = int(k)
         except ValueError:

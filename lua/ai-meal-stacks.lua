@@ -5,6 +5,7 @@
 --   look()   one reading (ai-food-store's report, once a day): the stacks of MIN servings or more. A stack that was sound at the
 --            last look and is now no more, or bears a flag that takes it off the books, is told for TOLD days:
 --            {{id, n, days (since first seen), was, now, ago (days since the last look), tick}}; nil: none
+--       was.here   days it had lain there, was.prior: the place before that (nil: it was first seen there)
 --       was, now   {place, x, y, z, rot (DF's rot counter), flags = 'in_job ...', n}; now = nil: the game has no such item any more
 -- Reads only. Kept in memory: a reload begins anew (nothing is told of what went meanwhile).
 --@ module = true
@@ -59,7 +60,15 @@ function look()
         if k >= STACKS_MAX then break end
         if it:getStackSize() >= MIN then
             local r, off = row_of(it)
-            if not off then k = k + 1; now[it.id] = r; r.from = SEEN[it.id] and SEEN[it.id].from or t end
+            if not off then
+                k = k + 1; now[it.id] = r
+                local e = SEEN[it.id]
+                r.from = e and e.from or t
+                -- (0.118h) since when it lies here, and where it lay before: of 38 stacks that rotted in the kitchens of 27 Dec 33
+                -- were 20 to 165 days old, and one left there rots in 16 to 18
+                if e and e.place == r.place and e.x == r.x and e.y == r.y and e.z == r.z then r.here, r.prior = e.here, e.prior
+                else r.here, r.prior = t, e and e.place or nil end
+            end
         end
     end
     for id, was in pairs(SEEN) do
@@ -70,7 +79,8 @@ function look()
             -- (a stack eaten down to a few is still there and sound; one past STACKS_MAX too)
             if not it or off then
                 table.insert(GONE, {id = id, n = was.n, days = (t - was.from) // DAY, ago = (t - LAST) // DAY, tick = t, now = r,
-                                    was = {n = was.n, place = was.place, x = was.x, y = was.y, z = was.z, flags = was.flags, rot = was.rot}})
+                                    was = {n = was.n, place = was.place, x = was.x, y = was.y, z = was.z, flags = was.flags, rot = was.rot,
+                                           here = (LAST - was.here) // DAY, prior = was.prior}})
             end
         end
     end
