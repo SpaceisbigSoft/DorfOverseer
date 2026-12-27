@@ -491,6 +491,7 @@ function step(kind, opts)
                 wk.hatch_free = true
                 save()
             end
+            if link_pending(wk.lever_id) and not dry then pcall(function() reqscript('ai-feat-donow').lever_work(wk.lever_id) end) end      -- (0.118: an older bridge's too)
             if link_pending(wk.lever_id) or dry then return wait('the lever is being linked to the floodgate') end
             wk.relinks = (wk.relinks or 0) + 1
             if wk.relinks > 3 then return hold('the lever\'s link to the floodgate was lost 3 times: the AI retires it') end

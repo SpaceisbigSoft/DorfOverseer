@@ -133,6 +133,7 @@ function pull(lever_id, instant)
     if not instant and lever_pull_pending(lever_id) then
         -- (0.115) a job from before a load: its bridge looked at from now on (ai-span-safe)
         if okg and type(G) == 'table' and G.bridge_pull_sent then pcall(G.bridge_pull_sent, lever_id) end
+        pcall(function() reqscript('ai-feat-donow').lever_work(lever_id) end)
         return true, 'a dwarf is already on the way to pull it', true
     end
     -- (0.115) a lever that works a bridge: the gates' one look (ai-gates-watch bridge_pull_hold). A flood being shut off
@@ -151,6 +152,7 @@ function pull(lever_id, instant)
     end
     local out, rv = dfhack.run_command_silent(table.unpack(args))
     if rv == CR_OK and okg and type(G) == 'table' and G.bridge_pull_sent then pcall(G.bridge_pull_sent, lever_id) end
+    if rv == CR_OK and not instant then pcall(function() reqscript('ai-feat-donow').lever_work(lever_id) end) end      -- (0.118) before other work
     return rv == CR_OK, tostring(out or '')
 end
 

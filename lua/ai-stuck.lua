@@ -475,6 +475,7 @@ function reset(a, dry_run)
                                 :format(id, tostring(okr and out or rv):sub(1, 80))}
         end
         if G then G.bridge_pull_sent(id) end
+        pcall(function() reqscript('ai-feat-donow').lever_work(id) end)      -- (0.118) the new job is as urgent as the old
         pcall(function()
             local now, d = pull_jobs(b)[1], AGAIN()
             for k in pairs(d) do if not df.building.find(tonumber(k) or -1) then d[k] = nil end end
