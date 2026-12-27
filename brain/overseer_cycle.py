@@ -151,7 +151,7 @@ def _outcomes_step(state: dict, memory, key: str) -> None:
             journal({"kind": "calibration", "fort": key, "date": state["date"], **back})
 
 
-REVIEW_WAITED: dict = {}     # (0.118) fort key -> its last daily cycle put the strategist off for danger's answers
+REVIEW_WAITED: dict = {}     # (0.118) fort key -> the rules whose answers to danger the strategist was put off for, day after day
 MODE_READ: dict = {}     # (0.107.4) fort key -> the mode its settings last said
 
 
@@ -434,11 +434,11 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                 say(f"Season: no scripted choice ({type(e).__name__}: {e})")
         # (0.107.4) not between the days: the plan waits for the strategist's answer (minutes),
         # and only danger's answers go then; the day's own cycle asks it
-        # (0.118) nor before an answer to danger that is ready now: it goes first, and the next cycle asks (one wait at most)
-        first_ = bool(backend is not None and not REVIEW_WAITED.get(key)
-                      and any(p.priority <= 0 and p.rule in EMERGENCY for p in proposals))
+        # (0.118) nor before an answer to danger that is ready now: it goes first, and the next cycle asks (one wait at most for each rule)
+        ready_, waited_ = {p.rule for p in proposals if p.priority <= 0 and p.rule in EMERGENCY}, REVIEW_WAITED.get(key) or set()
+        first_ = bool(backend is not None and ready_ - waited_)
         if backend is not None and not state.get("urgent_pace"):
-            REVIEW_WAITED[key] = first_
+            REVIEW_WAITED[key] = waited_ | ready_ if first_ else set()
         if backend is not None and not fallen_now and not state.get("urgent_pace") and not first_:
             def _review():
                 outcome = maybe_review(state, memory, bank, backend, bridge.version or {}, notes, proposals=proposals)
