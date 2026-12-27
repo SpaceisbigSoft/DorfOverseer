@@ -112,7 +112,8 @@ function step(opts)
         end)
         if pending then
             if not dry then pcall(function() reqscript('ai-feat-donow').lever_work(lever.id) end) end      -- (0.118: a link asked for by an older bridge too)
-            return wait('the lever is being linked')
+            local okl, look = pcall(function() return reqscript('ai-feat-donow').lever_look(lever.id) end)
+            return wait('the lever is being linked', {lever_job = okl and look or nil})
         end
         if dry then return wait('its lever wants a link') end
         local r = reqscript('ai-gates').link_lever(lever.id, gate.id, false)

@@ -34,7 +34,10 @@ function step(kind, opts)
     local wk = st.works[id]
     local dry = opts.dry_run == true
     local function save() if not dry then st.works[id] = wk; save_state(st) end end
-    local function wait(why) return {ok = false, rejected = true, waiting = true, stage = wk.stage, error = why} end
+    local function wait(why, lever)         -- (0.118) lever: what its job waits for, in the answer
+        local okl, look = pcall(function() return lever and reqscript('ai-feat-donow').lever_look(lever) or nil end)
+        return {ok = false, rejected = true, waiting = true, stage = wk.stage, error = why, lever_job = okl and look or nil}
+    end
     local function advance(stage, extra)
         if not dry then wk.stage = stage; wk.since = now(); save() end
         local out = {ok = true, kind = kind, stage = stage, dry_run = dry or nil}
@@ -492,7 +495,7 @@ function step(kind, opts)
                 save()
             end
             if link_pending(wk.lever_id) and not dry then pcall(function() reqscript('ai-feat-donow').lever_work(wk.lever_id) end) end      -- (0.118: an older bridge's too)
-            if link_pending(wk.lever_id) or dry then return wait('the lever is being linked to the floodgate') end
+            if link_pending(wk.lever_id) or dry then return wait('the lever is being linked to the floodgate', wk.lever_id) end
             wk.relinks = (wk.relinks or 0) + 1
             if wk.relinks > 3 then return hold('the lever\'s link to the floodgate was lost 3 times: the AI retires it') end
             local r = link(wk.lever_id, wk.gate_id, p.kind == 'magma' and mechanism_safe or nil)
@@ -551,7 +554,7 @@ function step(kind, opts)
                 pull(wk.lever_id, false)
             end
             save()
-            return wait(('the gate is being proven before the breach: it is %s, its lever is pulled'):format(g.closed and 'shut' or 'open'))
+            return wait(('the gate is being proven before the breach: it is %s, its lever is pulled'):format(g.closed and 'shut' or 'open'), wk.lever_id)
         end
         -- the plug: dug with the gate shut, after the path is walked again
         if not dug(T(p.plug.x, p.plug.y, p.plug.z), p.plug.text) then
@@ -661,7 +664,7 @@ function step(kind, opts)
                 return wait('the gate is opened')
             end
             if (not wk.opened_at or now() - wk.opened_at > 2 * DAY) and not dry then pull(wk.lever_id, false) wk.opened_at = now() save() end
-            return wait('a dwarf is on the way to open the floodgate')
+            return wait('a dwarf is on the way to open the floodgate', wk.lever_id)
         end
         if not dry and not wk.opened_once then wk.opened_once = true; wk.test_from = now(); save() end
         local t = p.test

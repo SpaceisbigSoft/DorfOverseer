@@ -102,4 +102,22 @@ def _():
     assert rank["gates"] < rank["levers"] < rank["guard"] < rank["orders"], rank
 
 
+
+@lua_test("a work's wait says of its lever's job: taken or not, first or not, how many can walk to the lever and to what is linked")
+def _():
+    lua, G, D, E = fort()
+    assert D.lever_look(7) is None
+    lua.execute('''local D, E = ...
+        E.link_lever(7, 8, false)
+        local j = E.lever.jobs[1]
+        j.posting_index = -1
+        j.general_refs = {{getType = function() return 2 end, getBuilding = function() return {centerx = 20, centery = 20, z = 5} end}}
+        D.dfhack = {maps = {getWalkableGroup = function(p) return p.z == 5 and 4 or p.x == 3 and 1 or 0 end}}
+        D.reqscript('ai-util').citizens = function() return {{pos = {x = 3, y = 1, z = 9}}, {pos = {x = 3, y = 2, z = 9}}} end''', D, E)
+    r = D.lever_look(7)
+    assert (r.kind, r.taken, r.first, r.posted, r.reach, r.target, r.of) == ("link", False, True, False, 2, 0, 2), dict(r)
+    W = (ROOT / "lua" / "ai-waterworks-steps.lua").read_text(encoding="utf-8")
+    assert W.count("wk.lever_id)\n") >= 2 and "lever_job" in W
+
+
 finish()
