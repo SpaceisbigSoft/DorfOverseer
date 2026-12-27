@@ -101,6 +101,10 @@ python "$slot\brain\scenario_bench.py" ground --slot-dir $slot --game-dir 'D:\DF
 python "$slot\brain\scenario_bench.py" ground --slot-dir $slot --game-dir 'D:\DF-Bench' --save $save --out "$out\ground.json" --armies 8 --minutes 480
 ```
 
+(0.118h) Only foes are asked: goblins, then who is at war with the fort in the save. The night of 27 Dec asked fort B's three
+human neighbours too, at peace till the staging declared the war: 12 parleys, 2 never came, 5 fights in 193 minutes. With the
+goblins alone eight fights take about 200 (6 to 10 minutes an army, 17 the season after it).
+
 A line is `held` (nobody got in), `breached` (somebody did, and the fort dealt with it) or `fail`. `parley`, `raid`,
 `no army` and `void` do not count: the next army is asked for at once. `void` too when it cannot be known: a citizen's
 fate not read, days without facts, the inside not read, the army gone after the load, a stay of under half a day.

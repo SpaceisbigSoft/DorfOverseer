@@ -22,6 +22,10 @@ The ground passes with `--armies` lines that count and no fail. A fort with half
 down under 60 people is still sent armies (MIN_CITIZENS); ambushers still in hiding are taken off before the next; a
 civilisation that failed to send is asked again after one that came, and all of them once more a season later; a variant
 void twice gives way to the plain one; a game that broke is opened again RELOADS_MAX times an army, not a night.
+
+(0.118h) Only the fort's foes are asked: goblins, and who is at war with it in the save (`foes`). The night of 27 Dec
+asked four civilisations in turn; the three human ones were at peace (relation NoContact, Peace) until the staging
+declared the war itself: 12 of their armies asked for a parley, 2 never came, 62 of 193 minutes and 15 of 20 turns gone.
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ CIVS_TRIES = 4
 SAME_VOID_MAX = 2               # a variant that gave no line so often together: the plain one
 ERRORS_MAX = 5                  # armies in a row that broke off by an error of the bench itself: the night ends
 COUNTS = ("held", "breached", "fail")
+AT_PEACE = ("Peace", "NoContact", "Alliance")   # (0.118h) DF's words for who is no enemy; a word not told is no peace
 
 
 def merge_how(a, b) -> dict:
@@ -66,6 +71,12 @@ def merge_how(a, b) -> dict:
 
 CREDIT = {"trap": "trap", "cage": "cage", "bridge": "under a bridge", "post": "from a post", "gate": "at a gate", "inside": "inside", "field": "in the field",
           "not_read": "place not read"}
+
+
+def foes(civs: list) -> list:
+    """(0.118h) Goblins first, then who is at war with the fort; those at peace only where nobody else can walk here."""
+    foe = [c for c in civs if c.get("race") == "GOBLIN" or c.get("relation") not in AT_PEACE]
+    return sorted(foe or civs, key=lambda c: c.get("race") != "GOBLIN")
 
 
 def credited(c) -> str:
@@ -289,7 +300,11 @@ class Ground(SL.Long):
             self.sleep(self.bench.POLL_S)
 
     def play(self) -> None:
-        civs = self.civs()
+        every = self.civs()
+        civs = foes(every)
+        if len(civs) < len(every):
+            self.log("Not asked, at peace with the fort (they come to talk): "
+                     + ", ".join(f"{c.get('name')} ({c.get('race')})" for c in every if c not in civs))
         had, none, turn, civ, rounds, voids = None, {}, 0, None, 1, {}
         while self.counted() < self.armies:
             if turn >= 2 * self.armies + 4:
