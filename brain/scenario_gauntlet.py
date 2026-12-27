@@ -107,7 +107,8 @@ def how_words(how) -> str:
         bits.append(f"{r.get('most')} of {r.get('of')} civilians in the refuge")
     def at(w):
         w = _d(w)
-        return f"{'outside' if w.get('out') else 'inside'} x{w.get('x')} y{w.get('y')} z{w.get('z')} ({w.get('job') or 'no job'})" if w else "not seen"
+        where = {True: "outside", False: "inside"}.get(w.get("out"), "in or out not read,")
+        return f"{where} x{w.get('x')} y{w.get('y')} z{w.get('z')} ({w.get('job') or 'no job'})" if w else "not seen"
     for x in (h.get("lost") if isinstance(h.get("lost"), list) else [])[:4]:      # (0.118g)
         bits.append(f"{x.get('id')} dead after {x.get('after')} ticks: at the alarm {at(x.get('alarm'))}, last {at(x.get('last'))}")
     ends = _d(h.get("ends"))

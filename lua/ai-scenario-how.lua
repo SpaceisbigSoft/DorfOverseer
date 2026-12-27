@@ -112,7 +112,8 @@ local function place_of(u, T, row)
     local p = u.pos
     row = row or {}
     row.x, row.y, row.z, row.job = p.x, p.y, p.z, try(function() return df.job_type[u.job.current_job.job_type] end)
-    row.out = T.outside and T.outside(p) == true or nil
+    row.out = nil
+    if T.outside then row.out = T.outside(p) end               -- (0.118o: false is inside, nil is not read)
     return row
 end
 local function watch_folk(r, here, up, t)
