@@ -17,6 +17,7 @@ LONG, NEAR, FAR, UP = 30, 12, 40, 4
 SECONDS, BEAT = 4, 50
 LEVELS = 6                      -- the busiest fort levels tried: the AI's own search for a cistern takes so many (CISTERN_LEVELS)
 TURN = TURN or 0               -- (0.118) the level the next asking begins with, when this one's time ran out
+FROM = FROM or nil             -- (0.118o) {z, r}: and how far out it had come there, or a level that takes longer than one asking is begun anew for ever
 TUNNEL, REACH = 40, 60          -- the search's: nothing further off is looked at (the caverns' lake, the real brook)
 ASKS_MAX = 600                  -- askings of the survey and its plan at most
 FULL = 7
@@ -94,13 +95,13 @@ function bed()
     -- such run of rock, ten levels further down there is more of it
     for n = 1, #levels do
         local zw = levels[(TURN + n - 1) % #levels + 1]
-        for r = NEAR, FAR, 2 do
+        for r = FROM and FROM.z == zw and FROM.r or NEAR, FAR, 2 do
             for up = 0, UP do
                 for off = -LONG, 0, 5 do
                     for _, d in ipairs({{r, off, 0, 1}, {-r, off, 0, 1}, {off, r, 1, 0}, {off, -r, 1, 0}}) do
                         looks = looks + 1
                         if os.clock() > till then
-                            TURN = (TURN + n - 1) % #levels
+                            TURN, FROM = (TURN + n - 1) % #levels, {z = zw, r = r}
                             return nil, ('no whole rock for a brook\'s bed among %d places looked at, down to level %d of %d: the time ran out'):format(looks, n, #levels)
                         end
                         local x, y, z = mx + d[1], my + d[2], zw + up
@@ -114,6 +115,7 @@ function bed()
             end
         end
     end
+    FROM = nil
     return nil, ('no whole rock for a brook\'s bed %d-%d tiles from the fort\'s middle, by none of its %d busiest levels (%s)'):format(NEAR, FAR, #levels, table.concat(levels, ', '))
 end
 
