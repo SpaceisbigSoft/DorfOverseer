@@ -616,7 +616,7 @@ end
 function watch_start()
     if watch_alive() then return false end
     CW_WATCH.on = true
-    CW_WATCH.timer = dfhack.timeout(WATCH_TICKS, 'ticks', watch_tick)
+    CW_WATCH.timer = dfhack.timeout(SOON_TICKS, 'ticks', watch_tick)      -- (0.118o) the first look soon: nobody knows yet what is near
     return true
 end
 
