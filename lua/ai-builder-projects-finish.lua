@@ -345,7 +345,11 @@ function yield_dig(pri)
     end
     for _, id in ipairs(ids) do
         local ok, r = pcall(prioritize_project, id, pri, false, true)
-        if ok and r.ok then table.insert(out, id) end
+        if ok and r.ok then
+            table.insert(out, id)
+            local p = find(load_projects(), id)      -- (0.118) and another level's hall that was raised with it
+            if p and type(hall_way_first) == 'function' then pcall(hall_way_first, p, pri, true) end
+        end
     end
     return out
 end

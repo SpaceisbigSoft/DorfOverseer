@@ -110,6 +110,11 @@ function floor_keep_boxes(params, stairs)
     return out
 end
 
+-- Half the width of a floor's run at its column u (n: its node's half): a neck's first column is its middle tile alone.
+local function hall_half(r, u, n)
+    return u <= n and n or (r.neck and u == n + 1) and 0 or 1
+end
+
 -- (0.117) The rock of a floor level's hall that is neither open nor marked any more, between the stair and the halls that
 -- hold a live room: {{x, y}} on the map, from the stair outward. A level cut short leaves its hall's marks to the levels
 -- behind it and follows them no more, and no level has another's hall in its own drawing: marks lost there (smoothed over,
@@ -156,8 +161,7 @@ function hall_lost(p, jobs)
         if live[r.id] then
             local n = r.node == 5 and 2 or 1
             for u = -n, n + (r.len or 0) do
-                -- (a neck's first column is its middle tile alone)
-                local w = u <= n and n or (r.neck and u == n + 1) and 0 or 1
+                local w = hall_half(r, u, n)
                 for v = -w, w do look(r, u, v) end
             end
         end
@@ -200,14 +204,17 @@ function hall_way(p, jobs)
         for _, r in ipairs(runs) do
             local n = r.node == 5 and 2 or 1
             for u = -n, need[r.id] and math.min(n + (r.len or 0), need[r.id]) or -n - 1 do
-                local w = u <= n and n or 1
+                local w = hall_half(r, u, n)
                 for v = -w, w do
                     local x, y = st.x + r.ox + u * r.dx - v * r.dy, st.y + r.oy + u * r.dy + v * r.dx
                     local k = x .. ',' .. y
                     if not seen[k] then
                         seen[k] = true
                         local t, j = tile_info(x, y, p.z), jobs[k .. ',' .. p.z]
-                        if t and t.shape == 'WALL' and not t.marked and (t.designated or dig_job(j)) then
+                        -- (a stair to be dug there is no hall: raised as one it would be dug as a floor)
+                        local plain = t and t.designated and (t.dig == nil or t.dig == 'Default')
+                            or t and not t.designated and dig_job(j) and df.job_type[j.job_type] == 'Dig'
+                        if plain and t.shape == 'WALL' and not t.marked then
                             table.insert(out, {x = math.tointeger(x), y = math.tointeger(y), job = dig_job(j) and j or nil})
                         end
                     end
@@ -220,11 +227,15 @@ function hall_way(p, jobs)
 end
 
 -- ...raised with the level that waits behind it: how many were. One a dwarf is at, or that is as soon already, is left alone.
-function hall_way_first(p, pri)
+-- back: put back to `pri` with that level instead (yield_dig), only what is sooner.
+function hall_way_first(p, pri, back)
     local at, cells = {}, {}
     for _, c in ipairs(hall_way(p, job_tiles(true))) do
         local okp, now = pcall(function() return reqscript('ai-feat-dig_crew').GAME.priority(c.x, c.y, p.z) end)
-        if not (okp and tonumber(now) and now <= pri) and not (c.job and not job_unheld(c.job)) then
+        now = okp and tonumber(now) or nil
+        local due
+        if back then due = now ~= nil and now < pri else due = not (now and now <= pri) end
+        if due and not (c.job and not job_unheld(c.job)) then
             at[c.x .. ',' .. c.y .. ',' .. p.z] = 'd'
             table.insert(cells, {x = c.x, y = c.y, text = 'd' .. pri})
         end
