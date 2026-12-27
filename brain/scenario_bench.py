@@ -371,6 +371,8 @@ class Slot:
             if pids is not None and at_port is not None or look == 5 or self.proc.poll() is not None:
                 break
             time.sleep(OURS_AGAIN_S)
+        if pids is None and at_port == self.proc.pid and self.proc.poll() is None:
+            pids = [self.proc.pid]               # (0.118) another place's game hangs unreadable: ours lives by its own handle and has the port
         if pids != [self.proc.pid] or at_port != self.proc.pid:
             raise Void(f"the game answering (process {at_port}; running: {pids}) is not the one this run started "
                        f"({self.proc.pid}): nothing is loaded or staged in it")
