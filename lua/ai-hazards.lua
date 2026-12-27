@@ -716,6 +716,18 @@ end
 FULL_SCAN_AT = FULL_SCAN_AT or nil      -- the tick of the last whole read of the blocks
 LIGHT = LIGHT or nil                    -- {tick, cave_ins, frost, heat}
 
+-- (0.118g) magma that belongs where it is, though it came after the first reading (the bench's own pool): never spilt
+function known_magma(tiles)
+    local d = load_state()
+    local m = d.magma
+    m.base = type(m.base) == 'table' and m.base or {}
+    for _, c in ipairs(tiles) do
+        local k = key(c.x, c.y, c.z)
+        m.base[k], m.tiles[k] = true, nil
+    end
+    save_state(d)
+end
+
 local function magma_part(st, t, cits, works, shops)
     local m = st.magma
     local own = own_magma_tiles(works, shops)

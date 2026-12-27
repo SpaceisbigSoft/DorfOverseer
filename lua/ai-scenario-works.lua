@@ -80,8 +80,20 @@ local function ground_for(W, k, x, y, z, high, outside)
 end
 
 -- f() with the pool on the map as the planner reads it, and what its survey would say of it; the real reads are back after
-local function on_paper(W, tiles, survey, magma, f)
+-- (0.118g) only: the pool's tiles by their keys, the one still water the planner may take: every other reads as salt (liquid all
+-- the same). Fort B has a pond of its own under its wells, eleven tiles of 2/7: both farm rooms of the ninth game were planned on
+-- it, z 167, the bench's pools at z 170 and 166 left full and untouched
+local function on_paper(W, tiles, survey, magma, f, only)
     local real, last = W.T, W.water_survey
+    local read = real
+    if only then
+        read = function(x, y, z)
+            local t = real(x, y, z)
+            if t and t.liquid and not t.magma and not only[key(x, y, z)] then t.salt = true end
+            return t
+        end
+        W.T = read
+    end
     if tiles then
         local pool = {}
         for _, c in ipairs(tiles) do
@@ -90,7 +102,7 @@ local function on_paper(W, tiles, survey, magma, f)
         end
         W.T = function(x, y, z)
             local v = pool[key(x, y, z)]
-            if not v then return real(x, y, z) end
+            if not v then return read(x, y, z) end
             local c = {}
             for a, b in pairs(v) do c[a] = b end
             return c
@@ -190,7 +202,8 @@ local function places(kind, k, high, mid, f, banks)
     elseif kind == 'magma' then for z = mid.low - 3, mid.low - 9, -2 do table.insert(levels, z) end
     else for z = mid.high, math.max(mid.low, mid.high - 3), -1 do table.insert(levels, z - 1) end end
     if kind == 'magma' and high == 1 and under_floors(W, k, mid, levels, f) then return end
-    for r = 6, 24, 3 do
+    -- (0.118g) a second and a third time a tile aside: three places of fort B had whole rock on the coarse net, none for the high pond
+    for aside = 0, kind == 'irrigation' and 2 or 0 do for r = 6 + aside, 24, 3 do
         for _, z in ipairs(levels) do
             for dx = -r, r, 3 do for dy = -r, r, (math.abs(dx) == r) and 3 or 2 * r do
                 local x, y = mid.x + dx, mid.y + dy
@@ -204,7 +217,7 @@ local function places(kind, k, high, mid, f, banks)
                 if f(x, y, z, survey) then return end
             end end
         end
-    end
+    end end
 end
 
 -- nil and why, or {tiles, survey, plan}
@@ -221,7 +234,14 @@ function find(kind, opts, high, power)
         local tiles = pool_tiles(k, x, y, z, deep, kind == 'moat', opts.banks)
         local dry = {dry_run = true}
         for a, b in pairs(opts) do dry[a] = b end
-        local r = on_paper(W, tiles, survey, kind == 'magma', function() return W.step(kind, dry) end)
+        local own
+        if kind == 'irrigation' then
+            own = {}
+            for _, c in ipairs(tiles) do own[key(c.x, c.y, c.z)] = true end
+        end
+        local r = on_paper(W, tiles, survey, kind == 'magma', function() return W.step(kind, dry) end, own)
+        local src = own and r.ok and r.plan and r.plan.src
+        if src and not own[key(src.x, src.y, src.z)] then r = {ok = false, error = 'the fort\'s own water would feed it, not the pool'} end
         if r.ok and r.plan and power then          -- (0.112) and its power on paper too
             local pr = on_paper(W, tiles, survey, false, function()
                 local pl, no = W.plan_power({plan = r.plan})
@@ -233,7 +253,7 @@ function find(kind, opts, high, power)
             dry.banks = nil
             if on_paper(W, tiles, survey, false, function() return W.step(kind, dry) end).ok then r = {ok = false, error = 'the bank the survey names will do there'} end
         end
-        if r.ok and r.plan then found = {tiles = tiles, survey = survey, plan = r.plan} return true end
+        if r.ok and r.plan then found = {tiles = tiles, survey = survey, plan = r.plan, own = own} return true end
         why = why or r.error
     end, opts.banks)
     if found then return found end
@@ -554,8 +574,11 @@ function stage(a, dry, T)
     if dry then return {ok = true, dry_run = true, kind = kind, spot = spot, dig = #at.plan.dig} end
     local ok, wet = fill(at.tiles, kind == 'magma')
     if not ok then return {ok = false, error = 'the pool does not read back as full'} end
+    -- (0.118g) the bench's magma is no spill: the hazards' rule saw 22 tiles "where no magma belongs", and shut the forge hall's gate
+    -- the moment its proof had opened it, for as long as the pool stood
+    if kind == 'magma' then pcall(function() reqscript('ai-hazards').known_magma(at.tiles) end) end
     -- (the pool is real now: only the survey's word for it is still ours)
-    local r = on_paper(W, nil, at.survey, false, function() return W.step(kind, opts) end)
+    local r = on_paper(W, nil, at.survey, false, function() return W.step(kind, opts) end, at.own)
     if not r.ok then return {ok = false, error = 'the pool is there, but the first step was refused: ' .. tostring(r.error):sub(1, 200)} end
     local n, short = 0, nil
     if a.parts ~= false then n, short = lay_parts(W, kind == 'pump' and 'pump' or a.job and 'job' or kind == 'magma') end
