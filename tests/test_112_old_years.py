@@ -102,6 +102,12 @@ def _():
     assert last["kinds"]["working"] <= 1.25 * first["kinds"]["working"] + 4000, (first["kinds"], last["kinds"])
     assert last["kinds"]["atlas"] <= 96_000 and last["kinds"]["chronicle"] <= 64_000, last["kinds"]
     grew = {k: v for k, v in play_forward.grown(rows).items() if k.split(".")[0] in ("working", "knowledge")}
+    # (0.118) the last 30 judged entries: full from the first years on, and their words (hall and squad names, drawn by the
+    # folder's name) are longer or shorter; in a folder named v118-long that read as growth
+    recent = grew.pop("knowledge.outcomes.recent", (0, 0))[1]
+    if recent:
+        grew.pop("knowledge.outcomes", None)
+    assert recent <= 30 * 600, recent
     assert not grew, grew
 
 
