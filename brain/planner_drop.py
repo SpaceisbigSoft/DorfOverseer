@@ -100,6 +100,8 @@ def build(s: dict, ctx, proposals: list, notes: list) -> None:
     if young_fort(s, cfg) or (ctx.citizens or 0) < int(_drop_c(cfg, "drop_min_citizens")):
         return
     if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
+        if state != "ready":
+            notes.append("the Drop's next step waits: enemies can reach the dwarves")
         return
     if state in ("none", "refused"):
         w = cavern_way(s) or {}

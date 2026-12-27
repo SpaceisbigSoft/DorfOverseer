@@ -90,6 +90,7 @@ import scenario_works  # noqa: E402
 import scenario_rules  # noqa: E402
 import scenario_ruler  # noqa: E402
 import scenario_hatch  # noqa: E402
+import scenario_caverns  # noqa: E402
 import scenario_scenes  # noqa: E402
 import scenario_thrower  # noqa: E402
 import scenario_waited  # noqa: E402
@@ -728,13 +729,15 @@ class Play:
                     none = no_place(f, when, gone)
                     if none:
                         raise Void(f"{none}: nothing was tested")
-                    if d.get("why") and d["why"] != getattr(self, "why_told", None) and gone >= getattr(self, "why_at", 0):
-                        self.why_told, self.why_at = d["why"], gone + 1       # (0.113) what it still lacks, day by day
-                        self.log(f"  day {gone:.1f}, {when['ready']} waits: {str(d['why'])[:300]}")
+                    lacks = scenario_caverns.waits_for(when["ready"], f)           # (0.118d) what is under it first
+                    why = lacks or d.get("why")
+                    if why and why != getattr(self, "why_told", None) and gone >= getattr(self, "why_at", 0):
+                        self.why_told, self.why_at = why, gone + 1       # (0.113) what it still lacks, day by day
+                        self.log(f"  day {gone:.1f}, {when['ready']} waits: {str(why)[:300]}")
                         if scenario_scenes.loads_words(d.get("loads")):
                             self.log(f"    {scenario_scenes.loads_words(d['loads'])}")
                     if gone > (min(when["days"], ELSEWHERE_DAYS) if at else when["days"]):
-                        told = [str(d[k]) for k in ("state", "stage", "why", "wait") if d.get(k)] or ["not read"]
+                        told = [lacks] if lacks else [str(d[k]) for k in ("state", "stage", "why", "wait") if d.get(k)] or ["not read"]
                         raise Void(f"the {when['ready']} was not ready in {when['days']} days ({', '.join(told)}): nothing was tested")
                 else:
                     ph, (a, b) = f.get("phase"), when["phase"]

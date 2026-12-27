@@ -58,6 +58,27 @@ def grouped(name: str) -> bool:
     return name in SCENARIOS
 
 
+def waits_for(key: str, f: dict) -> str:
+    """(0.118d) What a work over the cavern way waits for while it has no place of its own yet, "" for any other. The Drop's void of 27 Dec
+    said "(none)": the Drop was never begun, for the way under it never got its door."""
+    d = f.get(key) if isinstance(f, dict) else None
+    if key not in ("drop", "choke") or isinstance(d, dict) and d.get("state") not in (None, "none", "waiting"):
+        return ""
+    what = {"drop": "the Drop", "choke": "the gallery"}[key]
+    w = _facts(f, "cavern_way")
+    if w is None:
+        return f"{what} is not begun, and the cavern way could not be read"
+    if w["state"] == "none":
+        return f"{what} is not begun: the AI has planned no cavern way"
+    if w["state"] != "ready":
+        n = w.get("doors_free")
+        step = str(w["state"]).replace("_", " ")
+        return (f"{what} is not begun: the cavern way is not ready, its step: {step}"
+                + (f", {n} door(s) free in store" if is_int(n) else ""))
+    return f"{what} is not begun though the cavern way is ready: the AI has not asked for it" + (
+        f" ({d['why']})" if isinstance(d, dict) and d.get("why") else "")
+
+
 def _facts(f: dict, key: str) -> dict | None:
     d = f.get(key) if isinstance(f, dict) else None
     return d if isinstance(d, dict) and d.get("state") else None

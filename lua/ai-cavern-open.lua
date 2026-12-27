@@ -280,5 +280,8 @@ function bench()
     local held = st.bridge and st.bridge_linked
     -- (0.117) its hatch alone open for the gallery, the Drop's builders or one shut in on the stair: the raised drawbridge shuts it
     local shut = st.closed == true or (held and st.bridge_up) == true
-    return {state = st.state == 'ready' and not held and 'no drawbridge' or st.state, shut = shut, beyond = C.beyond(d, shut).n}
+    -- (0.118d) what its doorway waits for, for the bench's void
+    local free
+    if st.state == 'door' or st.state == 'door_building' then pcall(function() free = C.CAVERN_WAY_LOCALS.free_doors() end) end
+    return {state = st.state == 'ready' and not held and 'no drawbridge' or st.state, shut = shut, beyond = C.beyond(d, shut).n, doors_free = free}
 end

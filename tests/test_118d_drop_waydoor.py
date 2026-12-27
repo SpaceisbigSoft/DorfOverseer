@@ -1,7 +1,7 @@
 """(0.118d drop) beast_drop was void twice on 27 Dec, "not ready in 35 days (none)": the Drop was never begun, for the cavern way under it
 stood at its door all the while. Its door had been laid down before the way was through; a well's gallery took the other one, and
 the bench laid none after that. And each half day the bench let go the door's building job, which buildingplan holds back until
-a door is found: DF took the building away, eleven times.
+a door is found: DF took the building away, eleven times. The void names the step now.
 
     python tests/test_118d_drop_waydoor.py
 """
@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import finish, test  # noqa: E402
+import scenario_bench  # noqa: E402
+import scenario_fake as SF  # noqa: E402
 
 
 def load(path):
@@ -82,6 +84,37 @@ def _():
     s.W.finds = True
     r = s.do()
     assert job.suspended is None and r.built == 1 and "build-now 9,1,5" in list(s.W.ran.values()), dict(r)
+
+
+def void_of(name, way, own):
+    """The scene's void and its log on a fort whose way (and the work over it) never gets on."""
+    slot, said = SF.FakeSlot(name, "pass"), []
+    ask, key = slot.ask, {"beast_drop": "drop", "beast_choke": "choke"}[name]
+
+    def stuck(op, *a, **k):
+        r = ask(op, *a, **k)
+        if op == "watch":
+            r["cavern_way"], r[key] = way, own
+        return r
+    slot.ask = stuck
+    r = scenario_bench.Play(slot, name, None, None, clock=slot.clock, sleep=slot.sleep, log=said.append).run()
+    assert r["outcome"] == "void", r
+    return r["reasons"][0], "\n".join(said)
+
+
+@test("the void and the log name what the Drop and the gallery wait for: the way's own step, or that nobody asked for them")
+def _():
+    door = {"state": "door", "doors_free": 0, "shut": False, "beyond": 1}
+    for name, what in (("beast_drop", "the Drop"), ("beast_choke", "the gallery")):
+        why, said = void_of(name, door, {"state": "none"})
+        assert f"{what} is not begun: the cavern way is not ready, its step: door, 0 door(s) free in store" in why and "(none)" not in why, why
+        assert "waits: " + what in said, said
+        why, _s = void_of(name, {"state": "ready", "shut": True, "beyond": 0}, {"state": "none"})
+        assert "though the cavern way is ready: the AI has not asked for it" in why, why
+        why, _s = void_of(name, {"state": "none"}, {"state": "none"})
+        assert "the AI has planned no cavern way" in why, why
+    why, _s = void_of("beast_drop", {"state": "ready", "shut": True, "beyond": 0}, {"state": "building", "stage": "lever"})
+    assert "(building, lever)" in why, why
 
 
 if __name__ == "__main__":
