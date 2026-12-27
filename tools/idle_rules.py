@@ -92,9 +92,10 @@ def sort(book: dict) -> dict:
     """{idle: names, refused: names, woke: names on WAITS that acted since, unlisted: idle ones without a reason}"""
     w, a = waits()
     every = rules()
-    done = {r for r, n in book.items() if n[0]} | set(a)
+    asked = {r for r in a if ", refused: " in a[r][2]}           # on ACTED for what the game said, which was no
+    done = {r for r, n in book.items() if n[0]} | set(a) - asked
     idle = every - done
-    refused = {r for r in idle if book.get(r)}
+    refused = {r for r in idle if book.get(r) or r in asked}
     return {"every": every, "idle": idle, "refused": refused, "woke": {r for r in w if book.get(r, [0])[0]},
             "unlisted": idle - refused - set(w)}
 
@@ -106,7 +107,7 @@ def md(book: dict) -> str:
     out = ["# The rules that never acted (0.118)", "",
            f"Written by `tools/idle_rules.py --md` from {len(x['every'])} rules, the journals of four forts of the night of 24 Dec (0.109) and of the games of 26 Dec "
            "(0.115 and 0.116: fourteen runs, six fort types). Don't edit: the reasons live in `brain/planner_waits.py`.", "",
-           f"**{len(x['idle'])} have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. {len(a)} of the old list acted since.", "",
+           f"**{len(x['idle'])} have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. {len(set(a) - x['refused'])} of the old list acted since.", "",
            "| Why | Rules |", "| --- | --- |"]
     out += [f"| {WORDS[k]} (`{k}`) | {c} |" for k, c in n.most_common()]
     if x["refused"]:
@@ -122,14 +123,16 @@ def md(book: dict) -> str:
             out += [f"| `{r}` | {w[r][1].replace('|', '/')} | `test_{w[r][2]}` |" for r in rows]
     if x["refused"]:
         out += ["", "## Asked, and refused every time", "", "| Rule | Refusals | What the game said |", "| --- | --- | --- |"]
-        out += [f"| `{r}` | {book[r][1]} | {REFUSED.get(r, '')} |" for r in sorted(x["refused"])]
+        out += [f"| `{r}` | {book.get(r, [0, '?'])[1]} | {REFUSED.get(r, '')} |" for r in sorted(x["refused"])]
     out += ["", "## Acted since the list was first made", "", "| Rule | What it did | Test |", "| --- | --- | --- |"]
-    out += [f"| `{r}` | {a[r][2].replace('|', '/')} | `test_{a[r][1]}` |" for r in sorted(a)]
+    out += [f"| `{r}` | {a[r][2].replace('|', '/')} | `test_{a[r][1]}` |" for r in sorted(set(a) - x["refused"])]
     return "\n".join(out) + "\n"
 
 
 # the refusals read by hand (26 Dec): right as they are, or what would mend them
 REFUSED = {
+    "calm_burrow": "no free bedroom with drink in reach, for one in a tantrum",
+    "cave_in_dig_out": "no open ground of theirs to come up to, for one walled in (0.110)",
     "captain_relief": "\"nobody else in the squad\": the captain of a squad of one. `squad_merge` puts him into another squad five days later: right",
     "care_feed": "\"everybody already does this\" (0.109; not asked since)",
     "cavern_farm": "\"not where the citizens can walk\": sealed caverns",
@@ -137,7 +140,9 @@ REFUSED = {
     "cups_home": "\"no indoor finished goods pile with room\" (0.109, 23 times; not asked since)",
     "defence_line": "\"the narrow place behind it is a stair\": fort B can't have one; the bench alone asks",
     "food_store_level": "\"already 5 unfinished building projects\"",
+    "mission_way": "that gate was not shut by the AI",
     "mood_shells": "\"no workshop hall has a free 3x3 for a Fishery\"",
+    "slaughter": "\"no spare tame animal\" (three or more of a kind), for soap",
     "tantrum_soldier": "\"the squad is out on orders\"",
     "way_in": "\"nobody can stand at ...\" (0.109, 118 times; not asked since)",
     "waterworks_magma": "\"no solid rock between the magma and a workshop site\": the map",
