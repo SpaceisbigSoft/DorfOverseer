@@ -254,10 +254,8 @@ def urgent_alone(proposals: list) -> list:
     from planner_select import squad_claim
     out, claimed = [], {}
     for p in sorted((p for p in proposals if limit_exempt(p.rule)), key=lambda p: p.priority):
-        try:
-            if squad_claim(p, claimed) is None:
-                claimed.update({i: p for i in ordered_squads(p.action) if i not in claimed})
-                out.append(p)
-        except Exception:  # noqa: BLE001  (an odd one never takes the others with it)
-            continue
+        if squad_claim(p, claimed) is None:
+            out.append(p)
+            for i in ordered_squads(p.action):
+                claimed.setdefault(i, p)
     return out
