@@ -563,6 +563,7 @@ function free_bolts()
         pcall(function() unm = id_set(eq.items_unmanifested.AMMO) end)
     end
     local claimed, far = ammo_claims(), far_test(false)
+    pcall(function() for id in pairs(reqscript('ai-thrower-feed').held()) do claimed[id] = true end end)      -- (0.118n2) the bolt thrower's
     pcall(function()
         for _, it in ipairs(df.global.world.items.other.AMMO) do
             local f = it.flags
