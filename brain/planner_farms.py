@@ -568,10 +568,14 @@ def _eggs_rule(s: dict, cfg: dict, proposals: list) -> None:
     want = min(hens, cfg["nest_box_max"])
     built, free = int(sup.get("nest_boxes") or 0), int(sup.get("nest_box_items") or 0)
     herd = _d(s.get("herd"))
-    if built >= want and not int(herd.get("egg_layers_loose") or 0) \
+    # (0.118) boxes left in a pasture the hens have gone from serve none: counted by the hens that have one, up to twice the most
+    lack = int(herd.get("hens_without_box") or 0)
+    served = max(0, hens - int(herd.get("egg_layers_loose") or 0) - lack)
+    left = min(lack, want - served, 2 * cfg["nest_box_max"] - built) - free - queued(s, {"stone_nest_box"}) if lack else 0
+    if built >= want and left <= 0 and not int(herd.get("egg_layers_loose") or 0) \
             and not (free > 0 and int(herd.get("hens_without_box") or 0)):        # (0.118) boxes enough, but not where the hens are
         return
-    short = want - built - free - queued(s, {"stone_nest_box"})
+    short = max(left, want - built - free - queued(s, {"stone_nest_box"}))
     if short > 0 and _has_shop(s["buildings"], "Masons"):
         proposals.append(Proposal("nest_box_order", {"type": "work_order", "recipe": "stone_nest_box",
                                                      "amount": min(5, short)},
