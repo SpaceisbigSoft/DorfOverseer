@@ -37,7 +37,16 @@ function GAME.at(it)               -- (DFHack answers with three numbers)
     local x, y, z = dfhack.items.getPosition(it)
     return x and {x = x, y = y, z = z} or nil
 end
-function GAME.holder(it) return dfhack.items.getHolderUnit(it) end
+-- (0.118n2) who carries it, a quiver or a bag between them: getHolderUnit knows only the outermost thing, so the 250 bolts in ten
+-- quivers were told as lying in the engine's reach (B, 27 Dec: "244 in reach, 0 carried")
+function GAME.holder(it)
+    for _ = 1, 5 do
+        local u = dfhack.items.getHolderUnit(it)
+        if u then return u end
+        it = dfhack.items.getContainer(it)
+        if not it then return nil end
+    end
+end
 function GAME.folk() return dfhack.units.getCitizens(true) end
 function GAME.adult(u) return dfhack.units.isAdult(u) end
 function GAME.labour(u) return u.status.labors[df.unit_labor.SIEGEOPERATE] end
@@ -58,7 +67,7 @@ function claims()
 end
 
 -- the walk groups beside the engine (its own tile may be none)
-local function beside(b)
+function beside(b)
     local out = {}
     for dx = b.x1 - 1, b.x2 + 1 do
         for dy = b.y1 - 1, b.y2 + 1 do

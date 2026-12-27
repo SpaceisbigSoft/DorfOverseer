@@ -5,7 +5,13 @@
 --   row(sq)   {men, xp, archer_xp (points a man, on average: the best of crossbow, bow, blowgun; DF's "Archer"), shooting (in DF's
 --              RangedPractice now), drilling (in any other training),
 --              stocked (men with a stack of the practice entry's in their quiver)}: military.squads[].range
---   stage(a, dry, T)  the scene `archers` {bolts}: wooden bolts laid down for one crossbow squad's range; nothing else is done
+--   stage(a, dry, T)  the scene `archers` {bolts}: wooden bolts laid down for one crossbow squad's range, the squad held on training
+-- (0.118n2) The night of 27 Dec: on the scene's first day the brain gave the squad its month of rest (war_leisure, "Ready"), so 24 of the
+-- 30 days measured were leave: about 1 point a man a day in them, 5 to 7 in the 3 days read on training. Now it is held on its training, and
+-- three stretches of ten days change one thing each (`did`: what each man was at, "+" with a practice stack in the quiver, "-" without):
+--   held   on training, as the fort has it: most carry 25 of the fight's bolts and nothing to practise with (7 of 10, 27 Dec)
+--   look   who has no practice stack is made to look for his gear anew, once a day
+--   carried  the stacks in the quivers count as the range's, as before 0.114 (gear_bolts_sort): is it the fight's bolts that bar them?
 --@ module = true
 
 TARGET = 'RangedPractice'
@@ -58,6 +64,37 @@ function GAME.carries(u, ids)
         end
     end
     return false
+end
+-- what else he is at: ai-soldiers' word, or 'fetch' (his gear or bolts)
+function GAME.doing(u)
+    local j = u.job.current_job
+    if j and j.job_type == df.job_type.PickupEquipment then return 'fetch' end
+    return reqscript('ai-soldiers').doing(u, {acts = {}, units = {}})
+end
+function GAME.look_again(u) u.uniform.pickup_flags.update = true end
+function GAME.routine(sq) return tostring(df.global.plotinfo.alerts.routines[sq.cur_routine_idx].name) end
+-- the archery targets that stand in the squad's ranges: one man shoots at each (the wiki)
+function GAME.targets(sid)
+    local n = 0
+    for _, r in ipairs(GAME.army().ranges_report()) do
+        local zone, mine = df.building.find(r.id), false
+        for _, id in ipairs(r.squads) do mine = mine or id == sid end
+        for _, b in ipairs(mine and zone and df.global.world.buildings.all or {}) do
+            if b:getType() == df.building_type.ArcheryTarget and b.z == zone.z and dfhack.buildings.containsTile(zone, b.centerx, b.centery)
+                    and b:getBuildStage() >= b:getMaxBuildStage() then n = n + 1 end
+        end
+    end
+    return n
+end
+-- the ids of the bolt stacks in his quiver
+function GAME.quiver(u)
+    local out = {}
+    for _, inv in ipairs(u.inventory) do
+        if inv.item:getType() == df.item_type.QUIVER then
+            for _, it in ipairs(dfhack.items.getContainedItems(inv.item)) do out[#out + 1] = it.id end
+        end
+    end
+    return out
 end
 function GAME.army() return reqscript('ai-military') end
 function GAME.squads()
@@ -133,6 +170,62 @@ end
 -- bolts that may be practised with, on the squad's list now
 local function on_list(a) return math.max(0, (a.units or 0) - (a.reserve_units or 0)) end
 
+STRETCHES = {{'held', 10}, {'look', 10}, {'carried', 11}}             -- name, days
+DAY, TRAIN = 1200, 'Constant training'
+
+-- the stacks in the men's quivers from the fight's entry to the range's (ids in order, as DF searches them)
+local function carried_too(q, men)
+    local res, src
+    for _, e in ipairs(q.ammo.ammunition) do
+        if e.flags.use_training then src = src or e elseif e.flags.use_combat then res = res or e end
+    end
+    if not (res and src) then return 0 end
+    local ids, n = {}, 0
+    for _, u in ipairs(men) do for _, id in ipairs(GAME.quiver(u)) do ids[id] = true end end
+    for i = #res.assigned - 1, 0, -1 do
+        local id = res.assigned[i]
+        if ids[id] then
+            res.assigned:erase(i)
+            local at = #src.assigned
+            for k = 0, #src.assigned - 1 do if src.assigned[k] > id then at = k break end end
+            src.assigned:insert(at, id)
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- one look at the stretch in hand: kept on training, its one thing done, each man counted
+local function stretch(run, s, q, w)
+    local t, men = GAME.now(), GAME.men(q)
+    local i = run.at or 1
+    if run.since and t - run.since >= STRETCHES[i][2] * DAY and STRETCHES[i + 1] then i, run.since = i + 1, nil end
+    run.at = i
+    local name = STRETCHES[i][1]
+    local p = s.did[name]
+    if not p then
+        p = {at = t, xp0 = w.xp, looks = 0, stocked = 0, n = {}}
+        s.did[name], run.since = p, t
+    end
+    if #q.orders == 0 and not GAME.routine(q):lower():find('training', 1, true) then       -- (the brain's month off: not in these thirty days)
+        s.rested = (s.rested or 0) + 1
+        GAME.army().set_routine(s.squad, TRAIN)
+    end
+    local ids, who = {}, training()
+    for _, e in ipairs(q.ammo.ammunition) do if e.flags.use_training then for _, id in ipairs(e.assigned) do ids[id] = true end end end
+    local ask = name == 'look' and (not run.asked or t - run.asked >= DAY)
+    if ask then run.asked = t end
+    for _, u in ipairs(men) do
+        local has = GAME.carries(u, ids)
+        local what = who[u.id] == TARGET and 'target' or who[u.id] and 'drill' or GAME.doing(u)
+        local k = what .. (has and '+' or '-')
+        p.n[k] = (p.n[k] or 0) + 1
+        if has then p.stocked = p.stocked + 1 elseif ask then GAME.look_again(u) end
+    end
+    if name == 'carried' then s.moved = (s.moved or 0) + carried_too(q, men) end
+    p.looks, p.xp, p.till = p.looks + 1, w.xp, t
+end
+
 -- one of them who stands in the fort's own walk: the bolts are made at his feet, and those at the feet of one far outside are left to
 -- the haulers (free_bolts): none on the list, thirty days for a void
 local function indoors(men, T)
@@ -169,8 +262,10 @@ function stage(a, dry, T)
     out.given = g.ok and g.bolts or 0
     out.first = on_list(M.squad_ammo(sq))
     local S = {squad = sq.id, men = r.men, bolts = n, given = out.given, list0 = out.first, soft0 = GAME.soft(), xp0 = r.xp, archer0 = r.archer_xp,
-               looks = 0, shooting = 0, shoot_most = 0, drilling = 0, stocked = 0, away = 0, empty = 0}
-    local run = GAME.begin('archers', S, BEAT, function(_, s)
+               looks = 0, shooting = 0, shoot_most = 0, drilling = 0, stocked = 0, away = 0, empty = 0,
+               targets = select(2, pcall(GAME.targets, sq.id)), did = {}}
+    local run
+    run = GAME.begin('archers', S, BEAT, function(_, s)
         local q = M.fort_squad(s.squad)
         if not q then s.gone_at = s.gone_at or GAME.now() return end
         local w = row(q)
@@ -183,6 +278,8 @@ function stage(a, dry, T)
         if #q.orders > 0 then s.away = s.away + 1 end
         s.soft, s.list = GAME.soft(), on_list(M.squad_ammo(q))
         if s.list < s.men then s.empty = s.empty + 1 end
+        local ok, err = pcall(stretch, run, s, q, w)
+        if not ok then s.unread = tostring(err):sub(1, 160) end          -- (the old measure stands without it)
     end, T)
     run.unmake = function() entry_back(sq.id, was) end
     return out

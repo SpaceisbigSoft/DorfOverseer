@@ -20,6 +20,7 @@ local function ensure()
     BR().ensure()
     pcall(function() ST().ensure() end)
     pcall(function() reqscript('ai-siege').engines_use(A().switch('loaded'), A().switch('fire')) end)      -- (0.114)
+    pcall(function() reqscript('ai-thrower-feed').settle(A().switch('loaded') and A().switch('feed')) end)      -- (0.118n2)
 end
 
 FEATURE = {

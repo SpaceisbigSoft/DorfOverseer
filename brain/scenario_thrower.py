@@ -43,6 +43,8 @@ def _row(name: str, p: dict) -> str:
 def cause(s: dict) -> str:
     """What the stretch in which it was loaded says."""
     by, phases = s.get("by"), _d(s.get("phases"))
+    if s.get("took_fed"):
+        return "with the stack the fort itself kept for it, that no squad may claim (0.118n2): the cure works"
     if by == "as_is":
         return "it is loaded as the fort stands: slow or by luck, nothing forbids it"
     if s.get("took_claimed"):
@@ -66,6 +68,8 @@ def _thrower(tr, rule, final, s):
     rows = [_row(n, _d(phases[n])) for n in STRETCHES if n in phases]
     if s.get("alert"):
         rows.append(f"the civilians' alarm was up at {s['alert']} look(s)")
+    if s.get("fed"):
+        rows.append(f"a stack was kept for it at {s['fed']} look(s)")
     if s.get("wants"):
         rows.append(f"the job asks for {s['wants']}")
     if s.get("gone_at") is not None:

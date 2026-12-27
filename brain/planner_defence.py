@@ -51,13 +51,14 @@ CONFIG = {
     "defence_sneaks_on": True,          # 5.6  a lone thief or were is no siege; a few cage traps inside each main gate
     "defence_loaded_on": True,          # (0.114 5.4) the AI's bolt thrower is set to be kept loaded (it is built "not in use")
     "defence_fire_on": False,           # ...and to fire at enemies: a civilian stays at it, and the squads outside stand in its way
+    "defence_feed_on": True,            # (0.118n2) one stack at a time that no squad may claim, till the bolt thrower holds 50; its loading first
     "defence_cages_a_gate": 3,
     "defence_cages_retry_days": 56,
     "defence_traps_on": True,           # (0.112 5.6) sprung traps loaded and cleaned: seen, and first after a week
     "defence_traps_days": 7,
     "defence_traps_cooldown_ticks": 3 * TICKS_PER_DAY,
 }
-SWITCHES = ("audit", "refuge", "line", "archers", "breach", "sneaks", "siegeway", "loaded", "fire")
+SWITCHES = ("audit", "refuge", "line", "archers", "breach", "sneaks", "siegeway", "loaded", "fire", "feed")
 SEASON = 84 * TICKS_PER_DAY
 WAIT_ASK = TICKS_PER_DAY               # a step under way is looked at again once a day
 

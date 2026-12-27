@@ -11,7 +11,7 @@
 --   first     its load job goes before other work (do_now)
 -- {engine, x, y, z, made (built by the bench), phase, phases = {[name] = {at, looks, job (looks with one), jobs (different ones), worker, near
 --  (most bolts in reach), lying (looks with a stack of ours in reach), claimed_again, link}}, wants, loaded, loaded_at, by, took_claimed,
---  put_first (looks at which its job was put first), gone_at, alert (looks), over}
+--  put_first (looks at which its job was put first), fed (looks with a stack of the fort's own reserve kept for it), took_fed, gone_at, alert (looks), over}
 --@ module = true
 
 PHASES = {{'as_is', 2}, {'claimed', 3}, {'freed', 3}, {'first', 2}}       -- name, days
@@ -30,6 +30,8 @@ local function reject(why) return {ok = false, rejected = true, error = why} end
 GAME = {}
 function GAME.now() return df.global.cur_year * 403200 + df.global.cur_year_tick end
 function GAME.thrower() return reqscript('ai-thrower') end
+-- (0.118n2) the stack the fort itself keeps for this engine now (ai-thrower-feed), or nil
+function GAME.fed(id) return (reqscript('ai-thrower-feed').state()[tostring(id)] or {}).item end
 function GAME.building(id) return df.building.find(id) end
 function GAME.standing()
     for _, b in ipairs(df.global.world.buildings.all) do
@@ -205,9 +207,12 @@ function look(run, s)
     s.use = GAME.action(b)
     local TH, p = GAME.thrower(), s.phases[s.phase]
     local inside, took = 0, run.took
+    local fed = try(GAME.fed, b.id)
+    if fed then s.fed, run.fed = (s.fed or 0) + 1, fed end
     for _, c in ipairs(b.contained_items) do
         if c.use_mode == df.building_item_role_type.TEMP then
             inside = inside + c.item:getStackSize()
+            if run.fed == c.item.id then s.took_fed = true end
             if took or (run.claimed or {})[c.item.id] then s.took_claimed = true end
         end
     end

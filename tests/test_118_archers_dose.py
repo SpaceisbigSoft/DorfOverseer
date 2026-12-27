@@ -95,6 +95,11 @@ G.squads = function() return {X.sq} end
 G.ranges = function() return X.ranges end
 G.soft = function() return X.soft end
 G.make = function(_, stacks) X.made = stacks * 25; X.soft = X.soft + X.made; return X.made end
+G.targets = function() return 4 end
+G.routine = function() return 'Constant training' end
+G.doing = function() return 'idle' end
+G.look_again = function() end
+G.quiver = function() return {} end
 G.begin = function(op, scene, beat, fn) X.scene, X.look = scene, fn; X.run = {scene = scene}; return X.run end
 return X
 """
