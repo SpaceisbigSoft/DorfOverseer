@@ -795,6 +795,12 @@ function act_work_order(a)
     if a.approve == true then
         approved = pcall(function() all[#all - 1].status.validated = true end) or nil
     end
+    -- (0.118e) work that burns fuel, for the magma shop of its kind (brain/planner_magma_orders.py)
+    local at_magma, magma_why
+    if type(a.magma) == 'string' then
+        local ok, g = pcall(function() return reqscript('ai-magma-orders').give(all[#all - 1], a.magma, a.share == true) end)
+        at_magma, magma_why = ok and g.shop or nil, not ok and tostring(g):sub(1, 160) or ok and g.why or nil
+    end
     -- (fix6) a paper step ordered: the cached paper section (its inputs and
     -- tools) is read again, not served a day old to order the step twice
     local base = ORDER_RECIPES[a.recipe]
@@ -802,6 +808,7 @@ function act_work_order(a)
         or base.item_subtype == 'ITEM_TOOL_BOOK_BINDING')
     return {ok = true, order_id = new_id, recipe = a.recipe, amount = amount,
             material = spec.material, stale = paper_step and {'paper'} or nil, approved = approved,
+            at_magma = at_magma, magma_why = magma_why,
             warning = (not saved) and 'order created but not recorded; the AI cannot cancel it later' or nil}
 end
 

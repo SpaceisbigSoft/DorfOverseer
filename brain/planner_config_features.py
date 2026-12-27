@@ -161,6 +161,7 @@ PART = {
     "order_check": True,                  # inputs, fuel, a free workshop and a worker checked before any order
     "order_miss_days": 56,                # a stuck cancel's recipe (and metal) not ordered again until what it lacked changes, or this long
     "order_twin_on": True,                # (0.109) an order behind an identical one that has the job is not stuck: its days count from its turn
+    "magma_orders_on": True,              # (0.118e) forge, smelter, glass and kiln orders go to the magma shop of their kind (brain/planner_magma_orders.py)
     "approve_on_place_days": 112,         # the AI approved its own orders this recently: its new ones are approved as placed
     # (0.105.46, I2) the thirst watch (brain/planner_thirst.py, lua/ai-thirst.lua)
     "thirst_act_timer": 35000,            # a dwarf this thirsty gets a remedy (DF: thirsty 25000, dehydrated 50000)

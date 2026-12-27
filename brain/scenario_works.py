@@ -171,7 +171,20 @@ def _job(tr, j, said, final):
         if not is_int(j.get("at_forge")):
             return "void", [f"{said}; an iron craft was made, but nobody was seen at work on one at the magma forge"]
         return "pass", [f"{said}; an iron craft made on day {tr.day(j['done'])} with no fuel to be had"]
-    return ("fail", [f"{said}; no piece was made at it in {tr.day():.0f} days"]) if final else None
+    return ("fail", [f"{said}; no piece was made at it in {tr.day():.0f} days{_order_words(j)}"]) if final else None
+
+
+def _order_words(j):
+    """(0.118e) Where its order stood at the last look."""
+    k = _d(j.get("look"))
+    if not k:
+        return ""
+    job = _d(k.get("job"))
+    at = (f"its job at {job.get('at')} {job.get('id')}, " + ("suspended" if job.get("suspended") else "a dwarf on it" if job.get("worker") else "nobody on it")
+          if job else f"no job of it now{', the last at ' + str(j['job_at']) if j.get('job_at') else ''}")
+    shop = f"given to shop {j['shop']}" if j.get("shop") else f"given to no shop ({j.get('shop_why') or 'not read'})"
+    return (f": the order {k.get('order')}, {shop}, placed {j.get('times')} time(s); {at}; the magma forge: {k.get('shop') or 'not read'}; "
+            f"{k.get('bars')} iron bar(s) free")
 
 
 KINDS = {"works": judged}

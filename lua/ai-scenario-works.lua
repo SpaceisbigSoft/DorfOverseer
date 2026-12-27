@@ -499,6 +499,50 @@ local function hauled(it)
     end) == true
 end
 
+-- (0.118e) the order goes the way the planner's own go (ai-bridge act_work_order with `magma`): the game's own command left
+-- it to a manager who had let the AI's orders wait three days, and to any forge, two of which burn fuel
+function place_order(j, t)
+    local ok, r = pcall(function()
+        return reqscript('ai-bridge').act_work_order({recipe = 'metal_crafts', amount = 1, material = 'INORGANIC:IRON', approve = true, magma = 'MagmaForge'})
+    end)
+    if not ok or type(r) ~= 'table' or not r.ok then j.error = 'the order could not be placed: ' .. tostring(ok and type(r) == 'table' and r.error or r):sub(1, 120) return end
+    j.order, j.shop, j.shop_why, j.placed, j.times = r.order_id, r.at_magma, r.magma_why, t, (j.times or 0) + 1
+end
+
+-- where the order stands, for the judge to say: {order = 'gone' | 'not approved' | 'approved', job = {at, id, worker, suspended}, bars, shop}
+function order_look(j, t)
+    local l = {order = 'gone', bars = 0}
+    try(function()
+        for _, o in ipairs(df.global.world.manager_orders.all) do
+            if o.id == j.order then
+                l.order = o.status.validated and 'approved' or 'not approved'
+                if not j.shop then                         -- (the shop could not work yet as it was placed)
+                    local g = reqscript('ai-magma-orders').give(o, 'MagmaForge')
+                    j.shop, j.shop_why = g.shop, g.why
+                end
+            end
+        end
+        for _, b in ipairs(df.global.world.buildings.other.WORKSHOP_ANY) do for _, job in ipairs(b.jobs) do
+            if job.order_id == j.order then
+                l.job = {at = df.workshop_type[b.type], id = b.id, worker = dfhack.job.getWorker(job) ~= nil, suspended = job.flags.suspend == true}
+                -- (what is asked is where it is made, not how long fort B's hands take: a bone order lay 28 days at its bench there)
+                if not l.job.worker then reqscript('ai-feat-donow').want('orders', {job}) end
+            end
+        end end
+        l.seen = true
+    end)
+    each_item('BAR', function(it) if token(it) == 'INORGANIC:IRON' and not it.flags.forbid and not it.flags.in_job then l.bars = l.bars + 1 end end)
+    try(function()
+        local M = reqscript('ai-magma-orders')
+        local s, why = M.pick('MagmaForge')
+        l.shop = s and 'can work' or tostring(why)
+    end)
+    if l.job then j.job_at = l.job.at end
+    j.look = l
+    -- taken off by the AI's own rules, or never this shop's (it could not work yet): once more, a day later
+    if l.seen and t - j.placed > 1200 and j.times < 5 and l.order == 'gone' then place_order(j, t) end
+end
+
 -- one piece ordered at the magma forge with no fuel to be had; {asked, done, fuel, made, error}
 local function forge_job(run, W, t)
     local j = run.job
@@ -509,8 +553,7 @@ local function forge_job(run, W, t)
             if token(it):find('^COAL') and not it.flags.forbid then it.flags.forbid = true end
         end)
         j.next = df.global.item_next_id
-        local out = try(dfhack.run_command_silent, 'workorder', '{"amount_total":1,"job":"MakeCrafts","material":"INORGANIC:IRON"}')
-        if out == nil then j.error = 'the order could not be placed' end
+        place_order(j, t)
         return
     end
     if j.done then return end
@@ -533,6 +576,7 @@ local function forge_job(run, W, t)
     for _, kind in ipairs(CRAFTS) do each_item(kind, function(it)
         if it.id >= j.next and token(it) == 'INORGANIC:IRON' then j.done, j.made = t, j.made + 1 end
     end) end
+    if not j.done and not j.error then order_look(j, t) end
 end
 CRAFTS = {'FIGURINE', 'AMULET', 'SCEPTER', 'CROWN', 'RING', 'EARRING', 'BRACELET'}
 OBSIDIAN = 30                  -- boulders laid down: the AI's rule wants 12 free, and other benches take of them once they are allowed

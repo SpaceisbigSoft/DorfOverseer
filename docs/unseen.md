@@ -155,6 +155,7 @@ So the second long game, 120 days: B with preset Monastery (guests, grandeur, vo
 
 | What | Cheapest look |
 | --- | --- |
+| `magma_orders_on` (0.118e): forge, smelter, glass and kiln orders made the magma shop's own | `works_job` on a copy of B. Good: bridge.log's `work_order` for iron answers `at_magma`, the verdict passes with no fuel to be had |
 | (0.116c) A cavern well from a fort 31 to 60 levels over the water (the gallery search, lua/ai-builder-wells.lua): shaft and stairs of 40 levels and more. Good: `place_well` `cavern` answered ok in the first winter, the well drawing (frost `wells[]` depth 7) before spring. Deep mine's, 28 levels, took 36 days | `found` as War-hold |
 | `defence_craft_on` (diggers waited for behind the rock) | `ground --armies 8`: an army with trolls and picks; region4 was made on 53.16 |
 | A squad called back or sent out while gates are shut | `shut_out` |

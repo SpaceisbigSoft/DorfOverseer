@@ -123,7 +123,7 @@ steps, the levers and the watcher are the fort's own. Same command as every scen
 | `works_magma` | the one-pit forge built, then the leak shut | the old magma workshop |
 | `works_forge` | gate proven, breached, forge built, gate shut | `magma_forge_on`, with the next |
 | `works_forge_leak` | gate shut within 400 ticks of the leak | |
-| `works_job` (0.112) | the hall done, one iron craft made with all charcoal and coke forbidden | |
+| `works_job` (0.112) | the hall done, one iron craft made with all charcoal and coke forbidden; (0.118e) ordered as the planner orders, at the magma forge | |
 | `works_pump` (0.112) | a pool under the fort lifted by hand to 4/7, the fort dry | `pump_stack_on`, with the next |
 | `works_power` (0.112) | the same, then a wheel or a windmill: power over need for a day | |
 | `works_mist` (0.112) | the fort's own river falls through its hall; void where the fort finds no place | `mist_on` |
