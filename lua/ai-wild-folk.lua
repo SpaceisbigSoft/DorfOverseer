@@ -135,14 +135,19 @@ end
 function field(out, cits, outs, groups, nearest, name)
     for _, u in ipairs(about()) do
         out.wild_total = out.wild_total + 1
-        if #out.wild < ROWS then
+        local at = #out.wild + 1
+        if at > ROWS then                  -- full: before one that harms nobody; else the one at grips takes the last place
+            at = READ and READ.hit and READ.hit.id == u.id and ROWS or nil
+            for i = ROWS, 1, -1 do if not out.wild[i].attacking then at = i break end end
+        end
+        if at then
             local p = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
             local g = dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z))
             local des = dfhack.maps.getTileFlags(xyz2pos(p.x, p.y, p.z))
-            table.insert(out.wild, {id = u.id, name = name(u), wild = true, folk = true, attacking = true, outside = des ~= nil and des.outside == true,
+            out.wild[at] = {id = u.id, name = name(u), wild = true, folk = true, attacking = true, outside = des ~= nil and des.outside == true,
                                     size = u.body.size_info.size_cur, flier = u.enemy.caste_flags.FLIER == true or nil,
                                     reach = g ~= 0 and groups[g] == true or nil,
-                                    distance_outside = nearest(p, outs), distance = nearest(p, cits)})
+                                    distance_outside = nearest(p, outs), distance = nearest(p, cits)}
         end
     end
 end

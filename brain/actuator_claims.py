@@ -30,7 +30,7 @@ TOGGLE = "toggle"      # a release mark: the owner's next use of the key returns
 
 def _ids(v) -> list:
     out = v if isinstance(v, list) else [v]
-    return [i for i in out if i is not None and not isinstance(i, bool)]
+    return [i for i in out if isinstance(i, (int, str)) and not isinstance(i, bool)]      # (0.118) an odd one (a table) names nothing: it stopped select() whole
 
 
 def _squad_keys(key):

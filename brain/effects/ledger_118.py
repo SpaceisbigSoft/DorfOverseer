@@ -60,10 +60,16 @@ def _room_given(before, now, a, r):
     return a["kind"] not in (n.get("needs") or [])
 
 
+# next_step's own order (lua/ai-feat-depot.lua)
+DEPOT_STEPS = ("plan", "dig", "depot", "bridge", "lever", "gate", "link", "raise", "passage", "door", "open", "scan", "lower", "move", "done")
+
+
 def _depot_step(before, now, a, r):
-    """The inner depot is past the step asked for (its package looks at the digging alone)."""
+    """The inner depot is past the step asked for (its package looks at the digging alone); thrown back is not past it."""
     was, step = r.get("step"), at(now, "inner_depot.step")
-    return None if was in (None, "dig", "depot", "scan") or step in (None, "none") else step != was
+    if was in ("dig", "depot", "scan") or was not in DEPOT_STEPS or step not in DEPOT_STEPS:
+        return None
+    return DEPOT_STEPS.index(step) > DEPOT_STEPS.index(was)
 
 
 def _lane(before, now, a, r):

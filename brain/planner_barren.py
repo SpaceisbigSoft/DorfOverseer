@@ -53,6 +53,8 @@ def known(s: dict, memory, cfg: dict) -> None:
             book.pop("why", None)
         elif any(x in fails for x in NO_SOIL):
             book["why"] = "nothing grows here: no soil on any level the stairs reach, and no shrubs to gather"
+    if "society" in _d(s.get("_errors")) or "grazers_unpastured" not in _d(s.get("society")):
+        return                                       # not read: their days run on
     grassless = NO_GRASS in str(getattr(memory, "pasture_failure", "") or "") and int_or_zero(_d(s.get("society")).get("grazers_unpastured"))
     if not grassless:
         book.pop("grass", None)
@@ -79,11 +81,14 @@ def herd_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     waiting = int_or_zero(_d(s.get("society")).get("grazers_unpastured"))
     if not isinstance(since, int) or now - since < int(cfg.get("barren_herd_days") or 14) * TICKS_PER_DAY:
         waiting = 0
+    none = book.get("none")                          # none of them may go (pets, out of the butcher's reach): the other animals meanwhile
+    if isinstance(none, int) and 0 <= now - none < int(cfg.get("barren_herd_days") or 14) * TICKS_PER_DAY:
+        waiting = 0
     from planner_core import food_per_dwarf
     tame = int_or_zero(_d(s.get("others_on_map")).get("tame_animals"))
     known_food = "prepared_meals" in _d(s.get("stocks")) and "stocks" not in _d(s.get("_errors"))
     any_ = bool(not waiting and why and tame and known_food and food_per_dwarf(s) < float(cfg.get("barren_last_food_pd") or 0))
-    if not (waiting or any_) or any(_d(p.action).get("type") == "slaughter_one" for p in proposals):
+    if not (waiting or any_):                        # (another rule's wish for an animal may be refused every time: the bridge marks one at a time)
         return
     from planner_core import _has_shop
     if not _has_shop(_d(s.get("buildings")), "Butchers"):
@@ -107,5 +112,10 @@ def herd_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 
 def record(action: dict, reply: dict, memory, now: int) -> None:
-    if _d(action).get("starving") is True and _d(reply).get("ok") is not None:
+    a, r = _d(action), _d(reply)
+    if a.get("starving") is not True:
+        return
+    if r.get("ok") is True:
         memory.ext.setdefault("barren", {})["herd"] = now
+    elif r.get("ok") is False and r.get("rejected") and not r.get("waiting") and not a.get("any"):
+        memory.ext.setdefault("barren", {})["none"] = now

@@ -2,7 +2,7 @@
 
 Written by `tools/idle_rules.py --md` from 660 rules, the journals of four forts of the night of 24 Dec (0.109) and of the games of 26 Dec (0.115 and 0.116: fourteen runs, six fort types). Don't edit: the reasons live in `brain/planner_waits.py`.
 
-**256 have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. 33 of the old list acted since.
+**260 have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. 29 of the old list acted since.
 
 | Why | Rules |
 | --- | --- |
@@ -15,7 +15,7 @@ Written by `tools/idle_rules.py --md` from 660 rules, the journals of four forts
 | Another fort type's (`character`) | 13 |
 | Proposed, and held by the cycle's limits (`held`) | 2 |
 | Can't come true in an unattended fort (`dead`) | 1 |
-| Asked, and refused every time | 12 |
+| Asked, and refused every time | 16 |
 
 ## Proposed for deletion (a list only: nothing goes without the owner)
 
@@ -321,14 +321,18 @@ Written by `tools/idle_rules.py --md` from 660 rules, the journals of four forts
 
 | Rule | Refusals | What the game said |
 | --- | --- | --- |
+| `calm_burrow` | 1 | no free bedroom with drink in reach, for one in a tantrum |
 | `captain_relief` | 18 | "nobody else in the squad": the captain of a squad of one. `squad_merge` puts him into another squad five days later: right |
 | `care_feed` | 6 | "everybody already does this" (0.109; not asked since) |
+| `cave_in_dig_out` | ? | no open ground of theirs to come up to, for one walled in (0.110) |
 | `cavern_farm` | 1 | "not where the citizens can walk": sealed caverns |
 | `cleanup` | 4 | "that gate is under rock: part of the fort, kept" |
 | `cups_home` | 23 | "no indoor finished goods pile with room" (0.109, 23 times; not asked since) |
 | `defence_line` | 2 | "the narrow place behind it is a stair": fort B can't have one; the bench alone asks |
 | `food_store_level` | 1 | "already 5 unfinished building projects" |
+| `mission_way` | 1 | that gate was not shut by the AI |
 | `mood_shells` | 2 | "no workshop hall has a free 3x3 for a Fishery" |
+| `slaughter` | 4 | "no spare tame animal" (three or more of a kind), for soap |
 | `tantrum_soldier` | 1 | "the squad is out on orders" |
 | `waterworks_magma` | 8 | "no solid rock between the magma and a workshop site": the map |
 | `waterworks_moat` | 5 | "the river's water is not one level under the ground": the map |
@@ -339,9 +343,7 @@ Written by `tools/idle_rules.py --md` from 660 rules, the journals of four forts
 | Rule | What it did | Test |
 | --- | --- | --- |
 | `arms_near` | weapons given to 2 soldiers cut off outside | `test_109_gear_away` |
-| `calm_burrow` | asked in a tantrum, refused: no free bedroom with drink in reach | `test_1072_minds` |
 | `care_diagnose` | the best civilian given the diagnosing (Merchant city) | `test_110_health_people` |
-| `cave_in_dig_out` | a dwarf walled in, refused: no open ground of theirs to come up to | `test_110_idle_rules` |
 | `construct_blocks` | 40 blocks for the soil floors of a Garden fort | `test_construct_fixes` |
 | `destroyer_gate` | a drawbridge at the end of a walled corridor, second year of three found forts | `test_g3_lid_gatehouse` |
 | `disposal_move_dump` | the garbage dump moved to a tile whose ramps do not stop the haulers (Deep mine) | `test_item8_dump_near` |
@@ -357,7 +359,6 @@ Written by `tools/idle_rules.py --md` from 660 rules, the journals of four forts
 | `killer` | the vampire locked in a cell | `test_fix148_society` |
 | `landmark_step` | the next step of a hall of the chronicle, 6 times | `test_111_rules_idle` |
 | `mission_opts` | the sender's switches set | `test_106_missions` |
-| `mission_way` | asked once, refused: that gate was not shut by the AI | `test_r47_mission_send` |
 | `near_gates_refresh` | newcomers taken into the burrow | `test_1063_beast` |
 | `patient_water` | a patient's thirst set back through DFHack | `test_1092_patient_water` |
 | `petition_build` | a guildhall for the craftsmen begun | `test_planner` |
@@ -367,7 +368,6 @@ Written by `tools/idle_rules.py --md` from 660 rules, the journals of four forts
 | `siege_cages` | cages made for the cage traps that stood empty, 17 times | `test_1072_siege` |
 | `siege_lane` | ten walls along the way to the gatehouse | `test_1072_siege` |
 | `siege_traps` | a trap on each tile of that lane, 27 times | `test_1072_siege` |
-| `slaughter` | asked 4 times for soap, refused: no spare animal (three or more of a kind) | `test_106_missions` |
 | `tavern_chest` | a chest for the goblets (Deep mine) | `test_planner` |
 | `way_out` | the AI's own hatch opened, the fort sealed in | `test_r47_way_out` |
 | `wood_axe_back` | the one axe back from the squads to the woodcutters (Deep mine) | `test_1074_review_army` |
