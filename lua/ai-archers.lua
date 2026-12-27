@@ -133,6 +133,15 @@ end
 -- bolts that may be practised with, on the squad's list now
 local function on_list(a) return math.max(0, (a.units or 0) - (a.reserve_units or 0)) end
 
+-- one of them who stands in the fort's own walk: the bolts are made at his feet, and those at the feet of one far outside are left to
+-- the haulers (free_bolts): none on the list, thirty days for a void
+local function indoors(men, T)
+    local ig = T.interior_group()
+    for _, u in ipairs(men) do
+        if ig and ig > 0 and T.outside(u.pos) == false and T.group(u.pos) == ig then return u end
+    end
+end
+
 function stage(a, dry, T)
     local want = math.tointeger(tonumber(a.bolts or BOLTS))
     if not want or want < 100 or want > BOLTS_MAX then return reject('archers: bolts 100-' .. BOLTS_MAX) end
@@ -148,8 +157,10 @@ function stage(a, dry, T)
     local stacks = (want + STACK - 1) // STACK
     local out = {ok = true, what = 'archers', squad = sq.id, men = #men, bolts = stacks * STACK, units = {}}
     if dry then out.dry_run = true return out end
+    local by = indoors(men, T)
+    if not by then return reject('none of the squad stands inside the fort now') end
     local r = row(sq)
-    local n, why = GAME.make(men[1], stacks)
+    local n, why = GAME.make(by, stacks)
     if n < stacks * STACK then return {ok = false, error = ('%d of %d bolts made: %s'):format(n, stacks * STACK, tostring(why))} end
     -- all of them on the range's list from the first day: how often the AI hands out is not what is asked here
     local was = entry.amount
