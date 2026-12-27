@@ -285,6 +285,16 @@ def _kept_why(reason) -> str:
     return r[k:] if k >= 0 else ""
 
 
+def _rest_of_army(s: dict, key, inside: set) -> list:
+    """(0.118d) The invaders on the map a kill order doesn't name: it holds 50. 27 Dec, army 8 on fort B: 166 came, 50 were
+    counted, and two squads were sent at "a group of 11 apart from the main body", its neighbours on no list: eight dead in
+    1,700 ticks, four of them by goblins never counted. None for an order at those inside: they are fought where they are."""
+    if not key or set(key) <= inside:
+        return []
+    return [t for i, t in _threats(s).items() if i not in key and t.get("invader") and not t.get("great_danger")
+            and not str(t.get("layer") or "").startswith("Cavern")]
+
+
 def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list:
     """Kill orders on ordinary enemies only with squads strong enough: per
     group of orders on the same enemies, the squads already on them and the
@@ -351,7 +361,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
             # rest kept home; short of it, an opening (a group apart), the
             # ones inside, or all-out once the wait is over (0.105.54)
             _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside, bar, drop, add, notes,
-                          bar_why=bar_why, retreat=retreat)
+                          bar_why=bar_why, retreat=retreat, rest=_rest_of_army(s, key, inside))
             continue
         names = ", ".join(sorted({str(t.get("name") or "an enemy") for t in rows}))[:80]
         r0 = _ratio(rows, on + sent, memory)
@@ -494,7 +504,7 @@ def _opening(rows: list, on: list, pool: list, cfg: dict, retreat: set, memory):
 
 
 def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside, bar, drop, add, notes,
-                  bar_why: str = "", retreat=None) -> None:
+                  bar_why: str = "", retreat=None, rest=()) -> None:
     """(0.105.48, K1) Kill orders on more than `lone_intruder_max` ordinary
     enemies (an ambush, a siege): the smallest party of the strongest squads
     that clears the bar goes (the others stay home: a reserve). (0.105.54)
@@ -504,6 +514,9 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
     them all; else a strike at an opening (_opening); else no sortie (the
     gates and the alarm hold them off)."""
     from planner_matchup import all_out
+    # (0.118d) `listed`: those the order names, by whom a sortie is judged as before (four armies over 50 met so, 0 to 6
+    # dead each); `rows`: the whole army, for who goes along, who stays home, a group apart, the all-out attack, the gate
+    listed, rows = rows, rows + list(rest)
     retreat = retreat if retreat is not None else retreating_ids(memory, cfg)
     bar_why = bar_why or f"{bar:g}x"
     names = f"{len(rows)} enemies (" + ", ".join(sorted({str(t.get("name") or "an enemy") for t in rows}))[:60] + ")"
@@ -514,19 +527,27 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
         memory.matchup_judged = abs_tick(s)
     except Exception:  # noqa: BLE001
         pass
-    if on and _ratio(rows, on, memory) >= bar:
+    if on and _ratio(listed, on, memory) >= bar:
         drop.update(id(p) for p in ps)
         from planner_muster_gate import on_them_words          # (0.111) who really is outside
-        notes.append(f"{names}: {on_them_words(s, on)} ({_ratio(rows, on, memory):.1f}x; {bar_why}); "
+        notes.append(f"{names}: {on_them_words(s, on)} ({_ratio(listed, on, memory):.1f}x; {bar_why}); "
                      "the others stay home")
         return
     free = _free(s, squads, busy, cfg, memory)
     regroup = regrouping(s, memory, cfg)          # (0.105.54) back from a fight that turned bad: not yet
     pool = [q for q in sent if str(q["id"]) not in regroup] + [q for q in free if q["id"] not in sent_ids]
-    party, r = _party(rows, on, pool, bar, memory)
+    party, r = _party(listed, on, pool, bar, memory)
     target_ids = None
     how = f"{len(party)} of the strongest squads clear them, the others stay home"
-    if r >= bar:
+    if r >= bar and rest:
+        more, whole = _party(rows, on, pool, bar, memory)
+        if whole < bar and len(on) + len(more) > 2:
+            more = more[:-1]                                    # (the weakest keeps the gate behind them)
+        if len(more) > len(party):
+            party = more
+        if whole < bar:
+            how = f"{len(party)} squads together, {len(listed)} of {len(rows)} on their list, {whole:.1f}x the whole army"
+    elif r >= bar:
         from planner_muster_gate import wider                  # (0.111) two squads against five, the nearest first
         more = wider(s, memory, cfg, rows, on, party, _fit(rows, pool), bar, lambda qs: _ratio(rows, on + qs, memory))
         if more:
