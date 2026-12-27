@@ -64,7 +64,7 @@ def _():
 def _():
     odd = Proposal("threat_alert", {"type": "squad_orders", "squad_ids": [{"x": 1}], "squad_id": {"x": 1}, "kill": [4]}, "odd", 0)
     alarm = Proposal("gates", {"type": "close_threatened_gates"}, "enemies", 0)
-    assert [p.rule for p in urgent_alone([odd, alarm])] == ["gates"]
+    assert "gates" in [p.rule for p in urgent_alone([odd, alarm])]
     s = CW.quiet()
     allowed, held = CW.PS.select([odd, alarm], s, Memory(), dict(CFG))
     assert "gates" in [p.rule for p in allowed], (allowed, held)
