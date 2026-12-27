@@ -28,6 +28,11 @@ CISTERN_MIN_WATER = 20           -- tiles of water near the intake (a puddle won
 -- from a stagnant surface pool's edge, which dried to a bare ramp. A surface
 -- source needs a bigger body and counts as if 20 tiles further off.
 CISTERN_MIN_SURFACE_WATER = 100
+-- (0.118) CISTERN_POOL (the brain's water_pool_cistern_on, action field `pool`): a smaller one too when what is in it
+-- fills room and tunnel at one level to CISTERN_POOL_MEAN sevenths. Seven new forts of 26 Dec: a pool of 85 tiles, all
+-- 7/7, 20-24 tiles off, refused as too small; it holds 595 sevenths, a room takes 175. It is let in once and shut in.
+CISTERN_POOL = false
+CISTERN_POOL_MEAN = 4.3          -- every tile then 4 or 5 deep: a well draws from 3
 CISTERN_SURFACE_PENALTY = 60
 CISTERN_DRY_DAYS = 28            -- the source dry this long while filling: the cistern is retired
 CISTERN_LEVEL_MIN = 4        -- (0.104.119) this deep and not rising for CISTERN_LEVEL_DAYS: full enough
@@ -72,11 +77,12 @@ local DIR8 = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -
 local DIR4 = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
 
 -- Water tiles connected to (x, y, z) on its level, counted up to `cap`.
-local function water_extent(x, y, z, cap)
+local function water_extent(x, y, z, cap, each)
     local seen, queue, head = {[x .. ',' .. y] = true}, {{x, y}}, 1
     while head <= #queue and #queue < cap do
         local c = queue[head]
         head = head + 1
+        if each then each(tile_info(c[1], c[2], z)) end
         for _, d in ipairs(DIR8) do
             local nx, ny = c[1] + d[1], c[2] + d[2]
             local k = nx .. ',' .. ny
@@ -90,6 +96,15 @@ local function water_extent(x, y, z, cap)
         end
     end
     return #queue
+end
+
+-- (0.118) A pool under CISTERN_MIN_SURFACE_WATER that still fills a cistern: see CISTERN_POOL. n: the room's, tunnel's
+-- and shaft's tiles. Ice counts for nothing (it is no liquid).
+function cistern_pool_fills(x, y, z, n)
+    if not CISTERN_POOL then return false end
+    local units = 0
+    local ext = water_extent(x, y, z, CISTERN_MIN_SURFACE_WATER, function(t) units = units + (tonumber(t.depth) or 0) end)
+    return units >= (ext + n) * CISTERN_POOL_MEAN
 end
 
 -- (0.100, review) Is this water safe to let into a cistern under the fort?
@@ -746,7 +761,8 @@ function plan_cistern(first, last, opts)
                                     -- (gone)
                                 elseif ext < CISTERN_MIN_WATER then
                                     why = 'the still water reachable is only a puddle'
-                                elseif w.outside and ext < CISTERN_MIN_SURFACE_WATER then
+                                elseif w.outside and ext < CISTERN_MIN_SURFACE_WATER
+                                        and not cistern_pool_fills(tun.water.x, tun.water.y, zs, (2 * CISTERN_HALF + 1) ^ 2 + #tun.path + o.rise) then
                                     why = 'the surface water reachable is too small (it dries up and freezes)'
                                 elseif not o.river and G.once('river', tun.water.x, tun.water.y, zs, body_has_river) then
                                     why = 'that water joins a river or brook (it can be under pressure)'
@@ -814,7 +830,7 @@ function cistern_hunt(name, first, last, tunnel)
     if not CISTERN_HUNT_ON then return nil end
     local ok, S = pcall(reqscript, 'ai-slices')
     if not ok or type(S) ~= 'table' or type(S.hunt) ~= 'function' or not S.HUNT_ON then return nil end
-    return S.hunt(name, {key = ('%d|%d|%s|%s'):format(first, last, tostring(tunnel), tostring(CISTERN_FAR_REACH)), now = now_tick(),
+    return S.hunt(name, {key = ('%d|%d|%s|%s|%s'):format(first, last, tostring(tunnel), tostring(CISTERN_FAR_REACH), tostring(CISTERN_POOL)), now = now_tick(),
         fn = function(breath) return plan_cistern(first, last, {tunnel = tunnel, breath = breath}) end,
         check = function(plan) return plan == nil or (cistern_plan_valid(plan)) end})
 end
@@ -892,6 +908,11 @@ function cistern_plan_valid(p)
         end
     end
     if not source_water(tile_info(p.water.x, p.water.y, zi), true) then return false, 'its water is gone' end
+    -- (0.118) a small pool lower than it was planned at, or no longer asked for
+    if p.source == 'surface pool' and (tonumber(p.extent) or math.huge) < CISTERN_MIN_SURFACE_WATER
+            and not cistern_pool_fills(p.water.x, p.water.y, zi, (c.x2 - c.x1 + 1) * (c.y2 - c.y1 + 1) + #p.tunnel_path + (zi - z)) then
+        return false, 'its pool no longer holds enough to fill it'
+    end
     local l = type(p.lever) == 'table' and tile_info(p.lever.x, p.lever.y, p.lever.z) or nil
     if not (l and l.shape == 'FLOOR' and not l.building) or building_at(p.lever.x, p.lever.y, p.lever.z) then
         p.lever = cistern_lever_spot(p.well.x, p.well.y, p.well.z)

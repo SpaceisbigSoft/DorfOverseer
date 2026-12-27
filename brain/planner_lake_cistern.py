@@ -21,6 +21,8 @@ CONFIG = {
     "water_said_once_on": True,              # a fact of the map said once
     "water_reserve_seal_on": True,           # (0.111) once full, its way to the lake is walled up from the inside (part of the reserve)
     "water_brook_on": False,                 # (0.111) the winter cistern fed by a brook one tile wide; on trial (switches_off.TRIAL)
+    "water_pool_cistern_on": False,          # (0.118) the first winter's cistern let full from a small surface pool instead of by bucket; on trial (switches_off.TRIAL)
+    "water_bucket_once_on": True,            # (0.118) a bucket cistern that never filled: no second one, and its haulers go back to work
     "water_swim_on": True,                   # (0.116) an ordinary cistern's floodgate shut while a danger swims near it (3 days at most)
     "water_swim_hold_on": False,             # (0.116) as long as it swims there, and its plug waits; on trial (switches_off.TRIAL)
     "water_well_parts_on": True,             # (0.111) a placed well's parts by buildingplan's own list
