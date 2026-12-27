@@ -31,7 +31,7 @@ CONFIG = {
     "gear_fight_in_hand_on": True,  # (0.109) sent or posted by weapons on them, not given (planner_core.can_fight, can_post)
     "gear_few_near": 5,         # tiles to the nearest dwarf
     "gear_guards_few": 5,       # (0.109) ...a guard of this many armed or fewer only at the few's odds (0: at any)
-    "gear_breach_odds": 2.0,    # (0.118d) more than `lone_intruder_max` inside: guards leave the gate up to these odds, one squad stays
+    "gear_breach_odds": 2.0,    # (0.118d) more than `lone_intruder_max` inside: guards leave the gate up to these odds; one squad stays if the others match them
     "gear_guards_in_on": True,  # (0.107.3) the gate guards turn round for an enemy inside
 }
 

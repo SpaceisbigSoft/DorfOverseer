@@ -45,14 +45,17 @@ for _name in ("a-y256-autumn", "b-y253-winter", "b-y255-summer", "f-y256-autumn"
         s["arrivals"] = {**(s.get("arrivals") or {}), "leash": {"on": False, "v": 2}, "birds_watch": {"v": 2, "mode": "wide"}}
         D._threat(s, name="Agitated Giant Cardinal", race="BIRD_CARDINAL_GIANT", agitated=True, flier=True, can_reach_dwarves=None,
                   distance_to_nearest_dwarf=45, layer="upper_levels", size=17667)
+        # (0.118p; these ran never till then, a bare finish() in test_1092_birdwatch) what the fort does without the bird: another of its
+        # threats has the gates watched in two of the four
+        bare = kinds(sent(report(name)))
         rows = sent(s)
         leash = [a for d, a, _r in rows if d == 0 and a["type"] == "arrivals_leash"]
         assert leash and leash[0]["on"] and leash[0]["radius"] <= 25 and leash[0]["soldiers"] and leash[0]["guard"], leash
-        assert not kinds(rows) & {"close_threatened_gates", "close_gates", "close_entrance", "arm_gates"}, kinds(rows)
+        assert not (kinds(rows) - bare) & {"close_threatened_gates", "close_gates", "close_entrance", "arm_gates"}, kinds(rows)
 
 
 for _c in FAR:
-    @test(f"{_c['fort']} {_c['year']} day {_c['day']}, a {_c['who']} {_c['gate_tiles']} tiles from the gate: in the leash, the job out there dropped")
+    @test(f"{_c['fort']} {_c['year']} day {_c['day']}, a {_c['who']} {_c['gate_tiles']} tiles from the gate: in the leash, a civilian's job out there dropped")
     def _(c=_c):
         need_lua()
         L, W, unit = TA.world(1000)
@@ -63,7 +66,8 @@ for _c in FAR:
             u.military.squad_position = 0
         W.arm()
         r = W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 25, "birds": True, "guard": True, "soldiers": True}))
-        assert r.ok and len(u.burrows) == 1 and u.job.current_job is None, (r.error, len(u.burrows))
+        # (an armed soldier ends his job and stays in then: call_in takes it from civilians and the unarmed)
+        assert r.ok and len(u.burrows) == 1 and (u.job.current_job is None or c["who"] == "soldier"), (r.error, len(u.burrows))
 
 
 @test("each civilian and child of them with a bird 28 tiles off, and with one at him indoors in the birds' rest: the alarm within 100 ticks")
@@ -76,7 +80,8 @@ def _():
         g.W.run(1100)
         assert g.W.alarms == 1, c
         g = BW.Game("attack")
-        g.W.home(g.man(1, x=x, z=z, isChild=c["who"] == "child"))
+        g.man(1, x=x, z=z, isChild=c["who"] == "child")
+        g.W.G.GATES.inside[(z * 4096 + 100) * 4096 + x] = True           # (indoors where he is: Game's men stand at y100)
         g.bird(9, x + 1, z=z, at=1)
         g.W.run(1100)
         assert g.W.alarms == 1 and g.rep().alarm.attack is True, c

@@ -312,7 +312,7 @@ if LuaRuntime:
             body = src[i:src.index("\nend\n", i)]
             assert "ai_halted()" in body or "is_halted()" in body, f
         tr = split_src("ai-trade.lua")   # (r9 t6) the hub and its parts
-        i = tr.index("dfhack.timeout(3, 'frames', function()")
+        i = tr.index("look = function()")            # (0.118d) the click's look, repeated
         j = tr.index("local okc, err = pcall(click, x, y)", i)
         assert "is_halted()" in tr[i:j]
 

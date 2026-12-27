@@ -214,7 +214,9 @@ def _():
     assert r.rejected and r.nothing_to_do, dict(r)                      # a reserve twice changes nothing
     r = E.moon_cell(LUA.table_from([4]), False, False, None, LUA.table_from({"move_in": True}))
     c = G.saved["ai-overseer/threats"].cells["4"]
-    assert not c.reserved and burrow_units(E, 4) and G.moved == 1 and c.locked, dict(r)
+    assert not c.reserved and burrow_units(E, 4) and G.moved == 1 and not c.locked, dict(r)
+    E.moon_cell(LUA.table_from([4]), False, False)              # locked by the next call, seen inside and alone (ai-threats-cells)
+    assert G.saved["ai-overseer/threats"].cells["4"].locked
     E.moon_cell(LUA.table_from([]), True, False)
     assert G.saved["ai-overseer/threats"].cells["4"] is None
 
@@ -295,6 +297,7 @@ def _():
         return
     G = E.G
     E.moon_cell(LUA.table_from([4]), False, False, None, LUA.table_from({"move_in": True}))
+    E.moon_cell(LUA.table_from([4]), False, False)              # (a new cell's dwarf is locked in by the next call)
     c = G.saved["ai-overseer/threats"].cells["4"]
     assert c.locked and G.moved == 1
     assert E.cell_has(c, G.units[4]) is True

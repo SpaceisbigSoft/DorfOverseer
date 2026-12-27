@@ -190,9 +190,14 @@ def _outdoor(s: dict, ids: list, rows: dict, ins: set) -> bool:
     # (0.118d) of an army most: one of the fifty under a rock (their diggers) or a tree, and four squads left with no
     # gathering at all (27 Dec, army 7: six dead 40 to 130 tiles out, 2 together at the first blow). None of them inside
     # the fort; one who gets in ends the gathering (lua/ai-muster-march.lua)
+    # (0.118p) in a yard under the open sky is inside too; and "most" only while the gates' scan and the muster say who is where
+    if any(i in rows and rows[i].get("in_fort") is True for i in ids):
+        return False
     army = [i for i in ids if i in rows and rows[i].get("invader") and not rows[i].get("great_danger")]
-    if len(army) >= ARMY and len(army) == len(ids) and not any(
-            i in ins or rows[i].get("in_fort") is True or beast_inside(s, rows[i])
+    told = (isinstance(_d(s.get("muster")).get("outside"), list)
+            and isinstance(_d(s.get("entrances")).get("intruders_inside"), list))
+    if told and len(army) >= ARMY and len(army) == len(ids) and not any(
+            i in ins or beast_inside(s, rows[i])
             or str(rows[i].get("layer") or "").startswith("Cavern") for i in ids):
         return 2 * sum(1 for i in ids if i in out or rows[i].get("outside") is True) > len(ids)
     return bool(ids) and all(i in rows and (i in out or rows[i].get("outside") is True)
