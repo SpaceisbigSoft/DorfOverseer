@@ -53,6 +53,8 @@ def known(s: dict, memory, cfg: dict) -> None:
             book.pop("why", None)
         elif any(x in fails for x in NO_SOIL):
             book["why"] = "nothing grows here: no soil on any level the stairs reach, and no shrubs to gather"
+    if "society" in _d(s.get("_errors")) or "grazers_unpastured" not in _d(s.get("society")):
+        return                                       # not read: their days run on
     grassless = NO_GRASS in str(getattr(memory, "pasture_failure", "") or "") and int_or_zero(_d(s.get("society")).get("grazers_unpastured"))
     if not grassless:
         book.pop("grass", None)
