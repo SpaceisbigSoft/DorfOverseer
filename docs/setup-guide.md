@@ -15,7 +15,7 @@ This is for your own use only. The strategist's Claude sign-in must not be share
 | Dwarf Fortress | 53.17 (Steam) | the game |
 | DFHack | 53.17-r1, for the very same Dwarf Fortress version | On Steam it is a program of its own, "DFHack", free. Start the game from its entry. A newer pair of versions: [section 9](#9-a-new-version-of-the-game-or-dfhack) first |
 | Python | 3.10 or newer | from python.org; tick "Add python.exe to PATH" in the installer |
-| Free disk space | 10 GB, and about 3 GB more for each further fort | saves on a full disk are lost |
+| Free disk space | 10 GB, and about 4 GB more for each further fort | saves on a full disk are lost. Logs take up to 0.5 GB a fort, copies of the save up to 1 GB |
 
 Nothing else. In Steam, set both programs to **Properties, Updates, "Only update this game when I launch it"**: an update
 in the middle of a run can leave DFHack and the game not matching, and DFHack then switches itself off.
@@ -157,11 +157,22 @@ out: `& ".\Install watchdog.bat" -Remove` in that folder. How long a fort is awa
 | the game, others running | 4 minutes |
 | the only game on the PC | 8 minutes: for 5 of them the keeper waits, in case Windows is shutting down |
 | the keeper | 5 minutes, with the watchdog |
+| a game that hangs (runs, answers nothing) | 35 minutes: a long save looks the same for up to 10 |
+| a game whose date stands still behind a window the AI doesn't know | an hour and a quarter |
 
 (Calculated from the keeper's own waits and a fort's measured 2 minutes from start to first cycle.)
 
-Only one keeper runs per folder (`logs\keeper.lock`). A hand-run
-`overseer.py --autopilot` refuses while a keeper runs there.
+**For a run of days**, three things of Windows' own:
+- **Windows Update:** Settings, Windows Update, Pause updates, for longer than the run. A restart by Windows counts as an orderly
+  end: every keeper stops, and nothing starts again by itself.
+- **Sleep:** while a keeper runs it keeps the PC awake (the screen may go dark). Closing a laptop's lid, or the power button, still sends it to sleep.
+- **A power cut or a blue screen:** the watchdog goes on only once Windows is signed in again, and only within two hours. With a password asked
+  at the start, the fort waits for you.
+
+Afterwards `python brain\soak_report.py --hours 72` tells the whole run; `logs\alerts.txt` holds what needed you.
+
+Only one keeper runs per folder (`logs\keeper.lock`), and one per game: a second folder whose `config.json` names the same game is
+refused, and its log says so. A hand-run `overseer.py --autopilot` refuses while a keeper runs in its folder.
 
 Read `logs\unattended.log` (the keeper) and `logs\forts\<fort>\` (each fort's
 journal, report and states). `python brain\soak_report.py` sums up the last
