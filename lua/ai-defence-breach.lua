@@ -260,7 +260,11 @@ function hurry(d)
         if not bare then o.way_at = t; GAME.save(d) end
         local out = GAME.way_out(o.tiles)
         if out == nil then hand_over(d) return end
-        if out == 'held' and bare then
+        if out == 'held' then
+            -- (0.118) every wall ordered already: they come off again, or the last of them shuts the fort's only way out
+            for _, p in ipairs(bare and {} or left) do
+                if GAME.standing(p) == 'planned' and not GAME.building(p) then GAME.take_off(p) end
+            end
             if o.why ~= HELD then o.why = HELD; GAME.save(d) end
             return
         end
