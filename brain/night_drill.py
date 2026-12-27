@@ -71,7 +71,7 @@ class Drill:
                 return
             self.calm_since = t if self.calm_since is None else self.calm_since
             if t - self.calm_since >= GAP_S:
-                self.strike(self.todo.pop(0))
+                self.strike(self.todo[0])
             return
         n = self.now
         if n.get("back_s") is None:
@@ -125,6 +125,8 @@ class Drill:
         games = s.pids()
         n = {"fault": fault, "at": self.clock(), "keeper": s.keeper_pid(), "overseer": s.overseer_pid(), "games": games or []}
         self.now = n
+        if self.todo[:1] == [fault]:             # (not before: a file held for a moment above took the fault off the list unstruck)
+            self.todo.pop(0)
         if games is None:
             return self.done("void", "which game runs here could not be told: nothing was struck")
         self.log(f"Drill: {fault}: now")
