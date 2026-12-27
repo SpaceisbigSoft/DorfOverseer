@@ -553,13 +553,16 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             guard_fail(memory, "select", e, now)
             if limit_exempt(p.rule) and p not in allowed:
                 # a response to danger goes as it is; anything else waits a cycle
-                why_sq = squad_claim(p, squads_claimed)       # (0.118) but never a second order for a squad
+                try:
+                    why_sq = squad_claim(p, squads_claimed)       # (0.118) but never a second order for a squad
+                    ids_ = [i_ for i_ in ordered_squads(p.action) if squads_claimed.get(i_) is None]
+                except Exception as e2:  # noqa: BLE001  (its squads can't be read: the others still go)
+                    why_sq, ids_ = f"{p.rule}: its squads can't be read ({type(e2).__name__})", []
                 if why_sq:
                     held.append(why_sq)
                     continue
                 allowed.append(p)
-                for i_ in ordered_squads(p.action):
-                    squads_claimed.setdefault(i_, p)
+                squads_claimed.update((i_, p) for i_ in ids_)
                 fired_this_cycle.add(p.rule)
             elif p not in allowed:
                 held.append(f"{p.rule}: the limits' check failed on it ({type(e).__name__}: {str(e)[:80]}); "
