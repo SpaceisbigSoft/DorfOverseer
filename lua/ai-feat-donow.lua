@@ -314,7 +314,8 @@ end
 
 -- (0.118) What the lever's first waiting job looks like, for the answer of a work that waits on it (the ninth game's logs could not say
 -- whether nobody could get there or nobody was free): {id, kind, taken, first, posted, reach = citizens who can walk to the lever,
--- target = those who can walk to what is linked, of = citizens}; nil: no job there.
+-- target = those who can walk to what is linked, both = those who can walk to the two (0.118o: 5 and 3 may be other people), of =
+-- citizens}; nil: no job there.
 function lever_look(id)
     local ok, out = pcall(function()
         local lv = df.building.find(id)
@@ -332,15 +333,23 @@ function lever_look(id)
                         if g > 0 then by[g] = (by[g] or 0) + 1 end
                     end
                     local function reach(b)            -- (a shut floodgate's own tile is nobody's: those beside it)
-                        local most = 0
+                        local most, gs = 0, {}
                         for x = b.centerx - 1, b.centerx + 1 do for y = b.centery - 1, b.centery + 1 do
-                            most = math.max(most, by[group(x, y, b.z)] or 0)
+                            local g = group(x, y, b.z)
+                            gs[g] = by[g]
+                            most = math.max(most, by[g] or 0)
                         end end
-                        return most
+                        return most, gs
                     end
-                    r.of, r.reach = n, reach(lv)
+                    local here
+                    r.of, r.reach, here = n, reach(lv)
                     for _, ref in ipairs(link and j.general_refs or {}) do
-                        if ref:getType() == df.general_ref_type.BUILDING_TRIGGERTARGET then r.target = reach(ref:getBuilding()) end
+                        if ref:getType() == df.general_ref_type.BUILDING_TRIGGERTARGET then
+                            local there
+                            r.target, there = reach(ref:getBuilding())
+                            r.both = 0
+                            for g, k in pairs(there) do if here[g] then r.both = math.max(r.both, k) end end
+                        end
                     end
                 end)
                 return r
