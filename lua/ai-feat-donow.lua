@@ -35,6 +35,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     weapons = {rank = 4, days = 3},      -- the soldiers' weapons, armour and shields in a danger
     fallen  = {rank = 4.5, days = 1},    -- (0.110) one who can't walk and doesn't bleed, carried in (ai-wounded)
     guard   = {rank = 4.2, days = 14},   -- (0.114) a gate's piece, a lever, a trap, a siege engine with its parts there (ai-feat-finished guard)
+    works   = {rank = 4.25, days = 3},   -- (0.118g) a big work's lever: its link, and its pull (ai-waterworks, the cistern): stood 21 days in a fort of 99
     parts   = {rank = 4.3, days = 3},    -- (0.115) the mechanism, cover or thrower part such a piece waits for, at its bench (ai-build-hours)
     moods   = {rank = 5, days = 7},      -- what a strange mood waits for
     shops   = {rank = 5, days = 14},     -- a workshop for the moods
@@ -292,13 +293,13 @@ function want(class, jobs, o)
     return out
 end
 
--- The pull a dwarf is to make at this lever (a gate's), before other work.
-function lever(id)
+-- The pull a dwarf is to make at this lever (a gate's), before other work. (0.118g) class 'works': a big work's, its link too
+function lever(id, class)
     local lv, jobs = df.building.find(id), {}
     for _, j in ipairs(lv and lv.jobs or {}) do
-        if j.job_type == df.job_type.PullLever then table.insert(jobs, j) end
+        if j.job_type == df.job_type.PullLever or class and j.job_type == df.job_type.LinkBuildingToTrigger then table.insert(jobs, j) end
     end
-    return want('gates', jobs)
+    return want(class or 'gates', jobs)
 end
 
 -- {job id = true}: asked for, marked or waiting its turn (a report's "first": not to be asked again)

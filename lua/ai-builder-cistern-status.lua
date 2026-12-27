@@ -126,6 +126,10 @@ local function shuts_off(lever_id)
     return n == 0 or shut < n
 end
 
+-- (0.118g) the job at a work's lever goes before other work, as a gate's does (ai-gates-watch): the ninth game's pump stack
+-- waited 21 days for its one pull, nobody idle, each fresh job behind all the others
+function lever_first(lever_id) pcall(function() reqscript('ai-feat-donow').lever(lever_id, 'works') end) end
+
 -- instant: the lever acts now, no dwarf needed (DFHack's lever --instant),
 -- for a flood in the fort, when the lever may stand in the water
 function pull(lever_id, instant)
@@ -133,6 +137,7 @@ function pull(lever_id, instant)
     if not instant and lever_pull_pending(lever_id) then
         -- (0.115) a job from before a load: its bridge looked at from now on (ai-span-safe)
         if okg and type(G) == 'table' and G.bridge_pull_sent then pcall(G.bridge_pull_sent, lever_id) end
+        lever_first(lever_id)
         return true, 'a dwarf is already on the way to pull it', true
     end
     -- (0.115) a lever that works a bridge: the gates' one look (ai-gates-watch bridge_pull_hold). A flood being shut off
@@ -151,6 +156,7 @@ function pull(lever_id, instant)
     end
     local out, rv = dfhack.run_command_silent(table.unpack(args))
     if rv == CR_OK and okg and type(G) == 'table' and G.bridge_pull_sent then pcall(G.bridge_pull_sent, lever_id) end
+    if rv == CR_OK and not instant then lever_first(lever_id) end
     return rv == CR_OK, tostring(out or '')
 end
 

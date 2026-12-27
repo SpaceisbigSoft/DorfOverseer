@@ -151,7 +151,11 @@ function building(x, y, z, kind)
 end
 
 -- (0.109 u3) target_ok(item): only such a mechanism goes into the target (a magma gate's must be magma-safe)
-function link(lever_id, target_id, target_ok) return reqscript('ai-gates').link_lever(lever_id, target_id, false, target_ok) end
+function link(lever_id, target_id, target_ok)
+    local r = reqscript('ai-gates').link_lever(lever_id, target_id, false, target_ok)
+    if type(r) == 'table' and r.ok then pcall(function() reqscript('ai-feat-donow').lever(lever_id, 'works') end) end      -- (0.118g) before other work
+    return r
+end
 
 -- every lever's links (ai-gates), or nil
 function lever_links()
