@@ -31,8 +31,14 @@ CONFIG = {
     "gear_fight_in_hand_on": True,  # (0.109) sent or posted by weapons on them, not given (planner_core.can_fight, can_post)
     "gear_few_near": 5,         # tiles to the nearest dwarf
     "gear_guards_few": 5,       # (0.109) ...a guard of this many armed or fewer only at the few's odds (0: at any)
+    "gear_breach_odds": 2.0,    # (0.118d) more than `lone_intruder_max` inside: guards leave the gate up to these odds, one squad stays
     "gear_guards_in_on": True,  # (0.107.3) the gate guards turn round for an enemy inside
 }
+
+
+def breach_odds(cfg: dict, n: int) -> float:
+    """(0.118d) The odds wanted against `n` enemies inside the fort (0: one or two of them, the rules as they were)."""
+    return float(cfg.get("gear_breach_odds", CONFIG["gear_breach_odds"])) if n > int(cfg.get("lone_intruder_max", 2)) else 0.0
 
 
 def in_hand(q: dict) -> int:
@@ -95,8 +101,13 @@ def guards_in(s: dict, cfg: dict, squads: list, ins: list, threats: dict, recall
         if matchup(rows, [held_view(q) for q in there + guards], inside=True)[0] \
                 < float(cfg.get("gear_few_rescue" if near else "gear_few_odds", 1.0)):
             return
-    for q in guards:
-        if there and matchup(rows, there, inside=True)[0] >= float(cfg.get("gear_few_odds", 1.0)):
+    # (0.118d) a breach is no even fight to be risked: 27 Dec, army 8, 25 got in by one gate, three squads went at 1.0 to
+    # 1.1x and three stood 1,700 to 2,400 ticks at another; six dead at the way in meanwhile
+    many = breach_odds(cfg, len(rows))
+    for n, q in enumerate(guards):
+        at = matchup(rows, there, inside=True)[0] if there else 0.0
+        if at >= max(float(cfg.get("gear_few_odds", 1.0)), many) or (
+                many and there and at >= float(cfg.get("gear_few_odds", 1.0)) and n == len(guards) - 1):
             return
         there.append(q)
         proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ins[:50]},

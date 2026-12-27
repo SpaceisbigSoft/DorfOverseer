@@ -527,7 +527,10 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
         memory.matchup_judged = abs_tick(s)
     except Exception:  # noqa: BLE001
         pass
-    if on and _ratio(listed, on, memory) >= bar:
+    # (0.118d) all of them inside the fort: twice their strength goes, if the fort has it (even odds: six dead at the way in)
+    from planner_military_few import breach_odds
+    aim = max(bar, breach_odds(cfg, len(listed))) if key <= inside else bar
+    if on and _ratio(listed, on, memory) >= aim:
         drop.update(id(p) for p in ps)
         from planner_muster_gate import on_them_words          # (0.111) who really is outside
         notes.append(f"{names}: {on_them_words(s, on)} ({_ratio(listed, on, memory):.1f}x; {bar_why}); "
@@ -536,7 +539,7 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
     free = _free(s, squads, busy, cfg, memory)
     regroup = regrouping(s, memory, cfg)          # (0.105.54) back from a fight that turned bad: not yet
     pool = [q for q in sent if str(q["id"]) not in regroup] + [q for q in free if q["id"] not in sent_ids]
-    party, r = _party(listed, on, pool, bar, memory)
+    party, r = _party(listed, on, pool, aim, memory)
     target_ids = None
     how = f"{len(party)} of the strongest squads clear them, the others stay home"
     if r >= bar and rest:
@@ -549,7 +552,7 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
             how = f"{len(party)} squads together, {len(listed)} of {len(rows)} on their list, {whole:.1f}x the whole army"
     elif r >= bar:
         from planner_muster_gate import wider                  # (0.111) two squads against five, the nearest first
-        more = wider(s, memory, cfg, rows, on, party, _fit(rows, pool), bar, lambda qs: _ratio(rows, on + qs, memory))
+        more = wider(s, memory, cfg, rows, on, party, _fit(rows, pool), aim, lambda qs: _ratio(rows, on + qs, memory))
         if more:
             party, r = more, _ratio(rows, on + more, memory)
             how = f"{len(party)} squads clear them, the nearest that fight well first, the others stay home"
@@ -558,7 +561,7 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
         in_rows = [t for t in rows if t.get("id") in inside]
         if in_rows:
             bar_in = min(bar, float(cfg.get("fight_ratio_inside", 1.0)))
-            party, r_in = _party(in_rows, [], pool, bar_in, memory, inside=True)
+            party, r_in = _party(in_rows, [], pool, max(bar_in, breach_odds(cfg, len(in_rows))), memory, inside=True)
             target_ids = [t["id"] for t in in_rows]
             if r_in >= bar_in:
                 how = f"the {len(in_rows)} inside only (the squads are too weak for all of them)"
