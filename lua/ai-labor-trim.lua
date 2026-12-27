@@ -248,9 +248,10 @@ function gather_standing()
             local attrs = tt and df.tiletype.attrs[tt]
             if attrs and attrs.shape == SHRUB then
                 local k = x .. ',' .. y .. ',' .. z
-                if rank(j) > 0 then out.at[k] = true end
                 zones = zones or gather_zones()
-                if not zone_job(j, zones) then
+                local zoned = zone_job(j, zones)
+                if rank(j) > 0 or zoned then out.at[k] = true end      -- (0.118n) a zone's: its second jobs are never taken off
+                if not zoned then
                     if not one[k] then
                         one[k], out.n = j, out.n + 1
                     elseif rank(j) > rank(one[k]) then
