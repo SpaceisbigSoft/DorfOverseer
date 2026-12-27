@@ -23,7 +23,7 @@
 --
 --   plan_site(read, forbid, anchors, usable)   pure: where it fits, or nil and why (the ambush's search too)
 --   todo(read, site, look)                     pure: the next stage by what stands
---   step(dry)   the action's next step; report() the section; bench(units) the bench's facts
+--   step(dry)   the action's next step; report() the section (0.118d: `coming`, the beasts it can hold); bench(units) the bench's facts
 --@ module = true
 
 SITE_KEY = 'ai-overseer/prey'      -- (0.118: a key of its own: the old pit's place is no place for this)
@@ -373,6 +373,46 @@ end
 
 -- == What others read ==
 
+-- (0.118d) the great beasts loose on the map that a cage trap takes: {{id, name, pos}}
+function GAME.beasts()
+    local out = {}
+    for _, u in ipairs(df.global.world.units.active) do
+        if dfhack.units.isAlive(u) and not u.flags1.caged and not u.flags1.chained and not dfhack.units.isHidden(u)
+                and (dfhack.units.isGreatDanger(u) or dfhack.units.isSemiMegabeast(u)) and not dfhack.units.isCitizen(u, true)
+                and not dfhack.units.isTame(u) and df.creature_raw.find(u.race).caste[u.caste].flags.TRAPAVOID == false then
+            table.insert(out, {id = u.id, name = dfhack.df2utf(dfhack.units.getReadableName(u)), pos = {x = u.pos.x, y = u.pos.y, z = u.pos.z}})
+        end
+    end
+    return out
+end
+-- tiles from p to the nearest of ours whom one standing at p can walk to (the gates as they stand); nil: nobody; an error: not read
+function GAME.folk(p)
+    local g, best = dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z)), nil
+    if g == 0 then error('it stands on no walk area') end
+    for _, u in ipairs(U().citizens(true)) do
+        if dfhack.maps.getWalkableGroup(xyz2pos(u.pos.x, u.pos.y, u.pos.z)) == g then
+            local d = math.max(math.abs(u.pos.x - p.x), math.abs(u.pos.y - p.y), math.abs(u.pos.z - p.z))
+            best = best and math.min(best, d) or d
+        end
+    end
+    return best
+end
+-- those beasts and the room: {id, name, d, way, p, sees (ai-beast-stay approach), folk: tiles to the nearest of ours it can walk to,
+-- false: nobody}. One of whom that can't be read has no folk: the soldiers are not held back for it (planner_bait_leave)
+local function coming(p)
+    local list = try(GAME.beasts)
+    if not list or #list == 0 then return nil end
+    local ids, by = {}, {}
+    for _, b in ipairs(list) do table.insert(ids, b.id); by[b.id] = b end
+    local rows = try(function() return reqscript('ai-beast-stay').approach(ids, p.traps[1], p.bait) end) or {}
+    for _, r in ipairs(rows) do
+        local ok, n = pcall(GAME.folk, by[r.id].pos)
+        r.name = by[r.id].name
+        if ok then r.folk = n or false end
+    end
+    return rows
+end
+
 function report()
     local d = GAME.load()
     local out = {state = 'none'}
@@ -415,6 +455,7 @@ function report()
     end
     if new then d.caught = kept; GAME.save(d) end
     out.caught = kept
+    if out.traps.loaded > 0 and out.bait then out.coming = coming(p) end        -- (0.118d)
     return out
 end
 

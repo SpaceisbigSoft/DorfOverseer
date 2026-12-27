@@ -1,0 +1,121 @@
+"""(0.118d) The soldiers leave a great beast alone that is on its way to a trap which stands ready for it.
+
+A living animal draws a great beast (27 Dec: the titan was in the bait room on day 0.74). A squad sent at it then undoes the
+trap: the beast turns to whoever comes, and is fought in the open for nothing. While this holds no squad gets a kill order on it,
+and one of the AI's own that has one is called back. In force only where a trap stands ready:
+
+  the bait room   a beast that cage traps take, a trap loaded and the animal alive on its chain (lua/ai-bait.lua `coming`): it can
+                  walk in, and has the animal in its sight or is near. Not for one that threatens people:
+                    - somebody of ours it can walk to is near (LEAVE_FOLK to begin, FIGHT_FOLK to end it: the gates shut at 12);
+                    - it has killed a citizen in the last day;
+                  nor for longer than `bait_leave_days`: a beast that never goes in is fought after all.
+  the Drop        armed: the bridge has seen to it that nobody is below, and the way's drawbridge is up.
+
+Unread is no leave. Who is met by it all the same defends himself: DF's own doing, and nobody is held back from that.
+"""
+
+from __future__ import annotations
+
+from actuator_claims import ordered_squads
+from digest import _d, _l
+from planner_core import TICKS_PER_DAY, Proposal
+from util import is_int as _int
+
+__all__ = ["CONFIG", "leave_ids", "keep_off", "keep_off_drop"]
+
+CONFIG = {"bait_leave_on": True, "bait_leave_days": 3}      # (nothing to do while bait_on is off)
+LEAVE_FOLK, FIGHT_FOLK = 20, 14           # tiles from the beast to the nearest of ours it can walk to
+NEAR, GONE = 25, 40                       # tiles from the room's mouth: on its way, no more
+AGAIN = TICKS_PER_DAY // 4                # one the soldiers were let at is not left alone again sooner
+
+
+def _part(s: dict, key: str) -> dict:
+    d = s.get(key)
+    return {} if not isinstance(d, dict) or "error" in d or key in _d(s.get("_errors")) else d
+
+
+def _comes(r: dict, on: bool) -> bool:
+    folk, d = r.get("folk"), r.get("d")
+    if folk is not False and not (_int(folk) and folk > (FIGHT_FOLK if on else LEAVE_FOLK)):
+        return False                      # (no field: whom it can walk to was not read)
+    if r.get("way") is not True or not _int(d):
+        return False
+    return d <= (GONE if on else NEAR) or r.get("sees") is True
+
+
+def leave_ids(s: dict, memory, cfg: dict, now: int) -> dict:
+    """{unit id: (its name, which trap)}. Called once a cycle: it keeps the book."""
+    if memory is None or not cfg.get("bait_leave_on"):
+        return {}
+    from planner_killer_hold import live_killers
+    killers = {t.get("id") for t in live_killers(s, memory)}
+    ext = memory.ext.setdefault("bait", {})
+    book, out, new = _d(ext.get("leave")), {}, {}
+    for r in _l(_part(s, "bait").get("coming")):
+        if not isinstance(r, dict) or not _int(r.get("id")):
+            continue
+        b = _d(book.get(str(r["id"])))
+        on, since, at = b.get("on") is True, b.get("since"), b.get("at")
+        if _int(since) and now < since or _int(at) and now < at:       # an older save loaded
+            on, since, at = False, None, None
+        go = _comes(r, on) and r["id"] not in killers
+        if go and not on and _int(at) and now - at < AGAIN:
+            go = False
+        if go and _int(since) and now - since >= cfg["bait_leave_days"] * TICKS_PER_DAY:
+            go = False
+        if go:
+            since = now if since is None else since
+            out[r["id"]] = (str(r.get("name") or "a great beast"), "the bait room")
+        if go or since is not None:
+            new[str(r["id"])] = {"on": go, "since": since, "at": now if go != on else at}
+    if new:
+        ext["leave"] = new
+    else:
+        ext.pop("leave", None)
+    return out
+
+
+def keep_off(s: dict, ctx, proposals: list, notes: list) -> None:
+    """The bait room's (run before the muster gathers anybody, and once more last)."""
+    if _part(s, "bait").get("coming") or _d(ctx.memory.ext.get("bait")).get("leave"):
+        _strike(s, leave_ids(s, ctx.memory, ctx.cfg, ctx.now), proposals, notes)
+
+
+def keep_off_drop(s: dict, ctx, proposals: list, notes: list) -> None:
+    """The armed Drop's."""
+    from planner_killer_hold import live_killers
+    d = _part(s, "drop")
+    beast = _d(d.get("beast"))
+    i = beast.get("id")
+    if d.get("state") == "armed" and _int(i) and i not in {t.get("id") for t in live_killers(s, ctx.memory)}:
+        _strike(s, {i: (str(beast.get("name") or "a great beast"), "the armed Drop")}, proposals, notes)
+
+
+def _strike(s: dict, left: dict, proposals: list, notes: list) -> None:
+    """The kill orders on these beasts taken out of the plan, the AI's squads on them called back."""
+    if not left:
+        return
+    for i in sorted(left):
+        said = f"{left[i][0]} is left to {left[i][1]}: no squad goes at it unless it comes at people"
+        if said not in notes:
+            notes.append(said)
+    out = []
+    for p in proposals:
+        a = p.action if isinstance(p.action, dict) else {}
+        kill = a.get("kill")
+        if a.get("type") == "squad_orders" and isinstance(kill, list) and set(left) & {i for i in kill if _int(i)}:
+            rest = [i for i in kill if i not in left]
+            if not rest:
+                continue
+            p.action = {**a, "kill": rest}
+        out.append(p)
+    proposals[:] = out
+    named = {i for p in proposals for i in ordered_squads(p.action)}
+    for q in _l(_d(s.get("military")).get("squads")):
+        if not isinstance(q, dict) or not q.get("ai_orders") or (q.get("orders") or 0) > q["ai_orders"] or q.get("id") in named:
+            continue
+        kill = {i for i in _l(q.get("kill_ids")) if _int(i)}
+        if kill and kill <= set(left):
+            i = min(kill)
+            proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
+                                      f"{left[i][0]} is on its way to {left[i][1]}: {q.get('name') or 'the squad'} comes back", 0))
