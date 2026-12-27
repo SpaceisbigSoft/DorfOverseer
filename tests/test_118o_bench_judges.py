@@ -87,5 +87,21 @@ def _():
     assert not any("is the cause" in x for x in said) and any("not compared" in x for x in said), said
 
 
+@test("the moat refused in the first minute is still played before the scene of 80 days: after it comes winter, and it was refused for that")
+def _():
+    names = ["seal_round", "cavern_lost", "works_moat_banks", "tree_stair", "cistern_brook", "beast_inside"]
+    refused = ("cavern_lost", "works_moat_banks", "tree_stair")
+    g = object.__new__(SG.Gauntlet)
+    g.names, g.slot, g.clock, g.sleep, g.log = list(names), None, None, None, None
+    g.Part = lambda _n: types.SimpleNamespace(facts=lambda: None)
+    real, SG.scenario_staging.Check = SG.scenario_staging.Check, lambda *_a: types.SimpleNamespace(
+        run=lambda *_x: None, never={}, later=set(refused), elsewhere={}, staging={})
+    try:
+        g.check()
+    finally:
+        SG.scenario_staging.Check = real
+    assert g.names == ["seal_round", "works_moat_banks", "cistern_brook", "beast_inside", "cavern_lost", "tree_stair"], g.names
+
+
 if __name__ == "__main__":
     finish()

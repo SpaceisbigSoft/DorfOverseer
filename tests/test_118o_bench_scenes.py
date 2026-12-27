@@ -45,6 +45,24 @@ def _():
     assert west and east >= west / 2, (east, west)
 
 
+@test("works_step, works_power: a search whose time runs out goes on at the next asking where it broke off; a place found is found again")
+def _():
+    b = BB.Bench()
+    b.W.citizens = b.g.rows([{"x": 60, "y": 50, "z": 90}])
+    clock = b.g.lua.execute("""local b, env = ...; local t, n, R = 0, 0, {}
+        b.os = {clock = function() t = t + 0.02 return t end}       -- (400 places an asking)
+        local old = env.T
+        env.T = function(x, y, z) local t = old(x, y, z); if z <= 90 and z ~= 90 then t = {shape = 'WALL', material = 'STONE', aquifer = true} end
+            if z == 88 then R[#R + 1] = (x + 1 - 60) % 3 end return t end
+        return {read = function() local s = {}; for _, v in ipairs(R) do s[v] = true end; R = {} return (s[0] and '0' or '') .. (s[1] and '1' or '') .. (s[2] and '2' or '') end}""", b.b, b.g.env)
+    nets = []
+    for _i in range(4):
+        r = b.stage(True, kind="irrigation")
+        assert r.rejected, dict(r)
+        nets.append(clock.read())
+    assert "2" in "".join(nets[:3]) and "1" in "".join(nets[:3]), (nets, r.error)
+
+
 @test("works_forge: the pool that could not be told to the hazards ends the staging with the reason")
 def _():
     b = BB.Bench()

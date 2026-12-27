@@ -58,6 +58,7 @@ SETS = {
 ARGS = {"siege": {"hold": "inside"}}
 STAY = ("stranded", "mood", "patient", "wounded_out", "caravan", "thirst")     # citizens staged there live on in the fort
 NEED = 12
+BEFORE_WINTER = ("works_moat", "works_moat_banks")      # (0.118o) their water freezes: refused for now, they keep their place all the same
 UNTRIED = ("void", "not played")        # a second run alone that is no verdict
 CHECK_S = 60                    # real seconds of the staging check at most
 DRILL_MIN = 3.0                 # real minutes, about
@@ -198,7 +199,7 @@ class Gauntlet(SL.Long):
         c = scenario_staging.Check(self.slot, names, ARGS, self.clock, self.sleep, self.log)
         c.run(p.facts, CHECK_S)
         self.never, self.elsewhere, self.staging = c.never, c.elsewhere, c.staging
-        self.names.sort(key=lambda n: 3 if n == "way_back" else 2 if n in c.never else 1 if n in c.later else 0)       # (stable: else as asked)
+        self.names.sort(key=lambda n: 3 if n == "way_back" else 2 if n in c.never else 1 if n in c.later and scene(n) not in BEFORE_WINTER else 0)       # (stable: else as asked)
         if c.elsewhere:
             self.Part.places = dict(c.elsewhere)
 
