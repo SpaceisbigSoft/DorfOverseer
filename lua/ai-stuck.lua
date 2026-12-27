@@ -116,8 +116,8 @@ function track(seen, rows, now)
     return out, changed
 end
 
--- Oldest first (then by key), at most `max`; and how many there were.
-function rank(rows, max)
+-- Oldest first (then by key), at most `max`; and how many there were. `turn`: this report's number, for the places by turns.
+function rank(rows, max, turn)
     table.sort(rows, function(a, b)
         if a.since ~= b.since then return (a.since or 0) < (b.since or 0) end
         return tostring(a.key) < tostring(b.key)
@@ -129,11 +129,16 @@ function rank(rows, max)
     local out, many = {}, 0
     for _, r in ipairs(rows) do if r.kind == 'order' or r.kind == 'project' then many = many + 1 end end
     local room = math.max(0, max - (#rows - many))
+    -- (0.118) a quarter of their places go by turns through the younger ones: the oldest may be rows the sweep leaves alone
+    -- for good (parked levels), and no other was ever looked at
+    local by_turn = turn and many > room and room // 4 or 0
+    local first, rest, nth = room - by_turn, many - (room - by_turn), 0
     for _, r in ipairs(rows) do
         local common = r.kind == 'order' or r.kind == 'project'
-        if #out < max and (not common or room > 0) then
+        if common then nth = nth + 1 end
+        if #out < max and (not common or nth <= first
+                           or by_turn > 0 and (nth - first - 1 - turn * by_turn) % rest < by_turn) then
             table.insert(out, r)
-            if common then room = room - 1 end
         end
     end
     return out, #rows
@@ -415,7 +420,8 @@ function report()
         end
     end
     if changed then U.site_put(SEEN_KEY, {items = items}) end
-    local list, total = rank(rows, LIST_MAX)
+    TURN = (TURN or 0) + 1
+    local list, total = rank(rows, LIST_MAX, TURN)
     return {list = list, total = total, tick = now, errors = errors}
 end
 
