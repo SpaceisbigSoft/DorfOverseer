@@ -714,13 +714,22 @@ function close_threatened_gates(dry_run)
     GATES.closed = GATES.closed or {}
     -- (0.118) booked as shut, a piece of it open still: its pull was refused (one of ours on the bridge) and nobody
     -- but the failing watcher looked again. Asked again; not one whose pull went off within the watcher's 10 looks
-    local function pulled_lately(e)
-        local now = now_tick_abs()
-        for id in pairs(GATES.close_pulled and now and entrance_gate_ids(e) or {}) do
-            local t = GATES.close_pulled[id]
-            if t and now >= t and now - t <= 10 * CHECK_TICKS then return true end
+    -- (piece by piece: of two bridges one went up, and the other, refused, was not asked again either)
+    local function not_pulled(e)
+        local now, late, out, n = now_tick_abs(), {}, {equipment = {}, outer = {}}, 0
+        for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
+            for _, g in ipairs(list) do
+                local t = now and GATES.close_pulled and GATES.close_pulled[g.id]
+                if t and now >= t and now - t <= 10 * CHECK_TICKS then late[g.lever_id or g.drive_lever or g.id] = true end
+            end
         end
-        return false
+        for _, k in ipairs({'equipment', 'outer'}) do
+            for _, g in ipairs(e[k] or {}) do
+                local b = not g.well_shaft and df.building.find(g.id)
+                if b and piece_shut(g, b) == false and not late[g.lever_id or g.drive_lever or g.id] then n = n + 1; table.insert(out[k], g) end
+            end
+        end
+        return n > 0 and setmetatable(out, {__index = e}) or nil
     end
     for _, e in ipairs(GATES.entrances) do
         -- (0.105.36, X1) not `e.sealed`: the scan sets it on every entrance whose
@@ -731,7 +740,9 @@ function close_threatened_gates(dry_run)
         local opening = GATES.opening and GATES.opening[e.id]
         -- (0.105.36 fix) and only with a gate open to shut: one the player
         -- shut already is theirs, never booked as the AI's
-        if #(e.equipment or {}) > 0 and (not GATES.closed[e.id] or opening or not pulled_lately(e))
+        local ask = e
+        if GATES.closed[e.id] and not opening then ask = not_pulled(e) end
+        if #(e.equipment or {}) > 0 and ask
                 and (opening or open_pieces(e) > 0) then
             local nearest = math.huge
             for _, d in ipairs(vis or {}) do
@@ -742,7 +753,7 @@ function close_threatened_gates(dry_run)
                 table.insert(ids, e.id)
                 if not dry_run then
                     if GATES.opening then GATES.opening[e.id] = nil end
-                    local okc, n = pcall(set_entrance, e, true, opening)   -- (0.105.36 fix) its queued opening pull taken away
+                    local okc, n = pcall(set_entrance, ask, true, opening)   -- (0.105.36 fix) its queued opening pull taken away
                     if okc then done = done + (n or 0) end
                     if (not okc or (n or 0) == 0) and open_pieces(e) > 0 then waits = waits + 1 end
                 end
