@@ -753,7 +753,8 @@ end
 
 local function for_moods(it, kind, ctx)      -- a bone, shell or hair the moods are short of (ai-bodies)
     local ok, keep = pcall(function() return reqscript('ai-bodies').keep_part(it, kind, ctx) end)
-    return ok and keep == true
+    if not ok then return kind == 'CORPSEPIECE' end      -- (0.118n) can't be told: kept, for what the dump removes is gone for good
+    return keep == true
 end
 
 -- (0.110 4.8) May this one, lying beside a dump and not marked, be marked again: true and its kind, or
