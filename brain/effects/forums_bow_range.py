@@ -27,5 +27,5 @@ def _bow(r):
 
 EFFECTS = [{"action": "gear_bow_barracks", "what": "the crossbow squad no longer trains in the barracks", "within_days": 2,
             "check": _out}]
-MEASURES = [{"name": "shooting skill of the weakest crossbow squad", "read": _bow, "good": "+3 a year while under 10"}]
-DONE = "A crossbow squad with a range and bolts gains 3 levels of shooting a year (B's ten: 0.8 of any weapon in 280 days)."
+MEASURES = [{"name": "shooting skill of the weakest crossbow squad", "read": _bow, "good": "+1 for each 130 bolts a man at skill 5 (planner_bow_dose)"}]
+DONE = "A crossbow squad at its range alone learns 7 points a bolt or more (journal bolts_season points_a_bolt), as squads with a barracks beside it did."

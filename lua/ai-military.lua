@@ -708,6 +708,8 @@ function report(txt)
                     uniform = #sq.positions > 0 and uniform_set(sq.positions[0]) or false,
                     ai_uniform = ai_names[tostring(sid)],
                     training = tmarks[tostring(sid)] and true or nil,   -- (0.105.47)
+                    -- (0.118) a crossbow squad: its points of shooting, who stands at the target now
+                    range = (function() local oka, r = pcall(function() return squad_ammo(sq) and reqscript('ai-archers').row(sq) end) return oka and r or nil end)(),
                     power = (function() local okp, p = pcall(squad_power, sq) return okp and p or nil end)(),
                 })
                 out.soldiers = out.soldiers + members
