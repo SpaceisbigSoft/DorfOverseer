@@ -1078,8 +1078,9 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
     for _, o in ipairs(offers) do have = have + o.value end
     local whole = have
     if max_weight and have > 0 then have = select(2, dense_first(offers, math.huge, max_weight)) end
-    if have == 0 then return {ok = false, rejected = true, error = 'none of the fort\'s crafts are at the depot to pay with'} end
+    if whole == 0 then return {ok = false, rejected = true, error = 'none of the fort\'s crafts are at the depot to pay with'} end
     local buys, spent = pick_buys(cands, wants or {}, math.floor(have / margin))
+    if max_weight and #buys == 0 then buys, spent, have = pair_in_room(cands, offers, wants or {}, margin, max_weight, have) end
     if max_weight then buys, spent, have = room_of_buys(cands, offers, wants or {}, margin, max_weight, buys, spent, have, whole) end
     -- (0.105.123 item22) what the merchants carry of the first wants (units on
     -- sale per key): 25 Nov, the deals asked silk first and bought food, and
@@ -1095,6 +1096,7 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
     if #buys == 0 and type(extra) == 'table' and #extra > 0 then
         -- (r2 h5) none of what the fort needs is on sale: what any fort can use
         buys, spent = pick_buys(cands, extra, math.floor(have / margin))
+        if max_weight and #buys == 0 then buys, spent, have = pair_in_room(cands, offers, extra, margin, max_weight, have) end
         fallback = #buys > 0 or nil
     end
     if #buys == 0 then

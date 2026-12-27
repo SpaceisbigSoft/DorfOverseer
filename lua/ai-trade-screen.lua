@@ -466,6 +466,27 @@ function press(name, txt)
     return p
 end
 
+-- (0.118n) Nothing of the fort's fits the room alone, or too little to buy with: the first thing wanted whose own weight
+-- makes room enough for its price. Returns buys, spent, have as room_of_buys takes them (none: {}, 0, `have` as it was).
+PAIR_TRIES = 50
+function pair_in_room(cands, offers, wants, margin, max_weight, have)
+    local n = 0
+    for _, w in ipairs(wants) do
+        local list = {}
+        for _, c in ipairs(cands) do
+            if want_matches(w.key, c) and c.value > 0 then table.insert(list, c) end
+        end
+        table.sort(list, function(a, b) return a.value / a.n < b.value / b.n end)
+        for _, c in ipairs(list) do
+            n = n + 1
+            if n > PAIR_TRIES then return {}, 0, have end
+            local pays = select(2, dense_first(offers, math.huge, max_weight + (c.weight or 0)))
+            if pays >= c.value * margin then return {c}, c.value, pays end
+        end
+    end
+    return {}, 0, have
+end
+
 -- (0.118) What is bought leaves the merchants' carts, so its weight is room for as much more of the fort's goods: the
 -- purchase picked again with that room, kept while the goods that then fit still pay for it.
 function room_of_buys(cands, offers, wants, margin, max_weight, buys, spent, have, whole)
@@ -501,7 +522,8 @@ function press_lighter(r, p, wants, margin, txt, extra)
         if net <= 0 or fails >= WEIGHT_HAGGLE_MAX then break end
         clear(trade_screen())
         if trade_terms() then margin = math.max(margin or 0, r.margin or 0) end     -- (0.106) not under what was tried
-        local most = room_in(r.carts, net)
+        -- (0.118n) never the room just refused again: the weights are told to a hundredth, and `net` may lie that much over it
+        local most = room_in(r.carts, r.max_weight and math.min(net, r.max_weight) or net)
         if not most then step = step + 1; most = net * (WEIGHT_STEPS[step] or 0.5) end
         local r2 = deal(wants, margin, false, txt, extra, most)
         if not r2.ok or r2.rejected or r2.waiting then

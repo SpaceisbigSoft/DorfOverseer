@@ -182,9 +182,11 @@ def _petition_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     po = _d(getattr(memory, "petition_orders", None)) if memory is not None else {}
     # (0.118) taverns_petitions_on switched off: a 2 of the AI's own goes back to DF's `ask` first
     mine = {} if _code.on(cfg) else {k: _code.ASK for k in PETITION_KINDS if orders.get(k) == 2 and _d(po.get("set")).get(k) == 2}
-    if any(orders.get(k) not in ((0, 1, 2) if _code.on(cfg) or k in mine else (0, 1)) for k in PETITION_KINDS):
+    odd = any(orders.get(k) not in ((0, 1, 2) if _code.on(cfg) or k in mine else (0, 1)) for k in PETITION_KINDS)
+    if odd:
         notes.append("DF's petition standing orders hold values the AI doesn't know: left alone")
-        return
+        if not mine:
+            return
     # the switch off: the orders are never touched, but for the AI's own
     # accepts, put back to ask (DF would go on taking visitors in by them)
     want = (_code.cap_kinds(petition_orders_wanted(s, cfg), s, memory, cfg) if welcome
@@ -203,7 +205,7 @@ def _petition_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     now = abs_tick(s)
     held = sorted(k for k, t in _d(po.get("yours")).items()
                   if isinstance(t, int) and 0 <= now - t < cfg["r10p1_orders_yours_days"] * TICKS_PER_DAY)
-    change = {k: v for k, v in want.items() if orders.get(k) != v and k not in held}
+    change = {k: v for k, v in want.items() if orders.get(k) != v and k not in held and (k in mine or not odd)}
     if held and any(orders.get(k) != want.get(k) for k in held):
         notes.append("you changed DF's petition standing order for " + ", ".join(k.replace("_", " ") for k in held)
                      + ": the AI leaves it as you set it")
@@ -216,7 +218,7 @@ def _petition_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     if _petition_danger(s, cfg):
         notes.append("threats can reach the dwarves: DF's petition standing orders are set once they are gone")
         # (0.118b) but for "ask": accepting lets strangers in now, and a were or a vampire among the guests is such a threat
-        change = {k: v for k, v in change.items() if v == 0 and _code.on(cfg)}
+        change = {k: v for k, v in change.items() if k in mine or v == 0 and _code.on(cfg)}
         if not change:
             return
     what = ", ".join(f"{'accept' if v and k not in mine else 'ask about'} {k.replace('_', ' ')}" for k, v in change.items())

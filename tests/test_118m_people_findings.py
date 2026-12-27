@@ -268,7 +268,7 @@ def _():
     K = w["ai-mood-keep"]
     silk, glass = w.item("silk", None, t({})), w.item(None, "GLASS_GREEN", t({}))
     assert K.keep(t({"silk": 1, "glass": 1})).kept == 2
-    w.unit(t({"id": 1, "mood": 0, "reqs": [{"item_type": 2, "mat_type": 4, "flags2": {}}]}))
+    w.unit(t({"id": 1, "mood": 0, "reqs": [{"item_type": 2, "mat_type": 3, "flags2": {}}]}))
     K.ensure()
     assert silk.flags.forbid is True and glass.flags.forbid is False and K.report().moody is True
     assert K.keep(t({"silk": 1, "glass": 1})).released == 0 and silk.flags.forbid is True

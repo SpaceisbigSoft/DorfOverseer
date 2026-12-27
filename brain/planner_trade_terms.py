@@ -548,7 +548,8 @@ def first_goods_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if max(0, (_count(tr, "goods") or 0) - kept_cups(s, cfg)) + (_count(tr, "at_depot") or 0) >= want:
         return
     # (0.107.3) the dwarves' own trinkets (stone_crafts) stay home: they are no goods, and never in the way
-    if not isinstance(s.get("orders"), list) or queued(s, {"stone_mugs", *(["wood_crafts"] if wood else [])}) \
+    # (0.118n) nor are mugs on order with the last stone gone: they are not made, and the wood was not asked for
+    if not isinstance(s.get("orders"), list) or queued(s, {"wood_crafts" if wood else "stone_mugs"}) \
             or any(_d(p.action).get("recipe") in ("stone_mugs", "wood_crafts") for p in proposals):
         return
     e = ext(memory, True)

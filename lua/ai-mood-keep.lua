@@ -36,7 +36,8 @@ local function asks(u)
             local t = df.item_type[ji.item_type]
             if t == 'CLOTH' or t == 'THREAD' then
                 if ji.flags2.silk or not (ji.flags2.plant or ji.flags2.yarn) then silk = true end
-            elseif t == 'ROUGH' and ji.mat_type ~= 0 then glass = true       -- (0: a stone's; -1 or glass)
+            -- (0: a stone's; 3 green glass; 4 and 5 clear and crystal, which the green one put by is no use for; -1 any)
+            elseif t == 'ROUGH' and (ji.mat_type == 3 or ji.mat_type < 0) then glass = true
             end
         end
         return true

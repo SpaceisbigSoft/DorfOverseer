@@ -78,21 +78,27 @@ local function hopeless(u)
         mood.AVAIL_CACHE = {}
         for _, e in ipairs(mood.mood_report(job, u)) do
             local a = e.avail
+            -- (two requests of one kind count the same pieces: their wants are added up)
+            local k = table.concat({tostring(e.item), tostring(e.material), table.unpack(type(e.flags) == 'table' and e.flags or {})}, ' ')
+            local h = have[k] or {free = 0, near = 0, off = 0, need = 0}
+            have[k] = h
+            if a and not a.capped then
+                -- (0.118n) what he can walk to is one request's alone, the rest each one's: the piece the first had claimed was
+                -- free for both behind locked doors, looked new, and opened them at every second count
+                local r = tonumber(a.reach) or 0
+                h.near, h.off = h.near + r, math.max(h.off, (tonumber(a.free) or 0) - r)
+                h.free = h.near + h.off
+            end
             if not (a and a.enough) then
-                -- (two requests of one kind count the same pieces: their wants are added up)
-                local k = table.concat({tostring(e.item), tostring(e.material), table.unpack(type(e.flags) == 'table' and e.flags or {})}, ' ')
-                local h = have[k] or {free = 0, need = 0}
-                have[k] = h
                 if a and not a.capped then
                     no = true
-                    h.free = math.max(h.free, tonumber(a.free) or 0)
                     h.need = h.need + math.max(1, (tonumber(e.quantity) or 1) - (tonumber(a.held) or 0) - (tonumber(a.reach) or 0))
                 else h.unread = true end
             end
         end
         return no
     end)
-    return ok and yes == true, have
+    return ok and yes == true, have, not ok
 end
 
 -- Behind locked doors: has all he lacked when they were locked (`had`) come free since? One piece of three opened them,
@@ -338,7 +344,7 @@ function look(S, idle, t)
     G.left = left
     if G.next and t < G.next and t >= G.next - EVERY then return true end
     G.next = t + EVERY
-    if not G.hope_at or t - G.hope_at >= HOPE_EVERY or t < G.hope_at then G.hope_at, G.hopeless, G.have = t, hopeless(u) end
+    if not G.hope_at or t - G.hope_at >= HOPE_EVERY or t < G.hope_at then G.hope_at, G.hopeless, G.have, G.unread = t, hopeless(u) end
     local T, alarm = B().TOOLS, true
     pcall(function() alarm = df.global.plotinfo.alerts.civ_alert_idx ~= 0 end)
     if alarm then
@@ -357,7 +363,7 @@ function look(S, idle, t)
     end
     if S.shut and (not G.hopeless or G.had and come(G.had, G.have)) then      -- (had: when the doors were locked)
         B().open_doors('his materials are there after all')
-        G.opened, G.relock = G.hope_at, G.hopeless       -- (relock: what came lies out of his reach too, by the next count)
+        G.opened, G.relock = G.hope_at, G.hopeless or G.unread       -- (relock: what came lies out of his reach too, by the next count; or this one couldn't be read)
     elseif left <= LAST_TICKS and G.hopeless and not S.shut and (not G.opened or G.relock and G.hope_at ~= G.opened) then
         local ok, why = T.shut_in(S, u, T.others(u))
         G.had = ok and G.have or nil

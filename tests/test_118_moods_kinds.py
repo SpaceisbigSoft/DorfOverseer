@@ -220,7 +220,7 @@ def _():
     stone, yarn = {"item_type": 3, "mat_type": 0, "flags2": {}}, {"item_type": 1, "mat_type": -1, "flags2": {"yarn": True}}
     gem, bone = {"item_type": 2, "mat_type": 0, "flags2": {}}, {"item_type": -1, "mat_type": -1, "flags2": {"bone": True}}
     for reqs, out in (([stone, yarn, gem, bone], False), ([stone, {"item_type": 1, "mat_type": -1, "flags2": {"silk": True}}], True),
-                      ([{"item_type": 1, "mat_type": -1, "flags2": {}}], True), ([{"item_type": 2, "mat_type": 4, "flags2": {}}], True),
+                      ([{"item_type": 1, "mat_type": -1, "flags2": {}}], True), ([{"item_type": 2, "mat_type": 3, "flags2": {}}], True),
                       ([{"item_type": 2, "mat_type": -1, "flags2": {}}], True), (None, True), ([], True)):
         lua, w, t = world()
         K = w["ai-mood-keep"]

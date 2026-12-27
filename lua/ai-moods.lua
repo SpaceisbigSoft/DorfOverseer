@@ -574,7 +574,9 @@ function request_avail(ji, entry, unit, taken, free_claims)
             if st == 'free' and r and a.reach + a.held < want then claim = true end
             if (st == 'forbidden' or st == 'dump') and r and a.reach + a.forbidden_reach < want then claim = true end
             a[st] = a[st] + n
-            if st == 'job' then table.insert(jobs, {it.id, n}) end
+            if st == 'job' then                        -- (0.118n) job_far: behind a shut gate, no job brings it to him
+                if from and not reach(from, it) then a.job_far = (a.job_far or 0) + n else table.insert(jobs, {it.id, n}) end
+            end
             if st == 'free' and r then a.reach = a.reach + n end
             if (st == 'forbidden' or st == 'dump') and r then a.forbidden_reach = a.forbidden_reach + n end
             if claim and taken then taken[it.id] = true end
