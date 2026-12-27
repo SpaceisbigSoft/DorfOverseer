@@ -246,6 +246,7 @@ BRIDGE_MODULES = {
     'ai-bodies-own',   -- (0.118) the fort's own dead lying about, their burials first
     'ai-bush-leaves',   -- (0.117) the bushes a farmer's workshop threshes, and their leaves
     'ai-scenario-beyond', 'ai-meal-stacks',   -- (0.116)
+    'ai-thrower', 'ai-scenario-thrower',   -- (0.118) why a bolt thrower stays empty; the bench's scene for it
     'ai-scenario-waited', 'ai-scenario-brook',   -- (0.118) the bench's scenes for switches that waited for luck
     'ai-dig-stale', 'ai-minds-moves', 'ai-store-watch',   -- (0.114)
     'ai-refuge-alarm',   -- (0.116) the refuge's links and loads put away under the alarm

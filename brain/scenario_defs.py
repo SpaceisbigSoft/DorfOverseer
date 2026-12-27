@@ -32,6 +32,7 @@ import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rule
 import scenario_ruler as SRU     # (0.109) the ruler's
 import scenario_scenes as SSC   # (0.111) what no game has shown yet: shut out, breach, refuge, second line
 import scenario_siegerun as SSI  # (0.109.2) a real siege
+import scenario_thrower as STH   # (0.118) what keeps a bolt thrower empty
 import scenario_waited as SWA   # (0.118) switches that waited for luck: a stair to a tree, a seal's door let go, one lost below
 import scenario_works as SWO     # (0.111) a water or magma work to its end, a leak forced
 
@@ -113,6 +114,7 @@ SCENARIOS: dict[str, dict] = {
     **SSC.SCENARIOS,
     **SHA.SCENARIOS,
     **SWA.SCENARIOS,
+    **STH.SCENARIOS,
     **SBR.SCENARIOS,
     **SWO.SCENARIOS,
 }
@@ -603,7 +605,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **SBR.KINDS, **SWO.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **STH.KINDS, **SBR.KINDS, **SWO.KINDS}
 
 
 def missing_evidence(tr: Track, evidence: dict) -> list[str]:

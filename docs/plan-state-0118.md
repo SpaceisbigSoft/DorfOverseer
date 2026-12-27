@@ -93,7 +93,7 @@ Logs: `033830 j293` is line 293 of `journal.jsonl` of the run `scn-2026122603383
 | 5.1 | Siege proving ground | built, unseen | never played | `Start the night of armies.bat` (`ground --armies 8`) |
 | 5.2 | A refuge that holds | off | g8 window.log 15:58:59 `refuge: PASS`, 39 of 48 in at the end; it counts as once | `defence_refuge_on` off till a second save, or one the fort dug itself, passes: people shut in or out |
 | 5.3 | A second line | off | g7 walls.json: void, no ground on B | `defence_line_on` off, people shut in or out: `line` on a cliff embark |
-| 5.4 | The archers' room | open | the bolt thrower stands (033830 e242). Room: refused at every gate of B, no rock beside it | the thrower was never loaded in up to 68 days: squads claim every bolt (inferred), only measured. A room needs a rocky gate |
+| 5.4 | The archers' room | open | the bolt thrower stands (033830 e242). Room: refused at every gate of B, no rock beside it | the thrower was never loaded in up to 68 days: the squads' claim and hands that never come fit alike; the scene `thrower` (ten days) tells which. A room needs a rocky gate |
 | 5.5 | The dug breach | seen | g8 window.log 15:32:17 `breach: PASS`: found on day 0.15, closed on day 2.15; g7 the same | who killed the five was luck: one Axe Lord |
 | 5.6 | Cage traps, dogs, thieves | built, unseen | traps 040509 e324, dogs e53; the thief at night passed on 25 Dec | no cage has held anything: all cages at once since 0.118; `ground`, or a `long` with visitors |
 | 5.7 | Odds that learn | built, unseen | fight records 033830 j107; at 2 to 1 six won, four undecided | over 30 fights: `ground --armies 8` |
@@ -177,7 +177,7 @@ Logs: `033830 j293` is line 293 of `journal.jsonl` of the run `scn-2026122603383
 
 1. **3.6** B's shops keep over 300 goods. The next `refuge` or `long` on B tells whether the bins, each in one job at a time, are the limit (`stores_watch.goods`), and whether `farms_watch.full_hands` ends the cancel storms.
 2. **1.7** Archers don't learn. Three mends changed nothing: read `bolts_season` of the next `long`, then a new design, or crossbows only as posts.
-3. **5.4** The bolt thrower is never loaded. The next `long` says who holds the bolts (`siege.engines[].load`).
+3. **5.4** The bolt thrower is never loaded. The scene `thrower` names the cause in ten days; any `long` tells the broken link (`siege.engines[].chain`, journal `thrower`).
 4. **2.3** The building beside B's seal hatch: named by the next game on B.
 5. **3.11, 10.1** Nothing is known past year 7. They need the queue's nights: copies of C and A for years.
 6. **7.5** Pictures of the running window: ten minutes at his PC with a fort open.
