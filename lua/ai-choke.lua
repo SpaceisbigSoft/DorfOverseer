@@ -16,6 +16,8 @@
 --
 -- Not known until a game shows it: whether the beast comes to those tiles at all, whether the squad shoots from
 -- there, and what bolts do to it. Off by default (caverns_choke_on).
+-- (0.118d) 27 Dec: it does come. With two shooters in the gallery a forgotten beast broke the way's door and stood in the tunnel
+-- 1300 ticks after it was set down; it left with three wounds, some 300 ticks later. Whether bolts can kill it is still open.
 --
 --   plan_site(read, forbid, way)   pure: {x, y, z, dx, dy, side} or nil and why
 --   todo(read, s, jobs)            pure: {stage, cells, wait}
@@ -29,6 +31,7 @@ BEYOND = 3                     -- tunnel tiles left between the last of them and
 NEAR = 25                      -- a danger this near the door: the squad goes down
 DAY = 1200
 REFUSED_RETRY = 28 * DAY
+HOLD = 7 * DAY                 -- (0.118d) the squad stays this long after the beast was last that near, while it is still in the cavern
 OPEN_MAX = 3 * DAY             -- not asked for again in this time: the hatch is let down
 BEAT = 100
 local HARD = {STONE = true, MINERAL = true, LAVA_STONE = true}
@@ -191,6 +194,26 @@ function GAME.breathes(id)
     return #c.body_info.interactions > 0 or c.flags.IMMOLATE == true
 end
 
+-- (0.118d) the beast the squad went down for, still alive and no higher than the way's cavern: {id, name, d, x, y, z}
+function GAME.below(id, way)
+    local u = df.unit.find(id)
+    if not u or not dfhack.units.isActive(u) or dfhack.units.isDead(u) or u.flags1.caged then return nil end
+    local q, p = u.pos, way.plan.door
+    if q.z > (tonumber(way.z_top) or way.plan.bottom_z) then return nil end
+    return {id = id, name = dfhack.df2utf(dfhack.units.getReadableName(u)), x = q.x, y = q.y, z = q.z,
+            d = math.max(math.abs(q.x - p.x), math.abs(q.y - p.y), math.abs(q.z - p.z))}
+end
+-- its wounds, and those the fort's own gave it
+function GAME.wounds(id)
+    local n, ours = 0, 0
+    for _, w in ipairs(df.unit.find(id).body.wounds) do
+        n = n + 1
+        local by = df.unit.find(w.attacker_unit_id)
+        if by and dfhack.units.isCitizen(by, true) then ours = ours + 1 end
+    end
+    return n, ours
+end
+
 -- == What is so now ==
 
 local function where(s, way)
@@ -215,7 +238,9 @@ local function ready_way(d)
 end
 
 -- the great beast to shoot at, or nil; and why the squad must not go down, or nil
-local function target(way)
+-- (0.118d) The one the squad is down for stays the target when it walks off: 27 Dec, both runs, the squad was called up (or sent
+-- after it) the first cycle it was more than NEAR from the door, some two days in, and nobody was there when it came back.
+local function target(way, d)
     local list = try(GAME.dangers, way.plan.door, NEAR)
     if type(list) ~= 'table' then return nil, 'the dangers by the way could not be read' end
     local best, bad
@@ -226,7 +251,43 @@ local function target(way)
         end
         if x.great and not best then best = {id = x.id, name = x.name, d = x.d} end
     end
+    local f = not best and d and d.hatch and d.hatch.why == 'fight' and d.fight
+    if f and GAME.tick() - (tonumber(f.near) or 0) < HOLD then
+        local x = try(GAME.below, f.id, way)
+        if x then best = {id = x.id, name = x.name, d = x.d, held = true} end
+    end
     return best, bad
+end
+
+-- (0.118d) what the gallery saw, a look each BEAT: a visit lasts some 300 ticks, and the brain's looks lie up to a day apart
+function tally(d, way, x)
+    if not x then return end
+    local T = WATCH.tally
+    if not T or T.id ~= x.id then
+        T = {id = x.id, looks = 0, manned = 0, most = 0, tunnel = 0, front = 0, both = 0}
+        WATCH.tally = T
+    end
+    local at, s, p = {}, d.site, parts(d.site)
+    for _, c in ipairs(p.gallery) do at[key(c.x, c.y, c.z)] = true end
+    local men, b = try(GAME.gunners, at) or 0, try(GAME.below, x.id, way)
+    T.looks, T.most = T.looks + 1, math.max(T.most, men)
+    if men > 0 then T.manned = T.manned + 1 end
+    if b then
+        T.d = b.d
+        T.nearest = math.min(T.nearest or b.d, b.d)
+        for i = 1, #way.plan.tunnel do
+            local c = cell(s, i, 0)
+            if c.x == b.x and c.y == b.y and c.z == b.z then
+                T.tunnel = T.tunnel + 1
+                if i >= 2 and i <= 1 + (s.long or LONG) then          -- (straight before an opening)
+                    T.front = T.front + 1
+                    if men > 0 then T.both = T.both + 1 end
+                end
+            end
+        end
+        local ok, n, ours = pcall(GAME.wounds, x.id)
+        if ok then T.wounds, T.ours = n, ours end
+    end
 end
 
 local function wait(why, extra)
@@ -312,10 +373,11 @@ function open(dry)
     local way, st = ready_way(d)
     if not way then return wait(st) end
     if not d.site or todo(GAME.read, d.site, {}).stage ~= 'ready' then return wait('the gallery is not built') end
-    local x, bad = target(way)
+    local x, bad = target(way, d)
     if bad or not x then return wait(bad or 'no great beast is near the way') end
     if not up(way) then return wait('the way\'s drawbridge is not proven up: its hatch stays shut') end
     if dry then return {ok = true, dry_run = true, target = x} end
+    if not x.held then d.fight = {id = x.id, near = GAME.tick()} end
     local no = let_in(d, way, st, 'fight')
     if no then return no end
     return {ok = true, stage = 'open', target = x, post = parts(d.site).post}
@@ -353,8 +415,13 @@ function beat()
         local list = try(GAME.dangers, way.plan.door, NEAR)
         if d.hatch.why == 'build' then over = type(list) ~= 'table' or #list > 0
         else
-            local x, bad = target(way)
+            local x, bad = target(way, d)
             over = x == nil or bad ~= nil
+            pcall(tally, d, way, x)
+            if x and not x.held and (not d.fight or d.fight.id ~= x.id or GAME.tick() - d.fight.near >= DAY // 4) then
+                d.fight = {id = x.id, near = GAME.tick()}
+                GAME.save(d)
+            end
         end
     end
     if over and let_down(d, way, GAME.status(way)) then GAME.save(d); return false end
@@ -399,7 +466,8 @@ function report()
                  hatch = d.hatch and true or nil, hatch_for = d.hatch and d.hatch.why or nil, barrier = up(way),
                  asked_ticks = d.hatch and GAME.tick() - (tonumber(d.hatch.tick) or 0) or nil,
                  inside = try(GAME.folk, where(d.site, way))}
-    if job.stage == 'ready' then out.target, out.unsafe = target(way) end
+    if job.stage == 'ready' then out.target, out.unsafe = target(way, d) end
+    out.fight = WATCH.tally
     if d.hatch and d.hatch.why == 'fight' then
         local at = {}
         for _, c in ipairs(p.gallery) do at[key(c.x, c.y, c.z)] = true end
