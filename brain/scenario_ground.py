@@ -54,7 +54,21 @@ def merge_how(a, b) -> dict:
     a, b = _d(a), _d(b)
     if not a or not b:
         return a or b
-    out = {**b, **{k: a[k] for k in ("contact", "civilian", "alarm") if a.get(k)}}
+    # (0.118o) the second record counts its ticks from the load: moved on by those of the first
+    dt = a.get("ticks") or 0
+
+    def on(x):
+        return {**x, "after": x["after"] + dt} if isinstance(x, dict) and is_int(x.get("after")) else x
+    b = {k: on(v) if k in ("contact", "civilian", "alarm", "sent") else [on(x) for x in v] if k in ("lost", "gates") and isinstance(v, list) else v for k, v in b.items()}
+    out = {**b, **{k: a[k] for k in ("contact", "civilian", "alarm", "sent") if a.get(k)}}
+    if out.get("sent"):
+        out["sent"] = {**out["sent"], "most": max(_d(x.get("sent")).get("most") or 0 for x in (a, b))}
+    # (who died between the save and the closing lives again: his second death is the one that stands; a gate's first closing)
+    for k, first, then in (("lost", b, a), ("gates", a, b)):
+        rows = [x for x in as_list(first.get(k)) if isinstance(x, dict)]
+        rows += [x for x in as_list(then.get(k)) if isinstance(x, dict) and x.get("id") not in {y.get("id") for y in rows}]
+        if rows:
+            out[k] = sorted(rows, key=lambda x: x.get("after") or 0)
     for k in ("ticks", "alone", "shut", "opened"):
         out[k] = (a.get(k) or 0) + (b.get(k) or 0)
     out["most"] = max(a.get("most") or 0, b.get("most") or 0)
@@ -144,6 +158,8 @@ class Ground(SL.Long):
             p.gate["alive"], p.gate["lost"] = r.get("alive"), not on
             here = set(as_list(f.get("citizens")))        # (who died between the save and the closing lives again)
             tr.deaths[:] = [d for d in tr.deaths if d["id"] not in here]
+            if p.how_before.get("lost"):                    # (0.118o)
+                p.how_before["lost"] = [x for x in p.how_before["lost"] if x.get("id") not in here]
         self.last_save = save
         self.slot.reload(save, loaded)
         p.tick = p.moved_at = p.good_at = None            # (the date stands a little before the closing)
