@@ -13,6 +13,8 @@ Merged into scenario_firsts. Pure: no game, no clock."""
 
 from __future__ import annotations
 
+import os
+
 from util import as_dict as _d, as_list as _l
 
 DAY = 1200
@@ -21,11 +23,19 @@ HANDS = 10                              # fewer dwarves than this: nobody is sen
 FED_FROM = 30                           # the wagon's food and drink last so long: from then on at least one of each a head
 EATEN = ("prepared_meals", "meat", "fish", "plants", "plant_growths", "cheese", "eggs")
 SHOPS = ("Still", "Kitchen", "Carpenters")
+
+
+def _years() -> int:
+    """(0.118) DFAI_BENCH_YEARS: so many years instead of one, the first year's goals as before (a night's long run)."""
+    v = os.environ.get("DFAI_BENCH_YEARS", "")
+    return min(max(int(v), 1), 10) if v.isdigit() else 1
+
+
 SCENARIOS = {"found": {
     "about": "a fort of seven from its embark to its first spring: stairs, still, kitchen, beds, a depot and goods in time, "
              "nobody hungry or thirsty, nobody sent away by the first hands, one dead at most",
-    "stage": None, "when": {"day": 0}, "days": 340, "save": "early",
-    "rule": {"kind": "first", "feature": "found", "deaths_max": 1}}}
+    "stage": None, "when": {"day": 0}, "days": 340 + 336 * (_years() - 1), "save": "early",
+    "rule": {"kind": "first", "feature": "found", "deaths_max": 1 if _years() == 1 else 4 * _years()}}}
 FIELD = "founding.stairs, buildings.workshops, buildings.other.Bed and TradeDepot, trade.goods, stocks, missions.controllers"
 # (key, days after the first look, in words, what the four forts did: day of the year)
 GOALS = (
