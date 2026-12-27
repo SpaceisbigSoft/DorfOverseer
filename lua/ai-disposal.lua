@@ -422,7 +422,8 @@ function blocked(it, x, y, z, reason, ctx)
         local ok, ids = pcall(function() return reqscript('ai-mood-keep').ids() end)
         ctx.put_by = ok and type(ids) == 'table' and ids or {}
     end
-    if f.forbid and (ctx.put_by[it.id] or ctx.put_by[tostring(it.id)]) then return 'put_by' end
+    -- (0.118h) put by for a mood, and a mood asks: "released 0" 131 times, three went mad for want of the silk that lay there
+    if reason ~= 'mood' and f.forbid and (ctx.put_by[it.id] or ctx.put_by[tostring(it.id)]) then return 'put_by' end
     return nil
 end
 
