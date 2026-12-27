@@ -633,6 +633,9 @@ local function far_below(u, ig)
     end) == 'cavern'
 end
 
+-- (0.118g) a.far: past the 12 and 20 tiles the way's watcher shuts at, as one from the map's edge comes. The ninth game: set down 9 tiles from
+-- the open door it was on the stair before any drawbridge (100 ticks) could rise
+FAR_MIN, FAR_MAX = 26, 60
 local function beast_cavern(a, dry)
     local BI = reqscript('ai-beast-invite')
     local ig, beside = interior_group(), {}
@@ -648,7 +651,7 @@ local function beast_cavern(a, dry)
     end
     if not race then return reject('no such FORGOTTEN_BEAST in this world\'s raws') end
     local pos, why
-    if a.inside then pos, why = inside_spot() else pos, why = BI.spot(reqscript('ai-spawn').standable) end
+    if a.inside then pos, why = inside_spot() else pos, why = BI.spot(reqscript('ai-spawn').standable, a.far and FAR_MIN or nil, a.far and FAR_MAX or nil) end
     if not pos then return reject(why) end
     if not a.inside and not (ig and ig > 0) then return reject('the fort\'s own walk area could not be read: whether the beast can get in would never be known') end
     local names = {}

@@ -68,8 +68,9 @@ local function group(x, y, z)
 end
 
 -- where it goes: 8-20 tiles from the way's far end, on its walk area, a tile
--- the spawner can stand a unit on; the nearest such ring first
-function spot(standable)
+-- the spawner can stand a unit on; the nearest such ring first. (0.118g) lo, hi: other tiles than 8-20
+function spot(standable, lo, hi)
+    lo, hi = lo or NEAR_MIN, hi or NEAR_MAX
     local d = U.site_get(WAY_KEY, {})
     local plan = type(d) == 'table' and d.plan or nil
     local out = type(plan) == 'table' and plan.out or nil
@@ -78,7 +79,7 @@ function spot(standable)
     end
     local g = group(out.x, out.y, out.z)
     if g == 0 then return nil, ('the cavern way\'s far end x%d y%d z%d is not walkable'):format(out.x, out.y, out.z) end
-    for r = NEAR_MIN, NEAR_MAX do
+    for r = lo, hi do
         for dx = -r, r do
             for _, dy in ipairs({-r, r}) do
                 for _, p in ipairs({{out.x + dx, out.y + dy}, {out.x + dy, out.y + dx}}) do
@@ -91,7 +92,7 @@ function spot(standable)
         end
     end
     return nil, ('no standable cavern tile %d-%d tiles from the way\'s far end (x%d y%d z%d)'):format(
-        NEAR_MIN, NEAR_MAX, out.x, out.y, out.z)
+        lo, hi, out.x, out.y, out.z)
 end
 
 local function switch_off()
