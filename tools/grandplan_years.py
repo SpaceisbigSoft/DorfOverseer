@@ -50,12 +50,32 @@ def run(states: list, memory=None, years: float = 2, seed: int = 1, dig: int = 2
     features.load()
     g = T.boot()
     g.S.begin("open")
+    # (0.118) what each work marked, dug on its own day: `mark` takes the marks nobody has yet, `dig` digs one work's
+    mark, dig_marks = g.lua.execute('''
+        local W, B = ...
+        return function(n) for _, t in pairs(W.tiles) do if t.designated and not t.work then t.work = n end end end,
+        function(n, id)
+            local other = {}
+            for k, t in pairs(W.tiles) do if t.designated and t.work ~= n then other[k], t.designated = true, false end end
+            local phases = {}
+            for _, p in ipairs(B.load_projects().list) do if p.id ~= id then phases[p.id] = p.phase end end
+            S.dig()
+            for k, t in pairs(W.tiles) do if other[k] then t.designated = true elseif t.work == n then t.work = nil end end
+            local d = B.load_projects()
+            for _, p in ipairs(d.list) do p.phase = phases[p.id] or p.phase end
+            B.save_projects(d)
+        end''', g.W, g.B)
     out = {"levels": [], "rings": 0, "drawn": None, "rows": [], "measures": {}, "asked": Counter()}
 
     class Fort(PF.Fort):
         """play_forward's bridge, but for the plan: that is asked of the real builder."""
         due: list = []
-        at = 0
+        at = works = 0
+
+        def begun(self, day, project=None):
+            type(self).works += 1
+            mark(self.works)
+            self.due.append((day, self.works, project))
 
         @property
         def start(self):
@@ -70,9 +90,9 @@ def run(states: list, memory=None, years: float = 2, seed: int = 1, dig: int = 2
             s = super().state(*a, **k)
             day = self.days
             g.S.tick = 1000 + day * 1200
-            if self.due and self.due[0] <= day:
-                self.due.clear()
-                g.S.dig()
+            for e in sorted((e for e in self.due if e[0] <= day), key=lambda e: e[:2]):      # (0.118) each on its own day
+                self.due.remove(e)
+                dig_marks(e[1], e[2])
             s["grand_plan"] = T.py(g.B.grand_report())
             return s
 
@@ -88,13 +108,13 @@ def run(states: list, memory=None, years: float = 2, seed: int = 1, dig: int = 2
                     say(f"day {self.days}: drawn: {r['levels']} levels, {r['rooms']} rooms, likeness {r['likeness']}")
                 elif r.get("ok") and a.get("step") == "void":
                     out["rings"] += 1
-                    self.due.append(self.days + 4)
+                    self.begun(self.days + 4)
                 return r
             r = T.py(g.B.start_project(g.t(a), g.t({"year": 250, "tick": 0}), False))
             if r.get("ok") and (r.get("how") in ("free_room", "extension") or r.get("reused")):
                 say(f"day {self.days}: {a['kind']}: into a level that stands")
             elif r.get("ok"):
-                self.due.append(self.days + dig)
+                self.begun(self.days + dig, r.get("project_id"))
                 out["levels"].append((self.days, a["kind"], bool(r.get("grand")), a.get("grand") is True, r.get("not_in_plan")))
                 say(f"day {self.days}: {a['kind']}{' for ' + str(a['need']) if a.get('need') else ''}{' urgent' if a.get('urgent') else ''}: "
                     + ("in the plan" if r.get("grand") else f"elsewhere ({r.get('not_in_plan') or 'not offered'})"))
