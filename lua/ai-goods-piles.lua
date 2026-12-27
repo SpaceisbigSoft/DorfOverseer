@@ -3,13 +3,14 @@
 -- Fort B, games 7 and 8, 110 days: 300 to 380 finished goods and clothes in the workshops all the time, 25 to 32 of the goods piles' 81
 -- tiles free, and only 3 to 7 haul jobs for them at a time. And 2,516 jobs "Store item in bin" called off for "Drop-off inaccessible"
 -- within three days (game 8, `refuge`), 113 in the other scene, both while the work leash held the civilians in its burrow. Which pile, which
--- bin, no log could say.
+-- bin, no log could say. (Since found: no bin, a dwarf in a burrow with his hands full: ai-full-hands. Of the trinkets in haul jobs in
+-- the saved states of four forts, 9 in 10 go to a bin, not to a free tile: so the bins and their jobs count, not the tiles.)
 --
 --   report()     stores_watch.goods:
---     piles      each finished-goods pile (not the refuse, food or stone ones too): {id, x, y, z, tiles, free (no item on it), bins, boxed (things
+--     piles      each finished-goods pile (not the refuse, food or stone ones too): {id, x, y, z, tiles, free (no item on it), bins, busy (of them, in a job: DF fills one bin by one job), boxed (things
 --                in them), max_bins, only (takes from its links alone), far (true: no citizen's walk leads there), out (tiles outside the
 --                work burrow while that holds anybody), lit (of those, how many are roofed: dug or built, lit all the same)}, ROWS_MAX of them
---     shops      {n, oldest (days), refused = {kind = n} (no pile with a free tile or a bin takes that kind), jobs (haul jobs on them now)}
+--     shops      {n, oldest (days), refused = {kind = n} (no pile with a free tile or a bin takes that kind), jobs (haul jobs on them now), by = {job = n}}
 --     bins_out   {n, at = {x, y, z}}: bins in any stockpile that the leashed can't be sent to, and one of them
 --@ module = true
 
@@ -48,6 +49,7 @@ local function row_of(sp, b, groups)
     if sp.stockpile_flag.use_links_only then r.only = true end
     for _, it in ipairs(dfhack.buildings.getStockpileContents(sp)) do
         if df.item_type[it:getType()] == 'BIN' then
+            if it.flags.in_job then r.busy = (r.busy or 0) + 1 end
             r.bins, r.boxed = r.bins + 1, r.boxed + #dfhack.items.getContainedItems(it)
         end
     end
@@ -93,7 +95,15 @@ local function shops(rows)
                     out.n = out.n + 1
                     local oka, age = pcall(function() return it.age end)
                     if oka and type(age) == 'number' then out.oldest = math.max(out.oldest, age // 1200) end
-                    if it.flags.in_job then out.jobs = out.jobs + 1 end
+                    if it.flags.in_job then
+                        out.jobs = out.jobs + 1
+                        pcall(function()
+                            local ref = dfhack.items.getSpecificRef(it, df.specific_ref_type.JOB)
+                            local t = df.job_type[ref.data.job.job_type]
+                            out.by = out.by or {}
+                            out.by[t] = (out.by[t] or 0) + 1
+                        end)
+                    end
                     if takes == nil then takes = taken(rows, kind) end
                     if not takes then refused[kind] = (refused[kind] or 0) + 1 end
                 end

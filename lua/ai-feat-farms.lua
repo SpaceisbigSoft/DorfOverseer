@@ -808,6 +808,7 @@ function report()
     local out = {freed = S.freed, refused = S.refused, last = S.last, watching = S.timer ~= nil, error = S.error,
                  named_standing = S.stand and (S.stand.n or 0) or nil,        -- (0.117) brews named between two asks
                  shelter_tiles = #S.tiles, taken_back = S.taken_back, stills = 0, brew_jobs = 0, brew_waiting = 0}
+    pcall(function() out.full_hands = reqscript('ai-full-hands').report() end)      -- (0.118)
     local b = shelter()
     local okb, free, away, spots, claimed = pcall(barrels_free)
     if okb then out.barrels_free, out.barrels_away, out.barrels_where = free, away, away > 0 and spots or nil end
@@ -884,6 +885,9 @@ local function look(gen)
         watch_tiles()                                  -- only ever safer: while halted too
         if S.off ~= true and not halted() then look_hands(false); stand_named() end
     end, 'full_hands')
+    if S.off ~= true and not halted() then             -- (0.118) told by DF's reports: the look above freed nobody in games 7 and 8
+        (dfhack.ai_watched or pcall)(function() return reqscript('ai-full-hands').look(false) end, 'full_hands_told')
+    end
     S.error = not ok and tostring(err):sub(1, 160) or nil
     local okb, errb = (dfhack.ai_watched or pcall)(function() return watch_brews() end, 'brews')               -- (0.113) reads only
     S.brews_error = not okb and tostring(errb):sub(1, 160) or nil
@@ -902,6 +906,7 @@ end
 function stop()
     local S = state()
     S.gen = S.gen + 1
+    pcall(function() reqscript('ai-full-hands').unload() end)
     if S.timer then pcall(dfhack.timeout_active, S.timer, nil); S.timer = nil end
 end
 

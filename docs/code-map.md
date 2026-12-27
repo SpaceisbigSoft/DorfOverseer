@@ -533,6 +533,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.118) `lua/ai-minds-ledger.lua` | DF's own sums of what each thought did to a dwarf's stress; `minds_moves` rows' `sums`, groups' `by`, `minds_why` rows' `life`; `tests/test_118_minds_sums.py` |
 | (0.118) `planner_friends.ended` | no places for friends in the recreation burrow of a War-hold, a Deep mine or a Hermit hold (`friends_places_on`, off) |
 | (0.118) `brain/planner_minds_pick.py`; `mend`, `mend_end` in `lua/ai-feat-dig_crew.lua` | the very unhappy get places in the digging crew: rows of finished jobs ease stress most (`health_pick_on`) |
+| (0.118) `lua/ai-full-hands.lua`; `ai-feat-farms look`, `report`; `planner_farms_supply.journal`; `tests/test_118_bins_hands.py` | a dwarf kept to a burrow whom DF's own cancels name each tick puts down what he hauls (`farms_watch.full_hands`); on and off with `farms_on` |
 | (0.118) `lua/ai-goods-piles.lua` | `stores_watch.goods`, reads only: the finished-goods piles row by row (free tiles, bins, out of the work burrow, out of every walk), what lies in the shops that no open pile takes, the bins the leashed can't be sent to |
 | (0.118) `brain/effects/clothes_home.py`; `tests/test_118_clothes_count.py` | is a man sent home dressed within a week; the measures for the goods in the shops |
 | (0.118) `brain/planner_petition_code.py`; `ai-guests.answered`; `tests/test_118_openfort_petition_code.py` | DF's petition orders: 1 asks; which of 2 and 0 accepts is read from what DF did, and which forts take guests in unseen |
