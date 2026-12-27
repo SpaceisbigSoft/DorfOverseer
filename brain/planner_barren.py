@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import Proposal, TICKS_PER_DAY, abs_tick, has_rule
-from util import conf_soft
+from util import conf_soft, int_or_zero
 
 __all__ = ["CONFIG", "barren", "known", "lines", "herd_rule"]
 
@@ -31,10 +31,6 @@ NO_SOIL = ("no soil on any level", "not soil (crops need soil)")
 NO_GRASS = "no living grass"
 
 
-def _int(v) -> int:
-    return v if isinstance(v, int) and not isinstance(v, bool) else 0
-
-
 def _book(memory) -> dict:
     return _d(_d(getattr(memory, "ext", None)).get("barren"))
 
@@ -50,14 +46,14 @@ def known(s: dict, memory, cfg: dict) -> None:
     book = memory.ext.setdefault("barren", {})
     fails, now = str(getattr(memory, "farm_failure", "") or ""), abs_tick(s)
     if "farms" not in _d(s.get("_errors")) and "labor" not in _d(s.get("_errors")):
-        fields = _int(_d(s.get("farms")).get("tiles")) or any(
+        fields = int_or_zero(_d(s.get("farms")).get("tiles")) or any(
             isinstance(p, dict) and p.get("kind") == "farms" for p in _l(_d(s.get("projects")).get("open")))
-        shrubs = _int(_d(s.get("labor")).get("shrubs"))
+        shrubs = int_or_zero(_d(s.get("labor")).get("shrubs"))
         if fields or shrubs >= int(cfg.get("barren_shrubs") or 20) or "there is soil at" in fails:
             book.pop("why", None)
         elif any(x in fails for x in NO_SOIL):
             book["why"] = "nothing grows here: no soil on any level the stairs reach, and no shrubs to gather"
-    grassless = NO_GRASS in str(getattr(memory, "pasture_failure", "") or "") and _int(_d(s.get("society")).get("grazers_unpastured"))
+    grassless = NO_GRASS in str(getattr(memory, "pasture_failure", "") or "") and int_or_zero(_d(s.get("society")).get("grazers_unpastured"))
     if not grassless:
         book.pop("grass", None)
     elif not isinstance(book.get("grass"), int) or book["grass"] > now:
@@ -80,11 +76,11 @@ def herd_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     since = book.get("grass")
     if conf_soft(cfg, "barren_herd_on") is not True or has_rule(getattr(memory, "culture", None), "no_slaughter"):
         return
-    waiting = _int(_d(s.get("society")).get("grazers_unpastured"))
+    waiting = int_or_zero(_d(s.get("society")).get("grazers_unpastured"))
     if not isinstance(since, int) or now - since < int(cfg.get("barren_herd_days") or 14) * TICKS_PER_DAY:
         waiting = 0
     from planner_core import food_per_dwarf
-    tame = _int(_d(s.get("others_on_map")).get("tame_animals"))
+    tame = int_or_zero(_d(s.get("others_on_map")).get("tame_animals"))
     known_food = "prepared_meals" in _d(s.get("stocks")) and "stocks" not in _d(s.get("_errors"))
     any_ = bool(not waiting and why and tame and known_food and food_per_dwarf(s) < float(cfg.get("barren_last_food_pd") or 0))
     if not (waiting or any_) or any(_d(p.action).get("type") == "slaughter_one" for p in proposals):

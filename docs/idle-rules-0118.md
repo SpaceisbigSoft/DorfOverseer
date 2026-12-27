@@ -1,12 +1,12 @@
 # The rules that never acted (0.118)
 
-Written by `tools/idle_rules.py --md` from 658 rules, the journals of four forts of the night of 24 Dec (0.109) and of the games of 26 Dec (0.115 and 0.116: fourteen runs, six fort types). Don't edit: the reasons live in `brain/planner_waits.py`.
+Written by `tools/idle_rules.py --md` from 660 rules, the journals of four forts of the night of 24 Dec (0.109) and of the games of 26 Dec (0.115 and 0.116: fourteen runs, six fort types). Don't edit: the reasons live in `brain/planner_waits.py`.
 
-**254 have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. 33 of the old list acted since.
+**256 have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. 33 of the old list acted since.
 
 | Why | Rules |
 | --- | --- |
-| Its danger or lack did not come (`occasion`) | 66 |
+| Its danger or lack did not come (`occasion`) | 68 |
 | Its switch is off (`off`) | 44 |
 | Another step must come first (`gated`) | 42 |
 | All is as it wants already (`settled`) | 39 |
@@ -34,6 +34,8 @@ Written by `tools/idle_rules.py --md` from 658 rules, the journals of four forts
 | --- | --- | --- |
 | `archer_post` | besiegers or a great beast outside AND a free crossbow squad with bolts; no siege came (goblins "too_far") | `test_siege` |
 | `artifact_takeout` | an artifact boxed in a bag or chest with a display job | `test_106_artifacts` |
+| `barren_butcher` | a land where nothing grows and too little food for the winter: no such embark was ever played | `test_118_ground_barren` |
+| `barren_herd` | a land without grass and grazers that starve: no such embark was ever played | `test_118_ground_barren` |
 | `bootstrap_chair` | only a manager without a chair and no order validated for days; bed/chair made in time | `test_small_open` |
 | `burial` | unburied dead with tombs closed to citizens or forbidden bodies; burial_assign and burial_others do the rest | `test_r99_bodies_dump` |
 | `cages` | full cage traps; the forts have 0 cage traps built | `test_planner` |
