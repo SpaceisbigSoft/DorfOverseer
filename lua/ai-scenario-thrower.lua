@@ -1,0 +1,252 @@
+-- ai-scenario-thrower (0.118): what keeps a bolt thrower empty (brain/scenario_thrower.py). One engine, four stretches, one thing
+-- changed at each; the first in which a bolt gets into it names the cause.
+--
+-- Called by ai-feat-scenario alone, which refuses every fort but a marked copy of the bench's own before it comes here.
+-- T: that file's readers and helpers; the record and its looks are ai-scenario-scenes' (begin_scene, facts).
+--
+--   as_is     the fort as it stands: its own bolts, its own claims
+--   claimed   STACKS stacks of 25 iron bolts laid on the floor beside the engine, put on a crossbow squad's list as DF keeps it
+--   freed     the claim taken off (every squad's wish cut to what it holds, or DF would claim them again); any the
+--             soldiers fetched meanwhile laid anew
+--   first     its load job goes before other work (do_now)
+-- {engine, x, y, z, made (built by the bench), phase, phases = {[name] = {at, looks, job (looks with one), jobs (different ones), worker, near
+--  (most bolts in reach), lying (looks with a stack of ours in reach), claimed_again, link}}, wants, loaded, loaded_at, by, took_claimed, gone_at, alert (looks), over}
+--@ module = true
+
+PHASES = {{'as_is', 2}, {'claimed', 3}, {'freed', 3}, {'first', 2}}       -- name, days
+DAY, BEAT, WHOLE = 1200, 25, 200                                       -- ticks: a day, a look at the job, one at the whole chain
+STACKS, EACH = 4, 25
+NAME = 'AI bolt thrower'
+
+local function try(f, ...)
+    local ok, v = pcall(f, ...)
+    if ok then return v end
+end
+local function reject(why) return {ok = false, rejected = true, error = why} end
+
+-- == The game (tests replace GAME's functions) ==
+
+GAME = {}
+function GAME.now() return df.global.cur_year * 403200 + df.global.cur_year_tick end
+function GAME.thrower() return reqscript('ai-thrower') end
+function GAME.building(id) return df.building.find(id) end
+function GAME.standing()
+    for _, b in ipairs(df.global.world.buildings.all) do
+        if b:getType() == df.building_type.SiegeEngine and b.type == df.siegeengine_type.BoltThrower and b.name == NAME
+                and b:getBuildStage() >= b:getMaxBuildStage() then return b end
+    end
+end
+local function maker()
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do if dfhack.units.isAdult(u) then return u end end
+end
+local function create(kind, subtype)
+    local mi = dfhack.matinfo.find('INORGANIC:IRON')
+    local got = dfhack.items.createItem(maker(), df.item_type[kind], subtype or -1, mi.type, mi.index, false)
+    return assert(type(got) == 'table' and got[1], 'no ' .. kind .. ' could be made')
+end
+-- a place as the AI itself finds one, the engine finished on it at once; the building, or nil and why
+function GAME.build(entrances)
+    local W, last = reqscript('ai-defence-works'), nil
+    for _, e in ipairs(entrances or {}) do
+        if e.kind ~= 'cavern' and e.x then
+            local s, why = W.GAME.bolt_spot(e)
+            last = why or last
+            if s then
+                local items = {}
+                for _, k in ipairs({'BOLT_THROWER_PARTS', 'BIN', 'TRAPPARTS', 'CHAIN'}) do items[#items + 1] = create(k) end
+                local b, no = require('dfhack.buildings').constructBuilding{type = df.building_type.SiegeEngine, subtype = df.siegeengine_type.BoltThrower,
+                                                                            pos = xyz2pos(s.x, s.y, s.z), items = items}
+                if not b then return nil, tostring(no) end
+                local ok, done, err = pcall(reqscript('ai-scenario-hatch').finish, b)
+                if not ok or not done then
+                    pcall(dfhack.buildings.deconstruct, b)
+                    return nil, 'it was not finished: ' .. tostring(ok and err or done)
+                end
+                reqscript('ai-siege').engine_set(b, {s.dx, s.dy}, NAME)
+                return b
+            end
+        end
+    end
+    return nil, last or 'no free floor behind an opening at any way in'
+end
+function GAME.keep() return reqscript('ai-siege').engines_use(true, false) end
+function GAME.action(b) return df.siegeengine_action[b.action] end
+-- a stack on the floor at p; its item
+function GAME.lay(p)
+    local sub
+    for i, d in ipairs(df.global.world.raws.itemdefs.ammo) do if d.id == 'ITEM_AMMO_BOLTS' then sub = d.subtype or i end end
+    local it = create('AMMO', assert(sub, 'no bolts in this world'))
+    it:setStackSize(EACH)
+    it.flags.forbid = false
+    assert(dfhack.items.moveToGround(it, xyz2pos(p.x, p.y, p.z)), 'a stack could not be laid down')
+    return it
+end
+function GAME.item(id) return df.item.find(id) end
+function GAME.lists() return df.global.plotinfo.equipment end
+function GAME.is_ammo(a) return a.item_type == df.item_type.AMMO end
+function GAME.begin(scene, fn, T) return reqscript('ai-scenario-scenes').begin_scene('thrower', scene, BEAT, fn, T) end
+
+-- == Claims, as DF keeps them: the entry's `assigned` and the fort's two lists, all in id order ==
+
+local function put_in(v, id)
+    local at = #v
+    for i = 0, #v - 1 do
+        if v[i] == id then return end
+        if v[i] > id then at = i break end
+    end
+    v:insert(at, id)
+end
+local function take_out(v, id) for i = #v - 1, 0, -1 do if v[i] == id then v:erase(i) end end end
+
+local function entries()
+    local out = {}
+    for _, sq in ipairs(GAME.thrower().GAME.squads()) do
+        for _, a in ipairs(sq.ammo.ammunition) do if GAME.is_ammo(a) then out[#out + 1] = a end end
+    end
+    return out
+end
+local function units(list)
+    local n = 0
+    for _, id in ipairs(list) do local it = GAME.item(id); if it then n = n + it:getStackSize() end end
+    return n
+end
+function claim(ids, was)
+    local a, eq = entries()[1], GAME.lists()
+    was[#was + 1] = {a = a, amount = a.amount}
+    a.amount = a.amount + #ids * EACH
+    for _, id in ipairs(ids) do
+        put_in(a.assigned, id); take_out(eq.items_unassigned.AMMO, id); put_in(eq.items_assigned.AMMO, id)
+    end
+end
+function release(ids, was)
+    local eq = GAME.lists()
+    for _, a in ipairs(entries()) do
+        for _, id in ipairs(ids) do take_out(a.assigned, id) end
+        was[#was + 1] = {a = a, amount = a.amount}
+        a.amount = math.min(a.amount, units(a.assigned))
+    end
+    for _, id in ipairs(ids) do take_out(eq.items_assigned.AMMO, id); put_in(eq.items_unassigned.AMMO, id) end
+end
+-- the squads' wishes as they were, the oldest last; an entry taken off meanwhile is not touched
+function put_back(was)
+    local here = entries()
+    for i = #was, 1, -1 do
+        for _, a in ipairs(here) do if a == was[i].a then a.amount = was[i].amount break end end
+    end
+end
+
+-- == The scene ==
+
+local function floor_beside(b, T)
+    for _, d in ipairs({{0, 1}, {0, -1}, {1, 0}, {-1, 0}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}}) do
+        local p = {x = b.centerx + d[1], y = b.centery + d[2], z = b.z}
+        local g = T.group(p)
+        if g and g > 0 and g == T.interior_group() then return p end
+    end
+end
+
+-- of ours, the stacks nobody carries and no engine holds
+local function lying(ids)
+    local out, TH = {}, GAME.thrower()
+    for _, id in ipairs(ids) do
+        local it = GAME.item(id)
+        if it and not it.flags.in_building and not (it.flags.in_inventory and TH.GAME.holder(it)) then out[#out + 1] = id end
+    end
+    return out
+end
+
+local function lay(run, n)
+    for _ = 1, n do table.insert(run.ids, GAME.lay(run.spot).id) end
+end
+
+function enter(run, s, name, t)
+    s.phase = name
+    s.phases[name] = {at = t, looks = 0, job = 0, jobs = 0, worker = 0, near = 0, lying = 0}
+    run.job_id = nil
+    if name == 'claimed' then
+        lay(run, STACKS)
+        claim(run.ids, run.was)
+    elseif name == 'freed' then
+        run.ids = lying(run.ids)
+        lay(run, STACKS - #run.ids)
+        release(run.ids, run.was)
+    end
+end
+
+local function whole(s, p, b, ids, claimed)
+    local c = GAME.thrower().chain(b, claimed)
+    p.link, p.near, p.hands = c.link, math.max(p.near, c.bolts.near), c.hands
+    s.wants = c.job and c.job.wants or s.wants
+    s.bolts = c.bolts
+    if c.alert then s.alert = (s.alert or 0) + 1 end
+    if s.phase == 'freed' or s.phase == 'first' then
+        for _, id in ipairs(ids) do if claimed[id] then p.claimed_again = true end end
+    end
+end
+
+function look(run, s)
+    local t = GAME.now()
+    if s.gone_at or s.loaded_at or s.over then return end
+    local b = GAME.building(s.engine)
+    if not b then s.gone_at = t return end
+    s.use = GAME.action(b)
+    local TH, p = GAME.thrower(), s.phases[s.phase]
+    local inside = 0
+    for _, c in ipairs(b.contained_items) do
+        if c.use_mode == df.building_item_role_type.TEMP then
+            inside = inside + c.item:getStackSize()
+            if (run.claimed or {})[c.item.id] then s.took_claimed = true end
+        end
+    end
+    if inside > 0 then s.loaded, s.loaded_at, s.by = inside, t, s.phase return end
+    p.looks = p.looks + 1
+    if #lying(run.ids) > 0 then p.lying = p.lying + 1 end
+    local j = TH.load_job(b)
+    if j then
+        p.job = p.job + 1
+        if j.id ~= run.job_id then p.jobs, run.job_id = p.jobs + 1, j.id end
+        if TH.GAME.worker(j) then p.worker = p.worker + 1 end
+        for _, r in ipairs(j.items) do if (run.claimed or {})[r.item.id] then s.took_claimed = true end end
+        if s.phase == 'first' then j.flags.do_now = true end
+    end
+    -- (who claims what is kept from the last whole look: a stack on its way in may be off its list already)
+    if not run.whole_at or t - run.whole_at >= WHOLE then
+        run.whole_at, run.claimed = t, TH.claims()
+        whole(s, p, b, run.ids, run.claimed)
+    end
+    for i, row in ipairs(PHASES) do
+        if row[1] == s.phase and t - p.at >= row[2] * DAY then
+            whole(s, p, b, run.ids, TH.claims())
+            if PHASES[i + 1] then
+                enter(run, s, PHASES[i + 1][1], t)
+                run.whole_at, run.claimed = t, TH.claims()
+            else s.over = t end
+            return
+        end
+    end
+end
+
+function stage(a, dry, T)
+    local d = T.danger_about(false)
+    if d then return reject('there is already a threat on the map (' .. T.plain_name(d) .. ')') end
+    if #entries() == 0 then return reject('no squad has bolts on its list: nobody claims any') end
+    if dry then return {ok = true, dry_run = true} end
+    local b, made = GAME.standing(), nil
+    if not b then
+        local why
+        local G = T.gates()
+        b, why = GAME.build(G and G.GATES and G.GATES.entrances)
+        if not b then return reject('no bolt thrower stands and none could be built: ' .. tostring(why)) end
+        made = true
+    end
+    GAME.keep()
+    if GAME.action(b) == 'NotInUse' then return reject('the engine is set not in use, and the AI would not set it') end
+    local spot = floor_beside(b, T)
+    if not spot then return reject('no floor of the fort\'s own walk beside the engine') end
+    local s = {engine = b.id, x = b.centerx, y = b.centery, z = b.z, made = made, phases = {}}
+    local run = GAME.begin(s, look, T)
+    run.ids, run.was, run.spot = {}, {}, spot
+    enter(run, s, 'as_is', GAME.now())
+    run.unmake = function() put_back(run.was) end
+    return {ok = true, what = 'thrower', units = {}, spot = {x = s.x, y = s.y, z = s.z}, name = 'a bolt thrower and four stacks of bolts'}
+end

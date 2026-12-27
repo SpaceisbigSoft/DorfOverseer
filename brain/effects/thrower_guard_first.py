@@ -33,7 +33,7 @@ def _throwers(r):
 
 
 def _free_bolts(r):
-    """(0.118) Beside an empty thrower: 0 all the while says the squads' claims keep it empty, more than 0 that they don't."""
+    """(0.118) Beside an empty thrower; no proof of a cause by itself: siege.engines[].chain and the scene `thrower` tell that."""
     return _d(_d(_d(r).get("military")).get("gear")).get("bolts_free") if _throwers(r) else None
 
 

@@ -177,6 +177,30 @@ def audit_journal(s: dict, memory, cfg: dict) -> list[dict]:
              "ways_with_a_bridge": len(second), "gates": gate_kills(memory), "rows": [{k: r[k] for k in ("what", "x", "y", "z", "days", "reach", "why")} for r in all_[:12]]}]
 
 
+def thrower_journal(s: dict, memory, cfg: dict) -> list[dict]:
+    """(0.118) Why a bolt thrower stands empty (lua/ai-thrower.lua): one row when a link breaks that never broke before, and every four
+    weeks with how often each was seen; a season's report shows one moment of it, and its job comes and goes."""
+    if not cfg.get("defence_audit_on"):
+        return []
+    book, now, out = _ext(memory).setdefault("throwers", {}), abs_tick(s), []
+    for e in _l(_d(s.get("siege")).get("engines")):
+        c = _d(_d(e).get("chain"))
+        if not c.get("link"):
+            continue
+        b = book.setdefault(str(e.get("id")), {"links": {}, "jobs": 0, "job": None, "at": now})
+        new = c["link"] not in b["links"] and len(b["links"]) < 12
+        if new or c["link"] in b["links"]:
+            b["links"][c["link"]] = b["links"].get(c["link"], 0) + 1
+        job = _d(c.get("job")).get("id")
+        if job is not None and job != b["job"]:
+            b["jobs"], b["job"] = b["jobs"] + 1, job
+        if new or now - b["at"] >= 28 * TICKS_PER_DAY:
+            b["at"] = now
+            out.append({"kind": "thrower", "id": e.get("id"), "link": c["link"], "seen": dict(b["links"]), "jobs": b["jobs"],
+                        "job": c.get("job"), "bolts": c.get("bolts"), "hands": c.get("hands"), "alert": c.get("alert")})
+    return out
+
+
 def gate_kills(memory) -> list:
     """(0.111 5.6) By gate, over the fort's life: how many came, died there, and fell to its traps."""
     out = []
