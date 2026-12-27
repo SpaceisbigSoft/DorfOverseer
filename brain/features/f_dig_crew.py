@@ -11,6 +11,10 @@ miners were planters, haulers and brewers as well (kept ones seen digging in 7% 
            (0.117) one, not none: of four to six grown hands while 20 tiles or more wait, and while meals are few but
            food of every kind is there. The Merchant city of 26 Dec: the seventh hand joined a squad, nobody dug for 41
            days, 198 tiles in reach stood for 61; the War-hold 35 days (dig_keepers.one_digs_on).
+  starts   (0.118c) in a young fort no ordinary new level while as many are being dug as it has diggers, two at least.
+           Eight first years of 26 Dec: 4 to 5 tiles a digger's day with two levels open or with four, so each more made
+           the others later: with two or fewer in spring the bedrooms were dug by day 49 to 52, with nearly three by day 73
+           to 87. The first dining hall waits for the bedrooms alone.
   stalls   judged in brain/dig_owner.py alone
   starts   no ordinary new level while one stands for want of hands (the filter)
 Off: the crew goes home and the rules of 0.109.5 judge as before.
@@ -34,6 +38,9 @@ CONFIG = {
     "dig_crew_lower_days": 7,      # a smaller one is wanted so long before it shrinks
     "dig_crew_cooldown_ticks": 1200,
     "dig_crew_harvest_on": True,   # (0.118) "everybody harvests" set to farmers only while it takes the crew off the digging
+    "dig_open_on": True,           # (0.118c) in a young fort an ordinary new level waits its turn...
+    "dig_open_most": 2,            # ...behind so many being dug, or as many as dig
+    "dig_open_people": 30,         # ...under so many dwarves
 }
 UNREAD_DAYS = 3                    # drink or meals not counted for so long: as if they were short
 STEPS = ((5, 2), (60, 3), (120, 4), (200, 5))
@@ -144,8 +151,39 @@ def crew_rule(s, ctx, proposals, notes) -> None:
     ext["short"] = dig_owner.wants_hands(said)
 
 
+def being_dug(s: dict) -> list:
+    """The levels a digger is wanted for now: not one nobody can get to, nor one that has stood too long to wait for."""
+    from dig_owner import HOLD_MOST
+    from planner_slots import STAGED_DIG_KINDS
+    out = {c["id"] for c in _l(s.get("_dig_causes")) if c.get("cause") in ("unreached", "stone", "lost") or (_int(c.get("days")) or 0) >= HOLD_MOST}
+    return [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict) and p.get("phase") == "dig" and p.get("id") not in out
+            and p.get("kind") not in STAGED_DIG_KINDS and (_int(_d(p.get("dig")).get("dug")) or 0) < (_int(_d(p.get("dig")).get("total")) or 0)]
+
+
+def turns_filter(s, ctx, proposals, notes) -> None:
+    """(0.118c) Few levels at once where few dig."""
+    import dig_owner
+    people, crew = _int(_d(s.get("dwarves")).get("total")), _int(_d(s.get("dig_crew")).get("n"))
+    if _c(ctx.cfg, "dig_open_on") is not True or not people or people >= _c(ctx.cfg, "dig_open_people") or crew is None:
+        return
+    dug = being_dug(s)
+    if len(dug) < max(_c(ctx.cfg, "dig_open_most"), crew):
+        return
+    zones = _d(_d(s.get("buildings")).get("zones"))
+    beds = any(p.get("kind") == "bedrooms" for p in dug)
+    # (its zone comes with its furniture: a hall under way counts)
+    hall = zones.get("DiningHall") or any(_d(p).get("kind") == "dining" for p in _l(_d(s.get("projects")).get("open")))
+    out = [p for p in proposals if p.action.get("type") == "start_project" and dig_owner.ordinary(p.action)
+           and (p.action.get("kind") != "dining" or hall or beds)]
+    if out:
+        proposals[:] = [p for p in proposals if not any(p is x for x in out)]
+        notes.append(f"{len(dug)} levels are being dug by {crew} digger(s): one more would only make them later, so "
+                     + ", ".join(sorted({f"{p.rule} ({p.action.get('kind')})" for p in out})[:6]) + " wait(s) for one to be done")
+
+
 def starts_filter(s, ctx, proposals, notes) -> None:
     import dig_owner
+    turns_filter(s, ctx, proposals, notes)
     short = ctx.memory.ext["dig_crew"].get("short") or []
     if not short:
         return

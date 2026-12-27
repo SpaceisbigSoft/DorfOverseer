@@ -164,3 +164,72 @@ function hall_lost(p, jobs)
     end
     return out
 end
+
+-- (0.118c) The rock on the way to a floor level's own rooms that is marked and that another level began (its own hall left
+-- out): {{x, y, key}} on the map, from the stair outward. The Merchant city of 26 Dec: a dining hall with 6 tiles of hall of
+-- its own hung on a bedrooms level's 132. Raised to the front of the digging, it was raised where nobody could stand; the
+-- hall stayed at the ordinary level, and the dining hall was given up after 58 days. Six levels in nine first years.
+-- {} when nothing is in the way or it can't be told.
+function hall_way(p, jobs)
+    local ok, out = pcall(function()
+        local st = type(p.stair) == 'table' and p.stair or anchor_of(p)
+        local rec = FLOORS_PART_LOCALS.floor_modules().plan.find_floor(load_floors(), p.z, st.x, st.y)
+        if type(p.floor) ~= 'table' or type(rec) ~= 'table' then return {} end
+        local runs, need, out, seen = rec.runs or {}, {}, {}, {}
+        for _, s in ipairs(rec.slots or {}) do         -- (as far as its last room's columns)
+            if not s.dead and tostring(s.pid) == tostring(p.id) then
+                need[s.run] = math.max(need[s.run] or 0, s.axial and s.u - 1 or s.u + s.w - 1)
+            end
+        end
+        for i = #runs, 1, -1 do                        -- (children come after their parents)
+            local r = runs[i]
+            if need[r.id] and r.parent ~= nil and r.parent ~= 0 then
+                for _, q in ipairs(runs) do
+                    if q.id == r.parent then
+                        local u = (r.ox - q.ox) * q.dx + (r.oy - q.oy) * q.dy + (r.node == 5 and 2 or 1)
+                        need[q.id] = math.max(need[q.id] or 0, u)
+                    end
+                end
+            end
+        end
+        local a = anchor_of(p)
+        for _, l in ipairs(type(p.links) == 'table' and p.links or {}) do
+            if type(l) == 'table' and l.x then seen[(a.x + l.x) .. ',' .. (a.y + l.y)] = true end
+        end
+        for _, r in ipairs(runs) do
+            local n = r.node == 5 and 2 or 1
+            for u = -n, need[r.id] and math.min(n + (r.len or 0), need[r.id]) or -n - 1 do
+                local w = u <= n and n or 1
+                for v = -w, w do
+                    local x, y = st.x + r.ox + u * r.dx - v * r.dy, st.y + r.oy + u * r.dy + v * r.dx
+                    local k = x .. ',' .. y
+                    if not seen[k] then
+                        seen[k] = true
+                        local t, j = tile_info(x, y, p.z), jobs[k .. ',' .. p.z]
+                        if t and t.shape == 'WALL' and not t.marked and (t.designated or dig_job(j)) then
+                            table.insert(out, {x = math.tointeger(x), y = math.tointeger(y), job = dig_job(j) and j or nil})
+                        end
+                    end
+                end
+            end
+        end
+        return out
+    end)
+    return ok and out or {}
+end
+
+-- ...raised with the level that waits behind it: how many were. One a dwarf is at, or that is as soon already, is left alone.
+function hall_way_first(p, pri)
+    local at, cells = {}, {}
+    for _, c in ipairs(hall_way(p, job_tiles(true))) do
+        local okp, now = pcall(function() return reqscript('ai-feat-dig_crew').GAME.priority(c.x, c.y, p.z) end)
+        if not (okp and tonumber(now) and now <= pri) and not (c.job and not job_unheld(c.job)) then
+            at[c.x .. ',' .. c.y .. ',' .. p.z] = 'd'
+            table.insert(cells, {x = c.x, y = c.y, text = 'd' .. pri})
+        end
+    end
+    if #cells == 0 then return 0 end
+    pcall(renew_dig_at, at, pri)
+    local okq, st = pcall(quickfort_apply, 'dig', cells, p.z, 0, 0)
+    return okq and stat(st, 'dig_designated') or 0
+end

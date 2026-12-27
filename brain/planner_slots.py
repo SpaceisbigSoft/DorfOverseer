@@ -178,7 +178,10 @@ def cut_off(p: dict, dig: dict, waiting: list) -> bool:
     only when the waiting lines name every tile with a job (`digging` of them)
     and all read unreached. The waiting lines are a sample of 5 at most, and a
     level's inner tiles read "no open ground beside it" until its outer ones
-    are dug: a sample alone never proves a level cut off."""
+    are dug: a sample alone never proves a level cut off.
+    (0.118c) Nor is one that waits behind another level's hall while that is dug (dig.hall_way, its tiles left)."""
+    if isinstance(dig.get("hall_way"), int) and dig["hall_way"] > 0:
+        return False
     reach = dig.get("reach")
     if isinstance(reach, dict):
         checked, tiles = reach.get("checked"), reach.get("tiles")

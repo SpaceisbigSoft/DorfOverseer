@@ -291,10 +291,13 @@ function prioritize_project(id, pri, dry_run, lower, hurry)
     -- days on, its one job "no worker"); (0.104.135) each tile designated
     -- again at the new priority. (R37 1b) renew_dig_jobs, shared with free_dig_jobs.
     local function renew_jobs(level) return renew_dig_jobs(p, level) end
+    -- (0.118c) the hall it hangs on, another level's, before it (ai-builder-floors-keep); never for the ruler's
+    local function hall_first(level) return not lower and level < 4 and type(hall_way_first) == 'function' and hall_way_first(p, level) or 0 end
     if not lower and p.dig_pri and p.dig_pri <= pri then          -- done before: its old jobs renewed
         if dry_run then return {ok = true, dry_run = true, already = true, priority = p.dig_pri} end
         local okr, gone = pcall(renew_jobs, p.dig_pri)
-        return {ok = true, already = true, priority = p.dig_pri, tiles = 0, renewed = okr and gone or 0}
+        local nhall = hall_first(p.dig_pri)
+        return {ok = true, already = true, priority = p.dig_pri, tiles = 0, renewed = okr and gone or 0, hall = nhall > 0 and nhall or nil}
     end
     local anchor, cells, keys = anchor_of(p), {}, stair_keys(p)
     for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
@@ -327,7 +330,8 @@ function prioritize_project(id, pri, dry_run, lower, hurry)
     p.dig_pri = pri
     save_projects(data, true)
     local okr, gone = pcall(renew_jobs, pri)
-    return {ok = true, tiles = n, way = nway > 0 and nway or nil, priority = pri, renewed = okr and gone or 0}
+    local nhall = hall_first(pri)
+    return {ok = true, tiles = n, way = nway > 0 and nway or nil, hall = nhall > 0 and nhall or nil, priority = pri, renewed = okr and gone or 0}
 end
 
 -- (0.109) Every level raised above priority `pri` put back to it (ai-werecells

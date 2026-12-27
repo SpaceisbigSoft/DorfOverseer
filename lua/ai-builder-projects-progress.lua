@@ -367,6 +367,15 @@ function dig_progress(p, redig, dry_run)
             out.rock = rock
         end
     end
+    -- (0.118c) nobody can start on any of it, for another level's hall on the way is still being dug: how much of it, if a
+    -- dwarf can get to it (brain/dig_owner "behind": its place is not to blame)
+    if type(p.floor) == 'table' and #undug > 0 and queued + digging == 0 and type(hall_way) == 'function' then
+        local way = hall_way(p, jobs)
+        for _, c in ipairs(way) do
+            local okr, rw = pcall(reach_words, c.x, c.y, p.z)
+            if okr and rw == 'reachable' then out.hall_way = #way; break end
+        end
+    end
     -- (0.117) nobody can start on any of it, and its floor's hall lost its marks on the way there: those are put back
     if type(p.floor) == 'table' and #undug > 0 and queued + digging == 0 and type(hall_lost) == 'function' then
         local okl, lost = pcall(hall_lost, p, jobs)

@@ -6,6 +6,7 @@ check at 21 days, the stuck sweep at 84 and the cancel at 56, which blamed the s
 way. Now each cycle gives a level one named cause, and the cause says what is done:
 
   cause       what it is                                   what follows
+  behind      (0.118c) another level's hall on the way to it is not dug yet: raised with it, its place not to blame
   unreached   no dwarf can get beside any of its tiles     given up, the spot left alone a while
   stone       warm or damp rock at every tile in reach     given up likewise
   lost        nothing of it is designated any more         (the project rules mark it again or end it)
@@ -25,7 +26,7 @@ from planner_core import TICKS_PER_DAY, Proposal, abs_tick
 from planner_core_base import stamp_tick
 from util import int_or as _int
 
-HANDS = ("no_miner", "no_pick", "idle", "food", "elsewhere")      # it waits for somebody to dig it
+HANDS = ("no_miner", "no_pick", "idle", "food", "elsewhere", "behind")      # it waits for somebody to dig it
 KEPT = HANDS + ("alarm",)                                         # the spot is not to blame: its clock stands still
 AGAIN_DAYS = 14                 # from the first raise to the second, and last
 STONE_DAYS = 28                 # warm or damp at every job so long: given up
@@ -81,6 +82,8 @@ def cause(s: dict, cfg: dict, p: dict, moving: set) -> tuple[str, str]:
         return "no_miner", "nobody in the fort is a miner"
     if bad_rock(dig, waiting):
         return "stone", f"DF calls its digging off ({waiting[0] if waiting else 'warm or damp rock'})"
+    if _int(dig.get("hall_way"), 0) > 0 and digs_on(s, cfg):
+        return "behind", f"it lies behind a hall not dug yet ({dig['hall_way']} tiles of another level's on the way)"
     if held:
         return "taken", f"{held} of its jobs are held by a dwarf who digs nothing"
     if any(q["id"] in moving or _int(_d(q.get("dig")).get("digging"), 0) for q in _open(s) if q["id"] != p["id"]):
