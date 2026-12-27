@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import finish, make_test, need_lua, test  # noqa: E402
+from lua_modules_util import hub_src  # noqa: E402
 
 import planner  # noqa: E402,F401
 import planner_built as PB  # noqa: E402
@@ -218,7 +219,7 @@ return env, W
 def _():
     from lupa.lua53 import LuaRuntime
     L = LuaRuntime(unpack_returned_tuples=True)
-    env, W = L.execute(ENGINES, (ROOT / "lua" / "ai-siege.lua").read_text(encoding="utf-8"))
+    env, W = L.execute(ENGINES, hub_src("ai-siege.lua"))
     use = lambda: [W.B[i].action for i in (5, 6, 7)]  # noqa: E731
     assert env.engines_use(False, False) == 0 and use() == [0, 0, 0]
     assert env.engines_use(True, False) == 1 and use() == [1, 0, 0], use()

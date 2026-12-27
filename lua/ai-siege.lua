@@ -281,28 +281,6 @@ function engine_store(b, row)
     end
 end
 
--- (0.114) A bolt thrower is built "not in use": nobody ever loads it. Ours are set to be kept loaded, or with `fire` to fire
--- at enemies; one already set some other way is the player's and stays his. on = false: ours back to not in use.
-USE_KEY = 'ai-overseer/siege-use'
-function engines_use(on, fire)
-    local set = U.site_get(USE_KEY, {}) or {}
-    if not on and next(set) == nil then return 0 end
-    local want, n = on and (fire and 'FireAtWill' or 'KeepLoaded') or 'NotInUse', 0
-    for id in pairs(ai_engine_ids()) do
-        local b, k = df.building.find(id), tostring(id)
-        if b and b:getType() == df.building_type.SiegeEngine and (b.type == df.siegeengine_type.BoltThrower or b.type == df.siegeengine_type.Ballista)      -- (0.118: a ballista too)
-                and b:getBuildStage() >= b:getMaxBuildStage() then
-            local now = df.siegeengine_action[b.action]
-            if set[k] ~= want and now == (set[k] or 'NotInUse') then
-                b.action, set[k], n = df.siegeengine_action[want], want, n + 1
-            end
-        end
-    end
-    if not on then set = {} end
-    if n > 0 or not on then U.site_put(USE_KEY, set) end
-    return n
-end
-
 -- Every siege engine on the map: {id, kind, x, y, z, built, ai, facing, use, loaded, loading}.
 function engines()
     local out = {}
@@ -1158,6 +1136,7 @@ end
 
 -- this file's locals the part uses: set once here
 PART_LOCALS = {U = U, is = is, entrances_of = entrances_of}
+PART_LOCALS.engine_ids = ai_engine_ids       -- (engines_use is in ai-siege-wild)
 
 PARTS = {'wild', 'invite'}
 -- each part marks the version it came with; started afresh at each load, so
