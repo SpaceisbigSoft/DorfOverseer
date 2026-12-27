@@ -180,12 +180,17 @@ function look(run, s)
     if run.quick and st.stage == 'hole' then GAME.dig(digs(d.plan)[1]) end
     -- water on the well's own level, or somebody in the water of its room or way
     local p, wet, own = d.plan, {}, {}
+    local way = {table.unpack(digs(p), 2)}                      -- all but the well's hole
+    if p.plug then way[#way + 1] = {x = p.plug.x, y = p.plug.y, z = p.intake_z or p.cistern.z} end
     for _, c in ipairs(run.bed) do own[c.x .. ',' .. c.y .. ',' .. c.z] = true end
+    -- (0.118d) its way in is water by design: with the brook one level over the room, tunnel and shaft's head lie on the well's own
+    -- level, in rock all round (cistern_leak_at leaves them out too; 27 Dec: called a flood at x73 y153, the shaft)
+    for _, c in ipairs(way) do own[c.x .. ',' .. c.y .. ',' .. c.z] = true end
     for dx = -3, 3 do for dy = -3, 3 do
         local w = GAME.tile(p.well.x + dx, p.well.y + dy, p.well.z)
         if w and w.liquid and not s.high_at and not own[(p.well.x + dx) .. ',' .. (p.well.y + dy) .. ',' .. p.well.z] then s.high_at, s.high = t, ('x%d y%d z%d'):format(p.well.x + dx, p.well.y + dy, p.well.z) end
     end end
-    for _, c in ipairs(digs(p)) do if c.z ~= p.well.z then wet[c.x .. ',' .. c.y .. ',' .. c.z] = true end end
+    for _, c in ipairs(way) do wet[c.x .. ',' .. c.y .. ',' .. c.z] = true end
     for _, c in ipairs(GAME.folk()) do
         if wet[c.x .. ',' .. c.y .. ',' .. c.z] then
             local w = GAME.tile(c.x, c.y, c.z)
