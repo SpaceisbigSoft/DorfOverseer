@@ -386,6 +386,8 @@ function unmark_project_dig(id, dry_run)
         local t = tile_info(q[1], q[2], q[3])
         if t and t.marked then table.insert(marked, q) end
     end
+    -- (0.118) as a lost step: a way in from outside is not opened on while the gates are watched
+    if #marked > 0 and way_in_shut(p) then return {ok = false, rejected = true, waiting = true, error = 'the gate watcher is armed: the way in stays marked only until the alarm is over'} end
     if #marked == 0 then return {ok = false, rejected = true, error = 'none of its tiles is a marker designation'} end
     if dry_run then return {ok = true, dry_run = true, tiles = #marked} end
     local n = 0

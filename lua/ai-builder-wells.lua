@@ -876,7 +876,7 @@ function gallery_hunt(reserved, opts)
             local cells = {spot.side}
             for k = 0, spot.rock or 0 do cells[#cells + 1] = {x = spot.x, y = spot.y, z = spot.z - k} end
             for _, c in ipairs(spot.gallery) do cells[#cells + 1] = {x = c.x, y = c.y, z = spot.z} end
-            cells[1] = {x = spot.side.x, y = spot.side.y, z = spot.z}
+            for k = 0, spot.rock or 0 do cells[k == 0 and 1 or #cells + 1] = {x = spot.side.x, y = spot.side.y, z = spot.z - k} end      -- (the stairs beside the shaft, all the way down)
             for _, c in ipairs(cells) do if inside_any(reserved, c.x, c.y, c.z) then return false end end
             return S.same_ground(cells, spot.seen, tile_info)
         end}))

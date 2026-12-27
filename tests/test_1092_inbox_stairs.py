@@ -120,6 +120,7 @@ def _():
             for y in range(50, 59):
                 W.set(x, y, 20, LUA.table_from({"shape": "FLOOR", "designated": False}))
         asked = 0
+        B.REDIG_REST = 0                        # (0.118: a refused one rests three days between two tries; no clock runs here)
         for _i in range(12):
             W.set(52, 50, 20, LUA.table_from({"shape": shape, "designated": False}))       # the game drops the mark each time
             if not B.dig_progress(p).redig_due:

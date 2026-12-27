@@ -72,7 +72,7 @@ def _drinks(s, a):
 
 def _crew(s, a):
     v = _d(s.get("show_halls"))
-    return [a.get("want"), len(_l(v.get("crew")))]
+    return [a.get("want"), len(_l(v.get("crew"))), a.get("zone_id")]     # (0.118: another hall in hand: asked at once)
 
 
 # action: (the first rest, the longest, the facts, asks in vain that are free). Whose rule: only for the words

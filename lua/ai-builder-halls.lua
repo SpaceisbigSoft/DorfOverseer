@@ -433,6 +433,14 @@ local function piece_state(p)
     return t.building and 'built' or 'none'
 end
 
+-- (0.118) What goes over a roof stair that was still planned when the roof was laid round it: 'Cd' once it stands, 'Cf'
+-- when its mark is gone; nil: nothing (yet).
+local function open_stair(h)
+    if h.stage ~= 'roof' or not h.open_stair or not h.stair then return nil end
+    local st = piece_state({x = h.stair.x, y = h.stair.y, z = h.z, t = 'Cu'})
+    return st == 'built' and 'Cd' or st == 'none' and 'Cf' or nil
+end
+
 -- How far a hall has got: counts by stage. `h` a record (else the open one).
 local function hall_counts(h)
     local c = {walls_planned = 0, walls_left = 0, floor_planned = 0, stair_planned = 0, roof_planned = 0,
@@ -530,7 +538,7 @@ function halls_status()
         out.next_blocks = next_of[h.stage] or 0
         out.stage_days = hall_stage_days(h)
         out.untimed = h.stage ~= 'clearing' and out.stage_days == nil or nil
-        out.wait_over = h.stage ~= 'walls' and h.stage ~= 'clearing' and (out.stage_days or 0) >= HALL_WAIT_DAYS or nil
+        out.wait_over = h.stage ~= 'walls' and h.stage ~= 'clearing' and ((out.stage_days or 0) >= HALL_WAIT_DAYS or open_stair(h) ~= nil) or nil
     else
         out.blocks_needed, out.next_blocks = 0, 0
     end
@@ -770,12 +778,14 @@ function place_hall(kind, dry_run, opts)
             return wait('floor', c.floor_planned + c.stair_planned, 'floor or stair tile(s)')
         end
         local built_stair = h.stair and stair_shape(h.stair.x, h.stair.y, h.z) == 'STAIR_UP'
+        -- (0.118) gone on without waiting longer, the stair still planned: its way out stays open, or nobody comes on the roof
+        local keep_open = c.stair_planned > 0 and h.stair or nil
         local cells, stair_cell = {}, nil
         local over = hall_inside(h)
         for _, w in ipairs(h.windows_placed or {}) do table.insert(over, w) end
         for _, p in ipairs(over) do
             local t = tile_info(p.x, p.y, h.z + 1)
-            if t and t.shape == 'EMPTY' and not t.building then
+            if t and t.shape == 'EMPTY' and not t.building and not (keep_open and p.x == keep_open.x and p.y == keep_open.y) then
                 local is_stair = built_stair and p.x == h.stair.x and p.y == h.stair.y
                 table.insert(cells, {x = p.x, y = p.y, text = is_stair and 'Cd' or 'Cf'})
                 if is_stair then stair_cell = cells[#cells] end
@@ -795,7 +805,7 @@ function place_hall(kind, dry_run, opts)
         end
         if not n then return out({ok = false, error = why}) end
         if not dry_run then
-            h.stage = 'roof'
+            h.stage, h.open_stair = 'roof', keep_open and true or nil
             record(h, cells, h.z + 1)
             save()
         end
@@ -803,6 +813,19 @@ function place_hall(kind, dry_run, opts)
     end
 
     if h.stage == 'roof' then
+        local top = open_stair(h)                -- (its stair stands by now, or its mark is gone: once)
+        if top then
+            local n = hall_apply('build', {{x = h.stair.x, y = h.stair.y, text = top}}, h.z + 1, 'the roof over its stair', dry_run)
+            if not dry_run then
+                h.open_stair = nil
+                if n then
+                    record(h, {{x = h.stair.x, y = h.stair.y, text = top}}, h.z + 1)
+                    h.stage_tick = now_tick()    -- (the roof can be reached from now on: its own days)
+                end
+                save()
+            end
+            if n then return out({stage = 'roof', roof = n, stair = top == 'Cd' or nil, elevation = ez(h.z + 1)}) end
+        end
         local gone = mend({Cf = true, Cd = true}, h.z + 1, 'the hall\'s missing roof')
         if gone then return gone end
         if c.roof_planned > 0 and not over then return wait('roof', c.roof_planned, 'roof tile(s)') end

@@ -17,6 +17,9 @@ end
 
 -- How far the digging has got, and whether it's stuck.
 REDIG_MAX = 3        -- (0.105.33, L4) times a lost shaft, stair or gallery tile is designated again
+-- (0.118) ticks until one the game refused is tried again: the rule is asked for every tile together, and any other's
+-- success brought the next ask at the usual pace, so that a refused one had used its three tries up in a few days
+REDIG_REST = 3 * 1200
 -- (y2) at most this many undug tiles of a level with nothing dug are tested for a
 -- dwarf-reachable side (dig_progress's `reach`); past it the answer is `partial`
 REACH_CHECK_MAX = 600
@@ -57,6 +60,19 @@ function way_down_lost(p, c)
             local key = stair_keys(q)[(c.x - a.x) .. ',' .. (c.y - a.y)]
             if key == 'j' or key == 'i' then return {x = c.x, y = c.y, z = z, key = 'j', waits = waits} end      -- (a floor takes no up/down stair)
         end
+    end
+end
+
+local function redig_rests(p, tk)
+    local at = type(p.redug_at) == 'table' and tonumber(p.redug_at[tk])
+    return at ~= nil and at ~= false and now_tick() >= at and now_tick() - at < REDIG_REST
+end
+local function redig_tried(p, tk, times, taken)
+    if type(p.redug) ~= 'table' then p.redug = {} end
+    p.redug[tk], p.redug_changed = times + 1, true
+    if not taken then
+        if type(p.redug_at) ~= 'table' then p.redug_at = {} end
+        p.redug_at[tk] = now_tick()
     end
 end
 
@@ -205,7 +221,7 @@ function dig_progress(p, redig, dry_run)
     local open_shape = function(t) return t.shape ~= 'WALL' and t.shape ~= 'FLOOR' and t.shape ~= 'RAMP' end
     local pri = type(p.params) == 'table' and p.params.pri or ''
     local shaft_open, redug, due = true, 0, 0
-    local shut = 0                 -- (0.118) lost steps of a way in left as they are while the gates are watched
+    local shut = 0                 -- (0.118) lost steps of a way in left as they are while the gates are watched, and refused tiles that rest
     -- (0.105.33, L4) each tile at most REDIG_MAX times (counted in the
     -- project): one the game (or the player) keeps taking off stays stuck,
     -- so the project can end instead of putting it back for ever
@@ -217,17 +233,15 @@ function dig_progress(p, redig, dry_run)
         local tk = x .. ',' .. y .. ',' .. z
         local times = type(p.redug) == 'table' and tonumber(p.redug[tk]) or 0
         if stuck > before and t and not t.marked and times < REDIG_MAX then
-            if way_in_shut(p) then
+            if way_in_shut(p) or redig_rests(p, tk) then
                 stuck, shut = stuck - 1, shut + 1
             elseif not redig or dry_run then
                 stuck, due = stuck - 1, due + 1      -- (0.105.48) waits for redig_projects
             else
                 local ok, s = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = key .. (pri or '')}}, z, x, y)
-                if ok and stat(s, 'dig_designated') == 1 then
-                    stuck, redug = stuck - 1, redug + 1
-                end
-                if type(p.redug) ~= 'table' then p.redug = {} end
-                p.redug[tk], p.redug_changed = times + 1, true
+                local taken = ok and stat(s, 'dig_designated') == 1
+                if taken then stuck, redug = stuck - 1, redug + 1 end
+                redig_tried(p, tk, times, taken)
             end
         end
     end
@@ -258,12 +272,12 @@ function dig_progress(p, redig, dry_run)
         if okl and lost and lost.waits then way_waits, lost = true, nil end
         local lk = okl and lost and lost.x .. ',' .. lost.y .. ',' .. lost.z
         local times = lk and type(p.redug) == 'table' and tonumber(p.redug[lk]) or 0
-        if lk and times < REDIG_MAX then
+        if lk and times < REDIG_MAX and not redig_rests(p, lk) then
             if redig and not dry_run then
                 local okq, st = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'j' .. (p.dig_pri or pri or '')}}, lost.z, lost.x, lost.y)
-                if okq and stat(st, 'dig_designated') == 1 then redug = redug + 1 end
-                if type(p.redug) ~= 'table' then p.redug = {} end
-                p.redug[lk], p.redug_changed = times + 1, true
+                local taken = okq and stat(st, 'dig_designated') == 1
+                if taken then redug = redug + 1 end
+                redig_tried(p, lk, times, taken)
             else
                 due = due + 1
             end
@@ -359,14 +373,14 @@ function dig_progress(p, redig, dry_run)
         for _, c in ipairs(okl and lost or {}) do
             local tk = c.x .. ',' .. c.y .. ',' .. p.z
             local times = type(p.redug) == 'table' and tonumber(p.redug[tk]) or 0
-            if times < REDIG_MAX then
+            if times < REDIG_MAX and not redig_rests(p, tk) then
                 if not redig or dry_run then due, out.hall_redig_due = due + 1, (out.hall_redig_due or 0) + 1      -- (not of its own drawing)
                 else
                     pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd'}}, p.z, c.x, c.y, 'undo')      -- (a smoothing mark)
                     local okq, st = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd2'}}, p.z, c.x, c.y)
-                    if okq and stat(st, 'dig_designated') == 1 then redug = redug + 1 end
-                    if type(p.redug) ~= 'table' then p.redug = {} end
-                    p.redug[tk], p.redug_changed = times + 1, true
+                    local taken = okq and stat(st, 'dig_designated') == 1
+                    if taken then redug = redug + 1 end
+                    redig_tried(p, tk, times, taken)
                 end
             end
         end
