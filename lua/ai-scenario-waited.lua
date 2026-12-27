@@ -6,7 +6,7 @@
 --   tree_up   {}   (gates_tree_stair_on) A grown civilian set on a branch of a tall tree, UP_MIN levels or more over the ground, where
 --                  the AI's own search (ai-tree-stair site) finds room for a stair beside him. Nothing else is done: that he
 --                  is cut off, the stair and his way down are the AI's and DF's.
---                  {unit, x, y, z, up, base (the AI's counts before), asked_at, begun (steps), stairs (the AI's count: he has a way down), given_up,
+--                  {unit, x, y, z, up, asked_at, begun (steps), stairs (his own: he has a way down), given_up,
 --                   marked_at (the tree is to be felled), down_at, dead_at, moved (tiles he went up there)}
 --   seal_door {}   (seal_round_on) The caverns are sealed. An iron door built in one of the fort's own rooms, on a tile one walks
 --                  round, locked and put on the seal's record and its list of openings, as the door of B's well gallery
@@ -160,15 +160,17 @@ local function tree_up(_, dry, T)
     T.drop_job(u)
     if not try(GAME.put, u, p) or key(u.pos) ~= key(p) then return {ok = false, error = T.plain_name(u) .. ' could not be set on the branch'} end
     local TS = GAME.stair()
-    local had = TS.report()
-    local run = GAME.begin('tree_up', {unit = u.id, x = p.x, y = p.y, z = p.z, up = p.up, base = {done = had.done or 0, given_up = had.given_up or 0}, moved = 0}, 25, function(run, s)
+    local run = GAME.begin('tree_up', {unit = u.id, x = p.x, y = p.y, z = p.z, up = p.up, stairs = 0, given_up = 0, moved = 0}, 25, function(run, s)
         local t = GAME.now()
         if s.dead_at or s.down_at and t - s.down_at > SETTLED then return end      -- (the AI's own look comes every 100 ticks)
         local r = TS.report()
-        s.stairs, s.given_up = (r.done or 0) - s.base.done, (r.given_up or 0) - s.base.given_up
+        local mine = false
         for _, x in ipairs(r.list or {}) do
-            if x.unit_id == s.unit then s.asked_at, s.begun, s.held = s.asked_at or t, math.max(s.begun or 0, x.begun or 0), x.held end
+            if x.unit_id == s.unit then mine = true; s.asked_at, s.begun, s.held = s.asked_at or t, math.max(s.begun or 0, x.begun or 0), x.held end
         end
+        -- (the AI counts for the whole fort: his is what was added as his own stair left its list)
+        if run.mine and not mine then s.stairs, s.given_up = s.stairs + (r.done or 0) - run.done, s.given_up + (r.given_up or 0) - run.given_up end
+        run.mine, run.done, run.given_up = mine, r.done or 0, r.given_up or 0
         local w = GAME.unit(s.unit)
         if not w then s.dead_at = t return end
         s.moved = math.max(s.moved, dist(w.pos, p))
