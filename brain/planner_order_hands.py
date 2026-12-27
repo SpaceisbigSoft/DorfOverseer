@@ -74,7 +74,8 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
     n = hands(s)
     if not n or "orders" in _d(s.get("_errors")) or s.get("civ_alert") is True:
         b = _d(memory.ext.get(BOOK))                    # (0.118) not counted now: what was held stays held
-        if n and b:
+        n = n or _int(b.get("n")) or 0
+        if b:
             s[BOOK] = state[BOOK] = {"young": b.get("young") is True, "luxury_waits": _int(b.get("since")) is not None, "hands": n, "waiting": _int(b.get("wait_n")) or 0}
         return
     wait, now_, benched, old = 0, abs_tick(s), 0, 0
@@ -88,7 +89,7 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
             if free and at is not None and now_ - at >= OLD_DAYS * TICKS_PER_DAY:
                 old += free
     b, now, share = memory.ext.setdefault(BOOK, {}), abs_tick(s), wait / n
-    b["wait_n"] = wait
+    b["wait_n"], b["n"] = wait, n
     since = _int(b.get("since"))
     if since is not None and since > now:
         since = b["since"] = None
