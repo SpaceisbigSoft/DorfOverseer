@@ -555,6 +555,10 @@ function act_slaughter_one(a)
             if not reach(u) then return false end
             if dfhack.units.isPet(u) or dfhack.units.isWar(u) or dfhack.units.isHunter(u) then return false end
             if u.flags1.caged then return false end
+            if a.starving == true then      -- (as for a mood: one named is the player's; the AI's own old marks are none)
+                local nick = u.name.nickname or ''
+                if u.name.has_name == true or nick ~= '' and nick ~= 'Mouser' and nick ~= 'Breeder' then return false end
+            end
             if a.starving == true then return a.any == true or doomed[u.id] == true, kept[u.id] == true end   -- (0.118) only grazers without a pasture; `any`: the dwarves starve too
             if (u.name.nickname or '') == 'Mouser' then return false end      -- (0.104.168) a cat the AI keeps
             local ai_kept = kept[u.id] == true or (u.name.nickname or '') == 'Breeder'
