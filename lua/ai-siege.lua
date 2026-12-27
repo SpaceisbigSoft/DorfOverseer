@@ -1163,6 +1163,7 @@ end
 -- field_watch's `invited` and tests of a wild animal, and the bridge's action, without their part
 if PART_MISSING then
     if invited == nil then function invited() return nil end end
+    if engine_set == nil then ENGINE_WAY = {} function engine_set() return nil end end
     if wild_attacking == nil then
         function wild_attacking() return false end
         function grazer() return nil end
