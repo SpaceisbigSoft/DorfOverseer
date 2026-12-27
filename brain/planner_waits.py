@@ -376,6 +376,7 @@ WAITS = {
     "wells_two_layers": ("off", "asleep by a fault till 0.118: it waited for the word \"no reserve can be dug\" of a reserve that is switched off. water_layers_alone_on (on trial) lets it act alone", "118_ledger_idle"),
     "were_cells": ("shadowed", "as moon_cell", "item14_were_moon"),
     "works_end": ("occasion", "a landmark level with nothing dug, cut off for 84 days, its landmark dug nowhere else (A 84 and B 87 on 24 Dec; the 0.110 slots free such a one sooner)", "118_ledger_idle"),
+    "cut_off_caravan": ("occasion", "a merchant cut off from the depot and from the map's edge: seen once (game 8, Garden fort), before the rule was there", "118c_years_depot"),
     "barren_butcher": ("occasion", "a land where nothing grows and too little food for the winter: no such embark was ever played", "118_ground_barren"),
     "barren_herd": ("occasion", "a land without grass and grazers that starve: no such embark was ever played", "118_ground_barren"),
     "zoo_catch": ("settled", "the cage traps inside the gate stand", "112_craft_zoo"),

@@ -74,6 +74,7 @@ LIST = {
     {file = 'ai-builder-stairsite', timers = 2, every = '1 frame', reads = 'a site', acts = 'nothing', away = 'ends', ends = 'the site read'},
     {file = 'ai-mission-send-steps', timers = 1, every = 'once', reads = 'nothing', acts = 'the World screen', away = 'ends', ends = 'one look'},
     {file = 'ai-mission-send-run', timers = 1, every = 'frames', reads = 'nothing', acts = 'the World screen', away = 'ends', ends = 'the steps done'},
+    {file = 'ai-trade-choose', timers = 1, every = 'once', reads = 'nothing', acts = 'nothing', away = 'ends', ends = 'one look'},
     {file = 'ai-trade-screen', timers = 2, every = 'once', reads = 'nothing', acts = 'the trade screen', away = 'ends', ends = 'one look'},
     {file = 'ai-title', timers = 3, every = 'frames', reads = 'nothing', acts = 'the title screen', away = 'ends', ends = 'the fort loaded'},
     {file = 'ai-meeting-open', timers = 1, every = 'once', reads = 'nothing', acts = 'nothing', away = 'ends', ends = 'one look'},

@@ -1,12 +1,12 @@
 # The rules that never acted (0.118)
 
-Written by `tools/idle_rules.py --md` from 660 rules, the journals of four forts of the night of 24 Dec (0.109) and of the games of 26 Dec (0.115 and 0.116: fourteen runs, six fort types). Don't edit: the reasons live in `brain/planner_waits.py`.
+Written by `tools/idle_rules.py --md` from 661 rules, the journals of four forts of the night of 24 Dec (0.109) and of the games of 26 Dec (0.115 and 0.116: fourteen runs, six fort types). Don't edit: the reasons live in `brain/planner_waits.py`.
 
-**260 have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. 29 of the old list acted since.
+**261 have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. 29 of the old list acted since.
 
 | Why | Rules |
 | --- | --- |
-| Its danger or lack did not come (`occasion`) | 69 |
+| Its danger or lack did not come (`occasion`) | 70 |
 | Its switch is off (`off`) | 43 |
 | Another step must come first (`gated`) | 42 |
 | All is as it wants already (`settled`) | 39 |
@@ -50,6 +50,7 @@ Written by `tools/idle_rules.py --md` from 660 rules, the journals of four forts
 | `cleanup_units` | 5 old unreachable ravens counted, under its minimum or not removable | `test_r40_cleanup` |
 | `cleanup_units_dry` | as cleanup_units | `test_110_idle_rules` |
 | `clothes_home` | somebody in no squad bare beside free clothes: switched off until 0.118, unplayed since | `test_111_soldiers_life` |
+| `cut_off_caravan` | a merchant cut off from the depot and from the map's edge: seen once (game 8, Garden fort), before the rule was there | `test_118c_years_depot` |
 | `defence_breach` | a hole in the wall with enemies near it (the scene `breach` alone) | `test_110_defence_brain` |
 | `defence_trapmove` | a siege that sprang traps and got away: sprung 0 in every report | `test_114_siegeway_moves` |
 | `disposal_dump` | 30+ worn or enemy junk items free; miasma_clear marks the rot instead | `test_disposal_remains` |

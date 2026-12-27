@@ -165,11 +165,11 @@ def _():
         assert(load(src, 'ai-beast-invite', 't', e))()
         W.BI = e""", W, src("ai-beast-invite"))
     stand = W.mods["ai-spawn"].standable
-    plain, aimed = W.BI.spot(stand)[0], W.BI.spot(stand, "drop")[0]
+    plain, aimed = W.BI.spot(stand)[0], W.BI.spot(stand, None, None, "drop")[0]
     see = W.mods["ai-scenario-prey"].in_sight("drop")
     assert aimed.x > 60 and see(aimed) is True and see(plain) is False, (dict(plain), dict(aimed))
     W.t["55,100,100"] = "WALL"
-    again = W.BI.spot(stand, "drop")[0]
+    again = W.BI.spot(stand, None, None, "drop")[0]
     assert (again.x, again.y) == (plain.x, plain.y), (dict(again), dict(plain), dict(aimed), see(again))
 
 
