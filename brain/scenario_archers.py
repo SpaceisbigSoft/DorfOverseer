@@ -1,6 +1,8 @@
 """(0.118, package 1.7) The bench's scene `archers` (merged into scenario_defs; the game's side: lua/ai-archers.lua).
 
-A crossbow squad that trains at a range gets 800 wooden bolts on its range's list on the first day; for 30 days it is left alone. The
+A crossbow squad that trains at a range gets 800 wooden bolts on its range's list on the first day; for 30 days it is held on its training
+(0.118n2: the brain's month of rest took 24 of them on 27 Dec), in three stretches of ten: as it is; who has no practice bolts looks for
+them anew; the bolts in the quivers count as the range's. The
 chain is range, order, bolts, quiver, target, skill; with the bolts there, one of three things is seen:
     pass   they shoot them and learn: the range was short of bolts, and `gear_bolts_stock_on` is worth its wood
     fail   "never at the target" or "few shot": bolts are not what is short (men, targets, time); more of them are wasted
@@ -11,7 +13,7 @@ from __future__ import annotations
 
 from planner_bow_dose import POINTS_A_BOLT
 from scenario_scenes import _judged, _on
-from util import is_int
+from util import as_dict as _d, is_int
 
 DAY = 1200
 SCENARIOS: dict[str, dict] = {
@@ -27,7 +29,50 @@ def grouped(name: str) -> bool:
     return name in SCENARIOS
 
 
+def _rate(p: dict) -> float | None:
+    """Points a man a day in one stretch."""
+    try:
+        return (p["xp"] - p["xp0"]) * DAY / (p["till"] - p["at"])
+    except (KeyError, TypeError, ZeroDivisionError):
+        return None
+
+
+def stretches(s: dict) -> list[str]:
+    """(0.118n2) Each stretch in words, and what they say together: what the men are at who do not shoot is the cause to look for."""
+    out, rate = [], {}
+    for name in ("held", "look", "carried"):
+        p = _d(_d(s.get("did")).get(name))
+        looks, n = p.get("looks") or 0, _d(p.get("n"))
+        rate[name] = _rate(p)
+        if not looks or rate[name] is None:
+            continue
+        top = sorted(n.items(), key=lambda kv: (-kv[1], kv[0]))[:6]
+        out.append(f"{name}: {rate[name]:.1f} points a man a day, {(p.get('stocked') or 0) / looks:.1f} with practice bolts; men at a time: "
+                   + ", ".join(f"{k} {v / looks:.1f}" for k, v in top))
+    base = rate.get("held")
+    if base is not None:
+        better = [k for k in ("look", "carried") if rate.get(k) is not None and rate[k] >= max(1.5 * base, base + 1)]
+        what = {"look": "made to look for his gear, a man fetches practice bolts and shoots: the hand-out is the cause",
+                "carried": "with the bolts he carries he shoots: the fight's stack in the quiver is the cause"}
+        if better:
+            out.append(what[max(better, key=lambda k: rate[k])])
+        elif rate.get("look") is not None and rate.get("carried") is not None:
+            out.append("neither helped: the bolts in the quiver are not the cause; see what the men were at")
+    if s.get("unread"):
+        out.append(f"the stretches could not be read: {s['unread']}")
+    if is_int(s.get("targets")):
+        out.append(f"{s['targets']} target(s) in its ranges")
+    if s.get("rested"):
+        out.append(f"called back from its month of rest {s['rested']} time(s)")
+    return out
+
+
 def _archers(tr, rule, final, s):
+    got = _judge(tr, rule, final, s)
+    return got if not got or not got[1] else (got[0], [*got[1], *stretches(s)])
+
+
+def _judge(tr, rule, final, s):
     if is_int(s.get("gone_at")):
         return "void", [f"the squad was no more {_on(tr, s['gone_at'])}"]
     if not final:
