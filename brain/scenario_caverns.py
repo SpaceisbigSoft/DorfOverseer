@@ -101,7 +101,8 @@ def note(tr, f: dict, t: int) -> None:
             got["armed"] = True
             tr.note("the Drop is armed", bait=d.get("bait"))
         got["why"] = d.get("arm_why") or d.get("why")
-        note_near(got, tr, d)
+        if d["state"] == "armed":                    # (0.118o: open to it before it was armed is no trial of the Drop)
+            note_near(got, tr, d)
         inside = d.get("inside")
         if set(inside if isinstance(inside, list) else []) & set(tr.staged) and not got["in"]:
             got["in"] = True
