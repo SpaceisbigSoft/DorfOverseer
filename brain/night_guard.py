@@ -32,6 +32,9 @@ from pathlib import Path
 CONFIG = {
     "night_guard_on": True,      # 1.5: all of this file but the saves put back (night_saves.mend_own: always)
     "night_queue_on": True,      # 1.3: tools/night_queue.py starts and closes games by itself, when started; no real game has shown it yet
+    "long_awake_on": True,       # (0.118) brain/long_run.py: the PC kept awake while a keeper lives ...
+    "long_still_on": True,       # ... a game whose date stands for an hour saved, closed and opened again
+    "long_one_game_on": True,    # ... one keeper a game over the whole PC
     "crash_drill_on": True,      # 2.11: a "drill" job may kill what it started itself, on a copy
 }
 TRIES_MAX = 3                    # starts in a row without a load; loads of one save without a fort that stands

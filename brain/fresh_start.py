@@ -164,7 +164,7 @@ def _write(now: float, force: bool = False) -> None:
     try:
         # (0.105.100, verifier) compared without its times: status_at changes each
         # poll, so the file was written at every poll instead of once a minute
-        text = json.dumps({k: v for k, v in _LIVE.items() if k not in ("status_at", "cycle_at", "fps", "fps_at")},
+        text = json.dumps({k: v for k, v in _LIVE.items() if k not in ("status_at", "cycle_at", "fps", "fps_at", "date")},
                           sort_keys=True)
         same = text == _WRITTEN["text"]
         if same and not force and now - _WRITTEN["at"] < WRITE_EVERY_S:
@@ -184,6 +184,8 @@ def note_status(st: dict, halted: bool = False, season_end: bool = False, now: f
     st = _d(st)
     _LIVE.update(status_at=now, in_fort=bool(st.get("in_fort")), paused=bool(st.get("paused")),
                  halted=bool(halted), saving=bool(st.get("saving")), season_end=bool(season_end))
+    d = _d(st.get("date"))
+    _LIVE["date"] = [d.get("year"), d.get("tick")] if isinstance(d.get("tick"), int) else None    # (0.118) long_run.Still: does it move?
     # (0.109.1) the FPS for the keeper (brain/fresh_early.py): the last minute's median, time running
     fps = st.get("fps")
     if (isinstance(fps, (int, float)) and not isinstance(fps, bool) and fps > 0 and st.get("in_fort")

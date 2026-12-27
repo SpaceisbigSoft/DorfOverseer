@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "brain"))
 from dfhack import logs_dir  # noqa: E402
 
 LOGS = logs_dir()            # (0.105.33) DFAI_LOG_DIR too, as the other modules'
-LOG_OLD_KEPT = 5             # the keeper's rotations (brain/keeper.py): .old5 ... .old2, .old
+LOG_OLD_KEPT = 16            # the keeper's rotations (brain/keeper.py): .old16 ... .old2, .old
 
 # keeper/overseer log lines worth counting (label, pattern)
 EVENTS = [
@@ -69,18 +69,25 @@ def soak_rows(since: datetime, path: Path | None = None) -> list[dict]:
     return out
 
 
+STAMP = re.compile(r"\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\]")
+
+
 def log_lines(since: datetime, path: Path | None = None) -> list[str]:
     path = path or LOGS / "unattended.log"
     out = []
     # (0.105.33) every rotation the keeper keeps, oldest first (a busy day
     # rotates more than once)
     olds = [path.with_suffix(f".old{i}.log") for i in range(LOG_OLD_KEPT, 1, -1)] + [path.with_suffix(".old.log")]
+    # (0.118) read every hour over the whole run, 60 MB by the third day: a file last written before `since` isn't
+    # opened, and the stamps are compared as they are written (they sort as text)
+    lo = f"{since + timedelta(microseconds=999_999):%Y-%m-%d %H:%M:%S}"
     for p in olds + [path]:
         try:
+            if p.stat().st_mtime < since.timestamp() - 1:
+                continue
             with p.open(encoding="utf-8", errors="replace") as f:
                 for line in f:
-                    m = re.match(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]", line)
-                    if m and datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S") >= since:
+                    if line[1:20] >= lo and STAMP.match(line):
                         out.append(line.rstrip("\n"))
         except OSError:
             continue
@@ -150,6 +157,10 @@ def report(hours: float, now: datetime | None = None) -> list[str]:
                 counts[label] += 1
                 examples.setdefault(label, line[:220])
     out.append(f"keeper log: {len(lines)} lines")
+    # (0.118) a count of a part is no count of the whole: said when the log begins later than asked for
+    first = datetime.strptime(lines[0][1:20], "%Y-%m-%d %H:%M:%S") if lines else None
+    if first and (first - since).total_seconds() > 1800:
+        out.append(f"  (it begins only at {first:%d %b %H:%M}: what was before is not in these counts)")
     for label, _ in EVENTS:
         if counts[label]:
             out.append(f"  {label}: {counts[label]}  e.g. {examples[label]}")
