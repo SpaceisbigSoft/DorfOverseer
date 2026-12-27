@@ -86,6 +86,7 @@ def orchard():
     X.G.stand = lambda p, sky=None: G.shapes[f"{p.x},{p.y},{p.z}"] in ("BRANCH", "FLOOR")
     X.G.trees = lambda: ns["LUA"].table_from([t({"pos": t({"x": 60, "y": 60, "z": 170}), "dx": 1, "dy": 1, "high": 5})])
     X.G.tile = lambda x, y, z: E.tile(x, y, z)
+    X.G.is_branch = lambda x, y, z: G.shapes[f"{x},{y},{z}"] == "BRANCH"
     X.G.stair = lambda: S
     X.G.perch = lambda p, g: F.perch(E, p, g)
     X.G.marked = lambda p: False

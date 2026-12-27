@@ -31,7 +31,9 @@ local function fort_box()
     table.sort(zs)
     local busy, bn = zs[1], 0
     for z, n in pairs(per) do if n > bn or (n == bn and z < busy) then busy, bn = z, n end end
-    return {x = xs // #cs, y = ys // #cs, z_low = zs[1], z_high = zs[#zs], z_busy = busy}
+    -- (0.118) the bench's place for a work lies by one of the fort's levels, not always by the highest or lowest dwarf's
+    local band = BROOK.band
+    return {x = xs // #cs, y = ys // #cs, z_low = band and band.low or zs[1], z_high = band and band.high or zs[#zs], z_busy = busy}
 end
 
 -- A free floor inside the fort on level z near (x, y) for a lever.

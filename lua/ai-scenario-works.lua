@@ -30,6 +30,7 @@ BEAT, LOOK = 50, 10            -- ticks between looks; once a leak is made
 FAILS = 20
 MOAT_DAYS = 40                 -- the moat's scene lasts so long (brain/scenario_works.py)
 TRIES, SECONDS = 24, 4         -- places tried on paper at most, and how long
+LEVEL_TRIES = 72               -- (0.118) of the stack with its power: at each level
 S = S or nil
 
 local function try(f, ...)
@@ -63,20 +64,77 @@ end
 local function whole(t) return t ~= nil and t.shape == 'WALL' and not t.liquid and not t.aquifer and not t.feature and not t.building
     and not t.designated and t.material ~= 'TREE' and t.material ~= 'CONSTRUCTION' end
 
--- whole rock (the moat's pool: open ground over it) with a ring of the same round it
+-- whole rock with a ring of the same round it. The moat's pool: open ground over it, rock round it and under it; what grows
+-- on the bank does not matter (0.118: fort B has 2,032 saplings and 844 trees, and one of them on a bank refused the place)
 local function ground_for(W, k, x, y, z, high, outside)
-    for zz = z - 1, z + high - (outside and 1 or 0) do
+    if outside then
+        for xx = x, x + k.w - 1 do for yy = y, y + k.h - 1 do
+            local t = W.T(xx, yy, z + 1)
+            if not t or not t.outside or t.liquid or t.building or not (t.shape == 'FLOOR' or t.shape == 'SHRUB' or t.shape == 'PEBBLES') then return false end
+            if not whole(W.T(xx, yy, z - 1)) then return false end
+        end end
+        for xx = x - 1, x + k.w do for yy = y - 1, y + k.h do
+            local t = W.T(xx, yy, z + 1)
+            if not whole(W.T(xx, yy, z)) or not t or t.liquid or t.building then return false end
+        end end
+        return true
+    end
+    for zz = z - 1, z + high do
         for xx = x - 1, x + k.w do for yy = y - 1, y + k.h do
             if not whole(W.T(xx, yy, zz)) then return false end
         end end
     end
-    if outside then
-        for xx = x - 1, x + k.w do for yy = y - 1, y + k.h do
-            local t = W.T(xx, yy, z + 1)
-            if not t or not t.outside or t.liquid or t.building or not (t.shape == 'FLOOR' or t.shape == 'SHRUB' or t.shape == 'PEBBLES') then return false end
+    return true
+end
+
+-- (0.118) a farm room's place beside this pool, as the planner asks for it: 5 x 5 of rock on the pool's level, straight off one
+-- of its sides, the corner for its stair under a floor of the fort
+local function room_near(W, k, x, y, z)
+    for i = 1, 4 do
+        local d = N8[i]
+        for gap = 3, W.IRR_REACH do for off = -1, (d[1] ~= 0 and k.h or k.w) do
+            local cx = (d[1] == 1 and x + k.w - 1 or d[1] == -1 and x or x + off) + d[1] * (gap + 2)
+            local cy = (d[2] == 1 and y + k.h - 1 or d[2] == -1 and y or y + off) + d[2] * (gap + 2)
+            local ok = W_floor(cx - 2, cy - 2, z + 1)
+            for xx = cx - 2, cx + 2 do for yy = cy - 2, cy + 2 do ok = ok and whole(W.T(xx, yy, z)) end end
+            if ok then return true end
         end end
     end
-    return true
+    return false
+end
+
+-- (0.118) rock from this level straight up to open ground: the power's shaft goes there
+local function shaft_over(W, x, y, z)
+    for zz = z, z + (W.POWER_SHAFT_MAX or 30) do
+        local t = W.T(x, y, zz)
+        if not whole(t) then return zz >= z + 2 and t ~= nil and t.outside == true and not t.liquid and not t.building end
+    end
+    return false
+end
+
+-- (0.118) The moat's trench lies where its gate says, whatever water there is: a side of a gate that has no room for it needs no
+-- pool. A gatehouse stands on it (its corridor, its bridge and the lane's walls reach over the fourth tile): the sides that have
+-- room, and what is in the way at the others.
+function trench_sides()
+    local W, out, no = works(), {}, {}
+    local ground = W.WATERWORKS_PART_LOCALS.ground
+    for _, e in ipairs(W.entrances()) do
+        local sides = W.moat_sides(e)
+        if #sides == 0 then no[#no + 1] = ('x%d y%d: no open ground beside it'):format(e.x, e.y) end
+        for _, s in ipairs(sides) do
+            local cx, cy, bad = e.x + s.dir[1] * (W.MOAT_GAP + 1), e.y + s.dir[2] * (W.MOAT_GAP + 1), nil
+            for i = -W.MOAT_HALF, W.MOAT_HALF do
+                local x, y = cx - s.dir[2] * i, cy + s.dir[1] * i
+                if not bad and not ground(x, y, s.z) then
+                    local t, b = W.T(x, y, s.z), W.T(x, y, s.z - 1)
+                    bad = ('x%d y%d z%d is %s%s over %s'):format(x, y, s.z, t and tostring(t.shape) or 'nothing', t and t.building and ' with a building' or '',
+                                                                b and tostring(b.shape) or 'nothing')
+                end
+            end
+            if bad then no[#no + 1] = ('x%d y%d: %s'):format(e.x, e.y, bad) else out[#out + 1] = {e = e, side = s} end
+        end
+    end
+    return out, table.concat(no, '; ')
 end
 
 -- f() with the pool on the map as the planner reads it, and what its survey would say of it; the real reads are back after
@@ -109,14 +167,16 @@ local function on_paper(W, tiles, survey, magma, f)
 end
 
 local function middle()
-    local W, n, sx, sy, zs = works(), 0, 0, 0, {}
+    local W, n, sx, sy, zs, on, levels = works(), 0, 0, 0, {}, {}, {}
     for _, c in ipairs(W.citizens() or {}) do
         n, sx, sy = n + 1, sx + c.x, sy + c.y
         table.insert(zs, c.z)
+        if not on[c.z] then on[c.z] = true; table.insert(levels, c.z) end
     end
     if n == 0 then return nil end
     table.sort(zs)
-    return {x = sx // n, y = sy // n, low = zs[1], high = zs[#zs]}
+    table.sort(levels)
+    return {x = sx // n, y = sy // n, low = zs[1], high = zs[#zs], levels = levels}
 end
 
 function W_floor(x, y, z)
@@ -147,14 +207,19 @@ local function under_floors(W, k, mid, levels, f)
     return false
 end
 
--- each place worth a look: f(x, y, z, survey) -> true to stop
-local function places(kind, k, high, mid, f, banks)
+-- each place worth a look: f(x, y, z, survey, band) -> true to stop, 'level' to go on at another level. band: the fort's level
+-- the place lies by ({low, high}: the planner takes it for the fort's own lowest and highest). nil, or why there is none at all
+local function places(kind, k, high, mid, f, banks, power)
     local W = works()
     if kind == 'moat' then
-        for _, e in ipairs(W.entrances()) do
-            for _, side in ipairs(W.moat_sides(e)) do
-                for far = 9, 27, 3 do
-                    for _, off in ipairs({-12, 8, -20, 16, -3}) do
+        local sides, why = trench_sides()
+        if #sides == 0 then return 'no gate of this fort has room for a moat\'s trench: ' .. why end
+        -- (0.118) every third tile first, then those between: fort B had 35 places a side, and none whole
+        for phase = 0, 8 do
+            for _, s in ipairs(sides) do
+                local e, side = s.e, s.side
+                for far = 9 + phase % 3, 33, 3 do
+                    for off = -24 + phase // 3, 24, 3 do
                         local cx, cy = e.x + side.dir[1] * far - side.dir[2] * off, e.y + side.dir[2] * far + side.dir[1] * off
                         local x, y, z = cx - k.w // 2, cy - k.h // 2, side.z - 1
                         -- the pool's tile nearest to the gate stands for the river
@@ -169,26 +234,43 @@ local function places(kind, k, high, mid, f, banks)
     end
     if kind == 'pump' then
         -- from each fort floor that could be over its stair: the pool where the stack's line begins (the pump stack's part)
-        for r = 0, 24 do for dx = -r, r do for dy = -r, r, (math.abs(dx) == r) and 1 or math.max(1, 2 * r) do
-            local cx, cy = mid.x + dx, mid.y + dy
-            local t = W_floor(cx, cy, mid.low)
-            for i = 1, t and 4 or 0 do for _, s in ipairs({1, -1}) do
-                local d = N8[i]
-                local sx, sy = cx + 2 * d[2] * s - 4 * d[1], cy - 2 * d[1] * s - 4 * d[2]
-                local far = high % 2 == 1 and 8 or 1
-                if W_floor(sx + far * d[1], sy + far * d[2], mid.low) then
-                    local x, y = d[1] == 1 and sx - k.w + 1 or d[1] == -1 and sx or sx - 2, d[2] == 1 and sy - k.h + 1 or d[2] == -1 and sy or sy - 2
-                    local z = mid.low - 1 - high
-                    if f(x, y, z, {bodies = {{kind = 'pool', tiles = k.w * k.h, nearest = {x = sx, y = sy, z = z}}}, waters = {}}) then return end
-                end
-            end end
-        end end end
+        local shut, open = 0, 0                  -- (stacks with no way up for a shaft, and with one)
+        local function level(low)
+            local band = low ~= mid.low and {low = low, high = math.max(low, mid.high)} or nil
+            for r = 0, 24 do for dx = -r, r do for dy = -r, r, (math.abs(dx) == r) and 1 or math.max(1, 2 * r) do
+                local cx, cy = mid.x + dx, mid.y + dy
+                local t = W_floor(cx, cy, low)
+                for i = 1, t and 4 or 0 do for _, s in ipairs({1, -1}) do
+                    local d = N8[i]
+                    local sx, sy = cx + 2 * d[2] * s - 4 * d[1], cy - 2 * d[1] * s - 4 * d[2]
+                    local far = high % 2 == 1 and 8 or 1
+                    local top = high % 2 == 1 and 5 or 4              -- (the top pump's output: the power's shaft goes up from it)
+                    local fits = W_floor(sx + far * d[1], sy + far * d[2], low)
+                    if fits and power then
+                        fits = shaft_over(W, sx + top * d[1], sy + top * d[2], low)
+                        if fits then open = open + 1 else shut = shut + 1 end
+                    end
+                    if fits then
+                        local x, y = d[1] == 1 and sx - k.w + 1 or d[1] == -1 and sx or sx - 2, d[2] == 1 and sy - k.h + 1 or d[2] == -1 and sy or sy - 2
+                        local z = low - 1 - high
+                        local go = f(x, y, z, {bodies = {{kind = 'pool', tiles = k.w * k.h, nearest = {x = sx, y = sy, z = z}}}, waters = {}}, band)
+                        if go then return go end
+                    end
+                end end
+            end end end
+        end
+        -- (0.118) the lowest dwarf's level first; with the power each other one too: over fort B's lowest lie ten more, and its
+        -- 144 tries all went to the ground round the main stair
+        for _, low in ipairs(power and mid.levels or {mid.low}) do if level(low) == true then return end end
+        if power and open == 0 and shut > 0 then
+            return ('its power: over none of %d places for a stack is there solid rock up to open ground (levels %d-%d)'):format(shut, mid.low, mid.high)
+        end
         return
     end
     local levels = {}
     if high > 1 and kind == 'magma' then levels = {mid.low - 3, mid.low - 5}
     elseif kind == 'magma' then for z = mid.low - 3, mid.low - 9, -2 do table.insert(levels, z) end
-    else for z = mid.high, math.max(mid.low, mid.high - 3), -1 do table.insert(levels, z - 1) end end
+    else for z = mid.high, mid.low, -1 do table.insert(levels, z - 1) end end        -- (0.118: every level of the fort's, not the top four)
     if kind == 'magma' and high == 1 and under_floors(W, k, mid, levels, f) then return end
     for r = 6, 24, 3 do
         for _, z in ipairs(levels) do
@@ -201,25 +283,32 @@ local function places(kind, k, high, mid, f, banks)
                     survey.waters[1] = {kind = 'magma', magma = 'pool', d = r, tiles = k.w * k.h * high, volume = 7 * k.w * k.h * high,
                                         nearest = n, top = n, z1 = z, z2 = z + high - 1}
                 end
-                if f(x, y, z, survey) then return end
+                local band = kind == 'irrigation' and {low = z + 1, high = z + 1} or nil
+                if f(x, y, z, survey, band) == true then return end
             end end
         end
     end
 end
 
--- nil and why, or {tiles, survey, plan}
+-- nil and why, or {tiles, survey, plan, band}
 function find(kind, opts, high, power)
     local W, k = works(), WORK_KINDS[opts.forge and 'hall' or kind]
     local mid = middle()
     if not mid then return nil, 'no citizens' end
     local tried, stop, found, why = 0, os.clock() + (opts.forge and 3 or power and 2 or 1) * SECONDS, nil, nil
-    places(kind, k, high, mid, function(x, y, z, survey)
-        if tried >= TRIES * (power and 6 or 1) or os.clock() > stop then return true end
+    local looked, late, at_level = 0, false, {}
+    local most = TRIES * (kind == 'moat' and 2 or 1)
+    local function look_at(x, y, z, survey, band)
+        if not power and tried >= most then return true end
+        if os.clock() > stop then late = true return true end
+        if power and (at_level[z] or 0) >= LEVEL_TRIES then return 'level' end
+        looked = looked + 1
         local deep = kind == 'pump' and 1 or high              -- (the pump's `high` is its lift)
         if not ground_for(W, k, x, y, z, deep, kind == 'moat') then return false end
-        tried = tried + 1
+        if kind == 'irrigation' and not room_near(W, k, x, y, z) then return false end
+        tried, at_level[z] = tried + 1, (at_level[z] or 0) + 1
         local tiles = pool_tiles(k, x, y, z, deep, kind == 'moat', opts.banks)
-        local dry = {dry_run = true}
+        local dry = {dry_run = true, band = band}
         for a, b in pairs(opts) do dry[a] = b end
         local r = on_paper(W, tiles, survey, kind == 'magma', function() return W.step(kind, dry) end)
         if r.ok and r.plan and power then          -- (0.112) and its power on paper too
@@ -233,11 +322,25 @@ function find(kind, opts, high, power)
             dry.banks = nil
             if on_paper(W, tiles, survey, false, function() return W.step(kind, dry) end).ok then r = {ok = false, error = 'the bank the survey names will do there'} end
         end
-        if r.ok and r.plan then found = {tiles = tiles, survey = survey, plan = r.plan} return true end
+        if r.ok and r.plan then found = {tiles = tiles, survey = survey, plan = r.plan, band = band} return true end
         why = why or r.error
-    end, opts.banks)
+    end
+    -- (0.118) nothing changes on the map meanwhile: each tile is read once
+    local real, seen = W.T, {}
+    W.T = function(x, y, z)
+        local n = (z * 1000 + y) * 1000 + x
+        local t = seen[n]
+        if t == nil then t = real(x, y, z) or false; seen[n] = t end
+        return t or nil
+    end
+    local ok, none = pcall(places, kind, k, high, mid, look_at, opts.banks, power)
+    W.T = real
+    if not ok then return nil, 'the search broke: ' .. tostring(none):sub(1, 200) end
     if found then return found end
-    return nil, tried == 0 and 'no whole rock for a pool near the fort' or ('%d places tried on paper: %s'):format(tried, tostring(why))
+    if none then return nil, none end
+    -- (0.118: what was looked at, and whether the time ran out: a refusal of the night named neither)
+    local how = (' (%d looked at, levels %d-%d%s)'):format(looked, mid.low, mid.high, late and ', the time ran out' or '')
+    return nil, (tried == 0 and 'no whole rock for a pool near the fort' or ('%d places tried on paper: %s'):format(tried, tostring(why))) .. how
 end
 
 -- (0.117) a tile of the work dug now, when it is marked or a dig job was made of the mark (DF takes the mark off then: such
@@ -550,6 +653,7 @@ function stage(a, dry, T)
     local opts = {shop = a.shop, forge = a.forge, pressure_step = a.pressure_step == true, plain = true, banks = kind == 'moat' and a.banks == true or nil}
     local at, why = find(kind, opts, high, a.power == true)
     if not at then return reject('works: ' .. why) end
+    opts.band = at.band
     local spot = {x = at.tiles[1].x, y = at.tiles[1].y, z = at.tiles[1].z}
     if dry then return {ok = true, dry_run = true, kind = kind, spot = spot, dig = #at.plan.dig} end
     local ok, wet = fill(at.tiles, kind == 'magma')

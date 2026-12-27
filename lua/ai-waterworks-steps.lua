@@ -24,7 +24,7 @@ function step(kind, opts)
     if not KINDS[kind] then return {ok = false, rejected = true, error = 'water_work: unknown kind ' .. tostring(kind)} end
     if kind == 'power' then return power_step(opts) end      -- (0.105.37 E3) its own steps (no floodgate of its own)
     if kind == 'mist' then return mist_step(opts) end        -- (0.109 u2) its own steps (two floodgates)
-    BROOK = {trial = opts.trial ~= false, step = opts.pressure_step == true}      -- (0.111)
+    BROOK = {trial = opts.trial ~= false, step = opts.pressure_step == true, band = type(opts.band) == 'table' and opts.band or nil}      -- (0.111)
     local st = load_state()
     if (opts.watch == false or nil) ~= st.watch_off then      -- (0.111) works_beat reads it
         st.watch_off = opts.watch == false or nil
