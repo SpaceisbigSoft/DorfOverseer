@@ -554,6 +554,13 @@ local function fort_tunnel(x, y, fb, allow_cavern)
     return nil, why
 end
 
+-- (0.118) a free floor of the fort's own the citizens walk on (no walk areas read: taken for one, as before)
+local function stands_in(x, y, z)
+    local t, groups = T(x, y, z), citizen_groups()
+    if next(groups) == nil then return true end
+    return t ~= nil and t.shape == 'FLOOR' and not t.outside and not t.liquid and not t.building and groups[walk_group(x, y, z)] == true
+end
+
 MAGMA_TAP_ON = false    -- (0.110 WIP) not yet run on the volcano maps (tools/works_dry.py)
 MAGMA_SHORE = 24        -- (0.110) tiles across a pipe or volcano looked through for its shore on a lower level
 local function magma_at(m, shop, fb, allow_cavern, as_before)
@@ -610,6 +617,19 @@ local function magma_at(m, shop, fb, allow_cavern, as_before)
                 end
             end
             if why_s then return nil, why_s end
+            local tun, far
+            if ok then
+                -- (0.105.38) a stair far from the fort: a tunnel joins its top to the fort. (0.118) One near its middle too, where no
+                -- citizen can walk to that tile: the fort's lowest level is a few halls, and the room was dug where nobody could come
+                far = math.max(math.abs(S1.x - fb.x), math.abs(S1.y - fb.y)) > MAGMA_NEAR
+                if far or not stands_in(S1.x, S1.y, fb.z_low) then
+                    local twhy = nil
+                    local t = T(S1.x, S1.y, fb.z_low)
+                    if far or rock(t, true) then tun, twhy = fort_tunnel(S1.x, S1.y, fb, allow_cavern) end
+                    if not tun and far then return nil, twhy end
+                    if not tun then ok, why_b = false, why_b or twhy or 'the stair to the magma would come up where no dwarf walks' end
+                end
+            end
             if ok then
                 local p = {kind = 'magma', shop = shop, dig = {}, builds = {}, finish = {}, tiles = {}, wet = {}, down = {},
                            gate = {x = path[2].x, y = path[2].y, z = zm},
@@ -625,10 +645,7 @@ local function magma_at(m, shop, fb, allow_cavern, as_before)
                 for z = zw + 1, fb.z_low do
                     table.insert(p.dig, {x = S1.x, y = S1.y, z = z, text = z == fb.z_low and 'j' or 'i'})
                 end
-                -- (0.105.38) a stair far from the fort: a tunnel joins its top to the fort
-                if math.max(math.abs(S1.x - fb.x), math.abs(S1.y - fb.y)) > MAGMA_NEAR then
-                    local tun, twhy = fort_tunnel(S1.x, S1.y, fb, allow_cavern)
-                    if not tun then return nil, twhy end
+                if tun then
                     for _, c in ipairs(tun) do table.insert(p.dig, {x = c.x, y = c.y, z = c.z, text = 'd'}) end
                     p.access = #tun
                 end

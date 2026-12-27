@@ -124,6 +124,29 @@ function W_floor(x, y, z)
     return t ~= nil and t.shape == 'FLOOR' and not t.outside and not t.building and not t.liquid
 end
 
+-- (0.118) the one-pit forge's stair comes up two tiles north-west of its pit (ai-waterworks magma_at): its places
+-- under the floors of the fort's lowest level first, or it is dug where nobody can walk to it. true: stopped
+local function under_floors(W, k, mid, levels, f)
+    local function rocky(x1, y1, x2, y2, z)
+        for x = x1, x2 do for y = y1, y2 do if not whole(W.T(x, y, z)) then return false end end end
+        return true
+    end
+    for r = 0, 24 do for dx = -r, r do for dy = -r, r, (math.abs(dx) == r) and 1 or math.max(1, 2 * r) do
+        local sx, sy = mid.x + dx, mid.y + dy
+        for _, z in ipairs(W_floor(sx, sy, mid.low) and levels or {}) do
+            local ok = rocky(sx, sy, sx + 4, sy + 4, z + 1)
+            for zz = z + 2, mid.low - 1 do ok = ok and rocky(sx, sy, sx, sy, zz) end
+            for i = 1, ok and 4 or 0 do
+                local d = N8[i]
+                local mx, my = sx + 2 - 4 * d[1], sy + 2 - 4 * d[2]           -- (the shore, four tiles from the pit)
+                local x, y = d[1] == 1 and mx - k.w + 1 or d[1] == -1 and mx or mx - 1, d[2] == 1 and my - k.h + 1 or d[2] == -1 and my or my - 1
+                if f(x, y, z, {bodies = {}, waters = {}, magma = {top_nearest = {x = mx, y = my, z = z}}}) then return true end
+            end
+        end
+    end end end
+    return false
+end
+
 -- each place worth a look: f(x, y, z, survey) -> true to stop
 local function places(kind, k, high, mid, f, banks)
     local W = works()
@@ -166,6 +189,7 @@ local function places(kind, k, high, mid, f, banks)
     if high > 1 and kind == 'magma' then levels = {mid.low - 3, mid.low - 5}
     elseif kind == 'magma' then for z = mid.low - 3, mid.low - 9, -2 do table.insert(levels, z) end
     else for z = mid.high, math.max(mid.low, mid.high - 3), -1 do table.insert(levels, z - 1) end end
+    if kind == 'magma' and high == 1 and under_floors(W, k, mid, levels, f) then return end
     for r = 6, 24, 3 do
         for _, z in ipairs(levels) do
             for dx = -r, r, 3 do for dy = -r, r, (math.abs(dx) == r) and 3 or 2 * r do
