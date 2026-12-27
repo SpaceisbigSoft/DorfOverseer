@@ -58,7 +58,7 @@ EFFECTS = [
     {"action": "arrivals_leash", "what": "nobody of the leash is far out", "within_days": 3, "check": _near},
     {"action": "squad_station", "what": "the squad stands where it was sent", "within_days": 1, "check": _posted},
     {"action": "tree_far", "what": "the felling marks far out are gone", "within_days": 2, "check": _far_marks},
-    {"action": "tree_autochop", "what": "autochop is off", "within_days": 1, "check": _chop_off},
+    {"action": "tool", "rule": "tree_autochop", "what": "autochop is off", "within_days": 1, "check": _chop_off},
 ]
 
 

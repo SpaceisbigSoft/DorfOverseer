@@ -6,8 +6,8 @@ Written by `tools/idle_rules.py --md` from 660 rules, the journals of four forts
 
 | Why | Rules |
 | --- | --- |
-| Its danger or lack did not come (`occasion`) | 68 |
-| Its switch is off (`off`) | 44 |
+| Its danger or lack did not come (`occasion`) | 69 |
+| Its switch is off (`off`) | 43 |
 | Another step must come first (`gated`) | 42 |
 | All is as it wants already (`settled`) | 39 |
 | These maps can't have it (`map`) | 18 |
@@ -49,6 +49,7 @@ Written by `tools/idle_rules.py --md` from 660 rules, the journals of four forts
 | `cleanup_spatter_dry` | as cleanup_spatter | `test_r40_cleanup` |
 | `cleanup_units` | 5 old unreachable ravens counted, under its minimum or not removable | `test_r40_cleanup` |
 | `cleanup_units_dry` | as cleanup_units | `test_110_idle_rules` |
+| `clothes_home` | somebody in no squad bare beside free clothes: switched off until 0.118, unplayed since | `test_111_soldiers_life` |
 | `defence_breach` | a hole in the wall with enemies near it (the scene `breach` alone) | `test_110_defence_brain` |
 | `defence_trapmove` | a siege that sprang traps and got away: sprung 0 in every report | `test_114_siegeway_moves` |
 | `disposal_dump` | 30+ worn or enemy junk items free; miasma_clear marks the rot instead | `test_disposal_remains` |
@@ -256,7 +257,6 @@ Written by `tools/idle_rules.py --md` from 660 rules, the journals of four forts
 | `caverns_choke_post` | caverns_choke_on on trial | `test_110_caverns_choke` |
 | `caverns_choke_shut` | caverns_choke_on on trial | `test_110_caverns_choke` |
 | `chronic_convict` | chronic cases, and conviction is switched off (convict_on False) | `test_r9_f3` |
-| `clothes_home` | gear_life_clothes_on False | `test_111_soldiers_life` |
 | `convict` | convict_on False (guards' beatings killed patients) | `test_planner` |
 | `deep_descent` | deep_descent switch False in settings and config | `test_r47_descent_reserves` |
 | `drop_ambush` | drop_on False until a staged beast passes | `test_106_drop` |
@@ -271,7 +271,7 @@ Written by `tools/idle_rules.py --md` from 660 rules, the journals of four forts
 | `ruler` | no ruler: a live one waits for the owner's word (4.6), the scripted one plays on the bench | `test_109_s15_renewal` |
 | `ruler_hurry` | came in 0.109.5: newer than every run read (0.109.0 and 0.109.4) | `test_1095_ruler_hurry` |
 | `ruler_step` | as ruler | `test_1095_ruler_hurry` |
-| `squad_share` | gear_life_share_on False | `test_111_soldiers_life` |
+| `squad_share` | gear_life_share_on on trial (docs/unseen.md) | `test_111_soldiers_life` |
 | `taverns_drink` | the Rules line Taverns: private; follows taverns_public | `test_110_taverns_public` |
 | `taverns_goblets` | as taverns_drink | `test_110_taverns_public` |
 | `taverns_public` | the Rules line Taverns: private (as founded) | `test_110_taverns_public` |
