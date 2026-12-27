@@ -1376,10 +1376,13 @@ def mood_trade_wants(s: dict) -> list[dict]:
                 # when the caravan carries no silk cloth (25 Nov: 5 of 7 failed
                 # moods waited on silk; A, B, C and F's caravans sold none)
                 tkey = "THREAD:" + fibre[0].upper()
-                if (_has_shop(_d(s.get("buildings")), "Loom") and tkey not in seen
-                        and not dead_order(s, f"weave_{fibre[0]}_cloth")):
-                    seen.add(tkey)
-                    thread_w = {"key": tkey, "count": lack}
+                if _has_shop(_d(s.get("buildings")), "Loom") and not dead_order(s, f"weave_{fibre[0]}_cloth"):
+                    had = next((o for o in out if o["key"] == tkey), None)
+                    if had:               # (0.118) for this cloth too
+                        had["count"] = min(10, had["count"] + lack)
+                    else:
+                        seen.add(tkey)
+                        thread_w = {"key": tkey, "count": lack}
             elif w["what"] == "thread":
                 key = "THREAD" + (":" + fibre[0].upper() if len(fibre) == 1 else "")
             if not key and mood_kind(x) == "bar" and x.get("material") and str(x["material"]).lower() != "rock":

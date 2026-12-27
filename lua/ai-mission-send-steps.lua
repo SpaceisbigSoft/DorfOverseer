@@ -999,6 +999,9 @@ STEP_DEFS.confirm = {name = 'confirm', read_retry = true,
     act = function(run)
         -- (0.118) never sent on other orders than were asked for (NONE: DF's default, recorded as Raid)
         local G, now = GOALS[run.goal] or {}, read_state(run).intent
+        if G.intent and now == nil and not (G.default_intent and run.intent_before == nil) then
+            return false, 'unreadable_data', 'the mission\'s intent can\'t be read before Done assigning'
+        end
         if G.intent and now ~= nil and now ~= G.intent and not (now == 'NONE' and G.default_intent) then
             return false, 'wrong_intent', 'the mission\'s intent reads ' .. now .. ', not ' .. G.intent
         end

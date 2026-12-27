@@ -697,6 +697,13 @@ end
 -- wait for care and no citizen outside the burrow can diagnose: the members
 -- who could (their labours kept in d.labors) are let out
 -- `but`: a unit not counted (one about to move in)
+local function rec_no_doctor(u)          -- (0.118) in a mood, a cell or a cage, or cursed: as ai-health's able_diagnoser
+    local ok, no = pcall(function()
+        return in_mood(u) or u.flags1.caged or u.flags1.chained or reqscript('ai-health').were_patient(u)
+    end)
+    return ok and no and true or false
+end
+
 local function rec_doctor_short(d, but)
     local short = false
     pcall(function()
@@ -705,7 +712,7 @@ local function rec_doctor_short(d, but)
         for _, u in ipairs(report_citizens()) do
             if rec_sick(u) then sick = sick + 1 end
             if not d.members[tostring(u.id)] and u ~= but and u.military.squad_id == -1 and not rec_sick(u)      -- (0.118) a patient treats nobody
-                    and u.status.labors[l] then docs = docs + 1 end
+                    and u.status.labors[l] and not rec_no_doctor(u) then docs = docs + 1 end
         end
         short = sick > 0 and docs == 0
     end)

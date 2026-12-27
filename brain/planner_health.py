@@ -393,14 +393,17 @@ def _traction_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
             no_table, coming = False, True
         if no_mech and queued(s, {"mechanisms"}):
             no_mech, coming = False, True
-        if no_rope and queued(s, {"cloth_rope"}):
+        if no_rope and queued(s, {"cloth_rope", "yarn_rope", "silk_rope"}):
             no_rope, coming = False, True
         if no_table:
             part = ("stone_table", "a table")
         elif no_mech:
             part = ("mechanisms", "a mechanism")
         elif no_rope:
-            part = ("cloth_rope", "a rope") if int(st.get("cloth") or 0) else None
+            # (0.118) of the cloth there is: "cloth_rope" takes plant cloth alone, and silk or yarn ordered it for ever
+            kinds = _d(sup.get("cloth_kinds"))
+            part = next(((r, "a rope") for r, k in (("cloth_rope", "plant"), ("yarn_rope", "yarn"), ("silk_rope", "silk"))
+                         if int((kinds.get(k) if kinds else st.get("cloth") if k == "plant" else 0) or 0) > 0), None)
             if part is None:
                 notes.append("a traction bench for the hospital waits for a rope or chain (no cloth for a rope)")
                 return

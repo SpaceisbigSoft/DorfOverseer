@@ -23,33 +23,41 @@ local function state()
 end
 
 -- (0.118) Does his mood ask for silk cloth or raw green glass (or for cloth or raw glass of no named kind)? What it asks is
--- fixed when it begins (DFHack's strangemood). A mood that wants stone and bone let the silk go for its 4 to 40 days, and
+-- fixed when it begins (DFHack's strangemood). Returns silk, glass. A mood that wants stone and bone let the silk go for its 4 to 40 days, and
 -- a young fort cuts its first silk up within weeks (B and C, winter 250). Anything that can't be read is a yes.
 local function asks(u)
-    local ok, no = pcall(function()
+    local silk, glass
+    local ok, read = pcall(function()
         local reqs = u.job.current_job.job_items
         reqs = reqs.elements or reqs
         if #reqs == 0 then return false end
+        silk, glass = false, false
         for _, ji in ipairs(reqs) do
             local t = df.item_type[ji.item_type]
             if t == 'CLOTH' or t == 'THREAD' then
-                if ji.flags2.silk or not (ji.flags2.plant or ji.flags2.yarn) then return false end
-            elseif t == 'ROUGH' and ji.mat_type ~= 0 then return false       -- (0: a stone's; -1 or glass)
+                if ji.flags2.silk or not (ji.flags2.plant or ji.flags2.yarn) then silk = true end
+            elseif t == 'ROUGH' and ji.mat_type ~= 0 then glass = true       -- (0: a stone's; -1 or glass)
             end
         end
         return true
     end)
-    return not (ok and no == true)
+    if not (ok and read == true) then return true, true end
+    return silk, glass
 end
 
--- a dwarf in a strange mood (their crafting kinds) that may want what is put by
-function moody()
+-- which of what is put by a dwarf in a strange mood (their crafting kinds) may want: {silk = true, glass = true}, or nil
+function moody_for()
+    local out = {}
     for _, u in ipairs(U.citizens(false, true)) do
         local ok, yes = pcall(function() return u.mood >= 0 and u.mood <= df.mood_type.Fell end)
-        if ok and yes and asks(u) then return true end
+        if ok and yes then
+            local silk, glass = asks(u)
+            out.silk, out.glass = out.silk or silk or nil, out.glass or glass or nil
+        end
     end
-    return false
+    return next(out) and out or nil
 end
+function moody() return moody_for() ~= nil end
 
 -- 'silk' or 'glass' for a piece worth putting by, whole; nil else
 function kind_of(it, kind)
@@ -99,14 +107,14 @@ function report()
 end
 
 -- for_mood (0.118): one with a danger near it, on the cistern's tiles or in a sealed cavern stays put by (ai-moods
--- freeable, the test every item freed for a mood passes) and is looked at again.
+-- freeable, the test every item freed for a mood passes) and is looked at again; so does the kind no mood asks for (`for_mood`: moody_for).
 function release(dry, for_mood)
     local st, n = state(), 0
     local h, left = held(st), {}
     for key, k in pairs(h) do
         local it = df.item.find(tonumber(key))
         local ok, may = pcall(function() return M().freeable(it) end)         -- (unread: let go, a life hangs on it)
-        if it and for_mood and ok and not may then left[key] = k
+        if it and for_mood and (not for_mood[k] or ok and not may) then left[key] = k
         elseif it then
             if not dry then it.flags.forbid = false end
             n = n + 1
@@ -121,7 +129,8 @@ end
 -- mood_keep{silk, glass, release, dry_run}
 function keep(a)
     local dry = a.dry_run == true
-    if a.release or moody() then return {ok = true, released = release(dry, moody()), dry_run = dry or nil} end
+    local wants = moody_for()
+    if a.release or wants then return {ok = true, released = release(dry, a.release and wants and {silk = true, glass = true} or wants), dry_run = dry or nil} end
     local st = state()
     local at = near()
     local h, n = held(st, at)
@@ -155,5 +164,6 @@ end
 
 -- at every look of the watchdog: a mood has begun, all is let go
 function ensure()
-    if next(state().ids) and moody() then release(false, true) end
+    local wants = next(state().ids) and moody_for()
+    if wants then release(false, wants) end
 end

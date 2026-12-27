@@ -772,22 +772,27 @@ function cover_cut_off(b)
             local g = dfhack.maps.getWalkableGroup(xyz2pos(u.pos.x, u.pos.y, u.pos.z))
             if g and g > 0 and groups[g] and not patched[g] and not mine[g] and not called(u) then mine[g] = u.pos; n = n + 1 end
         end
-        if n < 2 then return end                 -- (all in one part: the shelter's own water test is about them)
+        if n == 0 then return end
         if spots == nil then local oks, sp = pcall(drink_and_wells); spots = oks and sp or false end
         if not spots then return end
-        local wet, has = {}, {}
-        for k in pairs(spots) do
+        local wet, has, damp = {}, {}, false     -- (damp: drink in the shelter, whoever can walk to it)
+        for k, kind in pairs(spots) do
             local x, y, z = tostring(k):match('^(%-?%d+),(%-?%d+),(%-?%d+)$')
             x, y, z = tonumber(x), tonumber(y), tonumber(z)
-            for dy = -1, x and 1 or -2 do for dx = -1, 1 do
+            local r = kind == 'well' and 1 or 0      -- (a well stands on its hole; a barrel's own tile must be in the shelter)
+            for dy = -r, x and r or -r - 1 do for dx = -r, r do
                 local p = xyz2pos(x + dx, y + dy, z)
                 local g = dfhack.maps.isValidTilePos(p) and dfhack.maps.getWalkableGroup(p) or 0
+                local in_it = g > 0 and dfhack.burrows.isAssignedTile(b, p)
+                damp = damp or in_it
                 if g > 0 and mine[g] then
                     has[g] = true
-                    if dfhack.burrows.isAssignedTile(b, p) then wet[g] = true end
+                    if in_it then wet[g] = true end
                 end
             end end
         end
+        -- (all in one part and no drink in the shelter at all: its own water test is about that)
+        if n < 2 and not damp then return end
         for g, pos in pairs(mine) do
             if has[g] and not wet[g] then
                 local k, m = reqscript('ai-society-burrows').cut_off_drink(b, pos, g, -1, spots)

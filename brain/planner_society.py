@@ -619,7 +619,8 @@ def _need_care(s: dict, cfg: dict, x: dict, near: bool, proposals: list, memory=
                              f"{who}, missing something of their own most: give out trinkets", pri)
         elif need == "CraftObject":
             ic = _d(nd.get("idle_crafting"))
-            if _has_shop(b, "Craftsdwarfs") and nd.get("idle_crafting") is not None and not ic.get("workshops") \
+            if _has_shop(b, "Craftsdwarfs") and nd.get("idle_crafting") is not None \
+                    and (not ic.get("workshops") or ic.get("enabled") is False) \
                     and "idle_crafting" not in kinds:
                 p = Proposal("stress_care", {"type": "idle_crafting"},
                              f"{who}, missing making something most: let idle dwarves craft at the "

@@ -547,7 +547,7 @@ function request_avail(ji, entry, unit, taken, free_claims)
     local want = math.max(1, tonumber(entry.quantity) or 1)
     local skip = unit and own_items(unit) or {}
     for id in pairs(taken or {}) do skip[id] = true end
-    local spots = {}
+    local spots, jobs = {}, {}
     local struck = careful() and struck_for(unit) or {}
     local capped = each_suitable(ji, entry, from, function(it, st, r)
         if struck[it.id] then
@@ -574,6 +574,7 @@ function request_avail(ji, entry, unit, taken, free_claims)
             if st == 'free' and r and a.reach + a.held < want then claim = true end
             if (st == 'forbidden' or st == 'dump') and r and a.reach + a.forbidden_reach < want then claim = true end
             a[st] = a[st] + n
+            if st == 'job' then table.insert(jobs, {it.id, n}) end
             if st == 'free' and r then a.reach = a.reach + n end
             if (st == 'forbidden' or st == 'dump') and r then a.forbidden_reach = a.forbidden_reach + n end
             if claim and taken then taken[it.id] = true end
@@ -589,6 +590,12 @@ function request_avail(ji, entry, unit, taken, free_claims)
         end
         if a.reach + a.held >= want then a.enough = true return false end
     end, skip)
+    -- (0.118) what a job holds is one request's too, as far as that lacks it: two asking for one piece each counted the same one
+    local lack = want - a.reach - a.held - a.forbidden_reach
+    for _, j in ipairs(taken and jobs or {}) do
+        if lack <= 0 then break end
+        taken[j[1]], lack = true, lack - j[2]
+    end
     if capped then a.capped = true end
     if #spots > 0 then a.spots = spots end
     return a
@@ -646,7 +653,7 @@ local function claims_stand(c, unit, sizes, age)
             local it = df.item.find(id)
             if not it then return false end
             local st = item_standing(it)
-            return st == standing and reach(unit and unit.pos, it) == true
+            return st == standing and (st == 'job' or reach(unit and unit.pos, it) == true)
         end)
         if not (ok and good) then return false end
     end

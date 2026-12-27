@@ -72,7 +72,7 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
         goods_n = max(0, goods_n - cups)
     from planner_trade_more import hauled_enough
     # (0.118) what an alarm called off never came: with none there and none on the way the visit's hauling begins again
-    lost = tr.get("at_depot") == 0 and tr.get("goods_coming") == 0
+    lost = bool(cs) and TERMS.nothing_came(s, tr, cfg, memory)
     if cs and goods_n + more > 0 and not TERMS.dealt(tr, cs, cfg) and (lost or not hauled_enough(memory, cfg)):     # (0.107) one deal a visit
         # (0.105.33) a grasping fort keeps its treasures home whatever its
         # Trade: the 0.105.13 "Trade 50+ sells them" turned Greed off in the one
