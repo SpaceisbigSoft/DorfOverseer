@@ -31,7 +31,7 @@ from planner_wells_water import WATER_WORDS
 
 __all__ = ["WINTER_WATER_RULE", "winter_wells", "_cistern_works", "_cistern_coming", "climate_freezes_now",
            "winter_water_need", "WINTER_CISTERN_WORDS", "filling_cisterns", "winter_cistern_action",
-           "_winter_cistern_wait", "_pool_plan", "_survey_cistern", "_fill_source", "_cistern_buckets", "_winter_water_rule"]
+           "_winter_cistern_wait", "_fill_source", "_cistern_buckets", "_winter_water_rule"]
 
 # --- (r1 g3) water in winter -------------------------------------------------
 #
