@@ -481,9 +481,10 @@ def draft_pace(s: dict, memory, cfg: dict, rules_: dict, citizens: int,
     gear = _d(_d(s.get("military")).get("gear"))
     from planner_recovery import soldiers_away
     adults, off = _n(_d(s.get("dwarves")).get("adults")), soldiers_away(s)
-    adults = citizens if adults is None else min(adults + off, citizens + off)      # (0.118) as soldiers_wanted
+    adults = citizens + off if adults is None else min(adults + off, citizens + off)      # (0.118) as soldiers_wanted
     floor = int(cfg.get("guard_min_soldiers", 3)) if adults >= int(cfg.get("guard_min_adults", 15)) else 0
-    from planner_draft_guard import danger_soldiers
+    from planner_draft_guard import danger_soldiers, small_guard
+    floor = max(floor, small_guard(s, memory, cfg, adults))              # (0.118) a small fort's two never wait for arms either
     floor = max(floor, danger_soldiers(s, memory, cfg, citizens)[0])     # (0.106.2) nor the few for a danger just gone
     none = {False: 0, True: 0, "guard": floor}
     if "error" not in gear and _n(gear.get("melee_given")) is None and _older_bridge(s):
