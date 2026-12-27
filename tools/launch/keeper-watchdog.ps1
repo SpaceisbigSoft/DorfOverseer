@@ -145,6 +145,8 @@ try {
             # none of its own processes: a bench or a night's run holds its folder beside an old marker
             # (0.118) nor another one than the marker's (an older version's keeper, which renews no marker)
             if (-not (Test-MarkerIs $f @(Get-KeeperProcesses $f))) { continue }
+            # ... nor one begun since the marker's age was read
+            if ((Get-WantedAge $f) -lt $HangMin) { continue }
             if ($DryRun) { Write-WatchLog "$($f.L): its keeper hangs: would end and start it"; continue }
             Remove-Item -LiteralPath $hung -Force -ErrorAction SilentlyContinue
             $end = Stop-KeeperTree $f
