@@ -58,6 +58,7 @@ DEFAULTS = {
     "trade_first_depot": True,          # (0.111) a depot stands before the first autumn, in a small fort too
     "trade_cups_home": True,            # (0.109) cups to drink from stay home: one a dwarf to 10, then one for three
     "trade_first_arms": 3,              # (0.107) soldiers armed before cloth and leather are bought
+    "trade_bare_first_on": True,        # (0.118d) no forge: the first soldiers' weapons, mail and helms before the mood kit
 }
 
 STEPS = (1.5, 2.0)                      # lua/ai-feat-trade.lua RETRY_STEPS
@@ -247,6 +248,14 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
     for key, line, have in sorted((m for m in meals if m[2] is not None and m[2] < first * citizens), key=lambda m: m[2]):
         want(key, line - have)
     urgent = len(out)                                # (0.110 4.2) a mood's and a hungry fort's go before a noble's
+    # (0.118d) a fort without a forge has its soldiers' iron from the caravans alone: the War-hold of 27 Dec gave 400 of its 580
+    # for a cut gem no mood waited for, with two helms on sale and three soldiers bareheaded for 20 months
+    if conf(cfg, "trade_bare_first_on") and _count(gear, "forges") == 0 and player_rules(s).get("make_gear", True):
+        first_men = min(int(conf(cfg, "trade_first_arms")), _count(gear, "on_duty") or 0)
+        for key, held, sp in (("WEAPON:METAL", "armed", "weapons"), ("HELM:METAL", "helmed", "helms"), ("ARMOR:METAL", "armored", "body")):
+            have, spare_n = _count(gear, held), _count(_d(gear.get("spare")), sp)
+            if have is not None and spare_n is not None:
+                want(key, first_men - have - spare_n)
     for w in asked_wants(memory):
         want(w["key"], w["count"])
     for w in reserve_trade_wants(s, cfg):

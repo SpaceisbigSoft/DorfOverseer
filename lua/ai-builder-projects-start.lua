@@ -93,6 +93,7 @@ function start_project(params, now, dry_run)
         if okk then stairs = ks end
     end
     if not stairs then return {ok = false, error = why} end
+    if not dry_run then clear_orphan_stairs(stairs) end      -- (0.118d)
     local reserved = {}
     for _, p in ipairs(open) do table.insert(reserved, p.area) end
     -- (0.105.22) nor where a level was given up as out of reach lately

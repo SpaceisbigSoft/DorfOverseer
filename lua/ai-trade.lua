@@ -114,7 +114,7 @@ local function caravans(txt)
             local ent = df.historical_entity.find(c.entity)
             local name = ent and (txt or tostring)(translate(ent.name, true)) or '?'
             local _, state = pcall(function() return df.caravan_state.T_trade_state[c.trade_state] end)
-            table.insert(out, {civ = name, state = state})
+            table.insert(out, {civ = name, state = state, id = tonumber(c.entity)})      -- (0.118d) id: whose deal it was
         end
     end
     return out

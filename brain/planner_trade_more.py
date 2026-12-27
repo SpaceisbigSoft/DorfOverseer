@@ -192,6 +192,8 @@ def note(s: dict, memory, cfg: dict) -> None:
         v = _d(e["now"].get(name))
         if not isinstance(v.get("came"), int) or v["came"] > now or now - v["came"] > 100 * TICKS_PER_DAY:
             v = {"came": now}                        # (a save gone back, or a year-old entry: a new visit)
+        if isinstance(c.get("id"), int):
+            v["id"] = c["id"]
         if c.get("state") == "AtDepot":
             v.setdefault("depot", now)
             v["there"] = max(v.get("there", 0), _n(tr.get("at_depot")))
@@ -217,7 +219,10 @@ def record(action, reply, memory, now) -> None:
     if kind not in ("bring_goods", "open_trade", "trade_deal") or a.get("dry_run") or memory is None or r.get("waiting"):
         return
     now_here = _ext(memory)["now"]
-    v = next((x for x in now_here.values() if x.get("depot") is not None and not x.get("traded")), None) \
+    # (0.118d) two at the depot: the deal is the one's it names (the Deep mine of 27 Dec had them the wrong way round)
+    whose = r.get("civ") if isinstance(r.get("civ"), int) else a.get("civ")
+    v = next((x for x in now_here.values() if whose is not None and x.get("id") == whose), None) \
+        or next((x for x in now_here.values() if x.get("depot") is not None and not x.get("traded")), None) \
         or (next(iter(now_here.values())) if len(now_here) == 1 else None)
     if v is None:
         return
