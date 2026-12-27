@@ -25,6 +25,7 @@ __all__ = ["cistern_waits", "cistern_retire", "retire_capped", "cistern_shut_now
 
 RELINK_FIRST_DAYS = 7           # a link made and lost again: asked again after this, doubling
 RELINK_MAX_DAYS = 84
+LINK_MECHANISMS = 2
 
 
 def _count(v) -> int | None:
@@ -50,6 +51,10 @@ def cistern_waits(st: dict) -> str | None:
             and "planned" in (st.get("gate"), st.get("lever"))):
         return "being built: " + " and ".join(w for w, k in (("the floodgate", "gate"), ("the lever", "lever"))
                                               if st.get(k) == "planned")
+    # (0.118d) asked without them it was refused, and each refusal held the next asking longer (15 days: 2 lay free meanwhile)
+    free = _count(st.get("mechanisms_free"))
+    if stage in ("building", "linking") and free is not None and free < LINK_MECHANISMS and link_wanted(st):
+        return f"its lever's link takes {LINK_MECHANISMS} free mechanisms, {free} there"
     if stage == "linking" and st.get("link_pending") and not st.get("linked"):
         return "a dwarf is to link its lever"
     if stage == "well" and st.get("well_built") is False:
@@ -92,6 +97,9 @@ def cistern_never_waits(p, r) -> bool:
             r.get(k) for k in ("danger", "lake_bad", "asks_cavern", "open_at")))
     if a.get("type") == "cistern_step" and _d(r).get("swim") is True:      # (0.116) a danger swims by its plug: looked at each cycle
         return True
+    if a.get("type") == "cistern_step" and _d(r).get("mechanisms_needed") and not _d(r).get("out_of_reach"):
+        n = _count(_d(r).get("free_mechanisms"))                             # (0.118d) the stuck sweep's asking: cistern_waits holds it
+        return n is not None and n < LINK_MECHANISMS
     return a.get("type") == "cistern_step" and a.get("shut") is True and not _d(r).get("rejected")
 
 
