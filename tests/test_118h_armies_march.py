@@ -62,7 +62,7 @@ def _():
     assert A.let_go(1) == 8
     duty = (ROOT / "lua/ai-military-duty.lua").read_text(encoding="utf-8")
     muster = (ROOT / "lua/ai-feat-muster.lua").read_text(encoding="utf-8")
-    assert "others_let_go(squad_id, kill)" in duty
+    assert "others_let_go(squad_id, named)" in duty
     assert re.search(r"function others_let_go\(id, kill\)\s+for .*let_go\(id, kill\)", muster)
 
 

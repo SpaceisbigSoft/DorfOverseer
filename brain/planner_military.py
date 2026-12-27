@@ -225,7 +225,11 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                 # (0.118h) those who can get on the list: 50 names, the dead give up theirs. An army of 67: "12 more" in
                 # every report, the same 50 ordered anew to five squads, and each order broke their gathering up
                 dead = {x for x in _l(q.get("kill_dead")) if isinstance(x, int)}
-                kill = list(dict.fromkeys([x for x in known if x not in dead] + [i for i in targets if isinstance(i, int)]))[:50]
+                # (0.118o) the new before those the game refused, whose names took the places of the dead
+                want = [i for i in targets if isinstance(i, int) and i not in dead]
+                # and first of all one inside the fort: fifty living outside a shut gate kept him off every list
+                ins = [i for i in want if i in inside_ and (i in known or i not in sent)]
+                kill = list(dict.fromkeys(ins + [x for x in known if x not in dead] + [i for i in want if i not in sent] + want))[:50]
                 new = [i for i in kill if i not in known and i not in sent]
                 if new:
                     proposals.append(Proposal(
