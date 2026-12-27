@@ -586,16 +586,24 @@ function at_depot_now()
     return n
 end
 
+-- (0.118o) The AI's from its click until the screen is seen shut, also when it had no caravan at the click and has one now, or
+-- its caravan is gone since: nobody else closes it, and time stands still behind it. Another caravan picked is the player's word.
 function opened_by_ai()
     local ok, t = pcall(trade_screen)
-    if not (ok and t.open) then return false end
+    if not ok then return false end
+    if not t.open then
+        if OPENED_FOR ~= nil then OPENED_FOR, OPEN_CLICKED_AT = nil, nil end      -- (a click not answered yet still waits)
+        return false
+    end
     -- (0.100, review) the screen came up after the click's check, 3 frames
     -- on (a slow frame): it's the AI's if it opened within 2 minutes of the
     -- AI's click and nobody else's yet
     if OPENED_FOR == nil and OPEN_CLICKED_AT and os.time() - OPEN_CLICKED_AT <= 120 then
         OPENED_FOR = screen_key(t)
     end
-    return OPENED_FOR ~= nil and OPENED_FOR == screen_key(t) or false
+    local k = screen_key(t)
+    if OPENED_FOR == 'gone' then OPENED_FOR = k end
+    return OPENED_FOR ~= nil and (OPENED_FOR == k or k == 'gone') or false
 end
 
 -- (r9, audit A8 #24) kept in the save too (the newest DONE_KEEP): DONE alone
@@ -683,6 +691,7 @@ function close_screen(unloading)
     without_confirm('trade-cancel', function()
         require('gui').simulateInput(dfhack.gui.getDFViewscreen(true), 'LEAVESCREEN')
     end)
+    opened_by_ai()                                       -- (0.118o) shut: the next one that opens may be the player's
     return {ok = not trade.open, closed = not trade.open, no_caravan = asks,
             error = trade.open and 'the trade screen did not close' or nil}
 end

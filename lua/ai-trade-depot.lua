@@ -170,8 +170,10 @@ function probe_screen(txt)
         pcall(function() out.talkline = df.talk_line_type[trade.talkline] end)
         pcall(function() out.counter_offer = trade.counter_offer end)
         out.sides = {}
-        if out.open and not live_mer(trade) then           -- (0.118) the last visit's goods: freed
-            out.no_caravan = select(2, live_mer(trade))
+        if not out.open then return end                    -- (0.118o) closed: what still stands there is the last visit's
+        local mer, none = live_mer(trade)
+        if not mer then                                    -- (0.118) the last visit's goods: freed
+            out.no_caravan = none
             return
         end
         for side = 0, 1 do
