@@ -98,7 +98,7 @@ local function hopeless(u)
         end
         return no
     end)
-    return ok and yes == true, have
+    return ok and yes == true, have, not ok
 end
 
 -- Behind locked doors: has all he lacked when they were locked (`had`) come free since? One piece of three opened them,
@@ -344,7 +344,7 @@ function look(S, idle, t)
     G.left = left
     if G.next and t < G.next and t >= G.next - EVERY then return true end
     G.next = t + EVERY
-    if not G.hope_at or t - G.hope_at >= HOPE_EVERY or t < G.hope_at then G.hope_at, G.hopeless, G.have = t, hopeless(u) end
+    if not G.hope_at or t - G.hope_at >= HOPE_EVERY or t < G.hope_at then G.hope_at, G.hopeless, G.have, G.unread = t, hopeless(u) end
     local T, alarm = B().TOOLS, true
     pcall(function() alarm = df.global.plotinfo.alerts.civ_alert_idx ~= 0 end)
     if alarm then
@@ -363,7 +363,7 @@ function look(S, idle, t)
     end
     if S.shut and (not G.hopeless or G.had and come(G.had, G.have)) then      -- (had: when the doors were locked)
         B().open_doors('his materials are there after all')
-        G.opened, G.relock = G.hope_at, G.hopeless       -- (relock: what came lies out of his reach too, by the next count)
+        G.opened, G.relock = G.hope_at, G.hopeless or G.unread       -- (relock: what came lies out of his reach too, by the next count; or this one couldn't be read)
     elseif left <= LAST_TICKS and G.hopeless and not S.shut and (not G.opened or G.relock and G.hope_at ~= G.opened) then
         local ok, why = T.shut_in(S, u, T.others(u))
         G.had = ok and G.have or nil
