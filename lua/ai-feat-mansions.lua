@@ -393,8 +393,15 @@ function step(a)
         if not out.door then d.now.at = now - STAGE_DAYS * DAY; U.site_put(KEY, d) end
     elseif m.stage == 'door' then
         -- (he died meanwhile, or the game won't have it for a whole stage: two bedrooms with a door between them)
-        if not u then return give_up(d, out, 'its owner is gone') end
         local z = zone_there(m)
+        -- (0.118) given at an earlier try whose table or chair the game refused, and its owner has the royal suite's bedroom by
+        -- now: it stays his while the court has no better one (as `together` does), whoever sleeps in the old bedroom
+        if z and z.assigned_unit_id ~= -1 and not (u and u.id == z.assigned_unit_id) then
+            local ok, courts = pcall(GAME.courts, z)
+            local lord = ok and courts and GAME.unit(z.assigned_unit_id)
+            if lord and well(lord) then u = lord end
+        end
+        if not u then return give_up(d, out, 'its owner is gone') end
         if not z then
             Bd.qf_try('zone', {{x = 0, y = 0, text = box(m)}}, m.z, m.x1, m.y1, false)
             z = zone_there(m)
@@ -404,7 +411,7 @@ function step(a)
             return {ok = false, error = 'the game would not make the room a ' .. m.kind .. ' room'}
         end
         -- (never an unowned dining room left behind: everybody would eat there)
-        if not GAME.give(z, u) then
+        if z.assigned_unit_id ~= u.id and not GAME.give(z, u) then
             GAME.down(z)
             if late then return give_up(d, out, 'the game would not give him the room') end
             return {ok = false, error = 'the game did not give him the room'}
