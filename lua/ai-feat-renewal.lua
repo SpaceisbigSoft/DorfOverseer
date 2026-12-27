@@ -457,7 +457,8 @@ function STEP.fields(st, w, now, days)
                 w.box[idk(id)] = {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z}
             end
             if not stop and not has_job(b, 'DestroyBuilding') then dfhack.buildings.deconstruct(b) end
-            if not stop and w.push and days >= PUSH_DAYS then first(b) end
+            b = find(id)                                   -- (0.118) one taken down at once is freed
+            if b and not stop and w.push and days >= PUSH_DAYS then first(b) end
         end
     end
     if left > 0 and not stop then return end

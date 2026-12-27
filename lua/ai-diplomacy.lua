@@ -529,9 +529,18 @@ local function focus()
     return ok and tostring(f or '') or ''
 end
 
+-- (0.118) The meeting `d.dipev` points at is freed once it is over, and the closed screen points at it still (as the trade
+-- screen at the last caravan, which closed two games): followed only while the screen is open, when the game itself draws
+-- from it, or while it is one of the meetings under way (the pointers compared, nothing followed).
+local function live_dipev(d)
+    if d.open == true then return true end
+    for _, ev in ipairs(df.global.plotinfo.dip_meeting_info) do if ev == d.dipev then return true end end
+    return false
+end
+
 -- The meeting the screen shows (its dipev), or the first under way.
 local function meeting_of(R, d)
-    local ev = d and R.rd('diplomacy.dipev', function() return d.dipev end)
+    local ev = d and R.rd('diplomacy.dipev', function() return live_dipev(d) and d.dipev or nil end)
     if ev then return ev end
     return R.rd('plotinfo.dip_meeting_info', function() return df.global.plotinfo.dip_meeting_info[0] end)
 end
@@ -642,18 +651,20 @@ function probe(txt)
     local okd, d = pcall(ui)
     if okd and d then
         out.ui = fields_of(d, 80)
-        out.dipev = fields_of(R.rd('diplomacy.dipev', function() return d.dipev end), 60)
+        local okl, live = pcall(live_dipev, d)
+        live = okl and live
+        out.dipev = live and fields_of(R.rd('diplomacy.dipev', function() return d.dipev end), 60) or nil
         out.mm = fields_of(R.rd('diplomacy.mm', function() return d.mm end), 40)
         out.text = fields_of(R.rd('diplomacy.text', function() return d.text end), 40)
         out.environment = fields_of(R.rd('diplomacy.environment', function() return d.environment end), 20)
-        pcall(function()
+        if live then pcall(function()
             local tabs = {}
             for _, c in ipairs(d.taking_requests_tablist) do
                 local prios = d.environment.dipev.sell_requests.priority[c]
                 table.insert(tabs, {cat = enum_name(df.entity_sell_category, c), items = #prios})
             end
             out.request_tabs = tabs
-        end)
+        end) end
     end
     out.state = meeting_state(R, txt)
     pcall(function() out.popups = #df.global.plotinfo.dipscript_popups end)
@@ -726,7 +737,7 @@ local function fingerprint()
     local st = meeting_state(R) or {}
     local parts = {tostring(st.open), tostring(st.screen), tostring(st.requests), tostring(st.topic),
                    tostring(st.concluded and #st.concluded or 0), tostring(st.done)}
-    pcall(function() table.insert(parts, tostring(ui().environment.dipev.cur_step)) end)
+    pcall(function() if ui().open == true then table.insert(parts, tostring(ui().environment.dipev.cur_step)) end end)   -- (0.118) closed by the click: freed
     pcall(function() table.insert(parts, tostring(#ui().text.word)) end)
     return table.concat(parts, '|')
 end

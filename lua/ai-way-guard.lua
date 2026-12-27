@@ -85,10 +85,10 @@ function clear_trap(p, dry_run)
     local okl, lever = pcall(function() return b.trap_type == df.trap_type.Lever end)
     if not okt or ty ~= 'Trap' or (okl and lever) then return nil end
     if dry_run then return {ok = true, dry_run = true, stage = 'bridge_clearing'} end
-    local marked = false
+    local marked, id = false, b.id                       -- (0.118) read first: a trap not built yet is freed at once
     pcall(function() marked = dfhack.buildings.markedForRemoval(b) end)
     if not marked and not pcall(dfhack.buildings.deconstruct, b) then
         return {ok = false, error = "the trap on the tunnel's first tile would not come down"}
     end
-    return {ok = true, stage = 'bridge_clearing', trap_id = b.id, waiting = marked or nil}
+    return {ok = true, stage = 'bridge_clearing', trap_id = id, waiting = marked or nil}
 end
