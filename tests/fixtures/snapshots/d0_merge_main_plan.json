@@ -184,7 +184,7 @@
  "enxah-0.104.52-y73-winter.json:Deep mine": [
   {
    "notes": "sha256:a0243a8830e84b38581c52db",
-   "props": "sha256:8d04fb270e70a07f2c0c5304",
+   "props": "sha256:af1d6f0ff68cb6bbc0d66866",
    "rules": [
     "build",
     "stress_danger",
@@ -208,6 +208,7 @@
     "recreation",
     "well",
     "burial_others",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -226,7 +227,7 @@
   },
   {
    "notes": "sha256:7ec066cffbe7a6f771c54779",
-   "props": "sha256:f900a247f238642c8e1b7ee9",
+   "props": "sha256:9d57e4c3658842292ee26d8c",
    "rules": [
     "build",
     "stress_danger",
@@ -250,6 +251,7 @@
     "recreation",
     "well",
     "burial_others",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -267,7 +269,7 @@
   },
   {
    "notes": "sha256:7ec066cffbe7a6f771c54779",
-   "props": "sha256:05caf5a2e198bdd18db170cb",
+   "props": "sha256:88f4ed91f40061226ccc65b8",
    "rules": [
     "well",
     "build",
@@ -291,6 +293,7 @@
     "smelt",
     "recreation",
     "burial_others",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -311,7 +314,7 @@
  "enxah-0.104.52-y73-winter.json:Garden fort": [
   {
    "notes": "sha256:b93c8d42160d271ab047d477",
-   "props": "sha256:1d0f821ebfdb56610414390b",
+   "props": "sha256:3286768367d3491d8f05952e",
    "rules": [
     "build",
     "stress_danger",
@@ -336,6 +339,7 @@
     "burial_others",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -355,7 +359,7 @@
   },
   {
    "notes": "sha256:37c145e493a3293fc51455f1",
-   "props": "sha256:7dd87ac6ace0d1ef8a263f12",
+   "props": "sha256:f67f92a7546610a8219cbef2",
    "rules": [
     "build",
     "stress_danger",
@@ -380,6 +384,7 @@
     "burial_others",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -398,7 +403,7 @@
   },
   {
    "notes": "sha256:37c145e493a3293fc51455f1",
-   "props": "sha256:d91a4ee84a0ee789d9e6c666",
+   "props": "sha256:c78e2ded4ed0971b62315f3d",
    "rules": [
     "well",
     "build",
@@ -423,6 +428,7 @@
     "burial_others",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -444,7 +450,7 @@
  "enxah-0.104.52-y73-winter.json:Hermit hold": [
   {
    "notes": "sha256:0a120296c57bfdfaa0f9d220",
-   "props": "sha256:1a6bab00b7ed393c339ca3d5",
+   "props": "sha256:cf08e411237c792c40ff3648",
    "rules": [
     "build",
     "stress_danger",
@@ -468,6 +474,7 @@
     "well",
     "burial_others",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -484,7 +491,7 @@
   },
   {
    "notes": "sha256:a4bcfd10ce0645855b80a293",
-   "props": "sha256:dd114d7faecd08772d837e21",
+   "props": "sha256:b131a244bb4d0c6b1df4e383",
    "rules": [
     "build",
     "stress_danger",
@@ -508,6 +515,7 @@
     "well",
     "burial_others",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -523,7 +531,7 @@
   },
   {
    "notes": "sha256:a4bcfd10ce0645855b80a293",
-   "props": "sha256:6b325ffc78376cd8f547dab3",
+   "props": "sha256:55f123809d50e8fcd42d24e0",
    "rules": [
     "well",
     "build",
@@ -547,6 +555,7 @@
     "recreation",
     "burial_others",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -565,7 +574,7 @@
  "enxah-0.104.52-y73-winter.json:Merchant city": [
   {
    "notes": "sha256:8e7dcfc63da20a181c80de09",
-   "props": "sha256:a364befe7b72134d743ed4d4",
+   "props": "sha256:2cb8e6ec7d0dee1b13b11443",
    "rules": [
     "build",
     "stress_danger",
@@ -589,6 +598,7 @@
     "well",
     "burial_others",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -611,7 +621,7 @@
   },
   {
    "notes": "sha256:0e1a7bd9cffd11a671f18b6a",
-   "props": "sha256:6a4fe05dac3bdd195ec9ad31",
+   "props": "sha256:5e93d5a5e26475bd89babbb8",
    "rules": [
     "build",
     "stress_danger",
@@ -635,6 +645,7 @@
     "well",
     "burial_others",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -656,7 +667,7 @@
   },
   {
    "notes": "sha256:0e1a7bd9cffd11a671f18b6a",
-   "props": "sha256:901805ab27c950f3517156b5",
+   "props": "sha256:5cda8f4ab2f0fbdc33eb7988",
    "rules": [
     "well",
     "build",
@@ -680,6 +691,7 @@
     "recreation",
     "burial_others",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -704,7 +716,7 @@
  "enxah-0.104.52-y73-winter.json:Monastery": [
   {
    "notes": "sha256:695c9e62b2cb29f44fb2e0d0",
-   "props": "sha256:2149228a812b5c0cd434f3f7",
+   "props": "sha256:81b24daf9f5a88220c8d5377",
    "rules": [
     "build",
     "stress_danger",
@@ -726,6 +738,7 @@
     "well",
     "burial_others",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -745,7 +758,7 @@
   },
   {
    "notes": "sha256:3678e1f210efe408b4b79249",
-   "props": "sha256:4adb4acab38be614bec30313",
+   "props": "sha256:aea8b4d0606a076687ead831",
    "rules": [
     "build",
     "stress_danger",
@@ -767,6 +780,7 @@
     "well",
     "burial_others",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -785,7 +799,7 @@
   },
   {
    "notes": "sha256:3678e1f210efe408b4b79249",
-   "props": "sha256:7e5f714e0110e8182ad0025c",
+   "props": "sha256:d8f8bdb03089a12760af7bfd",
    "rules": [
     "well",
     "build",
@@ -807,6 +821,7 @@
     "recreation",
     "burial_others",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -828,7 +843,7 @@
  "enxah-0.104.52-y73-winter.json:War-hold": [
   {
    "notes": "sha256:bcd12b3711afaff9dcddf3e9",
-   "props": "sha256:e6d65e06788b1df5f0e36cf0",
+   "props": "sha256:eccb5d323dbd99206b9f1863",
    "rules": [
     "build",
     "stress_danger",
@@ -851,6 +866,7 @@
     "recreation",
     "well",
     "burial_others",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -867,7 +883,7 @@
   },
   {
    "notes": "sha256:344a7d2d3657bc7d2ee0e5ae",
-   "props": "sha256:44a75f607c9b36869be4390a",
+   "props": "sha256:e4efd24325fbeb4ddf71a660",
    "rules": [
     "build",
     "stress_danger",
@@ -890,6 +906,7 @@
     "recreation",
     "well",
     "burial_others",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -905,7 +922,7 @@
   },
   {
    "notes": "sha256:344a7d2d3657bc7d2ee0e5ae",
-   "props": "sha256:b1fedf27a7790858a52e2930",
+   "props": "sha256:4577d002f00fbcecacf96b56",
    "rules": [
     "well",
     "build",
@@ -928,6 +945,7 @@
     "labor",
     "recreation",
     "burial_others",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -946,7 +964,7 @@
  "enxah-0.104.52-y73-winter.json:own": [
   {
    "notes": "sha256:50f2150efa60eacceb83fadd",
-   "props": "sha256:03ddb8dbd3ef9de07da205b4",
+   "props": "sha256:7bf66b49cf4ef5f24d5c6483",
    "rules": [
     "build",
     "stress_danger",
@@ -970,6 +988,7 @@
     "well",
     "burial_others",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -987,7 +1006,7 @@
   },
   {
    "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
-   "props": "sha256:ab5fb74b36ecbee3dc31544e",
+   "props": "sha256:7cd4563acc0ffe97701429de",
    "rules": [
     "build",
     "stress_danger",
@@ -1011,6 +1030,7 @@
     "well",
     "burial_others",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -1027,7 +1047,7 @@
   },
   {
    "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
-   "props": "sha256:6f94cc518d72eca9207c9284",
+   "props": "sha256:e7aac0b2f362e8d455431151",
    "rules": [
     "well",
     "build",
@@ -1051,6 +1071,7 @@
     "recreation",
     "burial_others",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "staff",
     "pair_chairs",
@@ -2301,7 +2322,7 @@
  "region2-0.83-y62-spring.json:Deep mine": [
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:3e3dab2f77607ff532963689",
+   "props": "sha256:3ed01a99d0c2f153883682f3",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2320,6 +2341,7 @@
     "recreation",
     "well",
     "farms",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -2338,7 +2360,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:f7794ef3b1ad4e63cad24fc3",
+   "props": "sha256:f1cb398257d2a27776122abc",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2357,6 +2379,7 @@
     "recreation",
     "well",
     "farms",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -2374,7 +2397,7 @@
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:210a0a1069f2b28359f9a969",
+   "props": "sha256:50967312066d933dfcde7edc",
    "rules": [
     "well",
     "hospital",
@@ -2392,6 +2415,7 @@
     "unload_depot",
     "smelt",
     "recreation",
+    "mechanism_stock",
     "needs_meal",
     "waterworks_irrigation",
     "tavern",
@@ -2413,7 +2437,7 @@
  "region2-0.83-y62-spring.json:Garden fort": [
   {
    "notes": "sha256:644cb82da3f748637349b114",
-   "props": "sha256:fa2530a06d04b2ff537e4440",
+   "props": "sha256:2a08282bdb131f6cd7b4f040",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2433,6 +2457,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -2452,7 +2477,7 @@
   },
   {
    "notes": "sha256:644cb82da3f748637349b114",
-   "props": "sha256:3b583b3089c752bcc60f4081",
+   "props": "sha256:1aeea23fc9767e2580874ce2",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2472,6 +2497,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -2490,7 +2516,7 @@
   },
   {
    "notes": "sha256:611673eb7a84c69f7ef01153",
-   "props": "sha256:43d7847292dfdeed3ab8c2cf",
+   "props": "sha256:ccf5f747586608fa2d3834e4",
    "rules": [
     "well",
     "hospital",
@@ -2509,6 +2535,7 @@
     "unload_depot",
     "recreation",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "waterworks_irrigation",
     "tavern",
@@ -2531,7 +2558,7 @@
  "region2-0.83-y62-spring.json:Hermit hold": [
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:90ae6884862e9f44ee6eeee2",
+   "props": "sha256:9b68e63e05afd2f8a5c4a6c1",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2551,6 +2578,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -2567,7 +2595,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:71685d2e7a8023d354074119",
+   "props": "sha256:cd8a24fedc993535fcc6f57f",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2587,6 +2615,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -2602,7 +2631,7 @@
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:fada13f62f1579797136a95a",
+   "props": "sha256:96fbf9d3813fef8da9139fdf",
    "rules": [
     "well",
     "hospital",
@@ -2621,6 +2650,7 @@
     "unload_depot",
     "recreation",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "waterworks_irrigation",
     "tavern",
@@ -2640,7 +2670,7 @@
  "region2-0.83-y62-spring.json:Merchant city": [
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:28146e17f05c8229fc3903e3",
+   "props": "sha256:0876554c44d9f5fba840853d",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2660,6 +2690,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -2679,7 +2710,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:34af0f85f129a58090e2c13d",
+   "props": "sha256:ca26bbf6dee1aedf4cd46f62",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2699,6 +2730,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -2717,7 +2749,7 @@
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:bf7e352d4a11cd2653c95611",
+   "props": "sha256:8145f663197e56cdb300e6c8",
    "rules": [
     "well",
     "hospital",
@@ -2736,6 +2768,7 @@
     "unload_depot",
     "recreation",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "waterworks_irrigation",
     "tavern",
@@ -2758,7 +2791,7 @@
  "region2-0.83-y62-spring.json:Monastery": [
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:cdc198c7a662b6554e0ed24d",
+   "props": "sha256:1fc1428c6eaaf7243c63b9fe",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2774,6 +2807,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -2791,7 +2825,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:6b4bb04df70f7cf1b271a108",
+   "props": "sha256:0f1bb872752707d65a251565",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2807,6 +2841,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -2823,7 +2858,7 @@
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:0aa1a63bb2459c8a4292dd35",
+   "props": "sha256:d85c77a482be144cc7713ac2",
    "rules": [
     "well",
     "hospital",
@@ -2838,6 +2873,7 @@
     "unload_depot",
     "recreation",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "waterworks_irrigation",
     "tavern",
@@ -2858,7 +2894,7 @@
  "region2-0.83-y62-spring.json:War-hold": [
   {
    "notes": "sha256:0ac03eb3dcb1c14ce555d808",
-   "props": "sha256:18981f05118654eae9c660cf",
+   "props": "sha256:fa5b94318ba1553199454ddf",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2876,6 +2912,7 @@
     "recreation",
     "well",
     "farms",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -2893,7 +2930,7 @@
   },
   {
    "notes": "sha256:0ac03eb3dcb1c14ce555d808",
-   "props": "sha256:0df8003a2fd85f0fa0189623",
+   "props": "sha256:4e7df7262545a9e4ad20b319",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2911,6 +2948,7 @@
     "recreation",
     "well",
     "farms",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -2927,7 +2965,7 @@
   },
   {
    "notes": "sha256:7346e82a2cc7151df257458b",
-   "props": "sha256:5f7094417c3738ba4b229413",
+   "props": "sha256:d36955019c53b392b25a8d2f",
    "rules": [
     "well",
     "hospital",
@@ -2944,6 +2982,7 @@
     "gear_tools",
     "unload_depot",
     "recreation",
+    "mechanism_stock",
     "needs_meal",
     "waterworks_irrigation",
     "tavern",
@@ -2964,7 +3003,7 @@
  "region2-0.83-y62-spring.json:own": [
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:fa2caed5dd2ce4f6e641a265",
+   "props": "sha256:f519bd693f43675d466bb7bd",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2983,6 +3022,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -3000,7 +3040,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:85dc17fa0a3872873a589bd2",
+   "props": "sha256:33d41702acaee6b777067625",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -3019,6 +3059,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -3035,7 +3076,7 @@
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:0d8bb76155f806a569d6b14c",
+   "props": "sha256:f9689a43880a251ec24c6e06",
    "rules": [
     "well",
     "hospital",
@@ -3053,6 +3094,7 @@
     "unload_depot",
     "recreation",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "waterworks_irrigation",
     "tavern",

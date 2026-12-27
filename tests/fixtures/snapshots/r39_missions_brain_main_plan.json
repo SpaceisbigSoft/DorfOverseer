@@ -61,7 +61,7 @@
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "notes": "sha256:08e7fb1730262d432609c18d",
-   "props": "sha256:249e0fbec0c8718f83eb302a",
+   "props": "sha256:824fc9122d56dd71f366e795",
    "rules": [
     "build",
     "build",
@@ -91,6 +91,7 @@
     "burial_others",
     "squad_trim",
     "farms_containers",
+    "mechanism_stock",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",
@@ -102,7 +103,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:b922586496ca9af6af88d8b2",
-   "props": "sha256:9d467a700699df539083ab0b",
+   "props": "sha256:cfcdc7ce530b5890ce4ec30c",
    "rules": [
     "well",
     "build",
@@ -132,6 +133,7 @@
     "burial_others",
     "squad_trim",
     "farms_containers",
+    "mechanism_stock",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",
@@ -142,7 +144,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:f75ee3ef784559b3f5472ff8",
-   "props": "sha256:449e046f6f518c0f5135da17",
+   "props": "sha256:791b448c733d63509176b4e9",
    "rules": [
     "build",
     "build",
@@ -171,6 +173,7 @@
     "burial_others",
     "squad_trim",
     "farms_containers",
+    "mechanism_stock",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",
@@ -184,7 +187,7 @@
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "notes": "sha256:08e7fb1730262d432609c18d",
-   "props": "sha256:249e0fbec0c8718f83eb302a",
+   "props": "sha256:824fc9122d56dd71f366e795",
    "rules": [
     "build",
     "build",
@@ -214,6 +217,7 @@
     "burial_others",
     "squad_trim",
     "farms_containers",
+    "mechanism_stock",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",
@@ -225,7 +229,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:b922586496ca9af6af88d8b2",
-   "props": "sha256:9d467a700699df539083ab0b",
+   "props": "sha256:cfcdc7ce530b5890ce4ec30c",
    "rules": [
     "well",
     "build",
@@ -255,6 +259,7 @@
     "burial_others",
     "squad_trim",
     "farms_containers",
+    "mechanism_stock",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",
@@ -265,7 +270,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:f75ee3ef784559b3f5472ff8",
-   "props": "sha256:449e046f6f518c0f5135da17",
+   "props": "sha256:791b448c733d63509176b4e9",
    "rules": [
     "build",
     "build",
@@ -294,6 +299,7 @@
     "burial_others",
     "squad_trim",
     "farms_containers",
+    "mechanism_stock",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",
@@ -655,7 +661,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:fa2caed5dd2ce4f6e641a265",
+   "props": "sha256:f519bd693f43675d466bb7bd",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -674,6 +680,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -692,7 +699,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:85dc17fa0a3872873a589bd2",
+   "props": "sha256:33d41702acaee6b777067625",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -711,6 +718,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -728,7 +736,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:0d8bb76155f806a569d6b14c",
+   "props": "sha256:f9689a43880a251ec24c6e06",
    "rules": [
     "well",
     "hospital",
@@ -746,6 +754,7 @@
     "unload_depot",
     "recreation",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "waterworks_irrigation",
     "tavern",
@@ -767,7 +776,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:fa2caed5dd2ce4f6e641a265",
+   "props": "sha256:f519bd693f43675d466bb7bd",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -786,6 +795,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -804,7 +814,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:85dc17fa0a3872873a589bd2",
+   "props": "sha256:33d41702acaee6b777067625",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -823,6 +833,7 @@
     "well",
     "farms",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "tavern",
     "instruments",
@@ -840,7 +851,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:0d8bb76155f806a569d6b14c",
+   "props": "sha256:f9689a43880a251ec24c6e06",
    "rules": [
     "well",
     "hospital",
@@ -858,6 +869,7 @@
     "unload_depot",
     "recreation",
     "squad_trim",
+    "mechanism_stock",
     "needs_meal",
     "waterworks_irrigation",
     "tavern",
