@@ -8,6 +8,45 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-report'] = '0.
 
 local seg_cells, left_to_dig, depth_at = WATERWORKS_PART_LOCALS.seg_cells, WATERWORKS_PART_LOCALS.left_to_dig, WATERWORKS_PART_LOCALS.depth_at
 
+-- (0.118g) Which tile of `cells` on level z the game takes no digging on, and what is there: at, what, changed (the ground is no
+-- longer what the plan was made on: dug by somebody else, built on, wet). The ninth game's farm room was refused five times in 30
+-- days, and nothing said by which of its 26 tiles.
+function dig_refused_at(cells, z)
+    local first, what
+    for _, c in ipairs(cells) do
+        if c.z == z then
+            local t = T(c.x, c.y, c.z)
+            local rocky = c.text ~= 'h' and c.text ~= 'j'          -- (a stair down or a channel may begin on a floor)
+            local bad = not t and 'no tile' or t.liquid and 'liquid' or t.building and 'a building'
+                or rocky and t.shape ~= 'WALL' and ('no rock any more (%s)'):format(tostring(t.shape):lower()) or nil
+            if bad then return c, bad, true end
+            if not first then
+                local ok, yes = pcall(function() return reqscript('ai-builder').qf_try('dig', {{x = c.x, y = c.y, text = c.text}}, z, 0, 0, true, 1, true) end)
+                if ok and not yes then
+                    first, what = c, dig_guard_why(c.x, c.y, c.z)
+                    what = what or ('%s of %s%s%s%s refused'):format(tostring(t.shape):lower(), tostring(t.material):lower(), t.designated and ', marked' or '',
+                                                                     t.hidden and ', unseen' or '', job_on(c.x, c.y, c.z) and ', a job on it' or '')
+                end
+            end
+        end
+    end
+    return first, what, false
+end
+
+-- (0.118g) a plan nothing was dug of yet, its ground changed under it: forgotten, and planned anew at once
+function plan_afresh(st, id, p, at, what, kind, opts)
+    local ours = {}                     -- (the levels go from the lowest up: those under the refused one were marked by this very step)
+    for _, c in ipairs(p.dig) do if c.z < at.z then table.insert(ours, c) end end
+    undesignate(ours)
+    st.works[id] = nil
+    save_state(st)
+    local why = ('%s at x%d y%d, elevation %d'):format(what, at.x, at.y, ez(at.z))
+    log_line(('%s planned anew, its ground is not what it was: %s'):format(id, why))
+    local r = step(kind, opts)
+    r.afresh = why
+    return r
+end
+
 -- The report: each work's stage and what it waits for, and the refusals.
 function report()
     local st = load_state()
