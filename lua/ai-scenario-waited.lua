@@ -20,7 +20,8 @@
 --@ module = true
 
 UP_MIN, UP_MAX = 3, 8          -- levels over the ground (gates_tree_stair_fall is 3)
-TREES, TILES, SECONDS = 400, 6000, 2
+TREES, TILES, SECONDS = 2000, 60000, 3
+ROOMS = 6000                   -- tiles looked at for a door's place
 STAY, READ = 2 * 1200, 400
 OTHERS = 600
 ALONE = 20                     -- no danger so near the spot below
@@ -49,13 +50,25 @@ function GAME.trees()
     local out = {}
     for _, p in ipairs(df.global.world.plants.all) do
         local t = p.tree_info
-        if t and t.body_height > UP_MIN then
+        -- (0.118: by `subterranean`, a trunk stands under its own crown. The caverns' trees lie under the fort, so they came first
+        -- and used up every look: fort B has 292 of them, none of any use)
+        if t and t.body_height > UP_MIN and not dfhack.maps.getTileFlags(p.pos.x, p.pos.y, p.pos.z).subterranean then
             out[#out + 1] = {pos = {x = p.pos.x, y = p.pos.y, z = p.pos.z}, dx = t.dim_x // 2, dy = t.dim_y // 2, high = t.body_height}
         end
     end
     return out
 end
 function GAME.tile(x, y, z) return reqscript('ai-gates').tile(x, y, z) end
+function GAME.is_branch(x, y, z)
+    local s = try(GAME.shape, {x = x, y = y, z = z})
+    return s == 'BRANCH' or s == 'TRUNK_BRANCH'
+end
+-- a tuft of leaves made air
+function GAME.cut(x, y, z)
+    local b = dfhack.maps.getTileBlock(x, y, z)
+    b.tiletype[x % 16][y % 16] = df.tiletype.OpenSpace
+    dfhack.maps.enableBlockUpdates(b, true, true)
+end
 function GAME.stair() return reqscript('ai-tree-stair') end
 function GAME.perch(p, g) return reqscript('ai-feat-gates').perch(reqscript('ai-gates'), p, g) end
 function GAME.marked(p)
@@ -112,7 +125,11 @@ end
 SETTLED = 400
 UP_THERE = {BRANCH = true, TRUNK_BRANCH = true, TWIG = true, EMPTY = true, RAMP_TOP = true, STAIR_UP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
 
--- {x, y, z, up, foot}: a branch the AI's own stair could be built beside, the nearest tree to the fort first; or nil and why
+-- (0.118) the trees looked at by the asks before this one: a search cut short goes on where it stopped
+LOOKED = LOOKED or {}
+
+-- {x, y, z, up, foot, cut}: a branch the AI's own stair could be built beside, the nearest tree to the fort first; or nil and why.
+-- cut: where no branch has open air beside it, one that has only leaves there: the bench cuts them (the tufts, {x, y, z})
 function branch(T, ig)
     local folk, sx, sy = GAME.folk(), 0, 0
     for _, u in ipairs(folk) do sx, sy = sx + u.pos.x, sy + u.pos.y end
@@ -120,30 +137,61 @@ function branch(T, ig)
     local mid = {x = sx // #folk, y = sy // #folk}
     local trees, TS = GAME.trees(), GAME.stair()
     table.sort(trees, function(a, b) return dist(a.pos, mid) < dist(b.pos, mid) end)
-    local looks, till, G = 0, os.clock() + SECONDS, {tile = GAME.tile}
-    for i = 1, math.min(TREES, #trees) do
-        local t = trees[i]
+    local looks, seen, limbs, till = 0, 0, 0, os.clock() + SECONDS
+    local open, leafy = {tile = GAME.tile}, {}
+    function leafy.tile(x, y, z)
+        local t = GAME.tile(x, y, z)
+        return t and t.shape == 'TWIG' and {shape = 'EMPTY', material = 'AIR', depth = t.depth, occupied = t.occupied} or t
+    end
+    local spare
+    local function fits(G, p, g, t)
+        local s = TS.site(G, p, ig)
+        if not s or p.z - s.g < UP_MIN then return nil end
+        local perch = GAME.perch(p, g)
+        if not perch or perch.kind ~= 'tree' or (perch.up or 0) < UP_MIN then return nil end
+        p.up, p.foot = perch.up, t.pos
+        return s
+    end
+    local function tree(t)
         for z = t.pos.z + UP_MIN, t.pos.z + math.min(UP_MAX, t.high - 1) do
             for x = t.pos.x - t.dx, t.pos.x + t.dx do
                 for y = t.pos.y - t.dy, t.pos.y + t.dy do
                     looks = looks + 1
-                    if looks > TILES or os.clock() > till then return nil, ('no such branch among %d tiles of %d trees looked at'):format(looks, i) end
-                    local h = GAME.tile(x, y, z)
-                    if h and h.shape == 'BRANCH' and h.material == 'TREE' and GAME.stand({x = x, y = y, z = z}) then
+                    if looks > TILES or os.clock() > till then return nil, true end
+                    if GAME.is_branch(x, y, z) then
                         local p = {x = x, y = y, z = z}
-                        local g = T.group(p)
-                        local s = g and g ~= ig and TS.site(G, p, ig)
-                        local perch = s and GAME.perch(p, g)
-                        if s and z - s.g >= UP_MIN and perch and perch.kind == 'tree' and (perch.up or 0) >= UP_MIN then
-                            p.up, p.foot = perch.up, t.pos
-                            return p
+                        local h, g = GAME.tile(x, y, z), T.group(p)
+                        if h and h.material == 'TREE' and g and g ~= ig and GAME.stand(p) then
+                            limbs = limbs + 1
+                            if fits(open, p, g, t) then return p end
+                            local s = not spare and fits(leafy, p, g, t)
+                            if s then
+                                spare, p.cut = p, {}
+                                for zz = s.g + 1, z do
+                                    if GAME.tile(s.x, s.y, zz).shape == 'TWIG' then p.cut[#p.cut + 1] = {x = s.x, y = s.y, z = zz} end
+                                end
+                            end
                         end
                     end
                 end
             end
         end
     end
-    return nil, ('no branch %d levels up with open air beside it down to the fort\'s own ground, in %d trees'):format(UP_MIN, #trees)
+    local over
+    for i = 1, math.min(TREES, #trees) do
+        local t = trees[i]
+        if not LOOKED[key(t.pos)] then
+            local p
+            p, over = tree(t)
+            if p then return p end
+            if over then break end
+            seen, LOOKED[key(t.pos)] = seen + 1, true
+        end
+    end
+    if spare then LOOKED[key(spare.foot)] = nil return spare end      -- (found again when it is staged after a dry run)
+    if not over then LOOKED = {} end            -- (each was looked at: from the first again, a gate may stand open by then)
+    return nil, ('no branch %d levels up with open air or leaves alone beside it down to the fort\'s own ground: %d of %d trees looked at this time, %d branches one can stand on%s')
+        :format(UP_MIN, seen, #trees, limbs, over and ', the rest at the next ask' or '')
 end
 
 local function tree_up(_, dry, T)
@@ -157,10 +205,11 @@ local function tree_up(_, dry, T)
     if not u then return reject(no) end
     if dry then return {ok = true, dry_run = true, spot = p, up = p.up} end
     local home = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
+    for _, c in ipairs(p.cut or {}) do GAME.cut(c.x, c.y, c.z) end
     T.drop_job(u)
     if not try(GAME.put, u, p) or key(u.pos) ~= key(p) then return {ok = false, error = T.plain_name(u) .. ' could not be set on the branch'} end
     local TS = GAME.stair()
-    local run = GAME.begin('tree_up', {unit = u.id, x = p.x, y = p.y, z = p.z, up = p.up, stairs = 0, given_up = 0, moved = 0}, 25, function(run, s)
+    local run = GAME.begin('tree_up', {unit = u.id, x = p.x, y = p.y, z = p.z, up = p.up, cut = p.cut and #p.cut or nil, stairs = 0, given_up = 0, moved = 0}, 25, function(run, s)
         local t = GAME.now()
         if s.dead_at or s.down_at and t - s.down_at > SETTLED then return end      -- (the AI's own look comes every 100 ticks)
         local r = TS.report()
@@ -212,7 +261,7 @@ function door_spot(T, ig)
                     local p = {x = u.pos.x + dx, y = u.pos.y + dy, z = u.pos.z}
                     if not seen[key(p)] then
                         seen[key(p)], looks = true, looks + 1
-                        if looks > TILES then return nil end
+                        if looks > ROOMS then return nil end
                         if own(p.x, p.y, p.z) and T.outside(p) == false then
                             for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
                                 local a, ok = {-d[2], d[1]}, GAME.shape({x = p.x + d[1], y = p.y + d[2], z = p.z}) == 'WALL'
