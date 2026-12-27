@@ -57,6 +57,7 @@ CONFIG = {
     "muster_far_ticks": 1200,      # ...again this often, or after a quarter of it when his job or order changed
     "muster_lone_kill_teaches": False,   # one dwarf's finishing blow teaches that the beast is weak
 }
+ARMY = 10         # (0.118d) this many invaders are an army (_outdoor)
 RULES = {"squad_attack": "attack", "wild_hunt": "wild_hunt", "caravan_guard": "caravan_guard"}
 
 
@@ -186,6 +187,14 @@ def _outdoor(s: dict, ids: list, rows: dict, ins: set) -> bool:
     turned killer in the halls, has no mark of being inside in his row)."""
     from planner_inside_beast import beast_inside
     out = set(_nums(_d(s.get("muster")).get("outside")))
+    # (0.118d) of an army most: one of the fifty under a rock (their diggers) or a tree, and four squads left with no
+    # gathering at all (27 Dec, army 7: six dead 40 to 130 tiles out, 2 together at the first blow). None of them inside
+    # the fort; one who gets in ends the gathering (lua/ai-muster-march.lua)
+    army = [i for i in ids if i in rows and rows[i].get("invader") and not rows[i].get("great_danger")]
+    if len(army) >= ARMY and len(army) == len(ids) and not any(
+            i in ins or rows[i].get("in_fort") is True or beast_inside(s, rows[i])
+            or str(rows[i].get("layer") or "").startswith("Cavern") for i in ids):
+        return 2 * sum(1 for i in ids if i in out or rows[i].get("outside") is True) > len(ids)
     return bool(ids) and all(i in rows and (i in out or rows[i].get("outside") is True)
                              and i not in ins and not beast_inside(s, rows[i])
                              and not str(rows[i].get("layer") or "").startswith("Cavern") for i in ids)
