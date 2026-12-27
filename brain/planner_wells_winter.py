@@ -453,11 +453,11 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
     rules_ = rules_ or {}
     # (r2 h2) the winter cistern may be asked for: switched on, water works
     # allowed, none filling already, no recent refusal, no threat abroad
-    cistern_wait = ("one is being filled" if fills or (filling and not slow)
-                    else "one never filled, a second would not either" if _bucket_failed(memory, cfg, slow)
-                    else _winter_cistern_wait(s, memory, cfg)
+    cistern_wait = ("one is being filled" if fills or (filling and not slow) else _winter_cistern_wait(s, memory, cfg)
                     or ("" if rules_.get("water_works", True) else "water works are off in the Rules tab")
                     or ("enemies can reach the dwarves" if threat else ""))
+    if not cistern_wait and _bucket_failed(memory, cfg, slow):
+        cistern_wait = "one never filled, a second would not either"
     # (y2) a small fort (or one whose cavern nobody has found): the winter cistern first, before
     # any shaft into a cavern or a cistern with a tunnel and a floodgate: 4 tiles to dig, and
     # nothing has to come true together (soldiers, a lever, a hatch, 3 mechanisms)
