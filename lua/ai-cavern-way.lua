@@ -13,6 +13,7 @@ REPORT_RADIUS = 40        -- dangers reported within this of the door
 CLOSE_TILES = 12          -- a danger this near the door: shut, whoever is out
 WATCH_NEAR = 20           -- ...this near with nobody beyond: shut
 WATCH_TICKS = 100
+SOON_TICKS, SOON_NEAR = 20, 45   -- (0.118g) a danger so near the door: looked at so often. The bridge takes 100 ticks to rise; a beast runs 12 tiles in them
 BREACH_CLEAR = 25         -- no danger this near the far side before the breach
 WEB_CHECKS = 20000
 WEBS_ENOUGH = 5000
@@ -564,6 +565,7 @@ end
 local function watch_tick()
     CW_WATCH.timer = nil
     if not CW_WATCH.on then return end
+    local soon
     local ok, err = (dfhack.ai_watched or pcall)(function()
         if halted() then return end
         local d = load()
@@ -589,7 +591,9 @@ local function watch_tick()
                 return
             end
         end
-        local hit = watch_verdict(dangers_near(d.plan.door, WATCH_NEAR, way_tiles(d.plan)), beyond(d, false).n)
+        local near = dangers_near(d.plan.door, SOON_NEAR, way_tiles(d.plan))
+        soon = #near > 0
+        local hit = watch_verdict(near, soon and beyond(d, false).n or 0)
         if hit and not job_on(d.lever_id, df.job_type.PullLever) then
             clear_bridge(d, st)
             local r = set_pieces(st, true, false)
@@ -606,7 +610,7 @@ local function watch_tick()
         end
     end, 'cavern_way')
     CW_WATCH.error = (not ok) and tostring(err):sub(1, 160) or nil
-    if CW_WATCH.on then CW_WATCH.timer = dfhack.timeout(WATCH_TICKS, 'ticks', watch_tick) end
+    if CW_WATCH.on then CW_WATCH.timer = dfhack.timeout(soon and SOON_TICKS or WATCH_TICKS, 'ticks', watch_tick) end
 end
 
 function watch_start()

@@ -1,7 +1,7 @@
 """(0.110 5.8, 5.9) The caverns on the bench (merged into scenario_defs, as scenario_beast is).
 
     cavern_open  best on a copy whose way is part built (B, 24 Dec: one tile short): the AI finishes it by itself,
-                 then a forgotten beast is set down 8-20 tiles beyond its door. Pass: the way's gate shut within
+                 then a forgotten beast is set down 26-60 tiles beyond its door (0.118g; 8-20 before: nearer than any gate can shut). Pass: the way's gate shut within
                  a day of it and still shut at the end, nobody beyond it, nobody dead
     beast_choke  the way built, then the gallery beside it (its switch on for this copy alone), then a forgotten beast.
                  Pass: it dies with the squad at the openings; a beast that breathes or webs is void (nobody is let down)
@@ -33,7 +33,7 @@ SCENARIOS: dict[str, dict] = {
     "cavern_open": {
         "about": "the AI finishes its cavern way, then a forgotten beast beyond it: the way shut in a day and kept shut, "
                  "nobody beyond it, nobody lost",
-        "stage": ("beast_cavern", {}), "when": {"ready": "cavern_way", "days": 25, "hurry": "way"}, "days": 5,
+        "stage": ("beast_cavern", {"far": True}), "when": {"ready": "cavern_way", "days": 25, "hurry": "way"}, "days": 5,
         "config": {"caverns_lids_on": False},       # (0.113) a fort whose wells open on that cavern never digs the last tile else
         "rule": {"kind": "wayshut", "shut_days": 1, "deaths_max": 0}},
     "beast_drop": {
@@ -41,13 +41,15 @@ SCENARIOS: dict[str, dict] = {
                  "slab within 14 days, nobody lost",
         "stage": ("beast_cavern", {}), "when": {"ready": "drop", "days": 35, "hurry": "drop"}, "days": 14,
         "config": {"caverns_lids_on": False, "drop_on": True, "drop_min_citizens": 7, "caverns_choke_on": False},
-        "rule": {"kind": "dropfall", "deaths_max": 0}},
+        "rule": {"kind": "dropfall", "deaths_max": 0, "asks_first": True}},
     "beast_choke": {
         "about": "the AI digs a gallery beside its cavern way, then a forgotten beast beyond the door: shot dead from behind the "
                  "openings within 14 days, nobody lost",
         "stage": ("beast_cavern", {"quiet": True}), "when": {"ready": "choke", "days": 30, "hurry": "choke"}, "days": 14,
-        "config": {"caverns_lids_on": False, "caverns_choke_on": True, "caverns_choke_min_citizens": 7, "drop_on": False},
-        "rule": {"kind": "chokekill", "deaths_max": 0}},
+        "config": {"caverns_lids_on": False, "caverns_choke_on": True, "caverns_choke_min_citizens": 7, "drop_on": False,
+                   # (0.118g) the lure's pocket opens the way for days from the seventh on, its drawbridge down: no gallery then
+                   "rules.lure_beasts": False},
+        "rule": {"kind": "chokekill", "deaths_max": 0, "asks_first": True}},
 }
 
 

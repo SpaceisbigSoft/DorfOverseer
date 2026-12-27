@@ -21,6 +21,9 @@
 --   ends       of the enemies: {soldier, archer, trap, caged, citizen, other, unknown}; causes: DF's own words
 --   credit     (0.118) the same enemies by what of the defence had them: {trap, cage, bridge (crushed by one), post (shot by one of ours
 --              standing within the walls), else where they fell: gate (GATE_NEAR of a surface way in), inside, field}
+--   sent       (0.118g) squads with a kill order on one of the enemies, seen here and not at the bench's looks 300 ticks apart: {after, most}
+--   gates      {{id, after}}: when each way in was first read shut
+--   lost       the fort's own who died: {id, after, alarm = {x, y, z, out, job} where he was as the alarm went up, last = the same at the last look}
 --   counted    the ids of those ended so far: a siege gone on with after a load is not told them twice
 --@ module = true
 
@@ -103,6 +106,36 @@ local function shelter()
     end)
 end
 
+-- (0.118g) The ninth game: three died outside at beast_ambush, and nothing told where each was at the alarm, or whether he walked home.
+LOST_MAX = 12
+local function place_of(u, T, row)
+    local p = u.pos
+    row = row or {}
+    row.x, row.y, row.z, row.job = p.x, p.y, p.z, try(function() return df.job_type[u.job.current_job.job_type] end)
+    row.out = T.outside and T.outside(p) == true or nil
+    return row
+end
+local function watch_folk(r, here, up, t)
+    local seen = {}
+    for _, u in ipairs(here) do
+        seen[u.id] = true
+        local w = r.folk[u.id] or {}
+        r.folk[u.id] = w
+        w.last = place_of(u, r.tools, w.last)
+        if up and not r.alarm_told then w.alarm = place_of(u, r.tools) end
+    end
+    if up then r.alarm_told = true end
+    for id, w in pairs(r.folk) do
+        if not seen[id] then
+            local u = df.unit.find(id)
+            if u and dfhack.units.isDead(u) then
+                if #r.lost < LOST_MAX then table.insert(r.lost, {id = id, after = t - r.start, alarm = w.alarm, last = w.last}) end
+                r.folk[id] = nil
+            end
+        end
+    end
+end
+
 local function look(r)
     local t, U = now(), dfhack.units
     local dt = t - r.looked
@@ -164,6 +197,11 @@ local function look(r)
         end
         if folk_beside and not r.civilian then r.civilian = {after = t - r.start, soldiers = #near} end
     end
+    local ordered = r.tools.ordered and #foes > 0 and r.tools.ordered(type(r.ids) == 'function' and r.ids() or r.ids)
+    if ordered and #ordered > 0 then
+        r.sent = r.sent or {after = t - r.start, most = 0}
+        r.sent.most = math.max(r.sent.most, #ordered)
+    end
     if r.lone then r.alone, r.lone = r.alone + dt, nil end
     if nearest < 999 then r.nearest = math.min(r.nearest or 999, nearest) end
     local T = r.tools
@@ -173,10 +211,18 @@ local function look(r)
         for _, l in ipairs({men, folk}) do for _, u in ipairs(l) do if T.outside and T.outside(u.pos) == true then out = out + 1 end end end
         r.alarm = {after = t - r.start, outside = out}
     end
+    local here = {}
+    for _, l in ipairs({men, folk}) do for _, u in ipairs(l) do table.insert(here, u) end end
+    local okf, errf = pcall(watch_folk, r, here, up, t)
+    if not okf then r.error = tostring(errf):sub(1, 200) end
     local rows = T.entrances and T.entrances()
     if rows then
         local n, shut = 0, true
         for _, e in ipairs(rows) do
+            if e.shut == true and e.id and not r.gate_told[e.id] then
+                r.gate_told[e.id] = true
+                table.insert(r.gates, {id = e.id, after = t - r.start})
+            end
             if e.kind ~= 'cavern' then
                 n = n + 1
                 shut = shut and e.shut == true
@@ -203,7 +249,7 @@ end
 
 function begin(ids, tools)
     local r = {ids = ids, tools = tools or {}, start = now(), looked = now(), done = {}, caged = {}, ends = {}, causes = {}, credit = {}, counted = {},
-               most = 0, alone = 0, shut = 0, opened = 0}
+               most = 0, alone = 0, shut = 0, opened = 0, folk = {}, lost = {}, gates = {}, gate_told = {}}
     H = r
     local function beat()
         if H ~= r or dfhack.isMapLoaded() ~= true then return end
@@ -225,7 +271,7 @@ function facts()
     local r = H
     if not r or r.start > now() then return nil end
     return {ticks = now() - r.start, nearest = r.nearest, alarm = r.alarm, contact = r.contact, civilian = r.civilian, most = r.most,
-            alone = r.alone, shut = r.shut, opened = r.opened, refuge = r.refuge, ends = r.ends, causes = r.causes, credit = r.credit, counted = r.counted,
+            alone = r.alone, shut = r.shut, opened = r.opened, refuge = r.refuge, ends = r.ends, causes = r.causes, credit = r.credit, counted = r.counted, sent = r.sent, lost = #r.lost > 0 and r.lost or nil, gates = #r.gates > 0 and r.gates or nil,
             errors = r.errors, error = r.error}
 end
 

@@ -42,7 +42,7 @@ SCENARIOS: dict[str, dict] = {
                  "within ten days, two dead at most",
         "stage": ("beast_surface", {"near": "bait"}), "when": {"ready": "bait", "days": 60, "hurry": "bait"}, "days": 10,
         "config": {"bait_on": True, "bait_min_citizens": 7, "ambush_on": False, **STAY_IN},
-        "rule": {"kind": "bait", "deaths_max": 2}},
+        "rule": {"kind": "bait", "deaths_max": 2, "asks_first": True}},
     "beast_inside": {
         "about": "a forgotten beast whose breath kills set down in a room of the fort: a squad at a time at it, the civilians "
                  "away from it; dead within four days, fifteen lost at most",
@@ -54,7 +54,7 @@ SCENARIOS: dict[str, dict] = {
                  "slab within ten days, two dead at most",
         "stage": ("beast_surface", {"near": "ambush"}), "when": {"ready": "ambush", "days": 60, "hurry": "ambush"}, "days": 10,
         "config": {"ambush_on": True, "ambush_min_citizens": 7, "bait_on": False, **STAY_IN},
-        "rule": {"kind": "rockfall", "deaths_max": 2}},
+        "rule": {"kind": "rockfall", "deaths_max": 2, "asks_first": True}},
 }
 
 
@@ -117,6 +117,9 @@ def note(tr, f: dict, t: int) -> None:
 def _note_waves(tr, f: dict) -> None:
     """(0.118) Squads with a kill order on the beast, by the game's own orders (the facts name the beast once a squad)."""
     n = sum(1 for i in _list(f.get("ordered")) if i in tr.staged)
+    sent = f.get("how") if isinstance(f.get("how"), dict) else {}
+    sent = sent.get("sent") if isinstance(sent.get("sent"), dict) else {}
+    n = max(n, int(sent.get("most") or 0))              # (0.118g) looked at every 10 ticks in the game: a squad sent and done between two looks here
     got = getattr(tr, "waves", None)
     if got is None:
         got = tr.waves = {"at": None, "most": 0}

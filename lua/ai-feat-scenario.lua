@@ -633,6 +633,9 @@ local function far_below(u, ig)
     end) == 'cavern'
 end
 
+-- (0.118g) a.far: past the 12 and 20 tiles the way's watcher shuts at, as one from the map's edge comes. The ninth game: set down 9 tiles from
+-- the open door it was on the stair before any drawbridge (100 ticks) could rise
+FAR_MIN, FAR_MAX = 26, 60
 local function beast_cavern(a, dry)
     local BI = reqscript('ai-beast-invite')
     local ig, beside = interior_group(), {}
@@ -648,7 +651,7 @@ local function beast_cavern(a, dry)
     end
     if not race then return reject('no such FORGOTTEN_BEAST in this world\'s raws') end
     local pos, why
-    if a.inside then pos, why = inside_spot() else pos, why = BI.spot(reqscript('ai-spawn').standable) end
+    if a.inside then pos, why = inside_spot() else pos, why = BI.spot(reqscript('ai-spawn').standable, a.far and FAR_MIN or nil, a.far and FAR_MAX or nil) end
     if not pos then return reject(why) end
     if not a.inside and not (ig and ig > 0) then return reject('the fort\'s own walk area could not be read: whether the beast can get in would never be known') end
     local names = {}
@@ -960,7 +963,7 @@ end
 -- (0.110) six more dangers, and what a long game needs between two (lua/ai-scenario-dangers.lua)
 TOOLS = {danger_about = danger_about, plain_name = plain_name, interior_group = interior_group, outside = outside, group = group,
          were_cursed = were_cursed, edge_place = edge_place, read_back = read_back, surface_spot = surface_spot, drop_job = drop_job,
-         gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, hold_shut = hold_shut, hold_result = hold_result, may_go_out = may_go_out, kept_now = kept_now, holding = holding, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on}
+         gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, hold_shut = hold_shut, hold_result = hold_result, may_go_out = may_go_out, kept_now = kept_now, holding = holding, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on, ordered = ordered}
 for _, op in ipairs({'vampire', 'walking_dead', 'surface_fire', 'thief', 'patient', 'bodies', 'tidy', 'save', 'gates'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-dangers').stage(op, a, dry, TOOLS) end
 end
