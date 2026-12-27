@@ -1,5 +1,5 @@
 """(0.118g flow) The ninth game: the pump stack's one pull stood 21 days (day 38 to 60, "no dwarf has taken it", taken off and
-queued afresh 7 times), the forge hall's link 7 days and its proof pull 7. A gate's pull goes before other work since 0.109;
+queued afresh 6 times), the forge hall's link 7 days and its proof pull about 6. A gate's pull goes before other work since 0.109;
 a big work's lever did not.
 
     python tests/test_118g_flow_levers.py
