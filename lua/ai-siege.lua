@@ -130,9 +130,16 @@ end
 function survey(e, inside, T, engines)
     local R = POST_RADIUS
     local z = e.z
+    -- (0.118) the tunnel before a gate moved in is on the inside's map, and outside: a wall dug out beside it led round the gate
+    local porches = {e.porch}
+    pcall(function() for _, o in ipairs(gates().GATES.entrances) do if o.porch then table.insert(porches, o.porch) end end end)
+    local function within(k)
+        for _, p in ipairs(porches) do if p[k] then return false end end
+        return inside[k] == true
+    end
     local function is_in(x, y)
         local t = T(x, y, z)
-        return t and inside[gkey(x, y, z)] == true and t.walk and not t.outside and not t.liquid or false
+        return t and within(gkey(x, y, z)) and t.walk and not t.outside and not t.liquid or false
     end
     local function is_free_in(x, y)
         local t = T(x, y, z)
@@ -140,7 +147,7 @@ function survey(e, inside, T, engines)
     end
     local function is_out(x, y)
         local t = T(x, y, z)
-        return t and inside[gkey(x, y, z)] ~= true and t.walk and not t.liquid or false
+        return t and not within(gkey(x, y, z)) and t.walk and not t.liquid or false
     end
     -- (fix3) never an aquifer's wall: a fortification carved in it, or the
     -- inner tile of a thick one dug out, lets the water in
