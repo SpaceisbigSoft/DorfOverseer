@@ -33,6 +33,10 @@ CISTERN_MIN_SURFACE_WATER = 100
 -- 7/7, 20-24 tiles off, refused as too small in three of seven; it holds 595 sevenths, a room takes 175. It is let in once and shut in.
 CISTERN_POOL = false
 CISTERN_POOL_MEAN = 4.3          -- every tile then 4 or 5 deep: a well draws from 3
+-- (0.118h) Down a shaft the water falls into the room and does not stand level with its pool: the room fills though the
+-- pool is shallower than that. The Merchant city of 27 Dec: 59 tiles at 7/7 (413) two levels over the fort's halls, too
+-- small by the rule of one level for any way of more than 12 tiles. So deep is left lying in pool and tunnel (a guess, on the safe side).
+CISTERN_POOL_LEFT = 3
 CISTERN_SURFACE_PENALTY = 60
 CISTERN_DRY_DAYS = 28            -- the source dry this long while filling: the cistern is retired
 CISTERN_LEVEL_MIN = 4        -- (0.104.119) this deep and not rising for CISTERN_LEVEL_DAYS: full enough
@@ -98,14 +102,19 @@ local function water_extent(x, y, z, cap, each)
     return #queue
 end
 
--- (0.118) A pool under CISTERN_MIN_SURFACE_WATER that still fills a cistern: see CISTERN_POOL. n: the room's, tunnel's
--- and shaft's tiles. Ice counts for nothing (it is no liquid).
-function cistern_pool_fills(x, y, z, n)
+-- (0.118) A pool under CISTERN_MIN_SURFACE_WATER that still fills a cistern: see CISTERN_POOL. room, way: the tiles of
+-- the room and the tunnel; rise: the levels the pool stands over the room (0: on its own). Ice counts for nothing (it is
+-- no liquid). Second answer: the sum in words, for the refusal.
+function cistern_pool_fills(x, y, z, room, way, rise)
     if not CISTERN_POOL then return false end
     local units = 0
     local ext = water_extent(x, y, z, CISTERN_MIN_SURFACE_WATER, function(t) units = units + (tonumber(t.depth) or 0) end)
     -- (grown past the least since: big enough, and not read to its end)
-    return ext >= CISTERN_MIN_SURFACE_WATER or units >= (ext + n) * CISTERN_POOL_MEAN
+    if ext >= CISTERN_MIN_SURFACE_WATER then return true end
+    local need = (ext + room + way) * CISTERN_POOL_MEAN
+    if rise > 0 then need = (ext + way) * CISTERN_POOL_LEFT + room * CISTERN_POOL_MEAN + (rise + 1) * 7 end
+    return units >= need, ('%d tiles hold %d sevenths, %d are needed with a way of %d tiles, %d levels down')
+        :format(ext, units, math.ceil(need), way, rise)
 end
 
 -- (0.100, review) Is this water safe to let into a cistern under the fort?
@@ -596,6 +605,12 @@ function plan_cistern(first, last, opts)
     -- the box and its levels stay those of the search's first call (the dwarves move)
     if rs and rs.area then rs.area.groups = area.groups; area = rs.area elseif rs then rs.area = area end
     local best, best_score, why, cut = nil, nil, nil, false
+    local pool_words          -- (0.118h) the sum of the last small pool refused
+    local function pool_fills(tun, zs, rise)
+        local ok
+        ok, pool_words = cistern_pool_fills(tun.water.x, tun.water.y, zs, (2 * CISTERN_HALF + 1) ^ 2, #tun.path, rise)
+        return ok
+    end
     local considered = {}
     local nearest_water        -- (0.105.3) the nearest still water to any fort floor looked at
     -- (0.105.3) the wider box costs time: only the levels the last survey
@@ -762,9 +777,8 @@ function plan_cistern(first, last, opts)
                                     -- (gone)
                                 elseif ext < CISTERN_MIN_WATER then
                                     why = 'the still water reachable is only a puddle'
-                                elseif w.outside and not o.river and ext < CISTERN_MIN_SURFACE_WATER
-                                        and not cistern_pool_fills(tun.water.x, tun.water.y, zs, (2 * CISTERN_HALF + 1) ^ 2 + #tun.path + o.rise) then
-                                    why = 'the surface water reachable is too small (it dries up and freezes)'
+                                elseif w.outside and not o.river and ext < CISTERN_MIN_SURFACE_WATER and not pool_fills(tun, zs, o.rise) then
+                                    why = 'the surface water reachable is too small (it dries up and freezes)' .. (pool_words and ': ' .. pool_words or '')
                                 elseif not o.river and G.once('river', tun.water.x, tun.water.y, zs, body_has_river) then
                                     why = 'that water joins a river or brook (it can be under pressure)'
                                 else
@@ -871,7 +885,7 @@ function cistern_plan_valid(p)
     local zi = tonumber(p.intake_z) or z
     -- (0.118) a small pool lower than it was planned at, or no longer asked for
     if p.source == 'surface pool' and (tonumber(p.extent) or math.huge) < CISTERN_MIN_SURFACE_WATER
-            and not cistern_pool_fills(p.water.x, p.water.y, zi, (c.x2 - c.x1 + 1) * (c.y2 - c.y1 + 1) + #p.tunnel_path + (zi - z)) then
+            and not cistern_pool_fills(p.water.x, p.water.y, zi, (c.x2 - c.x1 + 1) * (c.y2 - c.y1 + 1), #p.tunnel_path, zi - z) then
         return false, 'its pool no longer holds enough to fill it'
     end
     for x = c.x1 - 1, c.x2 + 1 do for y = c.y1 - 1, c.y2 + 1 do

@@ -237,7 +237,7 @@ def _():
               W.set(x, y, 81, {shape = 'FLOOR', material = 'POOL', liquid = true, depth = 7, outside = true, stagnant = true})
               W.set(x, y, 82, {shape = 'EMPTY', material = 'AIR', outside = true})
             end end""", P.T.BW)
-        ok = P.T.B.cistern_pool_fills(p.water.x, p.water.y, p.intake_z or p.cistern.z, 60)
+        ok = P.T.B.cistern_pool_fills(p.water.x, p.water.y, p.intake_z or p.cistern.z, 25, 34, 1)
         assert ok is True
     finally:
         P.T.B.CISTERN_POOL = False
