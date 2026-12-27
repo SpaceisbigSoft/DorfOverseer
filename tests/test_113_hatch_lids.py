@@ -255,7 +255,7 @@ def _():
     w.where(p.x, p.y, 19)
     w.look(5000)
     s = w.look(3400)
-    assert s.control_at is None and judged(w, "hatch_grate", True, 7)[0] == "pass"
+    assert s.control_at is None and judged(w, "hatch_grate", True, 7)[0] == "void"            # (0.118: never opened, nor its target by DF's word)
     w, r = scene("grate")
     w.where(p.x, p.y, 14)
     w.look(8400)

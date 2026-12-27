@@ -79,7 +79,7 @@ def _():
     w.where(p.x, p.y, 19)
     w.look(5000)
     w.look(3400)
-    assert HL.judged(w, "hatch_grate", True, 7)[0] == "pass"
+    assert HL.judged(w, "hatch_grate", True, 7)[0] == "void"      # (0.118: standing under it is no wish to come up)
     w.run.scene.put = 1
     assert HL.judged(w, "hatch_grate", True, 7)[0] == "void"
     w.run.scene.aimed_at = 3000
