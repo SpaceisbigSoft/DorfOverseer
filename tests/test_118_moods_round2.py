@@ -237,8 +237,11 @@ def _():
     TG.look(w, 2)
     assert TG.guard(w).shut
     w.W.missing = lacks(2)
-    TG.look(w, 6)
-    assert not TG.guard(w).shut
+    shut = []
+    for _ in range(6):
+        TG.look(w)
+        shut.append(bool(TG.guard(w).shut))
+    assert False in shut, shut          # (118m: shut again at a later count when it still lies out of his reach)
 
 
 @test("Codex 3: silk put by with a danger near stays put by when a mood wants it; let go once the danger is gone, or when switched off")
