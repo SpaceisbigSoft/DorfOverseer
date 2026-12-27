@@ -80,5 +80,18 @@ def _():
     assert look([{"unit_id": 17275, "craft": False, "mood": "Melancholy"}], 4, book, 11 * DAY)[0]["failed"]
 
 
+@test("two caravans at the depot: each deal is written down to the one it was made with")
+def _():
+    import planner_trade_more as M
+    m = SimpleNamespace(ext={}, culture=None)
+    rows = [{"civ": "The Moral Wire", "state": "AtDepot", "id": 300}, {"civ": "The Stockade of Heat", "state": "AtDepot", "id": 286}]
+    s = {"date": {"year": 251, "tick": 220000}, "trade": {"caravans": rows, "at_depot": 55, "trader": {"at_depot": True}}}
+    M.note(s, m, PLANNER_CONFIG)
+    for civ, bought in ((286, 813), (300, 104)):
+        M.record({"type": "trade_deal", "civ": civ}, {"ok": True, "traded": True, "civ": civ, "buy_value": bought, "give_value": bought}, m, 0)
+    M.note(dict(s, trade={"caravans": []}), m, PLANNER_CONFIG)
+    assert {r["civ"]: r["bought"] for r in M.journal(s, m)} == {"The Moral Wire": 104, "The Stockade of Heat": 813}
+
+
 if __name__ == "__main__":
     finish()
