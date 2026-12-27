@@ -48,7 +48,7 @@ def _():
         asked.append(1)
         raise ValueError("enough")
     alarm = Proposal("threat_alert", {"type": "civ_alert", "on": True}, "enemies", 0)
-    gates = Proposal("close_gates", {"type": "close_threatened_gates"}, "enemies at the gate", 0)
+    gates = Proposal("gates", {"type": "close_threatened_gates"}, "enemies at the gate", 0)
     assert {alarm.rule, gates.rule} <= set(CW.OC.EMERGENCY)
     g = CW.RP.Game(CW.RP.base(mode="autopilot"))
     CW.OC.REVIEW_WAITED.clear()
@@ -63,11 +63,11 @@ def _():
 @test("an odd answer to danger (a squad id that is no id) stops neither the limits nor the other answers")
 def _():
     odd = Proposal("threat_alert", {"type": "squad_orders", "squad_ids": [{"x": 1}], "squad_id": {"x": 1}, "kill": [4]}, "odd", 0)
-    alarm = Proposal("close_gates", {"type": "close_threatened_gates"}, "enemies", 0)
-    assert [p.rule for p in urgent_alone([odd, alarm])] == ["close_gates"]
+    alarm = Proposal("gates", {"type": "close_threatened_gates"}, "enemies", 0)
+    assert [p.rule for p in urgent_alone([odd, alarm])] == ["gates"]
     s = CW.quiet()
     allowed, held = CW.PS.select([odd, alarm], s, Memory(), dict(CFG))
-    assert "close_gates" in [p.rule for p in allowed], (allowed, held)
+    assert "gates" in [p.rule for p in allowed], (allowed, held)
 
 
 def _barren(day, m, errors=None, others=(), **society):
@@ -153,7 +153,7 @@ def _():
     def went(was, now):
         return _depot_step({}, {"inner_depot": {"step": now}}, {}, {"ok": True, "step": was})
     assert went("open", "scan") is True and went("door", "done") is True
-    assert went("open", "door") is False and went("scan", "raise") is False and went("open", "open") is False
+    assert went("open", "door") is False and went("lower", "passage") is False and went("scan", "raise") is None and went("open", "open") is False
     assert went("open", "none") is None and went("open", "something new") is None
 
 
