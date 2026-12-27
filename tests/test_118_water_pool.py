@@ -1,6 +1,6 @@
 """(0.118 water) The first winter's cistern let full from a small surface pool (water_pool_cistern_on, on trial), and no
 second bucket cistern (water_bucket_once_on). Seven new forts of 26 Dec 2026: none of ten bucket cisterns stayed over 3/7,
-beside a pool of 85 tiles, all 7/7, refused as "too small (it dries up and freezes)".
+beside a pool of 85 tiles, all 7/7, refused in three of the seven as "too small (it dries up and freezes)".
     python tests/test_118_water_pool.py"""
 import sys
 from pathlib import Path
