@@ -963,7 +963,7 @@ end
 -- (0.110) six more dangers, and what a long game needs between two (lua/ai-scenario-dangers.lua)
 TOOLS = {danger_about = danger_about, plain_name = plain_name, interior_group = interior_group, outside = outside, group = group,
          were_cursed = were_cursed, edge_place = edge_place, read_back = read_back, surface_spot = surface_spot, drop_job = drop_job,
-         gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, hold_shut = hold_shut, hold_result = hold_result, may_go_out = may_go_out, kept_now = kept_now, holding = holding, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on}
+         gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, hold_shut = hold_shut, hold_result = hold_result, may_go_out = may_go_out, kept_now = kept_now, holding = holding, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on, ordered = ordered}
 for _, op in ipairs({'vampire', 'walking_dead', 'surface_fire', 'thief', 'patient', 'bodies', 'tidy', 'save', 'gates'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-dangers').stage(op, a, dry, TOOLS) end
 end

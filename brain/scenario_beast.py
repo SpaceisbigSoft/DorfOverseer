@@ -91,6 +91,9 @@ def note(tr, f: dict, t: int) -> None:
 def _note_waves(tr, f: dict) -> None:
     """(0.118) Squads with a kill order on the beast, by the game's own orders (the facts name the beast once a squad)."""
     n = sum(1 for i in _list(f.get("ordered")) if i in tr.staged)
+    sent = f.get("how") if isinstance(f.get("how"), dict) else {}
+    sent = sent.get("sent") if isinstance(sent.get("sent"), dict) else {}
+    n = max(n, int(sent.get("most") or 0))              # (0.118g) looked at every 10 ticks in the game: a squad sent and done between two looks here
     got = getattr(tr, "waves", None)
     if got is None:
         got = tr.waves = {"at": None, "most": 0}
