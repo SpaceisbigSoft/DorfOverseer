@@ -17,11 +17,11 @@ import dfhack  # noqa: E402
 import scenario_bench as SB  # noqa: E402
 
 
-@test("(lua) a grate the beast stood under for 800 ticks by itself, then set there by the scene: a pass; never there but by the scene: void")
+@test("(lua) a grate the beast stood under for 800 ticks by itself, then set there by the scene, or never but by the scene: void both; its target by DF's word: a pass")
 def _():
     need_lua()
     H = borrow("test_113_hatch_lids")
-    for alone, want in ((800, "pass"), (0, "void")):
+    for alone in (800, 0):
         w, r = H["scene"]("grate")
         p = r.cover_at
         w.game.put = lambda *_a: True
@@ -38,7 +38,9 @@ def _():
         s = w.run.scene
         assert s.put and s.under >= 600 and s.aimed_at is None and s.by_itself == alone, dict(s)
         got = H["judged"](w, "hatch_grate", True, 7)
-        assert got[0] == want, (alone, got)
+        assert got[0] == "void", (alone, got)            # (0.118: the eighth game's stood four days under one it did not want through)
+        s.aimed_at = 3000
+        assert H["judged"](w, "hatch_grate", True, 7)[0] == "pass"
 
 
 @test("the slot's game can't be read while another closes: looked at again; never readable: void as before; running: void at once")

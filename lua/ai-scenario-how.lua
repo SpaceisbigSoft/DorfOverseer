@@ -79,7 +79,9 @@ function credit(u, how, cause, killer, G)
     local GT = G and G.GATES
     local inside = type(GT) == 'table' and GT.scanned and GT.inside or nil
     if not inside then return 'not_read' end
-    if how == 'archer' and killer and inside[G.key(killer.pos.x, killer.pos.y, killer.pos.z)] then return 'post' end
+    -- (an archer may strike one down beside him, too: no shot from a post, unless the other lay outside: a bolt's wound bleeds)
+    if how == 'archer' and killer and inside[G.key(killer.pos.x, killer.pos.y, killer.pos.z)]
+            and (cause == 'SHOT' or not inside[G.key(u.pos.x, u.pos.y, u.pos.z)]) then return 'post' end
     for _, e in ipairs(GT.entrances or {}) do
         if e.kind ~= 'cavern' and e.x and math.abs(e.z - u.pos.z) <= GATE_LEVELS
                 and math.max(math.abs(e.x - u.pos.x), math.abs(e.y - u.pos.y)) <= GATE_NEAR then return 'gate' end

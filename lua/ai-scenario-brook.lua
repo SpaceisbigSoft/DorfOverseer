@@ -105,6 +105,9 @@ function digs(p)
     return out
 end
 
+-- which plan it is: another one in its place is not the brook's
+local function same(p) return ('%s %d,%d,%d'):format(tostring(p.source), p.well.x, p.well.y, p.well.z) end
+
 local function ask(run, s, t)
     run.asks = (run.asks or 0) + 1
     if run.asks > ASKS_MAX then s.none = s.none or ('no answer in %d askings: %s'):format(ASKS_MAX, tostring(s.why)) return end
@@ -124,7 +127,7 @@ local function ask(run, s, t)
     if d and d.plan then
         s.source, s.rise, s.tunnel = d.plan.source, d.plan.rise, d.plan.tunnel
         if s.source ~= 'brook' then s.none = 'the cistern was begun from another water: ' .. tostring(s.source) return end
-        s.phase, s.begun_at = 'build', t
+        s.phase, s.begun_at, run.plan = 'build', t, same(d.plan)
     elseif not r.ok then
         s.why = tostring(r.error):sub(1, 200)
         if not (r.waiting or r.searching) then s.none = 'its first step was refused: ' .. s.why end
@@ -140,8 +143,7 @@ function look(run, s)
     if s.none or s.gone_at then return end
     if s.phase ~= 'build' then return ask(run, s, t) end
     local d = GAME.data()
-    if not d or not d.plan or d.plan.well.x ~= run.well_x and run.well_x then s.gone_at = t return end
-    run.well_x = d.plan.well.x
+    if not d or not d.plan or same(d.plan) ~= run.plan then s.gone_at = t return end
     local st = GAME.status()
     if s.stage ~= st.stage then s.stage = st.stage; s.stages[st.stage] = s.stages[st.stage] or t end
     s.depth, s.gate, s.most = st.depth, st.gate, math.max(s.most or 0, st.depth or 0)

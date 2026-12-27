@@ -99,8 +99,8 @@ def _lid(tr, rule, final):
         return "void", [f"{what} held, but the beast did not come up once it was unlocked either: it may never have wanted to ({words})"]
     if loose > LOOSE_MAX:
         return "void", [f"{what} was not shut for {loose} ticks of the test: {words}"]
-    if s.get("put") and not is_int(s.get("aimed_at")) and (s.get("by_itself") or 0) < UNDER_MIN:      # (it stood there because the scene set it there)
-        return "void", [f"{what} held, but nothing shows that the beast wanted up: {words}"]
+    if not is_int(s.get("aimed_at")):           # (0.118: never opened, and a beast that only stands under it may not want up: the eighth game's)
+        return "void", [f"{what} held, but it could not be opened and nothing shows that the beast wanted up: {words}"]
     return "pass", [f"{what} held {tr.day():.0f} days against {who} (it could not be opened to ask whether it wants up): {words}"]
 
 

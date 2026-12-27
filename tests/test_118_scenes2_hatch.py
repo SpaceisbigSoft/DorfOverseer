@@ -84,7 +84,7 @@ def _():
     assert H["judged"](w, "hatch_grate", False, 2.1)[0] == "fail" and not st["asks"]
 
 
-@test("(lua) a hatch the game's own way does not move is opened by its flag at the third asking, 200 ticks apart; one that can't be opened: as before")
+@test("(lua) a hatch the game's own way does not move is opened by its flag at the third asking, 200 ticks apart; one that can't be opened: void")
 def _():
     need_lua()
     H, w, p, st = staged("hatch", sticks=True)
@@ -92,7 +92,7 @@ def _():
     assert s.opened_at == 6000 + 400 and st["asks"] == 3, (dict(s), st)
     H, w, p, st = staged("grate", moves=False)
     s = play(w, p, 7 * 1200)
-    assert not s.opened_at and not s.control_at and H["judged"](w, "hatch_grate", True, 7)[0] == "pass"      # (it stood there by itself)
+    assert not s.opened_at and not s.control_at and H["judged"](w, "hatch_grate", True, 7)[0] == "void"      # (it stood there by itself, as the eighth game's did)
 
 
 if __name__ == "__main__":

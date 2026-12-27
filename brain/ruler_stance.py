@@ -149,20 +149,20 @@ def _arm(s, people, cfg=CONFIG) -> list:
     if best and fuel >= FUEL_KEPT + 4 and _snum(_d(_d(s.get("buildings")).get("furnaces")).get("Smelter")):
         out.append(("smelt_ore", 4, "iron for the armoury", f"INORGANIC:{best}"))
     if _on2(cfg):
-        out += _arm_poor(s, g, bars, ores, archers, fuel)
+        out += _arm_poor(s, g, bars, ores, archers, fuel, clad)
     if _snum(stock.get("leather_free", stock.get("leather"))) >= 8 and _shops(s, "Leatherworks"):
         out += [("leather_quiver", 2, "quivers"), ("leather_waterskin", 2, "flasks for the march")]
     return out
 
 
-def _arm_poor(s, g, bars, ores, archers, fuel) -> list:
+def _arm_poor(s, g, bars, ores, archers, fuel, clad) -> list:
     """(0.118) Where the iron goes to the soldiers and the fort's own bolts are on order, a season of arms asked nothing in 12 of
     26 grown reports. There lie: copper ore nobody smelts (54 to 86), and one or two free mechanisms for traps and levers."""
     out, stock = [], _d(s.get("stocks"))
     low = archers and _told(g.get("bolts")) and g["bolts"] < 60 * archers
     copper = bars.get("COPPER", 0)                                  # (the bridge lists only the metals there are)
     if low and _told(copper) and fuel >= FUEL_KEPT and "bars" in g:
-        if copper >= 4 and _snum(g.get("forges")):
+        if clad and copper >= 4 and _snum(g.get("forges")):         # (bars are the soldiers' own arms first)
             out.append(("metal_bolts", 2, "copper bolts for the crossbows", "INORGANIC:COPPER"))
         ore = max((k for k, v in ores.items() if "COPPER" in _l(_d(v).get("metals")) and _snum(_d(v).get("n")) >= 12),
                   key=lambda k: _snum(ores[k]["n"]), default=None)

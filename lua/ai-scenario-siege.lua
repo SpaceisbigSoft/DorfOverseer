@@ -459,7 +459,7 @@ local function look(run)
             end
             if dfhack.units.isActive(u) and not dfhack.units.isDead(u) and not u.flags1.caged and not u.flags1.chained then
                 table.insert(ids, u.id)
-                shown = shown or try(dfhack.units.isHidden, u) ~= true
+                shown = shown or live[u.invasion_id].flags.siege and try(dfhack.units.isHidden, u) ~= true
                 local okw, way = pcall(function() return reqscript('ai-siege-way').between(u.pos.x, u.pos.y, u.pos.z) end)      -- (0.114)
                 if inside and inside[G.key(u.pos.x, u.pos.y, u.pos.z)] and not (okw and way) then
                     table.insert(within, u.id)
@@ -475,7 +475,11 @@ local function look(run)
     if #ids > 0 then
         run.arrived, run.last_seen = run.arrived or t, t
         -- (0.118) of ambushers nobody has found yet the fort can't know: its alarm is wanted from here on
-        if shown then run.shown_at = run.shown_at or t end
+        -- (a siege's own: a raid before it starts no clock, and an alarm that was over by then answers nothing)
+        if shown and not run.shown_at then
+            run.shown_at = t
+            if run.tools.alarm_on and run.tools.alarm_on() ~= true then run.alarm_at = nil end
+        end
         if run.sieges > 0 then run.siege_at = run.siege_at or t end
         if not run.alarm_at and run.tools.alarm_on and run.tools.alarm_on() == true then run.alarm_at = t end
         run.state = 'here'
