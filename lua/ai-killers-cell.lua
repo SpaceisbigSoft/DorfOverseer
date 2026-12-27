@@ -298,7 +298,7 @@ local function behind_rock(uid, u, d, t, dry, out)
         out.no_wall = tostring(ok and why or key):sub(1, 120)
         return false
     end
-    if c then free(uid, c, u, false) end
+    if c then free(uid, c, u, false) end                     -- (he stands behind his wall by now: a lock left keeps nobody in)
     d.cells[uid] = {zone = key, kind = 'vault', tick = t, doors = {}, locked = true}
     pcall(keep_apart, u, nil, false)
     table.insert(out.locked, name_of(u))
@@ -363,8 +363,7 @@ local function no_cell(uid, u, d, t, dry, out)
     end
     d.tried[uid] = type(d.tried[uid]) == 'table' and d.tried[uid] or {}
     d.tried[uid][tostring(c.zone)] = t
-    free(uid, c, u, false)
-    d.cells[uid] = nil
+    if free(uid, c, u, false) ~= false then d.cells[uid] = nil end
 end
 
 -- --- the cell action ---------------------------------------------------------
@@ -397,8 +396,7 @@ function cell(o, dry)
         if type(c) == 'table' then
             local u = df.unit.find(tonumber(uid))
             if not u or dead(u) or (not o.release_only and not want[uid] and not stays(c, u)) then
-                free(uid, c, u, dry)
-                if not dry then d.cells[uid] = nil end
+                if free(uid, c, u, dry) ~= false and not dry then d.cells[uid] = nil end
                 table.insert(out.released, u and name_of(u) or uid)
             elseif let_out(uid, c, u, t, dry, memo) then
                 table.insert(out.out, name_of(u))
@@ -428,7 +426,10 @@ function cell(o, dry)
                 if not z then
                     local kind
                     -- (0.118) its room gone, or no good: its doors, burrow and piles given back (the new room took the old one's pile for its own)
-                    if c and c.kind ~= 'vault' and not dry then free(uid, c, u, false); d.cells[uid] = nil end
+                    if c and c.kind ~= 'vault' and not dry then
+                        if free(uid, c, u, false) == false then goto next_one end
+                        d.cells[uid] = nil
+                    end
                     local not_these = taken
                     if vamp then
                         not_these = {}
@@ -517,8 +518,7 @@ function let_berserk_go(u)
     local d, uid = state(), tostring(u.id)
     local c = d.cells[uid]
     if type(c) ~= 'table' or stays(c, u) then return false end
-    free(uid, c, u, false)
-    d.cells[uid] = nil
+    if free(uid, c, u, false) ~= false then d.cells[uid] = nil end
     save(d)
     return true
 end

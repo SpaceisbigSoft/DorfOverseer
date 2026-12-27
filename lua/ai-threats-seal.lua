@@ -572,14 +572,14 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             if okf and not f then
                 if not dry_run then
                     U.lock_door(b, true, 'seal') -- (0.105.47) ai-util: the walk map redone
-                    if not have[id] then table.insert(rec.ids, id); have[id] = true end
+                    if not have[id] then table.insert(rec.ids, id); have[id] = true; pcall(function() reqscript('ai-feat-seal').door_at(b) end) end
                     locked_now[id] = b
                 end
                 n = n + 1
             elseif okf then
                 already = already + 1
                 if (watched[id] or insane[id]) and not have[id] then
-                    if not dry_run then table.insert(rec.ids, id); have[id] = true end
+                    if not dry_run then table.insert(rec.ids, id); have[id] = true; pcall(function() reqscript('ai-feat-seal').door_at(b) end) end
                     adopted = adopted + 1
                 end
             end

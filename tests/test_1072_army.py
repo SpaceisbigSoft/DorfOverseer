@@ -97,7 +97,8 @@ def _():
     rules_ = player_rules(s)
     pace = GA.draft_pace(fort(sq=[squad(1, 0)]), Memory(), CFG, rules_, 11, [squad(1, 0)])
     pace_old = GA.draft_pace(fort(sq=[squad(1, 0)]), Memory(), old, rules_, 11, [squad(1, 0)])
-    assert pace[0] == 2 and pace_old[0] == 1, (pace, pace_old)
+    # (0.118) the two of a small fort's guard stand whatever the arms, so it is the room that tells
+    assert pace[0] == 2 and pace[2][False] == 1 and pace_old[2][False] == 0, (pace, pace_old)
     # none is no weapon for a soldier: the picks, a crossbow, a training spear, a great axe
     gear = {"spare_weapons": {"ITEM_WEAPON_PICK": 4, "ITEM_WEAPON_CROSSBOW": 2, "ITEM_WEAPON_SPEAR_TRAINING": 3,
                               "ITEM_WEAPON_AXE_GREAT": 1, "ITEM_WEAPON_AXE_BATTLE": 1, "ITEM_WEAPON_SCOURGE": 1}}

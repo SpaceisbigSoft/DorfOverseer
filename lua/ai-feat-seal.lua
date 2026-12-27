@@ -394,6 +394,13 @@ function walls_down(dry)
     return left
 end
 
+-- (0.118) where a door the seal takes on stands, from that moment: broken before the next look, its way was forgotten
+function door_at(b)
+    local d = load_state()
+    d.at[tostring(b.id)] = {x = b.centerx, y = b.centery, z = b.z}
+    save(d)
+end
+
 -- (0.118) A door of the seal gone (broken, taken down), its id going off the seal's record: the way it shut stays on ours
 function doors_lost(rec, keep)
     local d, have, t = load_state(), {}, GAME.tick()
@@ -413,6 +420,8 @@ local function lost_rows(rows, dry)
     for id, p in pairs(d.lost) do
         local okb, b = pcall(GAME.at, p)
         local okl, back = pcall(function() local kd = b and GAME.kind(b); return (kd == 'Door' or kd == 'Hatch') and b.door_flags.forbidden == true end)
+        local oku, un = pcall(function() return b:getBuildStage() < b:getMaxBuildStage() end)
+        if oku and un then back = false end                          -- (0.118: one ordered, not built, holds nobody)
         if okb and okl and back then
             if not dry then d.lost[id], cut = nil, true end
         elseif not on[id] then

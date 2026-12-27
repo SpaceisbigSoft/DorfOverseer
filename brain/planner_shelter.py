@@ -345,6 +345,21 @@ def _less_beast_level(s: dict, plan: dict, cfg: dict, cur: list, civs, proposals
     rest = sorted(set(cur) - own) if cur else []
     if not (own and rest and set(cur) & own):
         return False
+    # (0.118) nor a level most of them can't walk to, or whose way passes the beast for most: the alarm would hold
+    # them to a place they never reach, or lead them by it (an unread level counts as before)
+    by = {c["z"]: c for c in _l(plan.get("other_levels")) + _l(plan.get("candidates"))
+          if isinstance(c, dict) and _int(c.get("z")) is not None}
+
+    def comes(z):
+        c = _d(by.get(z))
+        got, no = _int(c.get("civ_reached")) or 0, _int(c.get("civ_unreached")) or 0
+        return no <= got and (not _exposed(c) or 2 * _exposed(c) <= got)
+    far_off, rest = rest, [z for z in rest if comes(z)]
+    if not rest:
+        notes.append("a forgotten beast is inside the fort on a shelter level, but most civilians can't come safely to the "
+                     f"shelter's other level{'s' if len(far_off) > 1 else ''} ({', '.join(str(z) for z in far_off)}): the "
+                     "shelter stays as it is")
+        return True
     # (FB fix 2, the re-verification's 8) the levels left must still hold
     # the civilians' drink and food (A2: 97 sent to levels with 0 of each)
     need_r = _needs(civs if isinstance(civs, int) else (_int(plan.get("civilians")) or 0), cfg)

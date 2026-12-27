@@ -999,18 +999,18 @@ function side_zone(key, rec)
     return {id = key, x1 = rec.x, y1 = rec.y, x2 = rec.x, y2 = rec.y, z = rec.z, side = true}
 end
 
--- (0.106 cross round) The let-out of last resort for the walled-in (ai-feat-weres'
+-- (0.106) The last let-out for the walled-in (ai-feat-weres'
 -- vaults), from the save's record alone. ai-bridge-features' own frame timer
--- calls it on every loaded fort, so a watcher whose timer failed, whose file
--- did not load after an update, or which is gone, seals nobody in for good. While
+-- calls it on every loaded fort: a watcher that failed, did not load or is
+-- gone seals nobody in for good. While
 -- the watcher's beats come (its last one under VAULT_FRESH ticks ago) this
--- does nothing, but for someone over VAULT_FRESH ticks past the limit. The watcher's
--- own rules: out when the danger is known to be over (phase 2 to 25) or
--- on the sixth day; never in beast form; an unread moon lets nobody out before the
--- limit. A move refused: the wall marked for removal, both tried again next time.
--- Whoever stands in a walled vault unrecorded: the cursed (or one who can't be
--- read) is put on record, so the limit runs; anyone else is out at once.
--- Returns how many came out. Tests replace VAULT_DO.
+-- does nothing, but for someone over VAULT_FRESH ticks past the limit. Its
+-- rules: out when the danger is over (phase 2 to 25) or
+-- on the sixth day; never in beast form; an unread moon: nobody before the
+-- limit. A move refused: the wall marked for removal, both tried again.
+-- Unrecorded in a walled vault: the cursed (or unread) is put on record,
+-- so the limit runs; anyone else is out at once.
+-- Returns how many came out.
 VAULT_KEY = 'ai-overseer/were-vault'
 VAULT_STAY, VAULT_FRESH, VAULT_REMOVE_AGAIN = 7200, 1200, 1200
 VAULT_DO = {
@@ -1103,7 +1103,10 @@ function vault_rescue()
                 local b = VAULT_DO.unit(id)
                 if b and not dfhack.units.isDead(b) and vault_at(b, v) and not vault_move(b, v, t) then out = false end
             end
-            if gone and not v.removing and select(2, pcall(VAULT_DO.remove, {x = v.door.x, y = v.door.y, z = v.z})) == true then v.phase, v.removing = 'open', t end
+            if gone and not v.removing then    -- (0.118: refused: he stays on record)
+                local o, r = pcall(VAULT_DO.remove, {x = v.door.x, y = v.door.y, z = v.z})
+                if o and r then v.phase, v.removing = 'open', t elseif shape_at(v.door.x, v.door.y, v.z) == 'WALL' then out = false end
+            end
             if out then d.inside[uid], n = nil, n + 1 end
             dirty = true
         end

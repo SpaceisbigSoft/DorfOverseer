@@ -105,11 +105,14 @@ def squad_kinds(s, ctx, proposals, notes) -> None:
         return
     mil = _d(s.get("military"))
     gear = _d(mil.get("gear"))
-    if "error" in gear or not isinstance(gear.get("spare_weapons"), dict):
+    spare = gear.get("spare_weapons")
+    if not spare and _d(gear.get("spare")).get("weapons") == 0:
+        spare = {}                                   # (0.118) none lies free: the bridge leaves the row out (and [] is an empty table)
+    if "error" in gear or not isinstance(spare, dict):
         return
     squads = [q for q in _l(mil.get("squads")) if isinstance(q, dict) and _or0(q.get("members")) > 0 and not is_ranged(q)
               and not q.get("training") and q.get("id") is not None]
-    kinds, spare = own_kinds(memory, cfg, squads), gear["spare_weapons"]
+    kinds = own_kinds(memory, cfg, squads)
     # a squad that has its own: the weapons its men lack, whatever else holds (the fort's own rule counts them out)
     for q in squads:
         k = kinds.get(q["id"])

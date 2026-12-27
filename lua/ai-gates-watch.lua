@@ -1174,10 +1174,10 @@ function distance_to(e, pos)
     -- (0.105.0 review) a cut entrance: its hatches too (a beast deep in a big
     -- porch is far from the opening but close to the way down)
     for _, k in ipairs(e.hatch_keys or {}) do near(unkey(k)) end
-    -- (0.118) and a gatehouse's outer bridge, up to 5 tiles before its hatch: the 12 tiles count from the gate that shuts first
-    for _, b in ipairs(e.outer or {}) do
+    -- (0.118) and its gates: an outer bridge up to 5 tiles before the hatch, one moved in at a long tunnel's end
+    for _, l in ipairs({e.outer or {}, e.equipment or {}}) do for _, b in ipairs(l) do
         if b.x1 and b.z then near(math.max(b.x1, math.min(pos.x, b.x2 or b.x1)), math.max(b.y1, math.min(pos.y, b.y2 or b.y1)), b.z) end
-    end
+    end end
     return best
 end
 

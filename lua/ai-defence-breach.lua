@@ -260,7 +260,11 @@ function hurry(d)
         if not bare then o.way_at = t; GAME.save(d) end
         local out = GAME.way_out(o.tiles)
         if out == nil then hand_over(d) return end
-        if out == 'held' and bare then
+        if out == 'held' then
+            -- (0.118) every wall ordered already: they come off again, or the last of them shuts the fort's only way out
+            for _, p in ipairs(bare and {} or left) do
+                if GAME.standing(p) == 'planned' and not GAME.building(p) then GAME.take_off(p) end
+            end
             if o.why ~= HELD then o.why = HELD; GAME.save(d) end
             return
         end
@@ -304,12 +308,17 @@ function look()
         end
         return false
     end
-    if d.open and (not d.siege or t < d.siege or #(d.more or {}) >= MORE_MAX) then return true end
+    if d.open and #(d.more or {}) >= MORE_MAX then return true end
     if not d.siege or t < d.siege then                -- the first look with invaders: the ways in as they are now
         GAME.map()
         ways = GAME.ways()
         d.siege, d.known, d.mapped, d.cut, d.at, d.due = t, {}, nil, {}, {}, nil
-        for _, w in ipairs(ways and ways.spots or {}) do table.insert(d.known, {x = w.x, y = w.y, z = w.z}) end
+        for _, w in ipairs(ways and ways.spots or {}) do
+            -- (0.118) a hole of the last siege, not walled yet, is no way in of the fort's own; what is cut in this one is seen too
+            if not (d.open and (near(w, {d.open}) or near(w, d.open.tiles) or near(w, d.more))) then
+                table.insert(d.known, {x = w.x, y = w.y, z = w.z})
+            end
+        end
         GAME.save(d)
         return true
     end
