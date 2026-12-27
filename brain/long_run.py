@@ -57,6 +57,7 @@ class Still:
     def __init__(self, log, rv, clock=time.monotonic, wall=time.time):
         self.log, self.rv, self.clock, self.wall = log, rv, clock, wall
         self.at, self.mark, self.quiet, self.asked = clock(), None, 0.0, None
+        self.saving, self.word_at = False, None      # of the last look: a save under way or no word meanwhile; when the overseer's word was
 
     def _date(self):
         """The game's date by the overseer's last poll; None: it may stand, or nobody knows."""
@@ -65,6 +66,9 @@ class Still:
         from util import load_json
         d = load_json(fresh_start.calm_file(), {})
         at, date = d.get("status_at"), d.get("date")
+        self.saving, self.word_at = False, at
+        if isinstance(at, (int, float)) and (self.wall() - at > STATUS_MAX_S or d.get("in_fort") and d.get("saving") and not d.get("halted")):
+            self.saving = True
         if not isinstance(at, (int, float)) or not 0 <= self.wall() - at <= STATUS_MAX_S or not isinstance(date, list):
             return None
         if not d.get("in_fort") or d.get("halted") or d.get("saving") or (PROJECT_ROOT / "STOP").exists():
@@ -82,6 +86,8 @@ class Still:
             return
         self.at = now
         date = self._date() if on("long_still_on") else None
+        if date is None and self.asked is not None and self.saving and on("long_still_on"):
+            return                      # (0.118) the save it asked for: the wait goes on after it, it is not begun anew
         if date is None or date != self.mark:
             self.mark, self.quiet, self.asked = date, 0.0, None
             return
