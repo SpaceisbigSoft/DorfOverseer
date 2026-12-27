@@ -896,6 +896,7 @@ function open_screen(dry_run, txt)
     if b then x, y = button_at(b) end
     OPEN_CLICKED_AT, OPENED_FOR = os.time(), nil
     local looks, shut, look = 0, nil, nil
+    local function again() dfhack.timeout(OPEN_LOOK_FRAMES, 'frames', look) end
     look = function()
         looks = looks + 1
         -- (0.105.47 review) a guess clicked only where the sheet reads "Trade"
@@ -926,14 +927,12 @@ function open_screen(dry_run, txt)
             end
             shut = true
             put_up()
-            dfhack.timeout(OPEN_LOOK_FRAMES, 'frames', look)
-            return
+            return again()
         end
         -- (0.118p) before a known place is judged too: on a sheet not drawn yet it counted as a miss, or was clicked on the map
         local spot, found, rows, n = find_depot_trade()
         if not spot and looks < OPEN_LOOKS and (found == 'blank' or found == 'none' and not sheet_drawn(rows)) then
-            dfhack.timeout(OPEN_LOOK_FRAMES, 'frames', look)
-            return
+            return again()
         end
         local how = b and (b.default and 'guess' or 'shown') or nil
         local refused
