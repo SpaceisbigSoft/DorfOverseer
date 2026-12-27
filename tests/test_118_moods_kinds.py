@@ -228,7 +228,8 @@ def _():
         assert K.keep(t({"silk": 3})).kept == 1
         w.unit(t({"id": 1, "mood": 0, **({} if reqs is None else {"reqs": reqs})}))
         K.ensure()
-        assert (not cloth.flags.forbid) is out and K.report().moody is out, reqs
+        glass = bool(reqs) and len(reqs) == 1 and reqs[0]["item_type"] == 2      # (118m: a glass mood wants no silk)
+        assert (not cloth.flags.forbid) is (out and not glass) and K.report().moody is out, reqs
 
 
 @test("lua glass_mine: whose best craft is glass gets the miners' labour, one a call; no soldier, noble, bench hand or better mason; the report's levels")

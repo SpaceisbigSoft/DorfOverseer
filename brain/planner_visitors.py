@@ -179,20 +179,23 @@ def _petition_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
             notes.append("the bridge can't reach DF's petition standing orders" + (f" ({why})" if why else "")
                          + ": the AI answers the petitions to stay one by one instead")
         return
-    if any(orders.get(k) not in ((0, 1, 2) if _code.on(cfg) else (0, 1)) for k in PETITION_KINDS):
+    po = _d(getattr(memory, "petition_orders", None)) if memory is not None else {}
+    # (0.118) taverns_petitions_on switched off: a 2 of the AI's own goes back to DF's `ask` first
+    mine = {} if _code.on(cfg) else {k: _code.ASK for k in PETITION_KINDS if orders.get(k) == 2 and _d(po.get("set")).get(k) == 2}
+    if any(orders.get(k) not in ((0, 1, 2) if _code.on(cfg) or k in mine else (0, 1)) for k in PETITION_KINDS):
         notes.append("DF's petition standing orders hold values the AI doesn't know: left alone")
         return
-    po = _d(getattr(memory, "petition_orders", None)) if memory is not None else {}
     # the switch off: the orders are never touched, but for the AI's own
     # accepts, put back to ask (DF would go on taking visitors in by them)
     want = (_code.cap_kinds(petition_orders_wanted(s, cfg), s, memory, cfg) if welcome
             else {k: 0 for k, v in _d(po.get("set")).items() if (v != _code.ASK if _code.on(cfg) else v == 1) and k in PETITION_KINDS})
+    want.update(mine)
     orders = _code.read(orders, memory, cfg)            # (0.118) in the AI's words from here: 1 accept, 0 ask
     # (r10 v12) DF's orders take a whole kind: while a vampire's petition of a
     # kind waits, that kind stays at ask (0) until it has been declined
     vamp_kinds = sorted({petition_kind(e) for e in pending if e.get("vampire")} & set(PETITION_KINDS))
     for k in vamp_kinds:
-        if want.get(k) == 1 or orders.get(k) == 1:
+        if k not in mine and (want.get(k) == 1 or orders.get(k) == 1):
             want[k] = 0
     if vamp_kinds:
         notes.append("a vampire's petition waits (" + ", ".join(k.replace("_", " ") for k in vamp_kinds)
@@ -216,7 +219,7 @@ def _petition_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
         change = {k: v for k, v in change.items() if v == 0 and _code.on(cfg)}
         if not change:
             return
-    what = ", ".join(f"{'accept' if v else 'ask about'} {k.replace('_', ' ')}" for k, v in change.items())
+    what = ", ".join(f"{'accept' if v and k not in mine else 'ask about'} {k.replace('_', ' ')}" for k, v in change.items())
     act = {"type": "petition_orders", "orders": {k: _code.raw(v, memory, cfg) for k, v in change.items()}}
     if _code.on(cfg):
         act["accept"] = sorted(k for k, v in change.items() if v)

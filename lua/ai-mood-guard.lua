@@ -66,10 +66,10 @@ local function next_to_fail()
 end
 
 -- his materials can't be had here (or he never got a workshop); unread: false, he may yet succeed.
--- And how many pieces for what he lacks lie free in the fort, wherever he can walk (0.118): counted anew each time,
+-- And for each kind of thing he lacks, how many are wanted and how many lie free in the fort (0.118): counted anew each time,
 -- for a count is kept 600 ticks and this is his last 300; and behind locked doors he can walk to none.
 local function hopeless(u)
-    local have = 0
+    local have = {}
     local ok, yes = pcall(function()
         local job = u.job.current_job
         if not job then return false end
@@ -77,13 +77,36 @@ local function hopeless(u)
         local mood, no = reqscript('ai-moods'), false
         mood.AVAIL_CACHE = {}
         for _, e in ipairs(mood.mood_report(job, u)) do
-            if e.avail and not e.avail.enough and not e.avail.capped then
-                no, have = true, have + (tonumber(e.avail.free) or 0)
+            local a = e.avail
+            if not (a and a.enough) then
+                -- (two requests of one kind count the same pieces: their wants are added up)
+                local k = table.concat({tostring(e.item), tostring(e.material), table.unpack(type(e.flags) == 'table' and e.flags or {})}, ' ')
+                local h = have[k] or {free = 0, need = 0}
+                have[k] = h
+                if a and not a.capped then
+                    no = true
+                    h.free = math.max(h.free, tonumber(a.free) or 0)
+                    h.need = h.need + math.max(1, (tonumber(e.quantity) or 1) - (tonumber(a.held) or 0) - (tonumber(a.reach) or 0))
+                else h.unread = true end
             end
         end
         return no
     end)
     return ok and yes == true, have
+end
+
+-- Behind locked doors: has all he lacked when they were locked (`had`) come free since? One piece of three opened them,
+-- and so did a thing he had enough of, which he can't walk to now either.
+local function come(had, have)
+    local any = false
+    for k, h in pairs(had) do
+        local n = have[k]
+        if h.need > 0 then
+            if n and (n.unread or n.free - h.free < h.need) then return false end
+            any = true
+        end
+    end
+    return any
 end
 
 -- --- the soldiers ---------------------------------------------------------------------------
@@ -332,10 +355,10 @@ function look(S, idle, t)
         posts(G, u, t)
         if left <= LAST_TICKS then still(G, u) end
     end
-    if S.shut and (not G.hopeless or G.had and G.have > G.had) then      -- (had: when the doors were locked)
+    if S.shut and (not G.hopeless or G.had and come(G.had, G.have)) then      -- (had: when the doors were locked)
         B().open_doors('his materials are there after all')
-        G.opened = true
-    elseif left <= LAST_TICKS and G.hopeless and not G.opened and not S.shut then
+        G.opened, G.relock = G.hope_at, G.hopeless       -- (relock: what came lies out of his reach too, by the next count)
+    elseif left <= LAST_TICKS and G.hopeless and not S.shut and (not G.opened or G.relock and G.hope_at ~= G.opened) then
         local ok, why = T.shut_in(S, u, T.others(u))
         G.had = ok and G.have or nil
         G.no_door = not ok and why or nil

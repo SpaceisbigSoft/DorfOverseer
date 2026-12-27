@@ -463,6 +463,23 @@ def goods_wait(s: dict, tr: dict, cfg: dict, memory) -> str:
     return ""
 
 
+def nothing_came(s: dict, tr: dict, cfg: dict, memory) -> bool:
+    """(0.118) None of the fort's goods is at the depot, and none on the way, or nothing has come of those on the way for
+    trade_goods_wait_days (one hauling job left of an alarm held up the food of a barren fort): the hauling begins again."""
+    here, coming, days = _count(tr, "at_depot"), _count(tr, "goods_coming"), float(conf(cfg, "trade_goods_wait_days"))
+    e = ext(memory, True) if memory is not None else {}
+    if here != 0 or not coming:
+        e.pop("none_came", None)
+        return here == 0 and coming == 0
+    if not enabled(cfg) or days <= 0:
+        return False
+    was, now = _l(e.get("none_came")), abs_tick(s)          # [since, how many were on the way]: a new load has its own days
+    if len(was) != 2 or coming > was[1] or not 0 <= now - was[0] < 40 * TICKS_PER_DAY:
+        was = [now, coming]
+    e["none_came"] = [was[0], coming]
+    return now - was[0] >= days * TICKS_PER_DAY
+
+
 def kept_cups(s: dict, cfg: dict) -> int:
     """(0.109) The free cups that don't go to a caravan. The bench, 23 Dec: 48 free cups, all
     taken to the depot for 27 days and nine sold; the next day five of eleven had drunk without
@@ -527,7 +544,8 @@ def first_goods_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     tr = _d(s.get("trade"))
     # without a depot the goods aren't counted yet: the year's two orders bound it
-    if (_count(tr, "goods") or 0) + (_count(tr, "at_depot") or 0) >= want:
+    # (0.118) without the cups that stay home: 30 free mugs in a fort of 90 were goods enough here and none to haul there
+    if max(0, (_count(tr, "goods") or 0) - kept_cups(s, cfg)) + (_count(tr, "at_depot") or 0) >= want:
         return
     # (0.107.3) the dwarves' own trinkets (stone_crafts) stay home: they are no goods, and never in the way
     if not isinstance(s.get("orders"), list) or queued(s, {"stone_mugs", *(["wood_crafts"] if wood else [])}) \
@@ -551,15 +569,16 @@ def first_goods_filter(s: dict, ctx, proposals: list, notes: list) -> None:
     """(0.107.3) One craftsdwarf's shop, and the mugs for the autumn caravan on order: no new
     trinkets beside them (six forts, 250: 20 stone and 15 wooden crafts, 20 pots and 10 mugs
     at one shop took some 80 days, 16 of 20 crafts left after 56)."""
+    from planner_barren import barren
     d, cfg = _d(s.get("date")), ctx.cfg
     tick = d.get("tick")
     if not enabled(cfg) or int(conf(cfg, "trade_first_goods")) <= 0 or not isinstance(tick, int) \
-            or not FIRST_WINDOW[0] <= tick < FIRST_WINDOW[1]:
+            or not (0 if barren(ctx.memory, cfg) else FIRST_WINDOW[0]) <= tick < FIRST_WINDOW[1]:
         return
     from planner_core import queued, shop_count
     e = ext(ctx.memory)
     lately = any(isinstance(t, int) and 0 <= abs_tick(s) - t < 82 * TICKS_PER_DAY for t in _l(e.get("first_goods")))
-    if not (any(p.rule == "first_goods" for p in proposals) or (lately and queued(s, {"stone_mugs"}))) \
+    if not (any(p.rule == "first_goods" for p in proposals) or (lately and queued(s, {e.get("first_kind") or "stone_mugs"}))) \
             or shop_count(_d(s.get("buildings")), "Craftsdwarfs") > 1:
         return
     kept = [p for p in proposals if p.rule not in ("trinket_orders", "needs_finery")]
@@ -572,7 +591,7 @@ def record_first_goods(action: dict, reply: dict, memory, now: int) -> None:
     """The order is counted once the bridge took it (its rule isn't in the
     action: the recipe and the season say it)."""
     a = _d(action)
-    if a.get("type") == "cancel_work_order" and a.get("sale") == "stone_mugs" and _d(reply).get("cancelled"):
+    if a.get("type") == "cancel_work_order" and a.get("sale") == (ext(memory).get("first_kind") or "stone_mugs") and _d(reply).get("cancelled"):
         # (0.107.4) taken off for something needed (planner_work_clash.sale_yields): not made, asked again
         e = ext(memory, True)
         e["first_goods"] = _l(e.get("first_goods"))[:-1]
@@ -581,3 +600,4 @@ def record_first_goods(action: dict, reply: dict, memory, now: int) -> None:
             and _d(reply).get("ok") and not _d(reply).get("dry_run"):
         e = ext(memory, True)
         e["first_goods"] = [t for t in _l(e.get("first_goods")) if isinstance(t, int)][-3:] + [now]
+        e["first_kind"] = a["recipe"]

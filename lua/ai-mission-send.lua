@@ -600,7 +600,8 @@ end
 function world_by_key()
     if WORLD_KEY_FAILED then
         local t = key_ms()
-        if not t or not WORLD_KEY_AT or t - WORLD_KEY_AT < WORLD_KEY_WAIT_MS * 2 ^ math.min(4, (WORLD_KEY_MISSES or 1) - 1) then
+        if t and (not WORLD_KEY_AT or t < WORLD_KEY_AT) then WORLD_KEY_AT = t end      -- no time of the miss: the wait from now
+        if not t or t - WORLD_KEY_AT < WORLD_KEY_WAIT_MS * 2 ^ math.min(4, (WORLD_KEY_MISSES or 1) - 1) then
             return false
         end
     end

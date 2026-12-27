@@ -434,10 +434,11 @@ end
 -- (0.118) the empty mission a stopped run left: read with nobody on it and no army of its own.
 -- Every one of the four forts of 24 Dec kept one for seven years (25862, 27176, 25644, 25575):
 -- by it no messenger who died was ever replaced. The brain forgave them long ago (is_leftover).
--- `dead`: the messenger is known dead; then what the mission still lists of him counts for nothing.
+-- `dead`: the post (assignment id) of a messenger known dead: what the mission still lists of him counts for nothing.
 local function nobody_on(c, dead)
     local ok, empty = pcall(function()
-        if not dead and (#c.assigned_epp_epp_id > 0 or #c.assigned_squads > 0) then return false end
+        if #c.assigned_squads > 0 then return false end
+        for _, id in ipairs(c.assigned_epp_epp_id) do if id ~= dead then return false end end
         for _, a in ipairs(df.global.world.armies.all) do
             if a.controller_id == c.id then return false end
         end
@@ -548,7 +549,7 @@ function free_stale(code, dry_run, txt, opts)
     if not can then return no(word .. " is not the fort's to fill (" .. tostring(why) .. ')', {stale = st}) end
     if (tonumber(a.squad_id) or -1) ~= -1 then return no('the ' .. word .. "'s post leads a squad: never freed") end
     if code == 'MESSENGER' then        -- (r14 m1 fixes) the Lua side too: not while a Diplomacy mission is out
-        local dip = diplomacy_out(ent, st.dead == true)
+        local dip = diplomacy_out(ent, st.dead == true and a.id or nil)
         if dip then return no('a Diplomacy mission (controller ' .. tostring(dip) .. ') is out: not now', {stale = st}) end
     end
     local c, keeps = N.choose_holder(code, opts.interim == true)
