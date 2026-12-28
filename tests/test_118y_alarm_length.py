@@ -137,6 +137,27 @@ def siege(drink, day=6, squads=()):
 def _():
     assert H.held_over(*siege(40), CFG) == ""
     assert H.held_over(*siege(0), CFG).startswith(H.HELD_WHY)
+    s, m = siege(40)
+    m.shelter_supply = {"tick": 1, "no_water": "the shelter holds no drink and no well"}
+    assert H.held_over(s, m, CFG).startswith(H.HELD_WHY)
+
+
+@test("a beast swimming in a cavern, its reach unknown, is not 'near' the dwarves: the alarm's cap brings it down; one in reach holds it")
+def _():
+    from planner import Proposal
+    far = gob(5)
+
+    def down(beast):
+        s = report(10 * DAY, True, [far, beast])
+        m = Memory()
+        m.ai_alert_raised = True
+        m.alarm_gov = {"on": {"tick": R.abs_tick(s) - 10 * DAY, "cause": "reach", "back": 0}}
+        p = [Proposal("threat_alert", dict(PA.OFF), PA.REACH_CAP_WHY + " 10 days", 0)]
+        PA._near_quiet(s, m, CFG, p, [], True, R.abs_tick(s))
+        return bool(p)
+    fb = {"id": 9, "name": "Forgotten Beast", "great_danger": True, "kinds": ["ForgottenBeast"], "layer": "Cavern1",
+          "can_reach_dwarves": None, "distance_to_nearest_dwarf": 80}
+    assert down(fb) and not down(dict(fb, can_reach_dwarves=True))
 
 
 @test("the sortie: one squad on them and too few, the rest of the party is ordered as well; enough, nobody more")

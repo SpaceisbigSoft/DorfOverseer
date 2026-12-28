@@ -200,7 +200,7 @@ def _near_quiet(s: dict, memory, cfg: dict, proposals: list, notes: list, alert_
     if not alert_on or not _c(cfg, "alarm_near_quiet_on") or not getattr(memory, "ai_alert_raised", False) \
             or not _int(on.get("tick")):
         return
-    ids = _reach_ids(s)
+    ids = _reach_ids(s, cfg)
     from planner_core_fort import ALL_FOOD, food_per_dwarf
     from planner_gates_lockdown import few_near
     seen = {"few": bool(ids) and few_near(s, cfg, ids),
@@ -312,10 +312,15 @@ def _facts_hold(cfg, memory=None) -> float:
     return call("alarm", "_c", _c(cfg, "alarm_off_hold_s"), cfg, "alarm_facts_hold_s")
 
 
-def _reach_ids(s: dict) -> list:
-    o = s.get("others_on_map") if isinstance(s.get("others_on_map"), dict) else {}
-    return [t.get("id") for t in o.get("threats") or []
-            if isinstance(t, dict) and t.get("id") is not None and t.get("can_reach_dwarves") is not False]
+def _reach_ids(s: dict, cfg: dict) -> list:
+    """What the alarm would go up for. (0.118y) Every row not known to be out of reach was taken: a forgotten beast
+    swimming in a cavern (its reach unknown) or a lone agitated bird was "near" each cycle, held a lowering for its
+    28 days and let every far enemy past the hold after one."""
+    if not isinstance(s.get("others_on_map"), dict):
+        return []
+    from planner_core import reachable_threats
+    st = s.get("settings") if isinstance(s.get("settings"), dict) else {}
+    return [i for i in reachable_threats(s, st.get("traits") if isinstance(st.get("traits"), dict) else {}, cfg) if _int(i)]
 
 
 def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
@@ -352,7 +357,7 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
     s_short = age_s is not None and 0 <= age_s < least_s
     if not t_short and not s_short:
         return ""
-    ids = _reach_ids(s)
+    ids = _reach_ids(s, cfg)
     if ids and siege_party(s, cfg, ids):
         return ""                                   # a siege that can walk in is no far lone enemy
     from feature_part import call

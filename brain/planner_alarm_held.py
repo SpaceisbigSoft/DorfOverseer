@@ -183,8 +183,10 @@ def held_over(s: dict, memory, cfg: dict) -> str:
     rows = held_rows(s, cfg)
     if not rows or now - _since(g["held"], now) < _c(cfg, "alarm_held_ticks") * 2 ** min(on.get("back") or 0, 2):
         return ""
-    # (0.118y) as planner_alarm.siege_party: shut in with the store empty of drink is no safety
-    if _d(s.get("stocks")).get("drink") != 0 and _siege_size(dict(s, others_on_map={"threats": [dict(t, can_reach_dwarves=True) for t in rows]}), cfg,
+    # (0.118y) as planner_alarm.siege_party and _near_quiet: shut in with nothing to drink or eat is no safety
+    sup = _d(getattr(memory, "shelter_supply", None))
+    empty = _d(s.get("stocks")).get("drink") == 0 or any(sup.get(k) for k in ("no_water", "dry", "no_food"))
+    if not empty and _siege_size(dict(s, others_on_map={"threats": [dict(t, can_reach_dwarves=True) for t in rows]}), cfg,
                    [t.get("id") for t in rows]) and now - on["tick"] < _c(cfg, "reach_alarm_siege_days") * TICKS_PER_DAY:
         return ""
     from planner_siegecraft import no_wall
