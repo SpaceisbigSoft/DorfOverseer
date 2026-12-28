@@ -529,7 +529,11 @@ def _first(tr, rule, final):
     if why:
         return "void", [f"this save will not do: {why}"]
     if what == "found":                           # (its year whole, then its goals one by one)
+        if FO.over(tr):                           # (0.118f) no row and no date comes after that: it was a void ("the game stood still")
+            return "fail", [f"nobody is left: {len(tr.deaths)} died, the last on day {max(d['day'] for d in tr.deaths):g}", *FO.so_far(ev)]
         got = FO.verdict(good, final)
+        if got and got[0] == "pass" and FO.is_long(rule) and tr.unknown:
+            got = "pass", got[1] + [f"{len(tr.unknown)} citizen(s) vanished and what became of them could not be read (counted with the dead)"]
         # (0.117) what was missed was seen to be missed; but no pass on an end nobody read: rows unread, or none written at all
         if got and got[0] == "pass" and (_n(ev.get("blind")) > BLIND_DAYS * DAY or tr.now - good[-1]["tick"] > SILENT_DAYS * DAY):
             return "void", ["the report's fields were not read at the end"]
