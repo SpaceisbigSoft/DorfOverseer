@@ -170,7 +170,10 @@ function act_survey_water(a)
     end
     WATER_PLAN.cuts, WATER_PLAN.rs = nil, nil
     if okp and plan and (not WATER_PLAN.best or plan.score < WATER_PLAN.best.score) then WATER_PLAN.best = plan end
-    if okp and not plan and why then WATER_PLAN.why = WATER_PLAN.why or why end
+    -- (0.118f) a small pool's sum (cistern_pool_fills) says more than the first level's word: it is the one told
+    if okp and not plan and why and (not WATER_PLAN.why or why:find('sevenths', 1, true) and not WATER_PLAN.why:find('sevenths', 1, true)) then
+        WATER_PLAN.why = why
+    end
     if not okp then WATER_PLAN.why = tostring(plan):sub(1, 160) end
     local river_pass = false
     if i == nlev and B.cistern_rivers then
