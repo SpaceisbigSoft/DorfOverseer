@@ -193,7 +193,7 @@ end
 --   cell         in the AI's killer cell (ai-killers lets them out at 20000)
 --   stranded     outside with no way in (ai-gates stranded_citizens)
 --   drinking     on a Drink job now (not yet dehydrated)
---   interrupted  their last Drink job dropped: "Interrupted by" someone
+--   interrupted  their last Drink job dropped: "Interrupted by" someone, within a day (0.118t: it hid the rest for three)
 --   alert        the civilian alert keeps them in its burrows, none with drink or a well
 --   burrow       their own burrows hold no drink nor well
 --   forbidden    the drink in their walk group is all forbidden
@@ -218,7 +218,7 @@ function classify(f)
     if f.stranded then return 'stranded' end
     if f.drinking and n(f.timer) < DEHYDRATED then return 'drinking' end
     local c = type(f.cancel) == 'table' and f.cancel or {}
-    if c.by then return 'interrupted' end
+    if c.by and not c.old then return 'interrupted' end
     -- (K48-K4b) not when the burrow look ran out of budget before it knew (the
     -- reason was "burrow" for a burrow never looked at)
     if f.alert and not f.alert_drink and not f.alert_unread then return 'alert' end
@@ -335,19 +335,45 @@ local function wells()
     return out
 end
 
--- {by_group = {g = n}, n}: the water source zones, by the walk groups on and beside them
+-- (0.118t) Water a dwarf can drink on this tile now: not ice, magma, salt or a dry bed. nil: unread
+local function drinkable(x, y, z)
+    local ok, v = pcall(function()
+        local p = xyz2pos(x, y, z)
+        local at = df.tiletype.attrs[dfhack.maps.getTileType(p)]
+        if df.tiletype_material[at.material] == 'FROZEN_LIQUID' then return false end
+        local des = dfhack.maps.getTileFlags(p)
+        return des.flow_size > 0 and not (des.liquid_type == true or des.liquid_type == 1) and not des.water_salt
+    end)
+    if ok then return v end
+    return nil
+end
+
+-- {by_group = {g = n}, n}: the water source zones that hold water, by the walk groups on and beside them; the bank of a
+-- pool sunk in the ground is a level above it (every zone the AI laid in the logs), and frozen it is no water
 local function water_zones()
     local out = {by_group = {}, n = 0, list = {}}
     pcall(function()
         for _, z in ipairs(df.global.world.buildings.other.ZONE_WATER_SOURCE) do
-            out.n = out.n + 1
-            local gs = {}
+            local gs, wet = {}, false
             local cx, cy = (z.x1 + z.x2) // 2, (z.y1 + z.y2) // 2
-            local g = group_at(cx, cy, z.z)
-            if g and g ~= 0 then gs[g] = true end
-            groups_beside(cx, cy, z.z, gs)
-            for gg in pairs(gs) do out.by_group[gg] = (out.by_group[gg] or 0) + 1 end
-            table.insert(out.list, {x = cx, y = cy, z = z.z, groups = gs})
+            for x = z.x1, math.min(z.x2, z.x1 + 30) do
+                for y = z.y1, math.min(z.y2, z.y1 + 30) do
+                    if not wet then wet = drinkable(x, y, z.z) ~= false or drinkable(x, y, z.z - 1) == true end
+                end
+            end
+            if wet then
+                out.n = out.n + 1
+                for x = z.x1 - 1, math.min(z.x2, z.x1 + 30) + 1 do
+                    for y = z.y1 - 1, math.min(z.y2, z.y1 + 30) + 1 do
+                        for dz = 0, 1 do
+                            local g = group_at(x, y, z.z + dz)
+                            if g and g ~= 0 then gs[g] = true end
+                        end
+                    end
+                end
+                for gg in pairs(gs) do out.by_group[gg] = (out.by_group[gg] or 0) + 1 end
+                table.insert(out.list, {x = cx, y = cy, z = z.z, groups = gs})
+            end
         end
     end)
     return out
@@ -623,6 +649,7 @@ function report()
                 for k in pairs(name_keys(u)) do
                     if cancels[k] then row.cancel = cancels[k]; break end
                 end
+                if row.cancel and tonumber(row.cancel.tick) and now - row.cancel.tick > DAY then row.cancel.old = true end
                 f.cancel = row.cancel
                 f.patient = patient(u) or nil
                 row.patient = f.patient

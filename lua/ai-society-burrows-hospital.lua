@@ -54,7 +54,7 @@ HOSP_RQ = {'rq_diagnosis', 'rq_immobilize', 'rq_dressing', 'rq_cleaning', 'rq_su
 HOSP_DAYS = 28              -- the longest stay (the brain may send its own)
 HOSP_OUT_DAYS = 7           -- one let out after the longest stay: not moved in again for this long
 HOSP_NOFOOD_DAYS = 3        -- no food reachable: one up and about is let out after this
-HOSP_WELL_DEPTH = 2         -- a well's water: at least this deep (of 7)
+HOSP_WELL_DEPTH = 3         -- a well's water: at least this deep (of 7); (0.118t) 2/7 was taken for water: "Well dry" x105, ten parched beside it
 local HOSP_FOOD = {FOOD = true, MEAT = true, FISH = true, CHEESE = true, EGG = true, PLANT = true, PLANT_GROWTH = true}
 local HOSP_SCAN_MAX = 2000           -- items looked at in one pile
 
