@@ -129,7 +129,7 @@ SEEN = SEEN or {}                             -- the last look: {tick, rows, lea
 if dfhack and dfhack.onStateChange then
     pcall(function()
         dfhack.onStateChange['ai-feat-seal'] = function(sc)
-            if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then SEEN = {} end
+            if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then SEEN, WORK = {}, {} end
         end
     end)
 end
@@ -728,8 +728,22 @@ end
 
 function off() return load_state().off == true end
 
+-- (0.119 wellstall) A well's door left open for the miners below it: looked at every 100 ticks as its shaft's own gate would be.
+-- A danger near it: the watcher's full seal in this very beat (else every 600 ticks)
+WORK_EVERY = 100
+WORK = WORK or {}
+local function work_look(t)
+    if WORK.tick and t >= WORK.tick and t - WORK.tick < WORK_EVERY then return end
+    WORK.tick = t
+    pcall(function()
+        local id = reqscript('ai-well-safety').work_in_danger(reqscript('ai-builder').watch_projects(WORK))
+        if id then T().SEAL_WATCH.full = nil end
+    end)
+end
+
 function beat()                               -- from the seal's watcher, every 50 ticks
     local t = GAME.tick()
+    work_look(t)
     if SEEN.live and t >= SEEN.live and t - SEEN.live < LOOK_EVERY then return end
     if off() then return end                          -- (0.116) asked last: the record is copied for it
     return look(false)
