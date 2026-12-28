@@ -37,7 +37,8 @@ function add(civs, e, site)
     for i, name in pairs(FLAGS) do if set[i] then c[name] = (c[name] or 0) + 1 end end
     local from, to = e.goods_value_initial, e.goods_value_end
     if not set[0] and from > 0 and to < from then c.less = (c.less or 0) + 1 end
-    if not c.last or e.year >= c.last.year then c.last = {year = e.year, from = from, to = to, lost = set[0] or nil} end
+    -- (0.118u) by the event's id: of two in one year the walk back met the older one last
+    if not c.last or e.year > c.last.year or e.year == c.last.year and e.id > (c.last.id or -1) then c.last = {id = e.id, year = e.year, from = from, to = to, lost = set[0] or nil} end
     return true
 end
 
@@ -57,8 +58,11 @@ function walk(k, ev, site, oldest)
     if #ev == 0 then return k end
     if k.site ~= site or not k.hi then
         local top = ev[#ev - 1].id
-        k.site, k.hi, k.lo, k.back, k.done, k.civs = site, top, top + 1, 0, false, {}
+        k.site, k.hi, k.lo, k.back, k.done, k.civs, k.since = site, top, top + 1, 0, false, {}, nil
     end
+    -- (0.118u) the first year read stays: it moved for the days between the new year and the fort's own, and every people was told anew
+    k.since = k.since or oldest
+    oldest = k.since
     local i = after(ev, k.hi)
     for j = i, math.min(#ev, i + STEP) - 1 do
         local e = ev[j]
@@ -111,7 +115,7 @@ function report()
     local oldest = floor_year()
     walk(k, df.global.world.history.events, site, oldest)
     pcall(U.site_put, KEY, k, true)
-    local out = {civs = k.civs, done = k.done, since = oldest}
+    local out = {civs = k.civs, done = k.done, since = k.since}
     local ok, rows = pcall(home_sites)
     if ok and #rows > 0 then out.home_sites = rows elseif not ok then out.home_error = tostring(rows):sub(1, 120) end
     return out

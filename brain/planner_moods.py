@@ -2291,9 +2291,10 @@ def _hospital_requests(s: dict) -> list:
     return out
 
 
-def _hospital_share(s: dict, x: dict, what: str, cfg: dict) -> dict | None:
+def _hospital_share(s: dict, x: dict, what: str, cfg: dict, stuck: bool = False) -> dict | None:
     """What the hospital is to set out for one request ({cloth: n} or
-    {thread: n}), None when the fort has its own or the hospital none."""
+    {thread: n}), None when the fort has its own or the hospital none.
+    stuck (0.118u): the bridge found none of the forbidden to free, so they are no material."""
     if mood_on_hand(x) is not False:
         return None                              # on hand (or an older bridge: no count)
     av = _d(x.get("avail"))
@@ -2301,7 +2302,7 @@ def _hospital_share(s: dict, x: dict, what: str, cfg: dict) -> dict | None:
     q = int(x.get("quantity") or 1)
     if what == "cloth" and q >= 1000:
         q = math.ceil(q / 10000)                 # an older bridge: DF's cloth units
-    lack = min(10, max(1, q)) - n("reach") - n("held") - n("forbidden_reach")   # the forbidden are freed
+    lack = min(10, max(1, q)) - n("reach") - n("held") - (0 if stuck else n("forbidden_reach"))   # the forbidden are freed
     if lack <= 0:
         return None
     fibre = _fibre_of(x)
@@ -2341,7 +2342,8 @@ def mood_hospital_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
     found = []
     from planner_mood_help import hospital_none_skip
     for m, x, what in reqs:
-        share = _hospital_share(s, x, what, cfg)
+        stuck = free_items_skip(memory, m.get("unit_id"), [q for q in _l(m.get("missing")) if isinstance(q, dict)])
+        share = _hospital_share(s, x, what, cfg, stuck)
         if share and hospital_none_skip(s, memory, "thread" if "thread" in share else "cloth", _fibre_of(x)):
             # (0.105.112 item3) the hospital answered "nothing of that kind" for these very
             # counts (B, Sigun: its yarn thread all part-used, asked four times in 9 minutes)

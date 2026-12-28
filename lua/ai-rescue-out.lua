@@ -74,8 +74,8 @@ local function in_strip(G, b, x, y, z, group)
     end
     if not near then return false end
     for dz = -STRIP_Z - 1, STRIP_Z + 1 do
-        for dx = -STRIP - 4, STRIP + 4, 2 do
-            for dy = -STRIP - 4, STRIP + 4, 2 do
+        for dx = -STRIP - 4, STRIP + 4 do
+            for dy = -STRIP - 4 + dx % 2, STRIP + 4, 2 do      -- (0.118u) as a chessboard: a corridor one tile wide is met
                 local p = xyz2pos(x + dx, y + dy, z + dz)
                 if dfhack.maps.isValidTilePos(p) and dfhack.burrows.isAssignedTile(b, p) and group_at(p.x, p.y, p.z) == group then return true end
             end
