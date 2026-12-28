@@ -32,13 +32,25 @@ def _left3(report):
     return sum(n for n in v.values() if isinstance(n, int)) if isinstance(v, dict) else 0
 
 
-def _cleared(before, now, action, result):
-    """Fewer lie there: unhauled and overdue ones gone, none indoors past its days."""
+def _dumped(before, now):
     a, b = _n(before, "indoors3"), _n(now, "indoors3")
     late = _n(now, "over14")
     if b is None or late is None:
         return None
     return b == 0 and late == 0 or a is not None and b < a
+
+
+def _cleared(before, now, action, result):
+    """Fewer lie there: unhauled and overdue ones gone, none indoors past its days. (0.118p) With a tomb opened for a pet, fewer
+    pets too; when that was all it did, the pets alone."""
+    if not (action or {}).get("pets"):
+        return _dumped(before, now)
+    r = {k: v for k, v in (result or {}).items() if isinstance(v, int)}
+    a, b = _pets(before), _pets(now)
+    pets = None if b is None else b == 0 or a is not None and b < a
+    rest = any(r.get(k) for k in ("marked", "unmarked", "rotted", "spoiled")) or r.get("first", 0) + r.get("waiting", 0) > r.get("own", 0)
+    both = (pets, _dumped(before, now) if rest else pets)
+    return False if False in both else None if None in both else True
 
 
 def _dump_reached(before, now, action, result):
