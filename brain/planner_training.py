@@ -335,8 +335,14 @@ def _training_place(s: dict, q: dict, cfg: dict, proposals: list, notes: list) -
     training squad's, which the player's Training squad switch allows."""
     mil = _d(s.get("military"))
     bks = [b for b in _l(mil.get("barracks")) if isinstance(b, dict) and b.get("id") is not None]
-    if any(q.get("id") in _l(b.get("squads")) for b in bks):
+    # (0.118y) one it can walk to: the least used one was given wherever it lay, and one cut off kept for good (planner_squads_train
+    # passes the training squad by). None in reach: as before
+    from planner_squads_train import rooms_for
+    has = [b for b in bks if q.get("id") in _l(b.get("squads"))]
+    near = rooms_for(s, cfg, q.get("id"), bks)
+    if has and (not near or any(b in near for b in has)):
         return
+    bks = near or bks
     name = q.get("name") or "the training squad"
     if bks:
         b = min(bks, key=lambda b: len(_l(b.get("squads"))))
