@@ -671,6 +671,7 @@ def no_place(f: dict, when: dict, gone: float) -> str:
 
 class Play:
     """One scenario on one slot. `clock` and `sleep` are real seconds."""
+    tick = None                       # (before the first look; the tests' bare plays too)
 
     def __init__(self, slot, name: str, days: float | None = None, args: dict | None = None,
                  clock=time.monotonic, sleep=time.sleep, log=say):
