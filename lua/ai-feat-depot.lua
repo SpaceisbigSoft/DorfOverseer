@@ -359,7 +359,7 @@ end
 
 -- The passage given up while the last rock still stands: it stays a dead end of the fort's
 local function give_up(d)
-    d.passage, d.passage_boxes, d.door, d.door_locked, d.no_passage = nil, nil, nil, nil, now()
+    d.passage, d.passage_boxes, d.door, d.door_locked, d.no_passage, d.no_passage_soon = nil, nil, nil, nil, now(), nil
     save(d)
     return {ok = false, error = 'water or worse by the passage since it was planned: it is given up, the hall stays closed off from the fort'}
 end
@@ -739,7 +739,7 @@ local function passage_now(d, dry)
     if not ctx then return nil, wait(why, 'passage') end
     local p, w, soon = plan_passage({hall = d.hall, tiles = d.tiles}, ctx)
     if p then return p end
-    if not dry then d.no_passage = now() - (soon and NO_PASSAGE_DAYS - NO_PASSAGE_SOON or 0) * DAY; save(d) end
+    if not dry then d.no_passage_soon = soon or nil; d.no_passage = now() - (soon and NO_PASSAGE_DAYS - NO_PASSAGE_SOON or 0) * DAY; save(d) end
     return nil, {ok = false, error = w}
 end
 

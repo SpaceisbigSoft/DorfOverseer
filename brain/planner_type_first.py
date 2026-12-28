@@ -120,7 +120,10 @@ def level(s: dict, traits: dict, cfg: dict, memory, allow: dict, open_: list) ->
         a["bookcases"] = 6
     elif kind == "workshops":
         from planner_capacity import standing
-        a["shops"] = [w for w, n in shops.items() if standing(b, w) < n]
+        from planner_metal_later import METAL, waits as metal_waits
+        # (0.119c) a smelter that waits for rooms and goods is not asked for here: struck out later, it took the turn of every other level
+        held = METAL if metal_waits(s, memory, cfg) else ()
+        a["shops"] = [w for w, n in shops.items() if standing(b, w) < n and w not in held]
         if not a["shops"]:
             return None
     from planner_core import Proposal, _refused_wait

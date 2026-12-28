@@ -14,7 +14,7 @@ city's first hospital came 80 days later. The metal level begins, for good, with
   * `metal_later_latest_day` of the year (1 Timber), the fort's second year, or more than `metal_later_people` dwarves: it can never wait longer;
   * a smelter or forge stands or is on its way (an older save, a mood's).
 It does not wait at all in a fort of soldiers (Militarism `metal_later_militarism` and more: a War-hold's forge took 440 days as it was), nor
-in and for `metal_later_open_days` after: a siege, a great beast, an enemy in reach for two days; soldiers with no weapon and none spare; no pick or no axe left. A strange mood's shop is never held, nor a wood furnace asked for by itself (charcoal, ash).
+in and for `metal_later_open_days` after: a siege, a great beast, an enemy in reach for two days; soldiers with no weapon and none spare; a strange mood that waits for a bar; no pick or no axe a worker can use. A strange mood's shop is never held, nor a wood furnace asked for by itself (charcoal, ash).
 A fort that doesn't trade (Trade -50 and less) waits for its rooms alone.
 
 memory.ext["firstyear"]["metal"]: {"wait": why it waits now, "open": why it began, "ready", "enemy", "danger", "caravan": ticks}, written in note()
@@ -126,12 +126,22 @@ def _pressing(s: dict, cfg, m: dict, now: int) -> str:
     if _read(s, "military"):
         g = _d(s["military"].get("gear"))
         duty, armed, spare = (_int(v) for v in (g.get("on_duty"), g.get("armed"), _d(g.get("spare")).get("weapons")))
-        if "error" not in g and None not in (duty, armed, spare) and duty - armed > spare:
-            return f"{duty - armed} soldiers have no weapon"
+        if "error" not in g and None not in (duty, armed, spare):
+            # (0.119c) all of them off duty: the places DF gave no weapon count, crossbows apart (a bowyer makes those)
+            bare = duty - armed if duty else (_int(g.get("weapon_gaps")) or 0) - (_int(g.get("weapon_gaps_ranged")) or 0)
+            if bare > spare:
+                return f"{bare} soldiers have no weapon"
     lb, axes = _d(s.get("labor")), _d(_d(s.get("wood")).get("axes")) if _read(s, "wood") else {}
-    if _read(s, "labor") and _int(lb.get("picks")) == 0 and not (_int(lb.get("soldier_picks")) or 0) + (_int(lb.get("built_picks")) or 0):
-        return "no pick is left"
-    return "no axe is left" if _int(axes.get("all")) == 0 else ""
+    # (0.119c) a mood that wants a bar goes mad in weeks: its own rule places the smelter only once ore lies in store
+    from planner_moods import mood_kind
+    if _read(s, "moods") and any(isinstance(x, dict) and mood_kind(x) == "bar" for m_ in _l(s["moods"].get("list")) if isinstance(m_, dict) and m_.get("craft")
+                                 for x in _l(m_.get("missing"))):
+        return "a strange mood waits for a bar"
+    # (0.119c) one in a soldier's hands or built into a trap digs no bedroom, and an axe nobody can walk to fells no tree
+    if _read(s, "labor") and _int(lb.get("picks")) == 0:
+        return "no pick is left for a miner"
+    left = _int(axes.get("all"))
+    return "no axe is left" if left is not None and not axes.get("unread") and left <= (_int(axes.get("far")) or 0) else ""
 
 
 def _may_begin(s: dict, memory, cfg, m: dict, now: int, day: int) -> tuple[str, bool]:

@@ -60,8 +60,10 @@ def wood_shields(s: dict, cfg: dict) -> int:
             or any("leather" not in str(q.get("ai_uniform") or "").lower() for q in squads)):
         return 0
     why = _d(sh.get("why"))
-    if any(k not in ("none of its kind", "wrong material", "held, owned or a tool", "no soldier on the map") for k in why):
-        return 0                    # one lies there for them, or is on its way: handed out first
+    if any(k not in ("none of its kind", "held, owned or a tool", "no soldier on the map") for k in why):
+        # one lies there for them, or is on its way: handed out first. (0.119c) Or it is of the wrong material: should the uniform not
+        # take wood, each batch would lie there and the next be ordered, down to the last ten logs
+        return 0
     short = sum(int(n or 0) for k, n in why.items() if k != "no soldier on the map") - queued(s, {"wooden_shield"})
     wood = _d(s.get("stocks")).get("wood")
     return max(0, min(short, wood - 10, cfg["max_gear_order"])) if isinstance(wood, int) else 0
@@ -71,6 +73,12 @@ def _leather_gear_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None
     lg = _d(s.get("leather_gear"))
     if not lg or "error" in lg or not player_rules(s)["make_gear"]:
         return
+    # (0.119c) looked at first: men whose leather is whole, or with bars and no forge yet, went without
+    n = wood_shields(s, cfg)
+    if n:
+        proposals.append(Proposal("leather_gear", {"type": "work_order", "recipe": "wooden_shield", "amount": n},
+                                  f"{n} soldier(s) without a shield and no forge to make one: {n} of wood meanwhile", 4, True))
+        return
     wanted = _d(lg.get("wanted"))
     if not any(_d(v) for v in wanted.values()):
         return
@@ -79,11 +87,6 @@ def _leather_gear_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None
     bars = sum(v for v in _d(gear.get("bars")).values() if isinstance(v, (int, float)))
     if soldiers and bars >= cfg["metal_kit_bars"] * soldiers:
         return                      # metal enough: the squads go to the metal uniform
-    n = wood_shields(s, cfg)
-    if n:
-        proposals.append(Proposal("leather_gear", {"type": "work_order", "recipe": "wooden_shield", "amount": n},
-                                  f"{n} soldier(s) without a shield and no forge to make one: {n} of wood meanwhile", 4, True))
-        return
     leather = int(_d(s.get("stocks")).get("leather") or 0)
     spare = {k: int(v) for k, v in _d(lg.get("spare")).items() if isinstance(v, (int, float))}
     empty_total = sum(int(n or 0) for v in wanted.values() for n in _d(v).values())
