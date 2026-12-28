@@ -186,7 +186,7 @@ def trim_far_shooters(s: dict, memory, cfg: dict, proposals: list, notes: list) 
     is over (planner_matchup.all_out): then all go at them together, or that siege would never end."""
     from planner_holdfast import _inside_ids, _kill_set, _ratio, _squads, _threats
     from planner_lastout import mine as lastout
-    from planner_matchup import all_out, shoots, strike_bar
+    from planner_matchup import all_out, go_bar, shoots, strike_bar
     th, squads, inside, out, off = _threats(s), {q["id"]: q for q in _squads(s)}, _inside_ids(s), [], set()
     for p in proposals:
         a = p.action if isinstance(p.action, dict) else {}
@@ -210,7 +210,8 @@ def trim_far_shooters(s: dict, memory, cfg: dict, proposals: list, notes: list) 
                 and set(p.action["kill"]) <= off]
         rows = [th[i] for i in sorted({i for p in bows for i in p.action["kill"]})]
         qs = [squads[i] for i in sorted({p.action.get("squad_id") for p in bows} & set(squads))]
-        if len(proposals) > len(out) and qs and _ratio(rows, qs, memory) < strike_bar(rows, cfg, set())[0]:
+        if len(proposals) > len(out) and qs and _ratio(rows, qs, memory) < (
+                strike_bar if all(q.get("ai_orders") for q in qs) else go_bar)(rows, cfg)[0]:
             out = [p for p in out if not any(p is x for x in bows)]
     if off:
         notes.append(f"{len(off)} shooter(s) more than {conf(cfg, 'fight_shooter_far')} tiles from every gate: left to the "

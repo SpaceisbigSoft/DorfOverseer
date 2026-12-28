@@ -26,6 +26,9 @@ def foes(n, first, at):
     return [dict(g, id=first + i, size=60000, pos={"x": at[0] + i % 6, "y": at[1] + i // 6, "z": at[2]}) for i in range(n)]
 
 
+ROUND = 24         # (0.119: 36 when even odds were enough)
+
+
 def judged(listed, others, inside=()):
     """The kill orders left after the matchup, for an order that names `listed` with `others` on the map too."""
     s = F.scene(listed + others)
@@ -57,10 +60,10 @@ def _():
 def _():
     few = foes(12, 1000, (140, 40, 165))
     alone, _n = judged(few, [])
-    army, _n = judged(few, foes(36, 1200, (150, 40, 165)))
+    army, _n = judged(few, foes(ROUND, 1200, (150, 40, 165)))
     great, _n = judged(few, foes(80, 1200, (150, 40, 165)))
     assert great == [], [p.reason for p in great]
-    print("      squads against 12:", len(alone), "- with 36 more behind them:", len(army))
+    print("      squads against 12:", len(alone), "- with", ROUND, "more behind them:", len(army))
     assert len(alone) < len(army) < len(F.SQUADS), [p.reason for p in army]
 
 

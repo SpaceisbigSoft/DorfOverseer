@@ -93,7 +93,7 @@ def stationed(props):
     return [p for p in props if p.action.get("type") == "shelter_squads" and p.action.get("station")]
 
 
-@test("F's Hydra: judged too strong (0.9x, about even needed): no kill order, the squads stationed at the choke, "
+@test("F's Hydra: judged too strong (0.9x; 0.119: 1.25x needed): no kill order, the squads stationed at the choke, "
       "the reason says why with the numbers; booked as held")
 def _():
     m = Memory()
@@ -103,7 +103,7 @@ def _():
     st = stationed(props)
     assert st and st[0].action["station"] == {"x": 12, "y": 20, "z": 170}, [p.action for p in props
                                                                             if "shelter" in p.rule]
-    assert "too strong to go out at (" in st[0].reason and "1x needed): the squads hold the choke" in st[0].reason, \
+    assert "too strong to go out at (" in st[0].reason and "1.25x needed): the squads hold the choke" in st[0].reason, \
         st[0].reason
     assert any("too strong to go out at" in n for n in notes), [n for n in notes if "great" in n]
     assert str(HID) in m.holdfast.get(GREAT_HOLD_KEY, {}), m.holdfast
@@ -112,7 +112,7 @@ def _():
 @test("F's Hydra a minute later, \"falling back\" (the x0.8 bar): held, still no kill order (it was sent before "
       "R32), the squads stay at the choke; a fresh judgement without the hold would go")
 def _():
-    s = fort([hydra()], three(0.875))
+    s = fort([hydra()], three(1.05))
     fresh = Memory()
     falling_back(fresh)
     assert fight_or_hide(s, fresh, CFG, [hydra()], s["military"]["squads"])[0]     # the old flip
@@ -121,17 +121,17 @@ def _():
     falling_back(m)
     info: dict = {}
     fight, why = fight_or_hide(s, m, CFG, [hydra()], s["military"]["squads"], info=info)
-    assert not fight and info["held"] and info["bar"] == 1.0, (why, info)
+    assert not fight and info["held"] and info["bar"] == 1.25, (why, info)
     props, notes = plan(s, m)
     assert not attacks(props), [p.reason for p in attacks(props)]
     assert stationed(props) and "too strong to go out at" in stationed(props)[0].reason
 
 
-@test("held, then strong enough at the full bar (1.2x): the squads go and the hold is lifted")
+@test("held, then strong enough at the full bar (1.3x): the squads go and the hold is lifted")
 def _():
     m = Memory()
     plan(fort([hydra()], three(0.875)), m)
-    s = fort([hydra()], three(1.2))
+    s = fort([hydra()], three(1.3))
     props, _ = plan(s, m)
     assert sorted(p.action["squad_id"] for p in attacks(props)) == [10, 11, 12], [p.reason for p in props]
     assert str(HID) not in m.holdfast.get(GREAT_HOLD_KEY, {}), m.holdfast
@@ -141,7 +141,7 @@ def _():
       "again at 0.8x")
 def _():
     m = Memory()
-    plan(fort([hydra()], three(1.2)), m)        # sent, the fight begun
+    plan(fort([hydra()], three(1.3)), m)        # sent, the fight begun
     out = three(0.8, ai_orders=1, orders=1, kill_ids=[HID])
     props, _ = plan(fort([hydra()], out), m)
     assert not [p for p in props if p.rule == "squad_recall"], [p.reason for p in props if p.rule == "squad_recall"]
@@ -165,10 +165,10 @@ def _():
         [p.reason for p in a]
 
 
-@test("an ordinary beatable great danger (1.2x) is still attacked, no hold")
+@test("an ordinary beatable great danger (1.3x) is still attacked, no hold")
 def _():
     m = Memory()
-    props, _ = plan(fort([hydra()], three(1.2)), m)
+    props, _ = plan(fort([hydra()], three(1.3)), m)
     assert len(attacks(props)) == 3 and not stationed(props), [p.reason for p in props]
     assert not m.holdfast.get(GREAT_HOLD_KEY)
 

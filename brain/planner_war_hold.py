@@ -218,11 +218,12 @@ def fight_bar_unfought(s: dict, cfg: dict, rows: list) -> tuple[float, str]:
     civilians whatever the squads do, and a fight begun below even odds ends
     at its first losses (`r1x4_poor_odds_losses`), so the lower bar costs a
     few soldiers at most, not the army."""
-    from planner_matchup import fight_bar
+    from planner_matchup import fight_bar, full_go
     bar = max(float(fight_bar(rows, cfg)["bar"]), float(_c(cfg, "r1g5_unfought_fight_ratio", 1.0)))
     if rows and all(_inside_near(s, cfg, t) for t in rows):
         f = float(_c(cfg, "r1x4_unfought_inside_factor", 0.5))
         return bar * f, f"{bar * f:g}x at least: inside among the civilians"
+    bar = max(bar, full_go(rows, cfg)[0])                 # (0.119) out from the gate: the owner's 1.25x
     return bar, f"{bar:g}x at least"
 
 

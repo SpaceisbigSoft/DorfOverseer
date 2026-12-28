@@ -49,7 +49,7 @@ from util import is_int as _int, is_num as _num
 
 CONFIG = {
     "parley_on": True,
-    "parley_go_ratio": 1.25,       # every squad together against the army: they attack from this on...
+    "parley_go_ratio": 1.25,       # the owner, 28 Dec: "wait for 1.25": from here on squads leave the gate, by every rule (planner_matchup.go_bar)...
     "parley_hold_ratio": 1.0,      # ...and, once let go, stay in again only under this
     "parley_turn_days": 1,         # ...neither sooner than this after the last turn
     "parley_come_days": 3,         # this long after they are first seen the whole army counts, on the map or not

@@ -226,7 +226,7 @@ def _():
 def _():
     f = Siege(20.0)
     for d in quarters(0, 7):
-        f.cycle(d, SC.army(30 if d < 5 else 17, 150))
+        f.cycle(d, SC.army(30 if d < 5 else 14, 150))
     assert f.now() == ["kill"] * 3 + ["gate"], f.now()
     assert [r["on"] for r in f.m.holdfast["siege"]["go"]] == [True], f.m.holdfast["siege"]
     f.cycle(7, SC.army(30, 150)[13:] + [dict(t, id=t["id"] + 500) for t in SC.army(5, 150)])      # five more: 1.1x, those out 0.8x

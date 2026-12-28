@@ -34,18 +34,19 @@ GOES = {1: [True, True], 2: [False] * 2, 3: [False] * 3, 4: [False, False, True]
 @test("the night's eight battles: the first is met at once, seven armies are waited for at the gate, and gone out at once beatable")
 def _():
     for b, (size, looks) in NIGHT.items():
-        f, last, got = N.Fight(), 0, []
+        f, last, got, out = N.Fight(), 0, [], set()
         for t, n, r in looks:
-            f.look(N.tuned(n, N.ALL_POWER / r), prep=N.named(size), after=max(1, t - last))
-            last = t
-            got.append(bool(f.kills))
-            assert f.kills or f.gate, (b, t, "neither out nor at the gate", f.notes)
+            army = N.tuned(n, N.ALL_POWER / r)
+            f.look(army, prep=N.named(size), after=max(1, t - last), out={i: [t["id"] for t in army][:50] for i in out})
+            last, out = t, (out | set(f.kills)) - f.back
+            got.append(bool(out))
+            assert out or f.gate, (b, t, "neither out nor at the gate", f.notes)
         assert got == GOES[b], (b, got)
 
 
-@test("battle 1 at 1.1x with one man in ten of each squad at work outside: they go all the same; four of ten outside: not yet")
+@test("an army at 1.3x with one man in ten of each squad at work outside: they go all the same; four of ten outside: not yet")
 def _():
-    army = N.tuned(51, N.ALL_POWER / 1.1)
+    army = N.tuned(51, N.ALL_POWER / 1.3)
 
     def some_out(k):
         def go(s, _m):

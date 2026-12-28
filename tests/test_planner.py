@@ -2957,9 +2957,9 @@ def _():
     plan(after, m)
     assert m.fight_factor == {"Titan": 1.5} and not m.fight and m.fights[-1]["lost"] == 7, (m.fight_factor, m.fights)
     # (0.105.54) about even odds: 30 >= 25 goes fresh; after the lesson 30 < 37.7: hide
-    p, notes = plan(titan(15), Memory())
+    p, notes = plan(titan(16), Memory())                     # (0.119) from 1.25x: 32 >= 31.4
     assert by_rule(p, "squad_attack"), notes
-    p, notes = plan(titan(15), m)
+    p, notes = plan(titan(16), m)
     assert not by_rule(p, "squad_attack")
 
 
@@ -2985,7 +2985,10 @@ def _():
     m = Memory()
     plan(beast(45), m)                                       # 90 >= 82.6: go, the fight begins
     assert m.fight and m.fight["keys"] == ["ForgottenBeast"], m.fight
-    p, notes = plan(beast(33), m)                            # 66: under 2.0, over 1.5: the fight goes on
+    out = beast(33)
+    for q in out["military"]["squads"]:                      # (0.119) they are out at it
+        q.update(ai_orders=1, orders=1, kill_ids=[t["id"] for t in out["others_on_map"]["threats"]])
+    p, notes = plan(out, copy.deepcopy(m))                   # 66: under 2.0, over 1.5: the fight goes on
     assert by_rule(p, "squad_attack") or any("the squads go" in n for n in notes), notes
     s = beast(45)
     s["military"]["soldiers"] = 12                           # (0.105.22) 8 of 20 lost mid-fight: they come back

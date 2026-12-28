@@ -185,7 +185,10 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
             full_bar, bar_why = even, (f"inside the fort, among the dwarves: about even odds ({even:g}x); "
                                        f"outside: {bar_why}")
     else:
-        full_bar, bar_why = strike_bar(great, cfg, retreating_ids(memory, cfg))
+        # (0.119) out from the gate the owner's 1.25x (a fight that goes on: below); one inside, however the shelter reads: even odds
+        from planner_great_hold import great_inside
+        from planner_matchup import go_bar
+        full_bar, bar_why = (strike_bar if great_inside(s, great) else go_bar)(great, cfg, retreating_ids(memory, cfg))
     # (R32 c) held as too strong, outside: the full bar, never one lowered for a moment
     from planner_great_hold import hold_bar
     full_bar, bar_why, held = hold_bar(s, memory, cfg, great, full_bar, bar_why,
@@ -266,7 +269,13 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
         turned = losses_turned(out, {}, cfg)
         if turned:
             return False, words + f"; {turned}: the squads come back and go again when the odds return"
-    bar = full_bar * (0.75 if on and not held else 1.0)     # (R32 c) held: no fight on to keep going
+    # (R32 c) held: no fight on to keep going. (0.119) nor with nobody out at it: they stand at the gate
+    from planner_muster import gathering
+    bar = full_bar
+    if on and not held and inside:
+        bar = full_bar * 0.75
+    elif on and not held and (out or gathering(memory, ids)):       # (gathering still: given up under even odds)
+        bar = strike_bar(great, cfg, retreating_ids(memory, cfg))[0] * (0.75 if out else 1.0)
     if ratio >= bar:
         return True, words
     ao = all_out(s, memory, cfg, ratio, ids)

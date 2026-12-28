@@ -423,6 +423,29 @@ def strike_bar(threat, cfg: dict, retreating=(), inside: bool = False) -> tuple[
     return bar, why
 
 
+def gate_ratio(cfg: dict) -> float:
+    """(0.119) The owner, 28 Dec, of squads that hold the gate: "wait for 1.25". One number, `parley_go_ratio` (planner_parley)."""
+    from planner_parley import _conf
+    return float(_conf(cfg, "parley_go_ratio"))
+
+
+def full_go(threat, cfg: dict) -> tuple[float, str]:
+    """The bar to go out at these, nothing taken off it for wounds: the owner's, or a clear win where fight_bar wants one."""
+    fb, own = fight_bar(threat, cfg), gate_ratio(cfg)
+    if fb["bar"] >= own:
+        return fb["bar"], fb["why"]
+    return own, f"{own:g}x to go out from the gate" + ("; it flies: crossbows" if fb["ranged_only"] else "")
+
+
+def go_bar(threat, cfg: dict, retreating=()) -> tuple[float, str]:
+    """(0.119) The bar for squads at home to go out at enemies outside. strike_bar (even odds) is for a fight that goes on and
+    for those inside the fort. All of them wounded or falling back: times `fight_weak_factor`, as there."""
+    full, why = full_go(threat, cfg)
+    even = fight_bar(threat, cfg)["bar"]
+    f = strike_bar(threat, cfg, retreating)[0] / even if even else 1.0
+    return round(full * f, 3), why + (f"; they are wounded or falling back: the bar x{f:g}" if f < 1 else "")
+
+
 def inside_floor(cfg: dict) -> float:
     """(0.105.138) The lowest bar for a great beast inside the fort: a fight
     going on, a wounded beast lower it no further than this."""

@@ -312,16 +312,20 @@ def army_facing(s: dict, memory, cfg: dict, rows: list) -> list:
     return rows + _beside(rows, rest, inside, cfg)
 
 
-def _army_go(s: dict, memory, cfg: dict, r: float, bar: float, out: bool) -> bool:
+def _army_go(s: dict, memory, cfg: dict, r: float, bar: float, out: bool, stay: float | None = None,
+             gathers: bool = False) -> bool:
     """(0.118x, the owner 27 Dec) Do the squads go out at an army? By the whole of it, never by the 50 the order
-    names (army 7: 1.1x the 50, about 0.4x all 137, six dead). On from the bar; off under three quarters of it, as a fight
-    begun goes on (_fall_back_lost); on again no sooner than `fight_regroup_ticks` after. holdfast.siege.army {on, t}."""
+    names (army 7: 1.1x the 50, about 0.4x all 137, six dead). On from the bar (planner_matchup.go_bar, the owner's 1.25x); off
+    under three quarters of `stay` (even odds), as a fight begun goes on (_fall_back_lost), or under `stay` while they still
+    gather inside (`gathers`); on again no sooner than `fight_regroup_ticks` after. holdfast.siege.army {on, t}."""
     sg, now = _d(_hf(memory).get("siege")), abs_tick(s)
     was = _d(sg.get("army"))
     on, t = was.get("on"), was.get("t")
     # (0.118y) a yes from before (another wave, a save loaded again) with nobody out at them is no fight begun
-    on = out and on is not False
-    go = r >= bar * (0.75 if on else 1.0)
+    # (0.119) nor is a squad out at their first two scouts one with the forty behind them
+    on = on is True
+    stay = bar if stay is None else stay
+    go = r >= (0.75 * stay if on and out else stay if on and gathers else bar)
     if go and was.get("on") is False and isinstance(t, int) and 0 <= now - t < int(cfg.get("fight_regroup_ticks", TICKS_PER_DAY // 2)):
         go = False
     if was.get("on") is not go:
@@ -352,7 +356,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
     free ones go together at an enemy inside the fort; at one outside, every
     squad (militia too) once the wait is over (planner_matchup.all_out),
     else none (the gates hold it off)."""
-    from planner_matchup import all_out, strike_bar
+    from planner_matchup import all_out, go_bar, strike_bar
     squads = {q["id"]: q for q in _squads(s)}
     if not squads:
         return proposals
@@ -433,7 +437,8 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
         sent_ids = {q["id"] for q in sent}
         on = [whole(q) for q in squads.values() if q["id"] not in sent_ids and q.get("ai_orders")
               and _kill_set(q) & here and q["id"] not in fled]
-        bar, bar_why = strike_bar(rows, cfg, retreat)
+        # (0.119) out from the gate at the owner's 1.25x; even odds where one is inside, or squads are out on them already
+        bar, bar_why = (strike_bar if on or key & inside else go_bar)(rows, cfg, retreat)
         if many:
             # (0.105.48, K1) an ambush or a siege is judged too (60 goblins got
             # six squads at 0.7x): the smallest party that clears the bar, the
@@ -499,15 +504,17 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
 def _beats_led(s, memory, cfg, rows, squads, ps, busy, retreat) -> bool:
     """(0.118y) Do the squads beat a great danger outside with the army it leads, not the beast alone? Of any size: at 51
     they held the gate, at 50 the beast's own verdict sent every squad at the rest."""
-    from planner_matchup import strike_bar
+    from planner_matchup import go_bar, strike_bar
     sent = {p.action["squad_id"] for p in ps}
     ids = {t.get("id") for t in rows}
     out = [whole(q) for q in squads.values() if q.get("ai_orders") and not q.get("sheltering") and _kill_set(q) & ids]
     qs = {q["id"]: q for q in out + [squads[i] for i in sent] + _free(s, squads, busy, cfg, memory)}
     r = _ratio(rows, _fit(rows, list(qs.values())), memory)
     from planner_army_round import raised, still_to_come
-    bar = raised(*strike_bar(rows, cfg, retreat), len(rows), still_to_come(s, memory, cfg, rows))[0]
-    return _army_go(s, memory, cfg, r, bar, bool(out))
+    coming = still_to_come(s, memory, cfg, rows)
+    bar, stay = (raised(*b(rows, cfg, retreat), len(rows), coming)[0] for b in (go_bar, strike_bar))
+    from planner_muster import gathering
+    return _army_go(s, memory, cfg, r, bar, bool(out), stay, gathering(memory, ids))
 
 
 def _orders(p) -> bool:
@@ -655,7 +662,7 @@ def _opening(s: dict, rows: list, on: list, pool: list, cfg: dict, retreat: set,
     (planner_army_round.facing), and no green squad goes alone; the squads
     out on it are weighed as before (a fight begun goes on: _fall_back_lost)."""
     from planner_army_round import facing, green, lone_green
-    from planner_matchup import groups_apart, strike_bar
+    from planner_matchup import go_bar, groups_apart, strike_bar
     best = None
     gs = groups_apart(rows, cfg)
     main = {t.get("id") for t in rows} - {t.get("id") for g in gs for t in g}
@@ -670,7 +677,7 @@ def _opening(s: dict, rows: list, on: list, pool: list, cfg: dict, retreat: set,
             cand = ([], ids, _ratio(g, on_g, memory), f"{what}: the squads out on it have it ({why_g})", 1)
         else:
             met = facing(s, memory, cfg, g, rows, on_g + pool)
-            bar_g, why_g = strike_bar(met, cfg, retreat)
+            bar_g, why_g = go_bar(met, cfg, retreat)
             party, r = _party(met, on_g, pool, bar_g, memory)
             if r < bar_g:
                 continue
@@ -695,7 +702,7 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
     wait is over (planner_matchup.all_out) every squad, militia too, goes at
     them all; else a strike at an opening (_opening); else no sortie (the
     gates and the alarm hold them off)."""
-    from planner_matchup import all_out, strike_bar
+    from planner_matchup import all_out, go_bar, strike_bar
     # (0.118d) `listed`: those the order names; `rows`: the whole army, for who goes along, who stays home, a group apart,
     # the all-out attack, the gate. (0.118x) And for whether anybody goes out at all (_army_go)
     listed, rows = rows, rows + list(rest)
@@ -733,18 +740,33 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
     # (0.118y) of any size, when the order names a part of it: at 51 they held the gate, one fell, and at 50 all went out
     big = len(army) > ARMY or len(army) > len(listed) or coming > 0
     weak = r < bar or off
-    if big:
+    if not key <= inside:                # (0.119: of any size, all on the list or not: one mark, one bar, for all outside)
         r = _ratio(army, on + _fit(army, pool), memory)
-        bar, bar_why = strike_bar(army, cfg, retreat)           # (0.118y) fifty wounded in front lower no bar for the rest
-        bar, bar_why = raised(bar, bar_why, len(army), coming)
         whole_ids = {t.get("id") for t in army}
-        weak = not _army_go(s, memory, cfg, r, bar, any(q.get("ai_orders") and not q.get("sheltering")
-                                                        and not q.get("guarding") and _kill_set(q) & whole_ids
-                                                        for q in squads.values()))
+        out = any(q.get("ai_orders") and not q.get("sheltering") and not q.get("guarding") and _kill_set(q) & whole_ids
+                  for q in squads.values())
+        from planner_muster import gathering
+        gathers = gathering(memory, whole_ids)
+        begun = (out or gathers) and _d(_d(_hf(memory).get("siege")).get("army")).get("on") is True
+        # (0.118y) fifty wounded in front lower no bar for the rest
+        stay, stay_why = raised(*strike_bar(army, cfg, retreat), len(army), coming)
+        bar, bar_why = raised(*go_bar(army, cfg, retreat), len(army), coming)
+        weak = not _army_go(s, memory, cfg, r, bar, out, stay, gathers)
+        if begun:
+            bar, bar_why = stay, stay_why
+        if not weak and not big:
+            aim = max(aim, bar)
+            party, r = _party(listed, on, pool, aim, memory)
+            how = f"{len(party)} of the strongest squads clear them, the others stay home"
+        weak = weak or off and not big
     if not weak and (rest or coming):
         more, whole = _party(army, on, pool, bar, memory)
         if whole < bar and len(on) + len(more) > 2 and _ratio(army, on + more[:-1], memory) >= bar * 0.75:
             more = more[:-1]                                    # (the weakest keeps the gate behind them)
+        if big and out and begun and r < bar:
+            # (0.119) all of them together under even odds: nobody else leaves the gate for it. Those out hold their own or come home
+            _fall_back_lost(s, memory, cfg, rows, whole_ids, on, bar, names, add, busy)
+            more = []
         if (held or big and on) and not more:
             drop.update(id(p) for p in ps)
             notes.append(f"{names}: the squads out on them stay on them ({_ratio(listed, on, memory):.1f}x those on their "
