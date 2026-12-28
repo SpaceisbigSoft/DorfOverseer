@@ -729,10 +729,12 @@ local function pass_item(p, st, it, ctx, groups)
         return
     end
     local cheap = safe_kind(it, kind)
-    local first = track_item(st, it.id, p.tick, cheap)
+    -- (0.118s) from this slice's day, not the pass's first: a pass of 15 slices, one in four days, is 60 days long
+    local now = p.now or p.tick
+    local first = track_item(st, it.id, now, cheap)
     p.seen_items[it.id] = true
     if not first then bump(c.kept, 'untracked'); return end
-    local age = p.tick - first
+    local age = now - first
     if age >= SEASON then c.unreachable_season = c.unreachable_season + 1 end
     if age >= YEAR then
         c.unreachable_old = c.unreachable_old + 1
@@ -772,10 +774,11 @@ local function pass_unit(p, st, u, groups, sealed)
     end
     if reach then untrack(st, 'units', u.id); return end
     c.unreachable[kind] = c.unreachable[kind] + 1
-    local first = track(st, 'units', u.id, p.tick)
+    local now = p.now or p.tick
+    local first = track(st, 'units', u.id, now)
     p.seen_units[u.id] = true
     if not first then return end
-    local age = p.tick - first
+    local age = now - first
     if age >= SEASON then c.unreachable_old = c.unreachable_old + 1 end
     if #c.list < LIST_MAX then
         table.insert(c.list, {id = u.id, race = race_name(u), kind = kind, days = age // 1200})
@@ -895,7 +898,7 @@ function step(budget_ms)
         p = new_pass(now)
         st.pass = p
     end
-    p.calls = p.calls + 1
+    p.calls, p.now = p.calls + 1, now
     local groups = citizen_groups()
     p.groups = 0
     if not groups then p.blind = true end
