@@ -101,7 +101,8 @@ NAMES_AT_6298B4A["planner_industry"] = """
     "_fuel_trim_rule",
     "_mood_builds_jeweler", "dump_asked",
     "brews_unserved", "vessels_spoken_for",
-    "DEEP_ROAD_LEVELS", "_deep_road_level"
+    "DEEP_ROAD_LEVELS", "_deep_road_level",
+    "own_dead_outside"
 """
 NAMES_AT_6298B4A["planner_building"] = """
     "ADJUST_BOUNDS", "AGENDA_THEMES", "ALL_FOOD", "BAG_KIND", "BASIC_STOCKPILES", "BASIC_WORKSHOPS",

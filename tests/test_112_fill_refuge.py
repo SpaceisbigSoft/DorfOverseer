@@ -329,6 +329,7 @@ def _():
         run = SB.Run.__new__(SB.Run) if hasattr(SB, "Run") else None
         run = run or next(c for c in vars(SB).values() if isinstance(c, type) and hasattr(c, "moment")).__new__(next(c for c in vars(SB).values() if isinstance(c, type) and hasattr(c, "moment")))
         run.sc = {"when": {"ready": "refuge", "days": 168}}
+        run.tick = None
         try:
             run.moment({"year": 257, "tick": 100, "refuge": d})
             raise AssertionError("it waited")
