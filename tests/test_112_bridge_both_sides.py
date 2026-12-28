@@ -55,7 +55,7 @@ MARKS = {
     "retarget_hall": "size urgent",
     "set_uniform_weapon": "kind",
     "squad_station": "what",
-    "start_project": "asked by_need for_shops growth mood_unit set_piece",
+    "start_project": "asked by_need for_shops growth mood_unit own set_piece",
     "stores_fields": "sig",
     "train_cook": "stuck",
     "wood_focus": "fruitless",
