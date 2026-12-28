@@ -2,7 +2,7 @@
 its floor and a living animal on a chain at its end (lua/ai-bait.lua has the drawing). Its bait was a table until the
 ninth game: no beast went for it.
 
-Off by default (`bait_on`): whether a beast comes for the animal is unproven in 53.17; the bench's
+On since 0.119 (`bait_on`; beast_bait passed 28 Dec 2026). Before: whether a beast comes for the animal is unproven in 53.17; the bench's
 `beast_bait` judges it (brain/scenario_beast.py), with this switched on for its own copy.
 
 Before it, peace built nothing that draws a beast to a trap. The kill zones and the siege's lane lie
@@ -26,7 +26,7 @@ from util import is_int as _int
 __all__ = ["CONFIG", "section", "build", "journal"]
 
 CONFIG = {
-    "bait_on": False,                       # off until the bench's beast_bait has passed
+    "bait_on": True,                        # (0.119) beast_bait passed 28 Dec; the owner: lure it into a trap if it makes sense
     "bait_min_citizens": 25,
     "bait_room_cooldown_ticks": 300,
     "bait_parts_cooldown_ticks": 1200,

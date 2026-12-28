@@ -232,7 +232,7 @@ def _():
         for stage in ("late", "filter"):
             for on in (True, False):
                 m = memory()
-                cfg = {**PLANNER_CONFIG, key: on}
+                cfg = {**PLANNER_CONFIG, "bait_on": False, "drop_on": False, key: on}
                 ctx = features.context(s, m, cfg, {}, 50, {})
                 ps, notes = [Proposal("squad_attack", {"type": "squad_orders", "squad_id": 1, "kill": [900]}, "at it", 1)], []
                 fails = []

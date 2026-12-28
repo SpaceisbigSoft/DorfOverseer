@@ -344,10 +344,11 @@ def run(s, citizens=90, memory=None, **cfg):
     return props, notes
 
 
-@test("brain: taken whole, off by default; the bridge's list has it too")
+@test("brain: taken whole, on by default since beast_bait passed (28 Dec 2026); the bridge's list has it too")
 def _():
     assert "bait" in features.FEATURES, features.ERRORS.get("bait")
-    assert PLANNER_CONFIG["bait_on"] is False and "bait" not in features.active(dict(PLANNER_CONFIG))
+    assert PLANNER_CONFIG["bait_on"] is True and "bait" in features.active(dict(PLANNER_CONFIG))
+    assert "bait" not in features.active(dict(PLANNER_CONFIG, bait_on=False))
     assert "'bait'" in (ROOT / "lua/ai-bridge-features.lua").read_text(encoding="utf-8")
 
 
@@ -485,8 +486,9 @@ def _():
 @test("bench: a scenario's own settings reach that run's planner only; an unknown one is an error; no file changes nothing")
 def _():
     with tempfile.TemporaryDirectory() as tmp:
-        cfg = dict(PLANNER_CONFIG)
-        assert SB.run_config(tmp, cfg) == {} and SB.run_config(None, cfg) == {} and cfg == PLANNER_CONFIG
+        cfg = dict(PLANNER_CONFIG, bait_on=False)
+        was = dict(cfg)
+        assert SB.run_config(tmp, cfg) == {} and SB.run_config(None, cfg) == {} and cfg == was
         (Path(tmp) / SB.RUN_CONFIG).write_text(json.dumps(SD.SCENARIOS["beast_bait"]["config"]))
         import digest
         real = digest._normalize
@@ -494,7 +496,7 @@ def _():
             SB.run_config(tmp, cfg)
         finally:
             digest._normalize = real
-        assert cfg["bait_on"] is True and PLANNER_CONFIG["bait_on"] is False
+        assert cfg["bait_on"] is True and was["bait_on"] is False
         (Path(tmp) / SB.RUN_CONFIG).write_text('{"bait_onn": true}')
         try:
             SB.run_config(tmp, cfg)

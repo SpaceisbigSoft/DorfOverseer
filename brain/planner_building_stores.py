@@ -20,7 +20,6 @@ from planner_construct import _soil_floor_rule  # (0.105.30) block floors over a
 from planner_growth import *  # noqa: F401,F403  (13c: split out by theme)
 from planner_wells import *  # noqa: F401,F403  (13c: split out by theme)
 from planner_garden import garden_pace  # (0.105.47) the statue gardens sooner by Agriculture
-from planner_stair_wall import closed_there  # (0.119)
 from planner_alloys import gear_metals  # (fix41) tin and bismuth kept for bronze while there is no iron
 
 __all__ = ["FURNITURE_RECIPES", "SHOP_PIECE_RECIPES", "SHOP_PIECE_WORDS", "SHOP_KINDS", "waiting_shops", "METAL_FURNITURE", "spare_metal", "WOODEN_FURNITURE", "BASIC_STOCKPILES", "memorial_due", "PLANNED_SAID", "_planned_note", "PLANNED_RECIPES", "planned_wants", "_planned_parts_rule", "_room_repair_rule", "_cleanup_rule", "STORE_GROW", "stone_tidiness", "STUCK_FALLBACKS", "BAG_KIND", "WEAVE_KIND", "RECIPES_WITH_METAL", "stuck_fallback", "full_stores"]
@@ -198,6 +197,7 @@ def _cleanup_rule(s: dict, memory, proposals: list) -> None:
             x, y, z = (int(v) for v in spot.split(","))
         except ValueError:
             continue
+        from planner_stair_wall import closed_there
         if closed_there(s, x, y, z):            # (0.119: the hatch over an old stair closed for good is no tree's gate)
             continue
         action = {"type": "clear_gate", "x": x, "y": y, "z": z, "spot": spot}

@@ -90,10 +90,10 @@ def _():
         backup.BACKUP_DIR, dfhack.CONFIG_PATH, save_check.damage = old
 
 
-@test("a night alone: the bait and the Drop are off, no speed cap in the example config, no tokens without --ai")
+@test("a night alone: the bait is on (passed 28 Dec 2026), the Drop is off, no speed cap in the example config, no tokens without --ai")
 def _():
     import keeper
-    assert PLANNER_CONFIG["bait_on"] is False and PLANNER_CONFIG["drop_on"] is False
+    assert PLANNER_CONFIG["bait_on"] is True and PLANNER_CONFIG["drop_on"] is False
     cfg = json.loads((ROOT / "config.example.json").read_text(encoding="utf-8"))
     assert "game_speed_cap" not in cfg and "rule_writer_tokens" not in cfg
     assert "--ai" not in keeper.command(False, "War-hold")
