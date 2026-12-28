@@ -444,7 +444,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.113) `lua/ai-builder-sites-stairwell.lua` | a new stairwell for a district of the master plan: its cells and the search |
 | (0.113) `lua/ai-camera-finds.lua` | what is worth a shot (artifacts, new levels, small scenes, legends, the slow changes) and the tour's stops |
 | (0.113) `lua/ai-cavern-junctions-walls.lua` | hold_walls: our own cavern-side walls held while a dwarf is beyond them, taken down for one walled out |
-| (0.113) `lua/ai-gatewatch-split.lua` | the split watch (a part of ai-feat-gates): an open door or hatch whose two sides must be one walk group; note_report |
+| (0.113) `lua/ai-gatewatch-split.lua` | the split watch (a part of ai-feat-gates): an open door or hatch whose two sides must be one walk group; note_report; (0.118) a citizen who can't walk in from where they stand: perch, tree_case, fell_tree |
 | (0.113) `lua/ai-labor-trim.lua` | work details narrowed, widened and trimmed; plants gathered, gathering jobs cancelled |
 | (0.113) `lua/ai-overseer-settings-presets.lua` | for_ai (what the AI reads: a new setting's line goes here) and the presets: list, save, load, apply, the War-hold upgrade |
 | (0.113) `lua/ai-threats-weather.lua` | evil weather: the clouds, the rain, DF's own list of it, the report section and the event watch |
