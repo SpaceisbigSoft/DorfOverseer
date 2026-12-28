@@ -82,6 +82,31 @@ local function default_env(read)
     return env
 end
 
+-- (0.118w) The walls of ours that stand, kept beside the search: a new pass no longer lists a stair walled all round
+-- (nothing walks from it into the cavern), and whoever was walled out then was never looked for again.
+function keep_walls(st)
+    st.walls = st.walls or {}
+    for _, j in ipairs(st.found or {}) do
+        for _, g in ipairs(j.through and j.gates or {}) do
+            if g.build == 'wall' and g.done then
+                st.walls[okey(g.x, g.y, g.z)] = {through = true, x = j.x, y = j.y, z = j.z, gates = {{x = g.x, y = g.y, z = g.z, build = 'wall', done = true}}}
+            end
+        end
+    end
+end
+
+-- the junctions of now, then the walls kept from before that still stand
+local function walled(st, read)
+    local out = {}
+    for _, j in ipairs(st.found or {}) do out[#out + 1] = j end
+    for k, j in pairs(st.walls or {}) do
+        local g = j.gates[1]
+        local t = read(g.x, g.y, g.z)
+        if t and shape_of(t.tt) == 'WALL' then out[#out + 1] = j elseif t then st.walls[k] = nil end
+    end
+    return out
+end
+
 function hold_walls(st, now, read, env)
     env = env or default_env(read)
     removed_load()
@@ -145,10 +170,11 @@ function hold_walls(st, now, read, env)
     end
     -- walled out after all
     if act and #below > 0 and now - (tonumber(st.removed_tick) or -1e9) >= REMOVE_WAIT_TICKS then
+        local js = walled(st, read)
         for _, c in ipairs(below) do
             local cg = env.group(c.x, c.y, c.z)
             local hit
-            for _, j in ipairs(st.found or {}) do
+            for _, j in ipairs(js) do
                 if j.through and j.gates and cg ~= 0 then
                     local fg = env.group(j.x, j.y, j.z)
                     if fg ~= 0 and fg ~= cg then

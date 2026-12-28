@@ -47,6 +47,8 @@ SURVEY = SURVEY or nil    -- {key, pass, done}
 local STAIR = {STAIR_UP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
 local OPEN_DOWN = {EMPTY = true, RAMP_TOP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
 local BREAKABLE = {'DOOR', 'HATCH', 'FLOODGATE', 'GRATE_WALL', 'GRATE_FLOOR', 'BARS_VERTICAL', 'BARS_FLOOR'}
+local BREAKS = {}
+for _, k in ipairs(BREAKABLE) do BREAKS[k:lower()] = true end
 
 local function U() return reqscript('ai-util') end
 local function CW() return reqscript('ai-cavern-way') end
@@ -639,6 +641,10 @@ function verdict(d)
             -- (run dry or floored over since, its tile has a walk area: asked all the same, or one walled off stayed a way till the next survey)
             if how and t and not S.done.groups[t.g] and (c.kind == 'flooded tile' or c.kind == 'open drop')
                     and not ((t.g ~= 0 or through_kind(t)) and reaches_fort(read, c.x, c.y, c.z, S.done.groups, air_memo, true)) then how = nil end
+            -- (0.118w) a door, floodgate or hatch walled off on the fort's side: a beast that breaks it stands before the wall
+            if how and t and BREAKS[c.kind] and not S.done.groups[t.g]
+                    and not reaches_fort(read, c.x, c.y, c.z, S.done.groups, memo)
+                    and not reaches_fort(read, c.x, c.y, c.z, S.done.groups, air_memo, true) then how = nil end
             if how == 'air' and reqscript('ai-cavern-feet').capped(c.x, c.y, c.z) then
                 seen[k], how = true, nil
                 out.capped = (out.capped or 0) + 1
@@ -753,7 +759,7 @@ function breach_gate(d, st, set_pieces, dry_run)
     -- (0.110) seen raised once for this drawbridge, not again before every try (B: 39 rounds of it)
     local okn, once = pcall(function() return reqscript('ai-cavern-open').on() end)
     once = okn and once == true
-    if once and st.bridge_up and d.bridge_rose ~= st.bridge.id and not dry_run then
+    if once and st.bridge_up and st.bridge_risen ~= false and d.bridge_rose ~= st.bridge.id and not dry_run then
         d.bridge_rose = st.bridge.id
         U().site_put(CW().SITE_KEY, d)
     end

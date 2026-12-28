@@ -91,6 +91,12 @@ def choke(s: dict, ctx, proposals: list, notes: list) -> None:
                                   f"{q.get('name') or 'the squad'} comes up from the cavern gallery to drink", 1))
         there.remove(q)
     x = _d(c.get("target"))
+    # (0.118w) its bolts shot: it kept the post, and no other squad was sent. One with bolts takes its place
+    if x and not c.get("unsafe"):
+        for q in [q for q in there if _d(q.get("power")).get("ranged") == 0 and q.get("ai_orders") and (q.get("orders") or 0) <= q["ai_orders"]]:
+            proposals.append(Proposal("caverns_choke_post", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
+                                      f"{q.get('name') or 'the squad'} comes up from the cavern gallery: no bolts left", 1))
+            there.remove(q)
     if on and c["state"] == "ready" and x and not c.get("unsafe") and c.get("barrier") is True:
         kept = {q["id"]: _kept_from(s, q, x, proposals, cfg) for q in squads if q not in there and _shoots(q)}
         free = [q for q in squads if kept.get(q["id"]) == ""]

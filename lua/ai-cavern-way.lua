@@ -384,6 +384,7 @@ local function bridge_state(d, out, bs, G)
     if not br then return 'bridge' end
     if not br.built then return 'bridge_building' end
     out.bridge_up = bridge_up(br.b)
+    out.bridge_risen = out.bridge_up and bridge_risen(br.b)
     local bl = d.bridge_lever and at(d.bridge_lever, 'Trap') or nil
     out.bridge_lever = bl
     if not bl then return 'bridge_lever' end
@@ -475,7 +476,11 @@ function bridge_up(b)
     local ok, up = pcall(function() local f = b.gate_flags; return (f.raised and not f.lowering) or f.raising end)
     return (ok and up) and true or false
 end
-
+-- (0.118w) ...and no longer moving: until then it is walked over (it takes 100 ticks)
+function bridge_risen(b)
+    local ok, moving = pcall(function() return b.gate_flags.raising end)
+    return ok and not moving
+end
 
 local function free_doors()
     local n = 0
@@ -831,7 +836,10 @@ function reaches_group(g)
     local d = load()
     if type(d.plan) ~= 'table' or not d.hatch_id or not g or g == 0 then return false end
     local p = d.plan.out
-    return p ~= nil and walk(p.x, p.y, p.z) == g
+    if p == nil or walk(p.x, p.y, p.z) ~= g then return false end
+    -- (0.118w) not while the plug stands: its gate is not opened then
+    local ok, plug = pcall(function() return reqscript('ai-cavern-plug').look(d) end)
+    return not (ok and type(plug) == 'table' and plug.built)
 end
 
 function is_way_door(id)
@@ -935,7 +943,7 @@ function report(layers)
         local oki, inn = pcall(function() return O().shut_in(d, main_group()) end)
         if oki and inn.stair + inn.tunnel > 0 then
             out.beyond, out.beyond_first, out.shut_in = by.n + inn.tunnel, by.first or inn.first, inn.stair + inn.tunnel
-            if inn.stair > 0 and (st.bridge_up or rock_holds(d, st)) and st.gate ~= 'pulling' and not halted() and pull(st.lever.id) then
+            if inn.stair > 0 and (st.bridge_risen or rock_holds(d, st)) and st.gate ~= 'pulling' and not halted() and pull(st.lever.id) then
                 d.open_for, d.opened_tick = 'let_out', now()
                 save(d)
                 watch_start()

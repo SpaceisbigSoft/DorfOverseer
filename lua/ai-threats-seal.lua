@@ -662,6 +662,9 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
     elseif not dry_run then
         rec.holds, rec.destroyer = nil, nil
     end
+    if not dry_run then     -- (0.118w) the locks stand, but a piece on a lever did not move: tried again soon
+        rec.short = (pull_failed > 0 or raise_failed > 0 or type(cw_bridge) == 'table' and (tonumber(cw_bridge.failed) or 0) > 0) or nil
+    end
     local lost_n = #open_or_lost
     local lost_text = nil
     if lost_n > 0 then
@@ -886,6 +889,7 @@ end
 -- hatch it pulled shut)? Openings come and go: the full seal runs at least
 -- every SEAL_WATCH_FULL ticks all the same.
 SEAL_WATCH_FULL = 600
+SEAL_WATCH_SHORT = 100         -- (0.118w) ...so soon when a lever or drawbridge on the way did not shut (somebody on it)
 local function seal_in_place(rec)
     if type(rec) ~= 'table' or rec.opening then return false end           -- (0.118) what the last seal left is none
     local ok, yes = pcall(function()
@@ -936,7 +940,7 @@ function seal_watch_beat()
     end
     pcall(function() reqscript('ai-feat-seal').beat() end)            -- (0.110) walls where a lock alone holds
     local in_place = seal_in_place(rec)
-    if in_place and t - (SEAL_WATCH.full or -1e9) < SEAL_WATCH_FULL then return {skipped = 'in place'} end
+    if in_place and t - (SEAL_WATCH.full or -1e9) < (rec.short and SEAL_WATCH_SHORT or SEAL_WATCH_FULL) then return {skipped = 'in place'} end
     local hit = seal_watch_danger(plan)
     if not hit then
         if not rec then return drop('no danger and nothing sealed') end
