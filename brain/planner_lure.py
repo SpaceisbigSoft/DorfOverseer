@@ -241,7 +241,7 @@ def _lure_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) ->
                 m["caught"] = r.get("beast_id")
                 notes.append(f"{who} was caught in a cage by the lure behind {where}: it stays caged (the AI "
                              "never lets it out)")
-            elif how == "shut_in":
+            elif how == "shut_in" and not r.get("beast_gone"):      # (0.118v) dead in there: no crossbows sent for it
                 _archer_post(s, r, cfg, proposals, notes)
             continue
         if ph == "building":
@@ -266,6 +266,9 @@ def _lure_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) ->
             if isinstance(nt, int) and now < nt:
                 notes.append(f"the lure behind {where} waits {max(1, (nt - now) // TICKS_PER_DAY)} more day(s) "
                              f"before it opens again for {who}")
+                continue
+            if not r.get("immune") and r.get("traps") and r.get("traps_loaded") == 0:
+                notes.append(f"the lure behind {where} waits: none of its cage traps holds an empty cage")      # (0.118v)
                 continue
             inner, mouth = _d(r.get("inner")), r.get("mouth")
             if not inner.get("shut") or (isinstance(mouth, dict) and not mouth.get("shut")):
@@ -331,6 +334,9 @@ def _lure_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) ->
         # (0.118) a pocket of cage traps stays one: the bridge opens it to no beast that traps don't take or that breaks its door
         caged = {r["key"] for r in rows if r.get("immune") is False}
         cands = [c for c in cands if c["key"] not in caged]
+    # (0.118v) nor one with a live beast shut in it: refused each time, and no other door was ever asked
+    full = {r["key"] for r in rows if r.get("held_beast") is not None and not r.get("beast_gone")}
+    cands = [c for c in cands if c["key"] not in full]
     done = {r["key"] for r in rows if r["phase"] == "done" or r.get("beast_gone")}
     cands.sort(key=lambda c: (0 if c["key"] in done else 1, c["key"]))
     if not cands:

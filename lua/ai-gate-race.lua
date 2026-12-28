@@ -63,6 +63,15 @@ local function enemy(G, F, e, vis)
     return best
 end
 
+-- (0.118v) how near the nearest is, whatever it is; 0: a distance unread. `enemy` says nil for a great one, a breaker or a flier
+local function nearest_any(G, F, e, vis)
+    local best = math.huge
+    for _, d in ipairs(vis) do
+        if not d.sealed then best = math.min(best, F.reach_distance(G, e, d.pos) or 0) end
+    end
+    return best
+end
+
 local function is_out(G, x, y, z)
     local k = G.key(x, y, z)
     if not G.GATES.inside[k] then return true end
@@ -231,8 +240,9 @@ local function look_once(id)
     end
     if ok and #who == 0 and #squad == 0 and vis and not R.wanted and t - R.start <= (G.CHECK_TICKS or 100) then
         -- just opened, and nobody (left) ahead: the watcher's look is near; shut before it only with an enemy near
-        local okf, foe = pcall(enemy, G, feat(), e, vis)
-        if okf and (not foe or foe > (G.IMMINENT or 12)) then
+        -- (0.118v) one that no race is run with was taken for nobody near: the gate stood open before a troll one tile off
+        local okf, foe = pcall(nearest_any, G, feat(), e, vis)
+        if okf and foe > (G.IMMINENT or 12) then
             R.seen = t
             dfhack.timeout(LOOK, 'ticks', function() look(id) end)
             return
