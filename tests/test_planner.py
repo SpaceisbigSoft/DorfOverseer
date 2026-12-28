@@ -4106,7 +4106,10 @@ def _():
                                           "Crossbows, metal armor"]
     for q in sq:
         q["ai_uniform"] = "Melee, metal armor"
+    assert not [p for p in by_rule(plan(s, Memory())[0], "uniform") if p.action.get("ranged")]      # (0.119) no crossbows yet
+    s["military"]["gear"].update(spare_crossbows=10, bolts=100)
     u = [p for p in by_rule(plan(s, Memory())[0], "uniform") if p.action.get("ranged")]
+    s["military"]["gear"].update(spare_crossbows=0, bolts=0)
     newest = max(q["id"] for q in sq)
     assert u and u[0].action == {"type": "set_uniform", "squad_id": newest, "kind": "metal", "ranged": True}, u
     for q in sq:
@@ -4188,6 +4191,7 @@ def _():
     assert u and u[0].action == {"type": "set_uniform", "squad_id": first, "kind": "metal"}, u   # back to melee
     # only the first squad shoots: the newest the AI made becomes the crossbow squad first
     new_b["ai_uniform"] = "Melee, metal armor"
+    s["military"]["gear"].update(spare_crossbows=20, bolts=200)             # (0.119) they lie ready
     u = [x for x in by_rule(plan(s, m)[0], "uniform") if x.action.get("ranged")]
     assert u and u[0].action["squad_id"] == 56, u
     # nobody shoots and the AI made none: never the first squad

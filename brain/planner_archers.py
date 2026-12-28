@@ -21,7 +21,9 @@ from planner_core import GEAR_METALS, TICKS_PER_DAY, _has_shop, abs_tick, is_ran
 __all__ = ["MELEE_MIN", "BOLTS_EACH", "WAIT_DAYS", "alarm", "keeps_melee", "full", "hold", "stock", "places", "fill_waits"]
 
 MELEE_MIN = 3           # armed men that make a melee squad: one man is none
-BOLTS_EACH = 10         # bolts in store a man before a squad changes over (the rest are made afterwards)
+# bolts in store a man before a squad changes over; the rest are made afterwards. Ten men's are two lots: a fort with
+# wood alone may make three a year whatever it fells (planner_bolts bolts_wood_free), so none waits for ever
+BOLTS_EACH = 5
 WAIT_DAYS = 28          # a new squad waits so long at most for the crossbow squad's next man
 BOWS = {"wooden_crossbow", "metal_crossbow"}
 
@@ -55,17 +57,25 @@ def keeps_melee(manned: list, q: dict) -> bool:
     return any(real(x) for x in manned if x.get("id") != q.get("id"))
 
 
+def _bows(g: dict) -> int | None:
+    """Every crossbow the fort has (an older bridge: those in hand and those lying free); None: not read."""
+    if "error" in g:
+        return None
+    seen = [_n(g.get(k)) for k in ("crossbows_total", "ranged_armed", "spare_crossbows")]
+    return None if seen[0] is None and seen[2] is None else max(seen[0] or 0, (seen[1] or 0) + (seen[2] or 0))
+
+
 def full(g: dict, ranged: list) -> bool:
     """Every crossbow squad has its men, and there is a crossbow for each."""
-    total = _n(g.get("crossbows_total"))
+    total = _bows(g)
     return total is not None and total >= _heads(ranged) and not any(_open(q) for q in ranged)
 
 
 def _lacks(g: dict, memory, ranged: list, q: dict) -> tuple[int, int] | None:
     """(crossbows, bolts) short before `q` can change over; None: the fort's weapons weren't read."""
     from planner_bolt_supply import idle_bolts
-    total, bolts = _n(g.get("crossbows_total")), _n(g.get("bolts"))
-    if total is None or bolts is None or "error" in g:
+    total, bolts = _bows(g), _n(g.get("bolts"))
+    if total is None or bolts is None:
         return None
     n, shooters = int(q.get("members") or 0), _heads(ranged)
     return max(0, n - max(0, total - shooters)), max(0, BOLTS_EACH * (n + shooters) - max(0, bolts - idle_bolts(memory)))
@@ -88,7 +98,7 @@ def stock(s: dict, g: dict, cfg: dict, proposals: list, memory, ranged: list, q:
     """The crossbows, then the bolts, for a squad that waits only for them."""
     from planner_military_squads import _crossbow_order
     lack = _lacks(g, memory, ranged, q)
-    if lack is None or _heads(ranged) > int(g["crossbows_total"]):
+    if lack is None or _heads(ranged) > (_bows(g) or 0):
         return                                       # (the archers there are come first)
     wood, shop = int(_d(s.get("stocks")).get("wood") or 0), _has_shop(s.get("buildings") or {}, "Bowyers")
     bows = lack[0] - queued(s, BOWS)

@@ -454,7 +454,7 @@ def _():
     assert gone(full255(), flock, Memory()) == [(201, True)]
     # (0.119) the first of 7 in 10 places, or no crossbows or bolts for the second: nobody lays his axe down
     assert gone(b255(), flock, Memory()) == []
-    assert gone(full255(), flock, Memory(), bows=19) == gone(full255(), flock, Memory(), bolts=199) == []
+    assert gone(full255(), flock, Memory(), bows=19) == gone(full255(), flock, Memory(), bolts=99) == []
     m = Memory()
     assert gone(full255(), [bird(kills=1)], m, made=made) == [(201, True)]
     two = b255()

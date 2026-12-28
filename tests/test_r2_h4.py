@@ -393,7 +393,7 @@ def _():
 
 # ---- 5. the proof: a fake fort, cycle by cycle -----------------------------------------------------------
 
-def simulate(cycles=12):
+def simulate(cycles=12, bars=None, forges=1, log=None):
     """B as it began its war (two squads, no bowyer's, every project slot
     taken, Militarism 0, wood and steel, no bolts), run cycle by cycle: each
     action the plan picks is applied as the game would (a workshops level
@@ -409,13 +409,13 @@ def simulate(cycles=12):
                    dict(copy.deepcopy(E_MELEE), id=205, members=10, ai_uniform="Melee, metal armor")]
     m["gear"] = {"soldiers": 18, "on_duty": 18, "armed": 18, "armored": 18, "helmed": 18, "squads": 2,
                  "squads_with_uniform": 2, "ranged_armed": 0, "spare_crossbows": 0, "crossbows_total": 0, "bolts": 0,
-                 "bolts_free": 0, "spare": {}, "spare_weapons": {}, "bars": {"STEEL": 42, "IRON": 21}, "forges": 1}
+                 "bolts_free": 0, "spare": {}, "spare_weapons": {}, "bars": {"STEEL": 42, "IRON": 21} if bars is None else bars, "forges": forges}
     s["settings"]["traits"] = {"militarism": 0}
     s["stocks"]["wood"] = 210
     s["projects"] = {"open": [{"id": i, "kind": "bedrooms", "phase": "dig"} for i in range(3)], "max_open": 2,
                      "finished": 0}
     memory = Memory()
-    for _ in range(cycles):
+    for day in range(cycles):
         props, _notes = plan(s, memory)
         g = m["gear"]
         for p in props:
@@ -427,6 +427,10 @@ def simulate(cycles=12):
                     q["ai_uniform"] = f"Crossbows, {a['kind']} armor"
                     q["ammo"] = {"specs": 1, "wanted": 50 * q["size"], "assigned": 0, "items": 0, "units": 0}
                     g["ranged_places"] = q["members"]
+                    # (0.119) the crossbows lie ready before the change: they come into the men's hands with it
+                    g["ranged_armed"] = min(g["crossbows_total"], g["ranged_places"])
+                    if log is not None:
+                        log.append((day, g["crossbows_total"], g["bolts"]))
             elif t == "start_project" and "Bowyers" in (a.get("shops") or []) and a.get("crossbows"):
                 s["buildings"]["workshops"]["Bowyers"] = 1           # no slot taken: built
             elif t == "work_order":
@@ -462,6 +466,16 @@ def _():
     assert g["crossbows_total"] >= q["members"], g
     assert q["ammo"]["units"] >= q["members"] * 25, q["ammo"]
     assert shooters == q["members"], (shooters, q, g)
+
+
+@test("5 proof (0.119): the crossbows lie ready before the change, and that keeps no fort from its first crossbow squad: "
+      "with a forge, and with wood alone")
+def _():
+    for kw in ({}, {"bars": {}, "forges": 0}):
+        log = []
+        ranged, shooters, _s = simulate(cycles=30, log=log, **kw)
+        assert len(ranged) == 1 and shooters == ranged[0]["members"], (kw, shooters, log)
+        assert len(log) == 1 and log[0][0] <= 12 and log[0][1] >= 10 and log[0][2] >= 50, (kw, log)
 
 
 if __name__ == "__main__":
