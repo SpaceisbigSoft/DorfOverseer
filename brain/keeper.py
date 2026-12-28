@@ -26,6 +26,7 @@ import argparse
 import os
 import subprocess
 import sys
+import queue
 import threading
 import time
 from datetime import datetime
@@ -100,6 +101,43 @@ def stamp() -> str:
 LOCK = threading.Lock()
 
 
+class Console:
+    """(0.118f) The window's lines, written by a thread of their own. A window nobody empties (a full pipe, a line marked with the
+    mouse) blocked the print, with it the log's lock and so the whole keeper: its watch on the overseer too. A line is waited for
+    WAIT_S; after that the window is taken as stuck: lines go to it as it takes them, and those it has no room for are left out
+    (the log file has them all)."""
+    WAIT_S = 2.0
+
+    def __init__(self, room: int = 1000):
+        self.lines, self.thread, self.stuck = queue.Queue(room), None, False
+
+    def _write(self) -> None:
+        while True:
+            out, text, done = self.lines.get()
+            try:
+                print(text, file=out, flush=True)
+            except Exception:  # noqa: BLE001
+                pass
+            done.set()
+            if self.lines.empty():
+                self.stuck = False
+
+    def say(self, text: str) -> None:
+        try:
+            if self.thread is None or not self.thread.is_alive():
+                self.thread = threading.Thread(target=self._write, daemon=True)
+                self.thread.start()
+            done = threading.Event()
+            self.lines.put_nowait((sys.stdout, text, done))
+            if not self.stuck and not done.wait(self.WAIT_S):
+                self.stuck = True
+        except (queue.Full, RuntimeError):
+            pass
+
+
+CONSOLE = Console()
+
+
 def log(line: str) -> None:
     """To the log file first, then the console; never raises (a failing
     console or a log someone has open must not stop the run)."""
@@ -114,24 +152,20 @@ def log(line: str) -> None:
                     # (0.105.77, verifier) the live log renamed first: a viewer
                     # holding it (the keepers' window's live log) then shifts
                     # nothing, so the old copies aren't run together line by line
+                    # (0.118f) ... and one of the OLD copies held open left 5 MB in a file no report reads: util.rotate
+                    from util import rotate
+                    names = [LOG.with_suffix(".old.log")] + [LOG.with_suffix(f".old{i}.log") for i in range(2, LOG_OLD_KEPT + 1)]
                     tmp = LOG.with_suffix(".rotating.log")
-                    LOG.replace(tmp)
-                    for i in range(LOG_OLD_KEPT, 1, -1):
-                        older = LOG.with_suffix(f".old{i}.log")
-                        newer = LOG.with_suffix(".old.log" if i == 2 else f".old{i - 1}.log")
-                        if newer.exists():
-                            newer.replace(older)
-                    tmp.replace(LOG.with_suffix(".old.log"))
+                    if not tmp.exists():
+                        LOG.replace(tmp)
+                    rotate(tmp, names)            # (else at the next line)
                 except OSError:
                     pass                      # (open in a viewer: rotate later, keep appending)
             with LOG.open("a", encoding="utf-8") as f:
                 f.write(text + "\n")
         except OSError:
             pass
-        try:
-            print(text, flush=True)
-        except Exception:  # noqa: BLE001
-            pass
+    CONSOLE.say(text)
 
 
 def write_status(started: str, restarts: int, note: str) -> None:
@@ -287,6 +321,23 @@ class FreshStartDue(Exception):
         self.info = info
 
 
+def chore_failed(key: str, words: str, e: Exception) -> None:
+    """(0.118f) A look of the keeper's that raised: said, and told as an alert each hour it goes on. Some said nothing at all, the
+    others once in three days."""
+    now, d = time.monotonic(), EXTRAS.setdefault("chores_failed", {})
+    first, said, last = d.get(key) or (now, None, now)
+    if now - last > 600:                          # (it worked meanwhile)
+        first, said = now, None
+    if said is None or now - said >= 3600:
+        text = f"{words} failed ({type(e).__name__}: {str(e)[:120]})"
+        if said is None:
+            log(f"Keeper: {text}.")
+        else:
+            night_guard.alert(f"{text}, for {(now - first) / 3600:.0f} h now: the fort plays without it.", log)
+        said = now
+    d[key] = (first, said, now)
+
+
 def fresh_due() -> dict | None:
     """(0.105.100) A fresh start to do now, or None (off, not due, not calm, another game's turn)."""
     fs = EXTRAS.get("fresh")
@@ -295,9 +346,7 @@ def fresh_due() -> dict | None:
     try:
         return fs.check()
     except Exception as e:  # noqa: BLE001  (never stops the run)
-        if not EXTRAS.get("fresh_error_said"):
-            EXTRAS["fresh_error_said"] = True
-            log(f"Fresh start: check failed ({type(e).__name__}: {str(e)[:120]})")
+        chore_failed("fresh", "Fresh start: the check", e)
         return None
 
 
@@ -309,9 +358,7 @@ def memory_due() -> dict | None:
     try:
         return g.due()
     except Exception as e:  # noqa: BLE001  (never stops the run)
-        if not EXTRAS.get("memory_error_said"):
-            EXTRAS["memory_error_said"] = True
-            log(f"Memory: the check failed ({type(e).__name__}: {str(e)[:120]})")
+        chore_failed("memory_due", "Memory: the check", e)
         return None
 
 
@@ -385,7 +432,7 @@ def release_lock(f) -> None:
         pass
 
 
-def handover(proc, clock=time.time, sleep=time.sleep, wait_s: float = HANDOVER_S):
+def handover(proc, clock=time.monotonic, sleep=time.sleep, wait_s: float = HANDOVER_S):
     """(0.105.100, verifier) The new keeper seen taking this folder's lock:
     "taken"; it ended first: its exit code (1: it found the lock held; 2: it
     failed at start, e.g. at import); still starting after `wait_s`: "slow"
@@ -627,31 +674,32 @@ def chores() -> None:
             log(f"Revive: check failed ({e})")
         try:
             planned_done(rv)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            chore_failed("planned", "the word of a fresh start's end", e)
     if EXTRAS.get("still") is not None:
         try:
             EXTRAS["still"].look()                  # (0.118) a date that stands: nothing else ever ended that
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            chore_failed("still", "the look for a date that stands", e)
     fs = EXTRAS.get("fresh")
     if fs is not None:
         try:
             fs.publish_state()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            chore_failed("publish", "Fresh start: the word for the other keepers", e)
     last = EXTRAS.get("last_summary")
     if EXTRAS.get("run_start") and (last is None or not 0 <= time.time() - last < SUMMARY_EVERY_S):
         if last is not None:
             for line in summary_lines():
                 log("Summary: " + line)
             write_soak_report()
+            cap_console()                           # (0.118f: only a fresh start did, and there may be none for days)
         EXTRAS["last_summary"] = time.time()
     if EXTRAS.get("memory") is not None:
         try:
             EXTRAS["memory"].look()                 # (0.115) once a minute: what this fort takes of the PC's memory
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            chore_failed("memory", "Memory: the look", e)
     if EXTRAS.get("run_start"):
         try:
             maybe_check()
@@ -691,12 +739,26 @@ def run_once(ai: bool, popen=subprocess.Popen, preset: str | None = None) -> tup
         return _watch(proc, t)
     except FreshStartDue:
         # (0.105.100) the overseer stopped first: nothing acts on the fort while it is saved and closed
-        proc.kill()
-        t.join(timeout=5)
+        stop_overseer(proc, t)
         raise
     except BaseException:           # (0.110 r3: whatever it is: the next run must not start beside this overseer)
         proc.kill()
         raise
+
+
+def stop_overseer(proc, t) -> None:
+    """(0.118f) Ended, and seen to be: with the dfhack-run it had just started. That one, left alive, went on with its command in
+    the game about to be saved, and held the output's pipe open, a thread for each restart."""
+    pid = getattr(proc, "pid", None)
+    if os.name == "nt" and isinstance(proc, subprocess.Popen) and proc.poll() is None:
+        night_guard.kill(pid, tree=True)
+    proc.kill()
+    if hasattr(proc, "wait"):
+        try:
+            proc.wait(timeout=10)
+        except Exception:  # noqa: BLE001  (night_guard.orphan_left looks again before the next one)
+            pass
+    t.join(timeout=5)
 
 
 class Silence:
@@ -733,8 +795,7 @@ def _watch(proc, t) -> tuple[int | None, str]:
         if go is not None:
             raise FreshStartDue(go)
         if silence.look() > STALE_S:
-            proc.kill()
-            t.join(timeout=5)
+            stop_overseer(proc, t)
             return None, f"the overseer stopped answering for {STALE_S // 60} minutes; restarted it"
         nap(proc)
 
@@ -797,7 +858,13 @@ def close_handler(started: str) -> bool:
     and their logs ended on dfhack-run's exit code 0xC000013A, unexplained.
     Ctrl-C stops the keeper as before. True when installed."""
     def on_signal(words: str) -> None:
-        night_guard.end()             # (0.110) an orderly end: the watchdog starts nothing after it
+        import session_end
+        # (0.110) an orderly end: the watchdog starts nothing after it. (0.118f) But only the window closed is the owner's word. Windows
+        # that restarts for its updates is nobody's: the marker stays, and a watchdog (which the owner installed) goes on with
+        # this fort if Windows is signed in again within its two hours. Without the watchdog nothing starts, as before
+        restart = words in (session_end.CTRL_NAMES[5], session_end.CTRL_NAMES[6]) or session_end.windows_ending()
+        if not (restart and night_guard.on("long_restart_on")):
+            night_guard.end()
         log(f"Keeper: {words}: the console is closing. Nothing is started or loaded again; the keeper and its "
             "overseer end with it.")
         write_status(started, int(EXTRAS.get("restarts") or 0), f"Keeper stopped: {words} (the console was closed)")
@@ -965,7 +1032,16 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
                 # (0.105.100) the planned restart: saved, closed, and this keeper
                 # started again as a new process; put off: the overseer starts
                 # again at once (not a restart, no back-off)
-                closed = do_fresh_start(due.info)
+                try:
+                    closed = do_fresh_start(due.info)
+                except Exception as e:  # noqa: BLE001  (0.118f: raised in here it ended the keeper, the game left without an AI)
+                    log_exception(e)
+                    log(f"Fresh start: broke off ({type(e).__name__}: {str(e)[:120]}): the fort plays on.")
+                    closed = False
+                    try:
+                        EXTRAS["fresh"].put_off(time.time(), "it broke off")      # (an hour, not at the next look)
+                    except Exception:  # noqa: BLE001
+                        EXTRAS["fresh"] = None
                 words = EXTRAS["memory"].done(closed) if due.info.get("memory") else ""
                 if not closed:
                     if words:

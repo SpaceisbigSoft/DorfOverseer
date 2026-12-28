@@ -481,6 +481,18 @@ def save(key: str, memory: Memory, bank: TokenBank, bridge=None, limit: int | No
                     pass
                 if changed and not out["save"]:       # (0.118) not written: still to go next cycle, not in a week
                     out["save_left"] = out.get("save_left", 0) + len(changed)
+                    # (0.118f) ... but behind the others: the one that can't be written (too large, too slow) stayed the oldest,
+                    # had the one write of every cycle, and no other kind reached the game's save any more
+                    seq, tried = known.setdefault("save_order", {}), known.setdefault("save_failed", {})
+                    top = max(seq.values(), default=0)
+                    for i, k in enumerate(sorted(changed)):
+                        seq[k] = top + 1 + i
+                        tried[k] = tried.get(k, 0) + 1
+                        if tried[k] % 20 == 5:
+                            out["save_failed"] = f"'{k}' ({len(changed[k]) // 1000} kB) could not be written into the game's save " \
+                                                 f"{tried[k]} times in a row; the copy in logs has it"
+                for k in out["save"]:
+                    (known.get("save_failed") or {}).pop(k, None)
     for k in frozen:                          # what can't be read stays exactly as it was
         if (known.get("frozen_text") or {}).get(k):
             texts[k] = known["frozen_text"][k]
@@ -592,13 +604,8 @@ def append_journal(path: Path, entry: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         if path.exists() and path.stat().st_size > JOURNAL_MAX_BYTES:
-            for i in range(JOURNAL_KEEP, 0, -1):
-                older = path.with_name(f"{path.stem}.{i}{path.suffix}")
-                newer = path if i == 1 else path.with_name(f"{path.stem}.{i - 1}{path.suffix}")
-                if i == JOURNAL_KEEP:
-                    older.unlink(missing_ok=True)
-                if newer.exists():
-                    newer.replace(older)
+            from util import rotate
+            rotate(path, [path.with_name(f"{path.stem}.{i}{path.suffix}") for i in range(1, JOURNAL_KEEP + 1)])
     except OSError:
         pass
     try:

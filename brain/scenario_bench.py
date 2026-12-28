@@ -99,6 +99,7 @@ import scenario_brook  # noqa: E402
 import scenario_slot  # noqa: E402
 import scenario_staging  # noqa: E402
 import scenario_switches  # noqa: E402
+import scenario_tail  # noqa: E402
 import scenario_times  # noqa: E402
 from scenario_cli import (BATCH_HELP, CLEAN_HELP, EXIT, Stop, bad_out, parse_args, result_row, say,  # noqa: E402
                           table)
@@ -109,8 +110,12 @@ UP_S = 300                 # the game at its title screen within this
 OURS_AGAIN_S = 5      # between two looks at whose game answers, while that can't be told
 LOAD_S = 900               # the copy loaded within this
 FIRST_CYCLE_S = 600        # the overseer's first cycle within this
-STAND_S = 420              # the date not moving this long (the overseer clears popups itself): no evidence
+STAND_S = 720              # the date not moving this long: no evidence. (0.118f: 420 was over before the overseer leaves a meeting nobody
+                           # can answer, overseer_loop.MEETING_CLOSE_S, 600)
 BLIND_S = 240              # no facts for this long: no evidence
+BLIND_LIVE_S = 900         # ... while the very process this run started still lives (four games side by side; a save took up to ten minutes)
+IDLE_DAYS, IDLE_S = 20, 900     # (0.118f) so many game days, and real seconds, without one cycle of the overseer: nobody plays that fort.
+                                # (seen in 24 runs of a year or two: 1.3 days and 41 s at most; its keeper replaces one that hangs in 600 s)
 STOP_S = 90                # the keeper stops by itself within this
 STOP_RUN = "stop-run"      # (0.110) a file in the run's folder: the run ends as by Ctrl+C
 CLOSE_S = 120
@@ -177,6 +182,7 @@ class Slot:
         self.lock = self.bridge = self.copy = self.source = self.start_report = None
         self.exe = self.proc = self.keeper = None
         self.kept: dict[str, dict] = {}
+        self.tails, self.counted = {}, {}
 
     def entry(self) -> dict:
         """The scenario's own data; (0.110) a long game (brain/scenario_long.py) has its own."""
@@ -543,26 +549,49 @@ class Slot:
         if self.keeper is None:
             return
         if self.ai_alive():
-            (self.rundir / "keeper-stop").write_text("the scenario bench: the run is over\n", encoding="utf-8")
             try:
+                (self.rundir / "keeper-stop").write_text("the scenario bench: the run is over\n", encoding="utf-8")
                 self.keeper.wait(STOP_S)
+            except OSError as e:                 # (0.118f: a full disk left keeper and overseer running into the next run)
+                self.info["keeper_stop_unwritten"] = str(e)[:200]
+                self.end_keeper()
             except subprocess.TimeoutExpired:
-                self.info["keeper_killed"] = True
-                if os.name == "nt":            # with the overseer under it
-                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.keeper.pid)], capture_output=True, timeout=30)
-                else:
-                    os.killpg(self.keeper.pid, 9)
-                self.keeper.wait(30)
+                self.end_keeper()
         self.console.close()
+        self.end_overseer()
+
+    def end_keeper(self) -> None:
+        self.info["keeper_killed"] = True
+        if os.name == "nt":            # with the overseer under it
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.keeper.pid)], capture_output=True, timeout=30)
+        else:
+            os.killpg(self.keeper.pid, 9)
+        self.keeper.wait(30)
+
+    def end_overseer(self) -> None:
+        """(0.118f) A keeper that died by itself leaves its overseer: it would act on the next run's fort, through the same port.
+        The one this run's own keeper wrote down (logs/overseer-child.json in the run's folder), and no other."""
+        import night_guard
+        pid = night_guard.marked("overseer-child.json", self.rundir)
+        line = night_guard.command_line(pid) if pid else None
+        if not pid or line and not re.search(r"scenario_bench\.py\W+_overseer\b", line):
+            return
+        self.info["overseer_left"] = pid
+        if not night_guard.kill(pid, tree=True):
+            raise RuntimeError(f"the overseer (process {pid}) outlived its keeper and could not be ended")
 
     def cycles(self) -> int:
         """Rows the overseer wrote, one a full cycle (perf.jsonl alone: the journal's
         rows counted before it exists made the difference negative, 23 Dec)."""
-        n = 0
         for f in self.rundir.glob("forts/*/perf.jsonl"):
-            with f.open("rb") as h:
-                n += sum(1 for _ in h)
-        return n
+            self.count(f)
+        return sum(n for f, n in self.counted.items() if f.name == "perf.jsonl")
+
+    def count(self, path: Path, word: bytes = b"") -> int:
+        """(0.118f) The lines (with `word`) of a log so far, its renamed older part too; only what is new is read."""
+        t = self.tails.setdefault(path, scenario_tail.Tail(path))
+        self.counted[path] = self.counted.get(path, 0) + sum(1 for x in t.lines() if word in x)
+        return self.counted[path]
 
     def cycle_ticks(self) -> list[int]:
         """(0.109.1) The game's date at each full cycle of the overseer."""
@@ -571,11 +600,9 @@ class Slot:
                 if isinstance(r, dict) and type(r.get("tick")) is int]
 
     def errors(self) -> int | None:
-        """Tracebacks in the run's overseer-errors.log (none: no such file)."""
+        """Tracebacks in the run's overseer-errors.log, renamed or not (none: no such file)."""
         try:
-            return (self.rundir / "overseer-errors.log").read_text(encoding="utf-8", errors="replace").count("Traceback")
-        except FileNotFoundError:
-            return 0
+            return self.count(self.rundir / "overseer-errors.log", b"Traceback")
         except OSError:
             return None
 
@@ -643,6 +670,8 @@ class Play:
     def __init__(self, slot, name: str, days: float | None = None, args: dict | None = None,
                  clock=time.monotonic, sleep=time.sleep, log=say):
         self.slot, self.name, self.sc = slot, name, SCENARIOS[name]
+        if days and self.sc["rule"].get("feature") == "found":      # (0.118f) --days: judged by those days, not by the one year it is made for
+            self.sc = scenario_firsts.FO.for_days(self.sc, days)
         self.days = days or self.sc["days"]
         self.args = {**(self.sc["stage"][1] if self.sc["stage"] else {}), **(args or {})}
         self.clock, self.sleep, self.log = clock, sleep, log
@@ -677,8 +706,10 @@ class Play:
         except Exception as e:  # noqa: BLE001  (no answer: a save, a slow frame)
             self.last_error = f"{type(e).__name__}: {str(e)[:200]}"
         if f is None:
-            if now - self.good_at > BLIND_S:
-                raise Void(f"no facts from the game for {BLIND_S} s ({self.last_error})")
+            proc = getattr(self.slot, "proc", None)
+            most = BLIND_LIVE_S if proc is not None and proc.poll() is None else BLIND_S
+            if now - self.good_at > most:
+                raise Void(f"no facts from the game for {most} s ({self.last_error})")
             return None
         self.good_at = now
         if (self.sc.get("when") or {}).get("ready") == "refuge" and isinstance(f.get("refuge"), dict) and isinstance(f["refuge"].get("loads"), dict):
@@ -693,6 +724,20 @@ class Play:
         elif now - self.moved_at > self.sc.get("stand_s", STAND_S):
             raise Void(f"the game stood still for {self.sc.get('stand_s', STAND_S)} s" + (": it was paused, and nothing set it going" if f.get("paused") is True else ""))
         return f
+
+    worked = None                                # (0.118f) the overseer's last cycle: how many, the game's date, the clock
+
+    def working(self) -> None:
+        """Does the overseer still plan? A keeper that lives and a date that moves say nothing of it: one that failed at every
+        cycle, or was started again and again, left the fort to itself for hours, and the run was judged as the AI's."""
+        if self.sc.get("solo") or self.tick is None:
+            return
+        n, now = self.slot.cycles(), self.clock()
+        if self.worked is None or n != self.worked[0]:
+            self.worked = (n, self.tick, now)
+        elif self.tick - self.worked[1] > IDLE_DAYS * DAY and now - self.worked[2] > IDLE_S:
+            raise Void(f"the overseer made no cycle for {(self.tick - self.worked[1]) / DAY:.0f} game days and {now - self.worked[2]:.0f} s "
+                       f"(its {n}th was the last; {self.slot.errors()} error(s), {self.slot.restarts()} restart(s)): nobody played the fort")
 
     def first_cycle(self) -> dict:
         start = self.clock()
@@ -709,6 +754,7 @@ class Play:
         start, when = abs_tick(f), self.sc["when"]
         while True:
             if f:
+                self.working()
                 gone = (abs_tick(f) - start) / DAY
                 if when.get("hurry") and gone >= getattr(self, "hurry_at", 0):
                     self.hurry(when["hurry"], gone)
@@ -871,6 +917,7 @@ class Play:
         while True:
             f = self.facts(tr.staged + (self.second.staged if self.second else []))
             if f:
+                self.working()
                 tracks = [t for t in (tr, self.second) if t]
                 for t in tracks:
                     t.update(f)
@@ -963,6 +1010,8 @@ class Play:
                 out.setdefault("trouble", []).append(why)
                 out["outcome"], out["reasons"] = "void", [why] + list(out["reasons"])
         tr = self.track
+        if self.sc["rule"].get("feature") == "found":
+            out["deaths_max"] = self.sc["rule"]["deaths_max"]
         out["minutes"] = round((self.clock() - began) / 60, 1)
         if self.staging:
             out["staging"] = self.staging

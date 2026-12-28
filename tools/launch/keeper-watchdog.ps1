@@ -13,7 +13,8 @@
 #     (0.110) ... and only a fort whose keeper DIED: its logs\keeper-wanted.json
 #     is still there and was renewed within the last 2 hours. A fort stopped in
 #     order, or never started, is left alone: with the watchdog installed no game
-#     opens by itself on an ordinary day
+#     opens by itself on an ordinary day. (0.118) A keeper that ended because Windows
+#     restarted was not stopped by the owner: it is started again (long_restart_on)
 #   - (0.110) a keeper that holds its lock but has not renewed its marker for 45
 #     minutes, seen twice, hangs: ended with its overseer, then started
 #   - (0.110) at most 3 starts of one fort without its keeper once living for an
