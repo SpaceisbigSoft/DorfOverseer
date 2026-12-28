@@ -709,8 +709,7 @@ function step(kind, opts)
         local r, wet = p.room, dry_look(p, wk, st).wet
         wk.wet = wet
         if wet > 0 then
-            -- (0.106 built) the days count from the last drop in the wet tiles: a floor
-            -- still drying is no leak (F: 4 tiles wet at 28 days, dry soon after)
+            -- (0.106 built) the days count from the last drop in the wet tiles: a floor still drying is no leak
             if opts.fixes ~= false then dry_clock(wk, now()) end
             -- (0.118e) what is dry is planted while the rest dries
             local d = opts.fixes ~= false and dry_look(p, wk, st)
