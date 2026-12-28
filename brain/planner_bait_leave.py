@@ -10,6 +10,9 @@ and one of the AI's own that has one is called back. In force only where a trap 
                     - it has killed a citizen in the last day;
                   nor for longer than `bait_leave_days`: a beast that never goes in is fought after all.
   the Drop        armed: the bridge has seen to it that nobody is below, and the way's drawbridge is up.
+  the gallery     (0.119) the crossbows' beside the cavern way, its hatch open and the drawbridge up. No squad can walk to that beast,
+                  yet five got kill orders on it, and the SURFACE gates were opened to let them out (28 Dec, five times in two
+                  games). At once over when it is out of its cavern or inside; CHOKE_HOLD after the drawbridge was last seen up.
 
 Unread is no leave (but for a gap of AGAIN at most, in one begun). Who is met by it all the same defends himself: DF's own doing, and nobody is held back from that.
 """
@@ -21,11 +24,12 @@ from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal
 from util import is_int as _int
 
-__all__ = ["CONFIG", "leave_ids", "keep_off", "keep_off_drop"]
+__all__ = ["CONFIG", "leave_ids", "keep_off", "keep_off_drop", "gallery_alone"]
 
 CONFIG = {"bait_leave_on": True, "bait_leave_days": 3}      # (nothing to do while bait_on is off)
 LEAVE_FOLK, FIGHT_FOLK = 20, 14           # tiles from the beast to the nearest of ours it can walk to
 NEAR, GONE = 25, 40                       # tiles from the room's mouth: on its way, no more
+CHOKE_HOLD = TICKS_PER_DAY // 4           # the hatch shuts and opens by itself while the squad changes: no order in that gap
 AGAIN = TICKS_PER_DAY // 4                # one the soldiers were let at is not left alone again sooner
 
 
@@ -118,6 +122,25 @@ def keep_off_drop(s: dict, ctx, proposals: list, notes: list) -> None:
     told = {r.get("id") for r in _l(_part(s, "bait").get("coming")) if isinstance(r, dict)} if ctx.cfg.get("bait_on") else set()
     book = _d(_d(ctx.memory.ext.get("bait")).get("leave")) if ctx.memory is not None else {}
     _strike(s, _drops(s, ctx), proposals, notes, {i for i in told if _d(book.get(str(i))).get("on") is True})
+
+
+def gallery_alone(s: dict, ctx, proposals: list, notes: list) -> None:
+    """The gallery's (planner_cavern_choke), whose own post is no kill order."""
+    from planner_cavern_choke import holds, section
+    if ctx.memory is None or not ctx.cfg.get("caverns_choke_on") or not ctx.cfg.get("bait_leave_on"):
+        return
+    ext = ctx.memory.ext.setdefault("caverns", {})
+    x, book = _d(_d(section(s)).get("target")), _d(ext.get("choke_leave"))
+    if holds(s) and _int(x.get("id")):
+        book = {"id": x["id"], "name": str(x.get("name") or "a great beast"), "at": ctx.now}
+    row = next((t for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict) and t.get("id") == book.get("id")), None)
+    inside = _l(_d(s.get("entrances")).get("intruders_inside"))
+    if (row is None or not _int(book.get("at")) or not 0 <= ctx.now - book["at"] < CHOKE_HOLD or book["id"] in inside or row.get("inside") is True
+            or row.get("in_fort") is True or not str(row.get("layer") or "").startswith("Cavern")):
+        ext.pop("choke_leave", None)
+        return
+    ext["choke_leave"] = book
+    _strike(s, {book["id"]: (book["name"], "the crossbows in the cavern gallery")}, proposals, notes)
 
 
 def _strike(s: dict, left: dict, proposals: list, notes: list, also=frozenset()) -> None:

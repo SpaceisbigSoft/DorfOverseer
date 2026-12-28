@@ -41,6 +41,7 @@ from util import conf_get as _c, is_int as _int, is_num as _num
 HELD_CONFIG = {
     "alarm_held_on": True,
     "alarm_held_ticks": 2 * TICKS_PER_DAY,
+    "alarm_walled_on": True,            # (0.119) a door-breaker outside raised bridges is held off too (planner_alarm_walled)
     "alarm_shut_out_ticks": 14 * TICKS_PER_DAY,     # up again for citizens shut out, no oftener than this
     "alarm_sortie_on": True,
     "alarm_sortie_ratio": 2.0,          # the squads with weapons in hand against all of them: they go...
@@ -125,7 +126,8 @@ def note(s: dict, memory, cfg: dict) -> None:
         return
     from planner_alarm import siege_party
     g = dict(_gov(memory))
-    held = held_rows(s, cfg)
+    from planner_alarm_walled import view            # (0.119)
+    held = held_rows(view(s, cfg), cfg)
     if held:
         g["held"] = {"since": _since(g.get("held"), now)}
     elif not _unread(s):
@@ -181,6 +183,8 @@ def held_over(s: dict, memory, cfg: dict) -> str:
         return ""
     if on.get("cause") not in ("reach", "other", "intruder", "snatcher"):
         return ""                            # fire, a cloud, a cavern beast, weather: their own ends
+    from planner_alarm_walled import view            # (0.119) a door-breaker the raised bridges hold
+    s = view(s, cfg)
     rows = held_rows(s, cfg)
     if not rows or now - _since(g["held"], now) < _c(cfg, "alarm_held_ticks") * 2 ** min(on.get("back") or 0, 2):
         return ""

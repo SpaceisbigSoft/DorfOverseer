@@ -162,6 +162,8 @@ def _inside_near(s: dict, cfg: dict, t: dict) -> bool:
     inside = {x for x in _l(_d(s.get("entrances")).get("intruders_inside")) if _int(x)}
     if not (t.get("id") in inside or t.get("inside") is True):
         return False
+    if t.get("can_reach_dwarves") is False and not t.get("destroyer"):
+        return False                     # (0.119) shut in where it can't walk to anybody, and it breaks no door
     d = t.get("distance_to_nearest_dwarf")
     near = float(_c(cfg, "r1x4_inside_near_tiles", 30))
     # no distance read: inside is taken as near (the safe side for the civilians)
@@ -236,7 +238,9 @@ def _keep(out: dict, s: dict, memory, cfg: dict, great: str, names: str, days: i
     from the danger; planner_society._shelter_supply_rule refills it with the
     drink and food inside the fort); what it holds is said."""
     held = shelter_holds(s, memory, cfg)
-    out.update(mode="keep", why=(f"{was}, but {great} is inside the fort near the dwarves: the alarm stays up after "
+    # (0.119) said as it is: an ettin over the fort's roof was "inside" for 33 days
+    where = "is inside the fort" if great_among_civilians(s, cfg, [_rows(s).get(i) for i in out["ids"]]) else "is outside,"
+    out.update(mode="keep", why=(f"{was}, but {great} {where} near the dwarves: the alarm stays up after "
                                  f"{days} days (lifted, the civilians would go back to work beside it); the shelter "
                                  f"keeps them, away from it: {held}"))
     return out
@@ -294,7 +298,9 @@ def unfought(s: dict, memory, cfg: dict, ids: list) -> dict:
     rows = [rows_by[i] for i in listed]
     great = great_among_civilians(s, cfg, rows)          # (x4) never lifted for one of these
     # (0.105.80) nor for one near the dwarves outside (E's dragon): lifted, it was never raised again
-    great = great or great_near_dwarves(s, cfg, rows)
+    from planner_alarm_walled import walled_ids          # (0.119) but one the raised bridges keep from everybody
+    shut = walled_ids(s, cfg)
+    great = great or great_near_dwarves(s, cfg, [t for t in rows if t.get("id") not in shut])
     age = now - on
     limit = int(float(_c(cfg, "r1g5_unfought_alarm_days", 30)) * TICKS_PER_DAY)
     hard = int(float(_c(cfg, "r1g5_alarm_hard_days", 60)) * TICKS_PER_DAY)
@@ -403,7 +409,9 @@ def unfought_raise_held(s: dict, memory, cfg: dict, fresh: list) -> str:
     want = [i for i in fresh if i is not None]
     if not lifted or not want or any(i not in lifted for i in want):
         return ""
-    if great_near_dwarves(s, cfg, [_rows(s).get(i) for i in want]):
+    from planner_alarm_walled import walled_ids          # (0.119)
+    shut = walled_ids(s, cfg)
+    if great_near_dwarves(s, cfg, [_rows(s).get(i) for i in want if i not in shut]):
         return ""
     return (f"{len(want)} threat(s) can reach the dwarves: the alarm was lifted for them after "
             f"{_c(cfg, 'r1g5_unfought_alarm_days', 30)}+ days nobody fought them; it stays down (the gates "

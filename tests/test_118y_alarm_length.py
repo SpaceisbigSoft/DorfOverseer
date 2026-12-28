@@ -68,10 +68,10 @@ def fates(word="dead"):
     return {str(100 + i): word for i in range(40)}
 
 
-@test("an army of 90, every one watched dead and no other enemy about: over a day later, not after the long hold")
+@test("an army of 90, every one watched dead and no other enemy about: over half a day later (0.119; a day before), not after the long hold")
 def _():
     d = over_at(up_for(ARMY, WHY), 10, watch=fates())
-    assert d is not None and 1 <= d <= 1.6, d
+    assert d is not None and 0.5 <= d <= 1, d
     assert over_at(up_for(ARMY, WHY), 10, cfg=dict(CFG, alarm_many_on=False), watch=fates()) is None
 
 
@@ -83,10 +83,10 @@ def _():
         assert over_at(up_for(ARMY, WHY), 10, **kw) is None, kw
 
 
-@test("the day begins anew when another of the army comes in sight")
+@test("the wait begins anew when another of the army comes in sight")
 def _():
     m = up_for(ARMY, WHY)
-    assert over_at(m, 1, watch=fates()) is None
+    assert over_at(m, 1, cfg=dict(CFG, alarm_many_days=1), watch=fates()) is None
     s = report(DAY + 100, True, [gob(189, can_reach_dwarves=False)], fates())
     F.note_cycle(s, m, CFG)
     assert "clear" not in m.ext["alarm"]["up"] and not F.facts_over(s, m, CFG)[0]

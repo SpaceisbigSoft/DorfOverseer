@@ -5,6 +5,7 @@ workers called up, no hunt through a seal, no cages against forgotten beasts
 
 from __future__ import annotations
 
+import planner_bait_leave as _lv
 import planner_cavern_choke as K
 import planner_cavern_wood as C
 import planner_cavern_ways as W
@@ -53,7 +54,7 @@ FEATURE = {
         "caverns_wood_cooldown_ticks": 1200,
         "caverns_wood_stop_cooldown_ticks": 300,
     },
-    "rules": [("late", W.way_recall), ("late", D.not_shut), ("works", C.fetch), ("late", K.choke), ("filter", W.no_hunt_opening), ("filter", K.keep)],
+    "rules": [("late", W.way_recall), ("late", D.not_shut), ("works", C.fetch), ("late", _lv.gallery_alone), ("late", K.choke), ("filter", _lv.gallery_alone), ("filter", W.no_hunt_opening), ("filter", K.keep)],
     "classes": {"caverns_switches": "defence", "caverns_wood": "expansion", "caverns_wood_stop": "survival",
                 "caverns_choke_build": "expansion", "caverns_choke_open": "defence", "caverns_choke_post": "defence",
                 "caverns_choke_shut": "defence", "cavern_choke": "defence"},
