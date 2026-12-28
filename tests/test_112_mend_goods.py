@@ -76,15 +76,17 @@ def _():
     assert "outcome" not in e and "events" not in e, e
 
 
+# (0.118v, a meant change) at the mission's end he is late, not lost: DF ends it days before the men have walked in (15 of 45
+# were told as losses). He is still never called home, and is lost two weeks on: tests/test_118v_offence_home.py
 @test("a soldier still on the roll and nowhere on the map since is not 'home', though nobody fell; one gone before is no loss")
 def _():
     none, new = {"n": 0}, {"n": 1, "recent": [E.rep("Raid Site4", 0, HF_CONFRONTED=2)]}
     m, e = journey("raid", none, new, gone0=0, gone1=3)
-    assert e["lost"] == 3 and OC.book(m)["hard"].get("4"), e
+    assert (e["lost"], e["late"]) == (0, 3) and len(OC.book(m)["late"]) == 1 and not OC.book(m)["hard"], e
     m, e = journey("raid", none, new, gone0=1, gone1=1)
-    assert e["lost"] == 0, e
+    assert e["lost"] == 0 and "late" not in e, e
     m, e = journey("raid", none, none, gone0=1, gone1=1)
-    assert e["lost"] == 0, ("no report at all", e)
+    assert e["lost"] == 0 and "late" not in e, ("no report at all", e)
 
 
 @test("DF lists 64 events a battle: a full list is not the last word on the dead")
@@ -96,7 +98,8 @@ def _():
     s = E.fort([E.A])
     sq = s["missions"]["squads"][0]
     t = {"men": {str(sq["id"]): sq["members"] + 2}}
-    assert OC._lost(s, t, {"dead": 0, "full": True}) == 2 and OC._lost(s, t, {"dead": 0}) == 0
+    # (0.118v: _lost says (the fallen, off the roll, late); the two missing from a full list's squad count as before)
+    assert OC._lost(s, t, {"dead": 0, "full": True}) == (2, 2, 0) and OC._lost(s, t, {"dead": 0}) == (0, 0, 0)
     env = E.TM.world(r"""
 local S, W, df = B.S, B.W, B.env.df
 df.history_event = {find = function() return nil end}

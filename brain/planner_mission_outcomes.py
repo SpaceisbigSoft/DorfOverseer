@@ -203,6 +203,11 @@ def _missing(s: dict, was: dict) -> int:
                if k in rows and _int(rows[k].get("controller")) is None)
 
 
+def _roll(s: dict, ids) -> dict:
+    rows = {str(_d(q).get("id")): _int(_d(q).get("members")) or 0 for q in _l(_d(s.get("missions")).get("squads"))}
+    return {str(k): rows[str(k)] for k in ids if str(k) in rows}
+
+
 def _lost(s: dict, t: dict, rep: dict) -> tuple:
     """(the fallen, those off the squads' roll, those on it but not on the map yet). The fallen: DF's own count, or how many
     fewer the squads are (their empty places are not filled while away). (0.118v) Who isn't on the map yet is no loss: DF ends
@@ -242,6 +247,10 @@ def note_late(s: dict, memory, cfg=None) -> list:
     b, now, keep, out = book(memory, True), abs_tick(s), [], []
     for x in rows:
         still = _missing(s, _d(x.get("gone")))
+        if _d(x.get("roll")):            # (DF's list was full, or none came: a late one struck off the roll since is no man come home)
+            now_on = _roll(s, x["roll"])
+            struck = sum(max(0, n - now_on[k]) for k, n in x["roll"].items() if k in now_on)
+            still += min(struck, max(0, (_int(x.get("late")) or 0) - still))
         lost, told = max(x["lost"], x["off"] + still), x["lost"]
         if lost <= told or now < x["since"]:
             continue
@@ -304,7 +313,9 @@ def came_home(s: dict, memory, t: dict, e: dict, cfg=None) -> list:
             e["late"] = late
             words.append(f"{late} not on the map yet")
             b.setdefault("late", []).append({"goal": goal, "site": t.get("site"), "site_id": sid, "went": went, "lost": lost, "off": off,
-                                             "gone": {k: _int(_d(t.get("gone")).get(k)) or 0 for k in _d(t.get("men"))}, "since": now})
+                                             "gone": {k: _int(_d(t.get("gone")).get(k)) or 0 for k in _d(t.get("men"))}, "since": now,
+                                             **({"late": late, "roll": _roll(s, _d(t.get("men")))}
+                                                if _int(rep.get("dead")) is None or rep.get("full") else {})})
             del b["late"][:-WATCH_MAX]
         if lost:
             b["dead"] = (_int(b.get("dead")) or 0) + lost

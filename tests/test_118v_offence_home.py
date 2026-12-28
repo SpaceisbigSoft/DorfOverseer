@@ -25,7 +25,7 @@ from planner import PLANNER_CONFIG as CFG, TICKS_PER_DAY as DAY, abs_tick  # noq
 fort, mem, raid, later, A = T.fort, T.mem, T.raid, TO.later, TO.A
 
 
-def home_with(gone, dead=0):
+def home_with(gone, dead=0, **rep):
     """A raid of ten home by DF's report, `gone` of them on the roll and not on the map."""
     s, m = fort([A]), mem()
     PF.note_missions(s, m)                                   # (at home: nobody gone)
@@ -34,7 +34,7 @@ def home_with(gone, dead=0):
     sq.update(away=sq["members"], controller=9)
     PF.note_missions(s, m)
     home = later(s, 9)
-    home["missions"].update(controllers=[], reports={"n": 1, "recent": [TO.rep("Raid Site4", dead, WAR_PLUNDERED_SITE=1)]})
+    home["missions"].update(controllers=[], reports={"n": 1, "recent": [{**TO.rep("Raid Site4", dead, WAR_PLUNDERED_SITE=1), **rep}]})
     home["missions"]["squads"][0].update(away=0, controller=None, gone=gone)
     notes = PF.note_missions(home, m)
     return home, m, [x for x in m.missions_seen["journal"] if x["event"] == "back"][-1], notes
@@ -62,6 +62,23 @@ def _():
     assert any("4 of the 10 sent to raid" in x and "too dear" in x for x in n), n
     assert OC.book(m)["dead"] == 4 and OC.book(m)["hard"]["4"][0] == 1
     assert not any("never came home" in x for x in PF.note_missions(later(home, 16), m))
+
+
+@test("DF's list full: a late one struck off the squad's roll since is lost all the same; with a whole list saying nobody fell he isn't")
+def _():
+    for full in (True, False):
+        home, m, e, _n = home_with(3, full=full)
+        assert (e["lost"], e["late"]) == (0, 3), e
+        s = later(home, 15)
+        q = s["missions"]["squads"][0]
+        q.update(gone=0, members=q["members"] - 3)
+        n = PF.note_missions(s, m)
+        assert any("3 of the 10 sent to raid" in x and "never came home" in x for x in n) is full, (full, n)
+        assert (OC.book(m).get("dead") or 0) == (3 if full else 0)
+    home, m, _e, _n = home_with(3, full=True)                 # all walked in: nothing
+    s = later(home, 15)
+    s["missions"]["squads"][0]["gone"] = 0
+    assert not any("never came home" in x for x in PF.note_missions(s, m)) and not OC.book(m)["late"]
 
 
 @test("an army gone again before its mission ends has been and gone: not \"still hasn't set out\", and no gate opened for it")
