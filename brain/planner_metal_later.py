@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import PLANNER_CONFIG, TICKS_PER_DAY, abs_tick
+from util import int_or_none as _int
 
 CONFIG = {
     "metal_later_on": True,
@@ -45,10 +46,6 @@ AUTUMN = 168                             # day of the year
 def _c(cfg, k: str):
     v = _d(cfg).get(k)
     return CONFIG[k] if v is None else v
-
-
-def _int(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
 def _read(s: dict, *names) -> bool:
