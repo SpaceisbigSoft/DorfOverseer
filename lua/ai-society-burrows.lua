@@ -360,14 +360,22 @@ end
 -- (rec_locations' rows): the best by gather_key up to `nt` taverns and `ne`
 -- temples (so the first is the recreation burrow's), and the player's
 -- (`held`, {[tostring(id)] = true}) besides. Each kind keeps one at least.
+-- (0.119 night) One temple to all gods comes first, the others by value alone: a shrine to all gods worth 169 was
+-- opened and Furgig's temple, worth 4,890 and later 15,894, shut for it. An open one counts a quarter more (no swaps
+-- for a little value).
 function social_keep(locs, nt, ne, held)
     held = held or {}
     local rows = {INN_TAVERN = {}, TEMPLE = {}}
     for _, l in ipairs(locs or {}) do
         local id = tonumber(l.id)
         if id and rows[l.kind] then
-            table.insert(rows[l.kind], {id = id, k = gather_key(l), held = held[tostring(id)] and 1 or 0})
+            table.insert(rows[l.kind], {id = id, k = gather_key(l), held = held[tostring(id)] and 1 or 0, l = l})
         end
+    end
+    local all
+    for _, e in ipairs(rows.TEMPLE) do if e.l.any_deity and (not all or key_above(e.k, all.k)) then all = e end end
+    for _, e in ipairs(rows.TEMPLE) do
+        e.k = {e == all and 1 or 0, (tonumber(e.l.value) or 0) * (e.l.inactive and 1 or 1.25), -e.id}
     end
     local keep = {}
     for kind, n in pairs({INN_TAVERN = math.max(1, tonumber(nt) or 1), TEMPLE = math.max(1, tonumber(ne) or 1)}) do

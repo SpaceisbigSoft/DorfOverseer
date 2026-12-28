@@ -252,8 +252,9 @@ def dining_shortfall(s: dict, cfg: dict) -> dict | None:
         # (0.118y) with the tables placed there and not built yet: a hall finished before its last tables stood had
         # another dug the day after (26 Dec: "0 tables in the dining halls" with four placed)
         # (0.118z) ...but none that nobody has built in 60 days: such a table seats no one, and kept a hall from being dug for good
+        # (0.119 night) ...or that nobody can walk to in two weeks (a hall under the cavern seal's hatch)
         late = sum(1 for r in _l(_d(s.get("built_watch")).get("list")) if isinstance(r, dict) and r.get("kind") == "Table"
-                   and isinstance(r.get("days"), int) and r["days"] >= 60)
+                   and isinstance(r.get("days"), int) and r["days"] >= (14 if r.get("reach") is False else 60))
         have = dn["hall"] + (max(0, dn["coming"] - late) if isinstance(dn.get("coming"), int) else 0)
         want = math.ceil(cit * cfg["dining_seat_share"])
         # (0.118y) one or two short is no reason for a level of 150 tiles before all other digging (26 and 27 Dec: 12 of

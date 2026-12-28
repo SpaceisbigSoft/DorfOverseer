@@ -867,12 +867,22 @@ end
 -- (0.109.4) f(z): can a dwarf stand on this level of the stairs? The AI's cavern way keeps a hatch shut over
 -- its stair: a tombs level, a temple and the ruler's library were laid at x99 y160 z163 under it, none ever
 -- dug (unreached_stairs_dropped keeps the column for its walked top). False only for a walk group no citizen
--- is in; none, or unread: as before.
+-- is in; none, or unread: as before. (0.119 night) Nor does one shut in there make it the fort's: a digger alone under
+-- the seal's hatch (Garden fort, 3 Felsite 253) had a dining hall laid beside him that nobody reached again. A group
+-- counts with a tenth of the largest one's citizens.
 STAIR_REACHED_ON = true
 function stair_reach(stair)
     local ok, groups = false, nil
     if STAIR_REACHED_ON then ok, groups = pcall(citizen_groups) end
     if not ok or type(groups) ~= 'table' or next(groups) == nil then return function() return true end end
+    pcall(function()
+        local n, most = {}, 0
+        for _, p in ipairs(citizen_positions()) do
+            local g = walk_group(p.x, p.y, p.z)
+            if g ~= 0 then n[g] = (n[g] or 0) + 1; most = math.max(most, n[g]) end
+        end
+        for g, c in pairs(n) do if c * 10 < most then groups[g] = nil end end
+    end)
     return function(z)
         local okg, g = pcall(walk_group, stair.x, stair.y, z)
         return not okg or not g or g == 0 or groups[g] == true

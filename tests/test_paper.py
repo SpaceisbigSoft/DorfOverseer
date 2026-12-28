@@ -106,10 +106,10 @@ def _():
     # (R2 h3) the press ordered beside the slurry (loose slurry is cleaned away before a later press)
     assert recipe(p) == [("paper", "make_slurry", CFG["paper_batch"]),
                          ("paper_press", "press_paper", CFG["paper_batch"])], recipe(p)
-    s = fort(have=0, want=10, shops=WORKS, paper={"slurry": rx("X", ["Quern"], CFG["paper_plants_keep"] + 2)})
+    s = fort(have=1, want=10, shops=WORKS, paper={"slurry": rx("X", ["Quern"], CFG["paper_plants_keep"] + 2)})
     s["buildings"]["workshops"]["Quern"] = 1
     assert recipe(run(s)[0]) == [("paper", "make_slurry", 2), ("paper_press", "press_paper", 2)]
-    s = fort(have=0, want=10, shops=WORKS, paper={"slurry": rx("X", ["Quern"], CFG["paper_plants_keep"])})
+    s = fort(have=1, want=10, shops=WORKS, paper={"slurry": rx("X", ["Quern"], CFG["paper_plants_keep"])})
     p, notes = run(s)
     assert not p and any("no papyrus sedge or plants" in n for n in notes), notes
 
@@ -165,14 +165,14 @@ def _():
     assert recipe(run(s)[0]) == [("paper", "make_slurry", 2), ("paper_press", "press_paper", 2)]   # (R2 h3)
 
 
-@test("one step a cycle: nothing while a paper or kiln-chain order waits, or the kiln proposed one")
+@test("one step a cycle: nothing while a paper or quire order waits, or the kiln proposed quires; the parchment steps hold nothing (0.119 night)")
 def _():
-    for r in ("make_slurry", "make_parchment", "make_quire"):
+    for r in ("make_slurry", "press_paper", "make_quire"):
         s = fort(shops=WORKS)
         s["orders"].append({"id": 99, "recipe": r, "amount_left": 1, "by_ai": True})
         assert not run(s)[0], r
     s = fort(shops=WORKS)
-    props = [planner_core.Proposal("kiln", {"type": "work_order", "recipe": "make_quicklime", "amount": 1}, "x", 5, True)]
+    props = [planner_core.Proposal("kiln", {"type": "work_order", "recipe": "make_quire", "amount": 1}, "x", 5, True)]
     PP._paper_rule(s, CFG, props, [], None)
     assert len(props) == 1
 

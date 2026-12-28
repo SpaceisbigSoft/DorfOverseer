@@ -247,7 +247,7 @@ def _():
                                        "instruments": r.get("instruments"), "any_deity": r.get("any")})
                          for r in B_ROWS])
     assert keys(env.social_keep(rows, 1, 1)) == [2, 10]
-    assert keys(env.social_keep(rows, 2, 2)) == [0, 1, 2, 10]
+    assert keys(env.social_keep(rows, 2, 2)) == [1, 2, 8, 10]      # (0.119 night) the best (9697), not a second to all gods
     assert keys(env.social_keep(rows, 1, 1, L.table_from({"6": True}))) == [2, 6, 10]
     assert keys(env.social_keep(rows, 0, 0)) == [2, 10]          # one of each at least
 
@@ -277,12 +277,12 @@ def _():
     env.social_consolidate(1, 1, False)
     env.ZONES[494].spec_sub_flag.active = True       # the player opens tavern 6 again
     r = env.social_consolidate(2, 2, False)
-    # tavern 6 now the player's (kept besides): tavern 1 back as the second best; temple 0 (to all gods)
-    assert sorted(r.restored.values()) == ["tavern #1", "temple #0"], list(r.restored.values())
-    assert env.ZONES[21].spec_sub_flag.active and env.ZONES[184].spec_sub_flag.active
+    # tavern 6 now the player's (kept besides): tavern 1 back as the second best; temple 8 (0.119 night: worth most)
+    assert sorted(r.restored.values()) == ["tavern #1", "temple #8"], list(r.restored.values())
+    assert env.ZONES[748].spec_sub_flag.active and env.ZONES[184].spec_sub_flag.active
     r = env.social_consolidate(1, 1, False)          # shrunk again: 6 is the player's, never retired
     assert env.ZONES[494].spec_sub_flag.active and env.ZONES[913].spec_sub_flag.active
-    assert sorted(r.retired.values()) == ["tavern #1", "temple #0"], list(r.retired.values())
+    assert sorted(r.retired.values()) == ["tavern #1", "temple #8"], list(r.retired.values())
 
 
 @test("2: rec_gathering passes over a location whose zones are all inactive")
