@@ -163,7 +163,7 @@ Written by `tools/idle_rules.py --md` from 661 rules, the journals of four forts
 | `court_ore` | a titled noble's room under its worth, no bar of a precious metal and its ore in store | `test_118_halls_court` |
 | `court_place` | a titled noble's room under its worth and a free statue worth 200: the best free one was 52 | `test_110_world_court` |
 | `court_statue` | a titled noble's room under its worth: no baron yet | `test_110_world_court` |
-| `court_suite` | a monarch or duke in the fort | `test_111_court_suite` |
+| `court_suite` | a monarch or duke in the fort, or a titled noble with a room that has no floor to be worthy | `test_111_court_suite` |
 | `court_suite_dig` | as court_suite | `test_111_court_suite` |
 | `defence_refill` | a refuge that stands (defence_refuge_on on trial); only the bench played one | `test_112_fill_refuge` |
 | `disposal_empty` | 150 items lying dumped in the zone: 0 ever arrive, though up to 403 are marked | `test_item8_dump_near` |
