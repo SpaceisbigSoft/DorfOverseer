@@ -20,6 +20,7 @@ CISTERN_GROUND = {SOLID = SOLID, STILL = STILL, RIVER = RIVER, WET = WET, CAPPED
 -- (0.118y) What DFHack's dig-now never digs (dig-now.cpp is_diggable), so no plug may be of it. A tree's root is a wall
 -- like any other and counts as solid rock (solid_rock leaves out the trunk and what is built only).
 PLUG_UNDUG = {ROOT = true, TREE = true, CONSTRUCTION = true}
+PLUG_TRIES = 3           -- (0.118y) dig-now left the plug so often, whatever the tile: given up (it was asked till the stuck sweep, 84 days on)
 
 local function bits_of(t)
     if not t then return 0 end

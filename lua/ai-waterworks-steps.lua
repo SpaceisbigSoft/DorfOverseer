@@ -638,6 +638,7 @@ function step(kind, opts)
         end
         if not dry and not wk.opened_once then wk.opened_once = true; wk.test_from = now(); save() end
         local t = p.test
+        if not dry and ice_clock(p, wk) then save() end      -- (0.118y)
         -- (0.105.33) the last rise, for the stall test
         local function rose(d)
             if not dry and (wk.best == nil or d > wk.best) then

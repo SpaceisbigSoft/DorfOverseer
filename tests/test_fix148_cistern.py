@@ -298,8 +298,9 @@ if LuaRuntime is not None:
         assert B.cistern_status().dig_left == 0
         d.stage = "well"
         BW.persist["ai-overseer/cistern"] = d
-        assert B.cistern_status().well_built is False
+        assert B.cistern_status().well_built is None                    # (0.118y) no site there: the step is asked, and places it
         well = BL.globals().MKB(wx, wy, z + 1, 3)
+        assert B.cistern_status().well_built is False
         well.built = True
         assert B.cistern_status().well_built is True
 
