@@ -158,14 +158,17 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         hunting = {h.get("squad_id") for h in (hr[2] if hr else [])}
         hunting |= {q.get("id") for q in (hr[1] if hr else []) if isinstance(q, dict) and q.get("hunting") is not None}
         back = []
+        # (0.118u) those whose list is renewed below; one too few in arms by now, or on guard, comes back whole
+        renewed = {q.get("id") for q in able if not q.get("guarding")}
         for q in squads:
             kill = {x for x in _l(q.get("kill_ids")) if isinstance(x, int)}
             if not q.get("ai_orders"):
                 continue
-            if kill & lost and kill & set(targets) and not kill & off and q.get("id") not in hunting and not _players(q):
+            others = bool(kill & set(targets)) and q.get("id") in renewed
+            if kill & lost and others and not kill & off and q.get("id") not in hunting and not _players(q):
                 shed.add(q.get("id"))        # (0.118t) it stays out for the others: the great danger comes off its list below
             if kill & off or (kill & lost and q.get("id") not in hunting and not _players(q)
-                              and not kill & set(targets)):
+                              and not others):
                 recalled.add(q.get("id"))
                 back.append(q["id"])
         if back:

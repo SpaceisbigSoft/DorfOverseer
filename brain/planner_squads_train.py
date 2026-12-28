@@ -89,14 +89,14 @@ def long_bare(s: dict, memory, cfg: dict, kind: str) -> bool:
 
 def cut_off(s: dict, memory, cfg: dict, squads: list, zones: list) -> list:
     """Those of `squads` that no zone of `zones` serves: all while there is none, else the ones that could walk to
-    none of them for `gear_walk_days` on end."""
+    none of them (0.118u: or were refused the rest) for `gear_walk_days` on end."""
     if not zones:
         return squads
     if memory is None or not on(cfg, "gear_walk_on"):
         return []
     since, now = _d(gear_mem(memory).get("bare")), abs_tick(s)
     wait = float(cfg.get("gear_walk_days", 3)) * TICKS_PER_DAY
-    return [q for q in squads if not rooms_for(s, cfg, q["id"], zones) and isinstance(since.get(str(q["id"])), int)
+    return [q for q in squads if not open_rooms(s, memory, cfg, q["id"], zones) and isinstance(since.get(str(q["id"])), int)
             and now - since[str(q["id"])] >= wait]
 
 
