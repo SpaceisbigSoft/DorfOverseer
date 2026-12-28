@@ -259,9 +259,10 @@ def _look(state: dict, e, o=None) -> None:
         left, total = _d(o).get("amount_left"), _d(o).get("amount_total")
         if used < e["i"] or isinstance(left, int) and isinstance(total, int) and left < total:
             e["iu"] = 1
-    # (0.118) its own count went down: pieces were made, whoever took them before the next report (a lever's mechanisms)
+    # (0.118) its own count went down: pieces were made, whoever took them before the next report (a lever's mechanisms;
+    # steel forged at once: held 72 days as "no steel came of it")
     left, total = _d(o).get("amount_left"), _d(o).get("amount_total")
-    if str(e.get("r")) == "mechanisms" and isinstance(left, int) and isinstance(total, int) and left < total:
+    if PRODUCT.get(str(e.get("r")), ((), -1))[1] > 0 and isinstance(left, int) and isinstance(total, int) and left < total:
         e["up"] = 1
     have = product_count(state, e.get("r"))
     if have is None:
