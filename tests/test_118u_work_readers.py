@@ -63,7 +63,7 @@ def _():
 
 @test("toys in a hand: a child's, not the hauler's who brings a new one to the store")
 def _():
-    from lupa import LuaRuntime
+    from lupa.lua53 import LuaRuntime
     lua = LuaRuntime(unpack_returned_tuples=True)
     n = lua.execute("""local src = ...
       local function toy(who) return {flags = {in_inventory = true}, who = who} end

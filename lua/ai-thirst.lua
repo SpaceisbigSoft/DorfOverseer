@@ -236,7 +236,7 @@ function classify(f)
     -- save's snapshot) or lying in bed resting still is one
     -- (item1) only while they can't walk to drink themselves: DF brings no
     -- water to a patient who is up (B 24 Nov: Zutthan at his crafts)
-    if f.resting or f.can_stand == false or f.unconscious or why:find('injur', 1, true) and not is_up(f) then return 'injured' end
+    if f.resting or f.can_stand == false or f.unconscious or why:find('injur', 1, true) and (f.patient or not is_up(f)) then return 'injured' end
     if (f.patient or f.was_patient) and not is_up(f) then return 'injured' end
     if why:find('path', 1, true) or why:find('reach', 1, true) then return 'no_path' end
     if why ~= '' then return 'cancelled' end
