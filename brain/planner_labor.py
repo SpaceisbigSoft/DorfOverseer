@@ -270,11 +270,22 @@ def _labor_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: list
         proposals.append(Proposal("gather_twice", {"type": "trim_gathering", "keep": 200, "twice": True},
                                   f"{lb['gather_twice']} plant-gathering jobs are the second or later on the same shrub: "
                                   "cancelled, each shrub keeps one", 4))
+    # (0.119) fed, and the shrubs the AI marked itself stand for a fortnight with none picked: taken back. While food is
+    # short they stay, and others are marked beside them below
+    if stands and not hungry and not thirsty and int(lb.get("gather_own") or 0) > 0 and not any(p.rule == "gather_trim" for p in proposals):
+        proposals.append(Proposal("gather_trim", {"type": "trim_gathering", "keep": 0, "old": True},
+                                  f"{lb['gather_own']} shrubs the AI marked have waited {GATHER_STAND_DAYS} days with none "
+                                  f"picked, and the fort has {food_per_dwarf(s):g} food a dwarf: cancelled", 5))
+    # (0.119) a grown fort: by its gatherers, not its heads; in winter only when food or drink is really short
+    hands = _d(jobs.get("gathering")).get("doing")
+    most = min(100, 4 * (citizens if small or not isinstance(hands, int) or hands <= 0 else hands))
+    rest = (not small and _d(s.get("date")).get("season") == "winter" and not drink_short(s, cfg)
+            and food_per_dwarf(s) >= cfg["found_food_per_dwarf"] / 2)
     # while food is short: shrubs gathered (a few at a time: a fort where
     # everybody gathers drops everything else for it), fish caught
-    if (hungry or thirsty) and (lb.get("shrubs") or 0) > 0 and (lb.get("gather_marked") or 0) < 5 \
-            and (standing < max(20, min(100, citizens * 4)) // 4 or stands):
-        n = max(20, min(100, citizens * 4, lb["shrubs"]))
+    if (hungry or thirsty) and not rest and (lb.get("shrubs") or 0) > 0 and (lb.get("gather_marked") or 0) < 5 \
+            and (standing < max(20, most) // 4 or stands):
+        n = max(20, min(most, lb["shrubs"]))
         why = (f"only {food_per_dwarf(s):g} food a dwarf" + ("" if farms else " and no farm yet")
                if hungry else f"only {int(_d(s.get('stocks')).get('drink') or 0)} drink for {citizens} and "
                "little a still can brew")

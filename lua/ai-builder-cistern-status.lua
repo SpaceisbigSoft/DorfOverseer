@@ -696,14 +696,15 @@ end
 -- The tile for the floodgate: the planned one where it holds, else the first that does; nil: none (a way too short).
 -- Second answer: is that another tile than the planned one?
 function cistern_gate_spot(p)
-    local path, first = p.tunnel_path or {}, nil
+    local path = p.tunnel_path or {}
     for i = 1, #path - 1 do
-        if cistern_gate_holds(p, i) then
-            if path[i].x == p.floodgate.x and path[i].y == p.floodgate.y then return path[i], false end
-            first = first or path[i]
-        end
+        if path[i].x == p.floodgate.x and path[i].y == p.floodgate.y and cistern_gate_holds(p, i) then return path[i], false end
     end
-    return first, first ~= nil
+    -- (0.118z) the first that holds ends it: every report asks, and all of a tunnel of 190 tiles is a million looks
+    for i = 1, #path - 1 do
+        if cistern_gate_holds(p, i) then return path[i], true end
+    end
+    return nil, false
 end
 
 -- One look a step while the cistern is dug and its gate built, never once the lever is linked or water may be in. The

@@ -184,12 +184,14 @@ local function still_digging(p)
     if age >= RESCUE_DIG_DAYS * DAY or type(r.cells) ~= 'table' then return false end
     local B = builder()
     local okj, jobs = pcall(function() return B.job_tiles() end)
+    -- (0.118z) by the first step still in rock, from the top (the plug's tile, then down): the marks under one whose order
+    -- was lost can't be reached, and held another stair up for the 28 days
     local steps = {table.unpack(r.cells)}
-    if type(r.plug) == 'table' then steps[#steps + 1] = r.plug end
+    if type(r.plug) == 'table' then table.insert(steps, 1, r.plug) end
     for _, c in ipairs(steps) do
         local t = B.tile_info(c.x, c.y, c.z)
-        if t and t.shape == 'WALL' and (t.designated or okj and type(jobs) == 'table' and jobs[c.x .. ',' .. c.y .. ',' .. c.z]) then
-            return true
+        if t and t.shape == 'WALL' then
+            return (t.designated or okj and type(jobs) == 'table' and jobs[c.x .. ',' .. c.y .. ',' .. c.z]) and true or false
         end
     end
     return false

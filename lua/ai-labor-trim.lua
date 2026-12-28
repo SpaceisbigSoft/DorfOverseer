@@ -141,11 +141,66 @@ function trim(job, keep, dry_run, txt)
     return out
 end
 
+local function has_worker(job)
+    for _, ref in ipairs(job.general_refs) do
+        if df.general_ref_unit_workerst:is_instance(ref) then return true end
+    end
+    return false
+end
+
+-- (0.119) The work leash (ai-near-gates' burrow, while it is on): is (x, y, z) in it? nil: no leash.
+function gather_leash()
+    local N = reqscript('ai-near-gates')
+    local d = U.site_get(N.STATE_KEY, {})
+    if type(d) ~= 'table' or d.on ~= true then return nil end
+    local b = reqscript('ai-society').find_burrow(N.BURROW_NAME)
+    if not b then return nil end
+    return function(x, y, z) return dfhack.burrows.isAssignedTile(b, xyz2pos(x, y, z)) end
+end
+
+-- (0.119) The shrubs the AI marked itself ({["x,y,z"] = true}, in the save): only their jobs are taken back when old.
+GATHER_MARKS_KEY = 'ai-overseer/gather-marks'
+local function own_marks()
+    local ok, l = pcall(U.site_get, GATHER_MARKS_KEY, {})
+    return ok and type(l) == 'table' and l or {}
+end
+
+-- The standing jobs (gather_standing's answer) on shrubs the AI marked, nobody at them.
+function gather_own(standing)
+    local out, own = {}, own_marks()
+    for k, j in pairs(standing.one) do
+        if own[k] and not has_worker(j) then table.insert(out, j) end
+    end
+    return out
+end
+
+function gather_old(dry_run)
+    local jobs = gather_own(gather_standing())
+    if #jobs == 0 then return {ok = false, rejected = true, error = 'no gathering job of the AI\'s own waits'} end
+    if dry_run then return {ok = true, dry_run = true, cancel = #jobs} end
+    local done = 0
+    for _, j in ipairs(jobs) do
+        local ok, gone = pcall(dfhack.job.removeJob, j)
+        if ok and gone ~= false then done = done + 1 end
+    end
+    if done == 0 then return {ok = false, error = 'the game would not cancel the gathering jobs'} end
+    SCAN_CACHE = nil
+    return {ok = true, cancelled = done, old = true}
+end
+
 -- Mark up to `count` shrubs near the fort for gathering.
 function gather_plants(count, dry_run)
     local c = centre()
     if not c then return {ok = false, error = 'no fort centre (no wagon and no citizens on the map)'} end
-    local n = shrubs(c, math.min(count or GATHER_MAX, GATHER_MAX), not dry_run)
+    local n, places = shrubs(c, math.min(count or GATHER_MAX, GATHER_MAX), not dry_run)
+    if places and n > 0 then
+        pcall(function()
+            local keep, own, at = {}, own_marks(), gather_standing().at
+            for k in pairs(own) do if at[k] then keep[k] = true end end      -- (those picked since are forgotten)
+            for _, k in ipairs(places) do keep[k] = true end
+            U.site_put(GATHER_MARKS_KEY, keep)
+        end)
+    end
     if not dry_run then SCAN_CACHE = nil end     -- (0.100) the marked shrubs: count again next report
     if n == 0 then
         return {ok = false, rejected = true,
@@ -175,13 +230,6 @@ function gathering_to_cancel(jobs, keep)
     local excess = #jobs - math.max(keep, taken)
     for i = 1, math.min(excess, #free) do table.insert(out, free[i].id) end
     return out
-end
-
-local function has_worker(job)
-    for _, ref in ipairs(job.general_refs) do
-        if df.general_ref_unit_workerst:is_instance(ref) then return true end
-    end
-    return false
 end
 
 -- (item4) The fruit-gathering zones' boxes ({x1, y1, x2, y2, z}): DF makes
@@ -235,7 +283,8 @@ end
 -- (0.118) The job kept of several: a dwarf's, else one that isn't suspended, else the oldest. A shrub whose only job is
 -- suspended may be marked again: the new job takes its place.
 function gather_standing()
-    local out, one, zones = {at = {}, n = 0, twice = {}}, {}, nil
+    local one, zones = {}, nil
+    local out = {at = {}, n = 0, twice = {}, one = one}
     local GATHER, SHRUB = df.job_type.GatherPlants, df.tiletype_shape.SHRUB
     local link = GATHER and df.global.world.jobs.list.next
     local function rank(j) return has_worker(j) and 2 or j.flags.suspend and 0 or 1 end

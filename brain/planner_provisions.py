@@ -222,10 +222,12 @@ def _fruit_pause_rule(s, f, cfg, proposals) -> bool:
     paused, ai = _int(f.get("paused")), _int(f.get("ai_zones"))
     fpd = food_per_dwarf(s)
     short = drink_short(s, cfg)
-    from planner_newfields import fruit_enough           # (0.115) a young fort: lower lines, and by what the still has
+    from planner_newfields import fruit_enough, fruit_plenty           # (0.115) a young fort: lower lines, and by what the still has
     young = fruit_enough(s, cfg, bool(paused))
     if young is not None:
         cfg = dict(cfg, fruit_pause_food_pd=0 if young else 10 ** 9, fruit_resume_food_pd=0 if young else 10 ** 9)
+    elif fruit_plenty(s, bool(paused)):                  # (0.119) a grown fort: enough to eat and to brew without fruit
+        cfg = dict(cfg, fruit_pause_food_pd=0, fruit_resume_food_pd=20)
     if paused and (fpd < cfg["fruit_resume_food_pd"] or short):
         why = (f"only {fpd:g} food a dwarf" if fpd < cfg["fruit_resume_food_pd"] else "drink runs short")
         proposals.append(Proposal("fruit_resume", {"type": "fruit_zone", "pause": False},
