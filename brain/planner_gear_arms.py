@@ -229,11 +229,13 @@ def arms_truth(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
     if leather and gear.get("forges"):
         # the next squad to go from leather to metal: its shirts and helms lie
         # ready for all of it (planner_military dresses it once they do)
-        n = min(int(q.get("members") or 0) for q in leather)
+        from planner_dress import core_metal
+        next_ = min(leather, key=lambda q: int(q.get("members") or 0))
+        n, worn = int(next_.get("members") or 0), core_metal(gear, next_, cfg)      # (0.118: what they wear is theirs)
         for kind in CORE:
             r = by.get(kind)
             if r:
-                r["missing"] = max(r["missing"], n - r["spare"] - r["order"])
+                r["missing"] = max(r["missing"], n - worn[kind] - r["spare"] - r["order"])
     bars = sum(v for v in _d(gear.get("bars")).values() if isinstance(v, (int, float)))
     if ahead and bars >= int(cfg.get("gear_ahead_bars", 20)) and not any(r["missing"] and r["kind"] in CORE for r in rows):
         for kind in CORE:                             # bars in plenty: the next soldiers' shirts and helms too

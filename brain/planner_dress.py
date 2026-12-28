@@ -11,6 +11,10 @@ were places nothing was on order for; handed out and not worn, or lying free, we
           bars the bare places need. Pig iron already made still becomes steel: that gives a bar more.
   batch   orders for limbs waited for three pieces' bars: one piece will do while none of its kind is on order.
   copper  limbs in copper waited for every shirt and helm to be there: not when no iron is left at all.
+  uniform (0.118) a squad in leather goes over to metal once shirts and helms are there for all of it, and the pieces its men had
+          been given counted for nothing. DF hands iron mail to a leather place: War-hold's seven (night of 26 Dec) had 16 shirts
+          and 15 helms forged for them, days 171 to 298, before the first shield; the next one's eight stood so at the game's end.
+          `core_metal`: the metal ones on their places, from the bridge.
 `gear_metal_on` False: none of it.
 """
 
@@ -42,6 +46,12 @@ def bare(s: dict) -> dict:
     from planner_armoury import _bare, _gear
     g = _gear(s)
     return {k: max(0, n - free) for k, (n, free) in _bare(g).items() if k in KINDS or k == "weapons"} if g else {}
+
+
+def core_metal(gear: dict, squad: dict, cfg) -> dict:
+    """{"body": n, "helms": n}: the metal shirts and helms given to a squad's men; 0 when not read (an older bridge)."""
+    row = _d(_d(gear.get("core_metal")).get(str(squad.get("id")))) if on(cfg) else {}
+    return {k: max(0, _int(row.get(k)) or 0) for k in ("body", "helms")}
 
 
 def bars_due(s: dict, cfg: dict) -> int:
@@ -118,3 +128,22 @@ def bare_ore(s, ctx, proposals: list, notes: list) -> None:
         metal, n, why = got
         proposals.append(Proposal("gear_ore", {"type": "mine_ore", "metal": metal, "count": min(n, int(mp["vein_tiles"]))},
                                   f"{why}; {ores[metal]['tiles']} tiles of {metal.lower()} ore uncovered: mine the vein", 4))
+
+
+def rooms_ready(p: dict) -> list:
+    """(0.118 q-ore) The shops of a level still being dug whose own rooms are dug (the bridge's early_shops)."""
+    return [x for x in _l(_d(p.get("early")).get("ready")) if isinstance(x, str)]
+
+
+def smelter_goes_on(s: dict, cfg: dict) -> bool:
+    """(0.118 q-ore) A young fort without a farm digs nothing for metal: food first. But where the smelter stands and there is
+    food and drink, burning and smelting cost a bench hand now and then. A Deep mine that found no soil (night of 26 Dec,
+    004431) had furnaces and forge by day 244, 75 ore, 38 lignite and 36 logs in reach, 13 drinks a head, and its first
+    charcoal on day 461, when it came to 20 dwarves: three guards without a shield all that time."""
+    from planner_core import food_per_dwarf
+    if cfg.get("industry_farmless_on") is not True or "stocks" in _d(s.get("_errors")):
+        return False
+    furnaces, drink = _d(_d(s.get("buildings")).get("furnaces")), _d(s.get("stocks")).get("drink")
+    pop = max(1, int(_d(s.get("dwarves")).get("total") or 1))
+    return (bool(furnaces.get("Smelter") or furnaces.get("MagmaSmelter")) and isinstance(drink, (int, float))
+            and drink >= cfg["urgent_drink_per_dwarf"] * 2 * pop and food_per_dwarf(s) >= cfg["found_food_per_dwarf"])

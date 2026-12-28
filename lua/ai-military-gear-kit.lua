@@ -1,5 +1,5 @@
 -- ai-military-gear-kit: every armour slot: why each empty entry stays empty, the kit report, the
--- armour handed out (kit_report, assign_kit), and army_gear (the why, the
+-- armour handed out (kit_report, assign_kit), core_metal and army_gear (the why, the
 -- shields, the kit, the quivers, flasks and bolts for gear_report).
 --
 -- (r8) A part of ai-military-gear, not a script of its own: ai-military-gear.lua
@@ -253,8 +253,35 @@ function assign_kit(dry_run, limit)
     return {ok = true, assigned = done, by = by, items = out}
 end
 
+-- (0.118) {[squad id] = {body, helms}}: a squad's places whose shirt or helm entry holds a metal one. DF gives iron mail to a
+-- leather uniform's places, and a change of uniform leaves it with them (keep_given): brain/planner_dress.core_metal
+function core_metal()
+    local out = {}
+    for _, sq in ipairs(fort_squads()) do
+        local row = {body = 0, helms = 0}
+        for _, pos in ipairs(sq.positions) do
+            for key, cat in pairs(pos.occupant ~= -1 and {body = 'body', helms = 'head'} or {}) do
+                pcall(function()
+                    local ty = key == 'body' and df.item_type.ARMOR or df.item_type.HELM
+                    local has = false
+                    for _, spec in ipairs(pos.equipment.uniform[df.uniform_category[cat]]) do
+                        for _, id in ipairs(spec.assigned) do
+                            local it = df.item.find(id)
+                            if it and it:getType() == ty and metal_token(it) ~= nil then has = true end
+                        end
+                    end
+                    if has then row[key] = row[key] + 1 end
+                end)
+            end
+        end
+        if row.body + row.helms > 0 then out[tostring(sq.id)] = row end
+    end
+    return next(out) and out or nil
+end
+
 -- For gear_report: the why of the gaps, the shields, the quivers.
 function army_gear(out)
+    pcall(function() out.core_metal = core_metal() end)
     local okw, w = pcall(gaps_why, 'weapon', 'WEAPON')
     if okw and w then
         if next(w.why) then

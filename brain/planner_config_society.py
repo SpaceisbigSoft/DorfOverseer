@@ -434,6 +434,8 @@ PART = {
     # kept 150-300 tiles waiting, so its veins stopped). planner_prospect.py
     "ore_cooldown_ticks": 2 * 1200,
     "ore_days": 7,
+    "industry_farmless_on": True,      # (0.118 q-ore) a young fort without a farm, fed: its smelter gets fuel and ore all the same
+    "shops_early_on": True,            # (0.118 q-ore) a workshop goes up once its own room is dug, the level still being dug
     "vein_when_dig_below": 50, "vein_dig_per_miner": 5,
     # (item4) exploratory mining (rule `prospect`): miners with under prospect_dig_per_miner tiles a
     # miner x factor to dig (D: 12 miners, 0 tiles, 25-35% idle) dig a vein of ore (dug ore under the

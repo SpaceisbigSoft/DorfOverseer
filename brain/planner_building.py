@@ -169,6 +169,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     if one_stone and isinstance(s.get("stone_types"), list) and s["stone_types"] and isinstance(s["stone_types"][0], dict):
         stone = s["stone_types"][0]
 
+    from planner_dress import rooms_ready
     # Move projects along. The game says what's next for each one; older
     # bridges don't, so the phases are also read directly.
     for p in open_ + decorating:
@@ -187,6 +188,10 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                                           f"{what} is dug out: furnish it{left}", 3))
             else:
                 notes.append(f"{what} is dug, waiting for buildingplan to be on")
+        elif not step and cfg.get("shops_early_on") is True and rooms_ready(p) and _d(s.get("tools")).get("buildingplan") is True:
+            proposals.append(Proposal("project", {"type": "furnish_project", "project_id": p["id"], "early": True},
+                                      f"{what} is still being dug ({dig.get('dug')} of {dig.get('total')} tiles), but the "
+                                      f"room of its {', '.join(rooms_ready(p))} is ready: build there now", 3))
         elif step == "finish":
             # Includes levels with nothing to build (storage: only stockpiles).
             proposals.append(Proposal("project", {"type": "finish_project", "project_id": p["id"]},

@@ -627,6 +627,8 @@ def short(a: dict) -> str:
         return f"finish level #{a.get('project_id')} without its waiting workshops"
     if t == "park_project":                              # (R2 h3)
         return f"let level #{a.get('project_id')} wait for its pieces without a building slot"
+    if t == "furnish_project" and a.get("early"):        # (0.118)
+        return f"build the shops of level #{a.get('project_id')} whose rooms are dug"
     if t in ("furnish_project", "finish_project", "engrave_project", "cancel_project"):
         return f"{t.split('_')[0]} level #{a.get('project_id')}"
     if t == "cancel_work_order":

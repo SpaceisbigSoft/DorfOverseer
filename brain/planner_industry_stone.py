@@ -167,14 +167,16 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
     dug = word_on(cfg) and bool(_d(_d(s.get("industry")).get("ore_stock_by")))
     if ores and not (young_fort(s, cfg) and not has_farms(s)) or word_on(cfg):
         _fuel_trim_rule(s, cfg, proposals)
-    if not (ores or dug) or young_fort(s, cfg) and not has_farms(s):
+    from planner_dress import smelter_goes_on
+    farmless = young_fort(s, cfg) and not has_farms(s)
+    if not (ores or dug) or farmless and not smelter_goes_on(s, cfg):
         return
     b = s["buildings"]
     missing = [w for w in INDUSTRY_SHOPS if not _has_shop(b, w)]
     open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
     import planner_capacity      # (0.106 benches) the three as one urgent step once ore and fuel are in reach
-    trio = bool(missing) and planner_capacity.on(cfg) and planner_capacity.trio_rule(s, cfg, proposals, notes)
-    if missing and ores and not trio and not _workshops_busy(open_):
+    trio = bool(missing) and not farmless and planner_capacity.on(cfg) and planner_capacity.trio_rule(s, cfg, proposals, notes)
+    if missing and ores and not trio and not farmless and not _workshops_busy(open_):
         best = next((m for m in GEAR_ORDER_METALS if m in ores), next(iter(ores)))
         proposals.append(Proposal("industry", {"type": "start_project", "kind": "workshops", "shops": missing},
                                   f"{ores[best]['tiles']} tiles of {best.lower()} ore uncovered near the fort: "
@@ -186,7 +188,7 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
     mp = mining_plan(_traits(s) if isinstance(s.get("settings"), dict) else {}, cfg)   # (0.96) Mining
     # (item4) the digging a vein waits for and its pace, by the miners and Mining (planner_prospect)
     from planner_prospect import ore_paced, vein_dig_cap
-    if (mp["veins"] and total < mp["bars_below"] and (lb.get("dig") or 0) < vein_dig_cap(s, cfg)
+    if (mp["veins"] and not farmless and total < mp["bars_below"] and (lb.get("dig") or 0) < vein_dig_cap(s, cfg)
             and (lb.get("miners") or 0) > 0 and stock < mp["ore_stock_max"] and ore_paced(s, memory, cfg)):
         # (0.105.40 M7) a fort without iron: tin for bronze once copper is in hand
         from planner_alloys import tin_ore_first

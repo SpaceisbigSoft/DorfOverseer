@@ -498,6 +498,79 @@ function well_refused(data, p, results, qf_build)
                 where, p.well_refusals, diag.text)}
 end
 
+-- (0.118 q-ore) A workshops level's shops, each as soon as its own room is dug, while the rest of the level is still rock.
+-- Eight new forts of 26 and 27 Dec: the level with the furnaces and the forge took 35 to 212 days from the ask to its last
+-- tile (median 66), beside the beds and the halls; a Deep mine's had 172 of 198 tiles on day 154 and the last on
+-- day 268. Nothing is dug sooner for it, no slot is taken.
+-- A shop is ready when its 3x3 is dug floor with nothing on it, no tile of the level in the ring round it is rock (nobody
+-- has to come through), and a dwarf can walk there. EARLY_TRIES times, then it waits for the level's own furnishing.
+EARLY_TRIES = 2
+function early_shops(p)
+    local ready = {}
+    if type(p) ~= 'table' or p.kind ~= 'workshops' or p.phase ~= 'dig' then return ready end
+    local names, a = {}, anchor_of(p)
+    for name, key in pairs(layouts.WORKSHOPS) do names[key] = name end
+    local own, groups = layouts.tiles_from_dig(cells_of(p, 'dig')), nil
+    for _, c in ipairs(cells_of(p, 'build')) do
+        local name = names[c.text]
+        local tries = type(p.early) == 'table' and tonumber(p.early[c.x .. ',' .. c.y]) or 0
+        local ok = name ~= nil and tries < EARLY_TRIES
+        for dx = -2, 2 do
+            for dy = -2, 2 do
+                if ok then
+                    local x, y = c.x + dx, c.y + dy
+                    local mine = own[x] ~= nil and own[x][y] == true
+                    local foot = math.abs(dx) < 2 and math.abs(dy) < 2
+                    if foot or mine then
+                        local t = tile_info(a.x + x, a.y + y, p.z)
+                        if not t or t.shape == 'WALL' or t.designated then ok = false
+                        elseif foot and (t.shape ~= 'FLOOR' or t.building or t.liquid or t.hidden) then ok = false end
+                    end
+                end
+            end
+        end
+        if ok then
+            if not groups then
+                groups = {}
+                for _, cp in ipairs(citizen_positions()) do
+                    local g = walk_group(cp.x, cp.y, cp.z)
+                    if g and g ~= 0 then groups[g] = true end
+                end
+            end
+            local g = walk_group(a.x + c.x, a.y + c.y, p.z)
+            if g and groups[g] then table.insert(ready, {cell = c, name = name}) end
+        end
+    end
+    return ready
+end
+
+function furnish_early(id, buildingplan_on, dry_run)
+    OFFSET = elevation_offset()
+    local data = load_projects()
+    local p = find(data, id)
+    if not p or p.kind ~= 'workshops' or p.phase ~= 'dig' then
+        return {ok = false, rejected = true, error = 'not a workshops level being dug'}
+    end
+    if not buildingplan_on then
+        return {ok = false, rejected = true, error = 'buildingplan is off: furniture without materials would vanish'}
+    end
+    local a, placed = anchor_of(p), {}
+    for _, r in ipairs(early_shops(p)) do
+        if dry_run then
+            table.insert(placed, r.name)
+        else
+            local ok, s = pcall(quickfort_apply, 'build', {r.cell}, p.z, a.x, a.y)
+            p.early = type(p.early) == 'table' and p.early or {}
+            local k = r.cell.x .. ',' .. r.cell.y
+            p.early[k] = (tonumber(p.early[k]) or 0) + 1
+            if ok and stat(s, 'build_designated') == 1 then table.insert(placed, r.name) end
+        end
+    end
+    if not dry_run then save_projects(data, true) end
+    if #placed == 0 then return {ok = false, rejected = true, error = 'none of its shops can be placed yet'} end
+    return {ok = true, dry_run = dry_run or nil, project_id = id, early = placed}
+end
+
 HOSPITAL_ZONE_TRIES = 3
 function furnish_project(id, buildingplan_on, stalled, fill_now)
     OFFSET = elevation_offset()
