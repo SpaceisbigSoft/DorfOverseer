@@ -12,6 +12,8 @@ local widgets = require('gui.widgets')
 local overlay = require('plugins.overlay')
 
 local WIDTH = 58
+local BODY = 11               -- the rows between the head and the questions
+local QUIET_S = 120           -- as the Needs you tab: no word for this long, and what stands below is an old report
 local STALE_SECONDS = 30      -- no check-in for this long: the overseer isn't running
 
 -- Looked up once (not every frame); reqscript keeps the same module table
@@ -28,6 +30,7 @@ end
 -- Text from the overseer is UTF-8; the game draws CP437.
 local function df_text(s)
     if type(s) ~= 'string' then return '' end
+    s = s:gsub('\226\128\166', '...')        -- (0.118) CP437 has no ellipsis: a caption cut short ended with "?"
     local ok, t = pcall(dfhack.utf2df, s)
     return ok and t or s
 end
@@ -76,7 +79,7 @@ function AIStatusOverlay:init()
             label = '[Halt]', auto_width = false, scroll_keys = {},
             on_activate = function() self:toggle_halt() end,
         },
-        widgets.Label{view_id = 'body', frame = {t = 1, l = 0, r = 0, h = 11},
+        widgets.Label{view_id = 'body', frame = {t = 1, l = 0, r = 0, h = BODY},
                       auto_height = false, scroll_keys = {}, text = ''},
     }
     -- up to 3 questions from the co-pilot, each with Yes / No
@@ -134,7 +137,8 @@ end
 function AIStatusOverlay:decide(i, yes)
     local p = self:pending(i)
     local st = status_module()
-    if p and st then st.decide(p.id, yes) end
+    -- (0.118) only the question that stands there: a new report may have put another in its row since it was drawn
+    if p and st and p.id == (self.asked or {})[i] then st.decide(p.id, yes) end
     self:refresh()
 end
 
@@ -178,20 +182,27 @@ function AIStatusOverlay:refresh()
     local lines = {}
     local function line(t, pen) table.insert(lines, {text = fit(t, WIDTH - 4), pen = pen}); table.insert(lines, NEWLINE) end
     if s then
+        if s.date and (not st.LAST_SEEN or os.time() - st.LAST_SEEN > QUIET_S) then
+            line('As it was on ' .. s.date .. ':', COLOR_GREY)      -- (0.118) a matter settled since still stands here
+        end
         if s.ai then line(s.ai, COLOR_GREY) end
         local todo = s.todo or {}
         if #todo > 0 then
             line(('Needs you (%d, Ctrl-Shift-O): %s'):format(#todo, todo[1]), COLOR_LIGHTMAGENTA)
         end
         for _, b in ipairs(s.building or {}) do line('Building: ' .. b, COLOR_CYAN) end
+        -- (0.104.88) what the camera director shows
+        local cam = camera_status()
+        cam = cam and cam.mode ~= 'off' and cam.showing and cam or nil
+        -- (0.118) the actions take the rows the rest leaves (two at least): with a Needs you, two levels and
+        -- two notes the camera's lines were below the panel's edge, never drawn
+        local room = BODY - #lines // 2 - #(s.notes or {}) - (cam and 2 or 0) - 1
         if #(s.last or {}) > 0 then line('Last actions:', COLOR_GREY) end
         for i, t in ipairs(s.last or {}) do
-            if i <= (#todo > 0 and 4 or 5) then line(' ' .. t) end
+            if i <= room then line(' ' .. t) end
         end
         for _, n in ipairs(s.notes or {}) do line('Note: ' .. n, COLOR_YELLOW) end
-        -- (0.104.88) what the camera director shows
-        local okc, cam = pcall(function() return reqscript('ai-camera').status() end)
-        if okc and cam and cam.mode ~= 'off' and cam.showing then
+        if cam then
             line('Camera: ' .. cam.showing .. (cam.held and (' (waiting: ' .. cam.held .. ')') or ''), COLOR_LIGHTCYAN)
             line(('  %s next, %s stay (tab Camera)'):format(
                 cam.keys and cam.keys.skip or '', cam.keys and cam.keys.stay or ''), COLOR_GREY)
@@ -200,8 +211,10 @@ function AIStatusOverlay:refresh()
         line('Waiting for the overseer to report.', COLOR_GREY)
     end
     self.subviews.body:setText(lines)
+    self.asked = {}
     for i = 1, 3 do
         local p = self:pending(i)
+        self.asked[i] = p and p.id or nil
         self.subviews['ask' .. i]:setText(p and {{text = fit('Ask: ' .. p.text, WIDTH - 16), pen = COLOR_WHITE}} or '')
     end
     if self.frame_parent_rect then self:updateLayout() end

@@ -485,7 +485,7 @@ function OverseerWindow:init()
         widgets.EditField{
             view_id = 'exact',
             visible = function() return self:on_sliders() end,
-            frame = {b = 3, l = 0, w = 60},
+            frame = {b = 3, l = 0, w = 70},      -- (0.118) at 60 two letters of "-100" were in sight
             label_text = 'Exact value for the selected trait (-100 to 100): ',
             key = 'CUSTOM_CTRL_E',
             on_char = function(ch, text) return ch:match('%d') or (ch == '-' and #text == 0) end,
@@ -680,10 +680,11 @@ function OverseerWindow:load_preset()
         dialogs.showMessage('No presets', 'Save one first with Shift-S.', COLOR_WHITE)
         return
     end
-    dialogs.showListPrompt('Load preset', 'Choose a preset. Its traits replace the current ones.',
+    dialogs.showListPrompt('Load preset', 'Its traits and the Rules and Army choices it carries replace the current ones.',
         COLOR_WHITE, names,
         function(_, choice)
             local name = type(choice) == 'table' and choice.text or choice
+            self:reload()                -- (0.118) onto what is saved now: apply_preset saves at once, over what the keeper set since
             local merged, err = S.apply_preset(name, self.settings, 'window')   -- (0.105.4) its name kept too
             if not merged then
                 dialogs.showMessage('Not loaded', err, COLOR_LIGHTRED)

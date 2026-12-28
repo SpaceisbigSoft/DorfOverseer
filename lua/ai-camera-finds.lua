@@ -55,11 +55,14 @@ local function level_word(kind) return LEVEL_WORDS[kind] or kind .. ' level' end
 
 -- why this level is dug, in the AI's words; kept by the level's id: two workshop levels both ended with the newer one's reason
 local function why_level(id, kind)
-    CAM.level_why = CAM.level_why or {}
+    CAM.level_why, CAM.why_said = CAM.level_why or {}, CAM.why_said or {}
+    -- (0.118) as the keeper says them (overseer_words short): these two kinds never had their reason
+    local said = kind == 'were_cells' and 'werebeast cell' or kind == 'memorial' and 'memorial.-' or kind:gsub('%p', '%%%0')
     if CAM.level_why[id] == nil then
         for _, s in ipairs(CAM.brain.news or {}) do
-            local why = s:match('^dig a new ' .. kind:gsub('%p', '%%%0') .. ' level: (.+)$')
-            if why then CAM.level_why[id] = why; break end
+            local why = s:match('^dig a new ' .. said .. ' level: (.+)$')
+            -- (0.118) a reason is one level's: a new level seen before its own came was given the last one's
+            if why and not CAM.why_said[s] then CAM.level_why[id], CAM.why_said[s] = why, true; break end
         end
     end
     return CAM.level_why[id]
@@ -79,14 +82,15 @@ function find_levels()
     for _, p in ipairs(list) do
         local id, a = tostring(p.id), p.area
         local was = CAM.proj[id]
-        if was == nil and open(id) and (not first or alone[tostring(p.kind)] == 1) then why_level(id, tostring(p.kind)) end
+        -- (0.118) asked again while it is dug: the level often stands before the keeper's report of it comes
+        if (was == nil and not first or alone[tostring(p.kind)] == 1) and open(id) then why_level(id, tostring(p.kind)) end
         if not first and a and a.x1 then
             local c = {x = (a.x1 + a.x2) // 2, y = (a.y1 + a.y2) // 2, z = a.z}
             local kind = tostring(p.kind or 'new')
             local work = taste() and taste().work_name(CAM, p.id)          -- (0.110) a named work, by its name
             if was == nil and (p.phase == 'dig' or p.phase == 'furnish') then
                 add_event({x = c.x, y = c.y, z = c.z, prio = 45, kind = 'event', key = 'start' .. (work or id), cat = 'level',
-                           label = work and ('The work on ' .. work .. ' begins') or 'The AI starts a ' .. level_word(kind), sub = CAM.level_why and CAM.level_why[id], level = id})
+                           label = work and ('The work on ' .. work .. ' begins') or 'The AI starts ' .. (level_word(kind):find('^[aeiou]') and 'an ' or 'a ') .. level_word(kind), sub = CAM.level_why and CAM.level_why[id], level = id})
             elseif work and was == 'dig' and p.phase == 'furnish' then      -- (0.111) the middle of the story
                 taste().dug(CAM, id, work, c, HELP)
             elseif was and was ~= 'done' and p.phase == 'done' and not (work and taste().his(CAM, id)) then

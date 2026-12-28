@@ -116,10 +116,10 @@ def _trouble(c: dict, state: dict, text: str) -> tuple:
     worst numbers: every changed number made a new line (78 of E's 163).
     (True, entry) when an entry on the books took it, else (False, None)."""
     now = date_tick(state.get("date"))
-    last = next((e for e in reversed(c["entries"][-40:]) if e.get("k") == "trouble" and isinstance(e.get("w"), list)), None)
-    if last is None or now < last.get("s", 0):
-        return False, None
     over = text == "out of trouble"
+    last = next((e for e in reversed(c["entries"]) if e.get("k") == "trouble" and isinstance(e.get("w"), list)), None)
+    if last is None or now < last.get("s", 0):
+        return over, None                  # (0.118) the end of a trouble no longer in the book is no trouble of its own
     if "e" in last:
         if over:
             return True, None

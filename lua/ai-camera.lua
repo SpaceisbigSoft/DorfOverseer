@@ -54,6 +54,7 @@ FOLLOW_STEP = 8                -- a followed unit this far from the centre: the 
 TOUR_REBUILD_S = 120
 QUEUE_MAX = 20
 EVENT_TTL_S = 180
+DEATH_TTL_S = 600              -- (0.118) a death of the fort's is news this long: a siege's fights hold the view for minutes
 CAT_GAP_S = 120                -- (0.104.90) the same kind again this soon waits (prio < 90)
 SCENE_GAP_S = 300              -- a scene of the same kind at most every 5 minutes
 CAPTION_S = 8                  -- the caption on screen this long after a move
@@ -338,15 +339,22 @@ end
 HELP.pos_of, HELP.short_name, HELP.add_event, HELP.district_of = pos_of, short_name, add_event, district_of
 
 local function is_beast(u)
-    local ok, r = pcall(function()
-        local f = df.global.world.raws.creatures.all[u.race].flags
-        if f.CASTE_FEATURE_BEAST then return 'A forgotten beast' end
-        if f.CASTE_TITAN then return 'A titan' end
-        if f.CASTE_MEGABEAST then return 'A megabeast' end
+    -- (0.118) DFHack's own tests: the raw flags asked before (CASTE_FEATURE_BEAST ...) are not in this DF, so in 7,743
+    -- shots no beast had its name: each was "Invaders arrive", and who slew it was never kept
+    for _, k in ipairs({{'isForgottenBeast', 'A forgotten beast'}, {'isTitan', 'A titan'}, {'isMegabeast', 'A megabeast'}}) do
+        local ok, yes = pcall(function() return dfhack.units[k[1]](u) end)
+        if ok and yes == true then return k[2] end
+    end
+end
+
+-- (0.118) One of the fort's own dead. DF turns the link to the fort into FORMER_MEMBER at the death, so isCitizen says
+-- no by the time the event comes: 49 of the fort's died on 27 December with the camera running, and none was shown
+local function own_dead(u)
+    if dfhack.units.isCitizen(u, true) then return true end
+    local ok, own = pcall(function()
+        return U.corpse_record({unit_id = u.id}, {group = df.global.plotinfo.group_id}) == 'own'
     end)
-    if ok and r then return r end
-    local okm, m = pcall(dfhack.units.isMegabeast, u)
-    return okm and m and 'A great beast' or nil
+    return ok and own or U.of_the_fort(u)                    -- (a child has no record of its own yet)
 end
 
 -- (0.118) one of the fort's own back on the map: seen here before, or a holder of one of its offices
@@ -365,11 +373,12 @@ local function hook_events()
     eventful.onUnitDeath[KEY] = function(id)
         if CAM.mode == 'off' or not dfhack.isMapLoaded() then return end
         local u = df.unit.find(id)
-        if not u or not dfhack.units.isCitizen(u, true) and not dfhack.units.isDanger(u) then return end
+        if not u then return end
+        local cit = own_dead(u)
+        if not cit and not dfhack.units.isDanger(u) then return end
         local p = pos_of(u)
         if p then
             local who = name_of(u)
-            local cit = dfhack.units.isCitizen(u, true)
             -- (0.104.100) how they died, under the caption (DF's incident)
             local okc, cause = pcall(function()
                 local inc = df.incident.find(u.counters.death_id)
@@ -385,6 +394,7 @@ local function hook_events()
                 end)
             end
             add_event({x = p.x, y = p.y, z = p.z, prio = 70, kind = 'event', key = 'death' .. id, about = id,
+                       ttl = cit and DEATH_TTL_S or nil,
                        cat = cit and 'death' or 'slain', great = not cit and is_beast(u) ~= nil, label = cit and ('A death: ' .. who) or ('Slain: ' .. who),
                        sub = sub})
         end
@@ -753,6 +763,22 @@ function fight_step(f, cur)
     return 'fight'
 end
 
+-- (0.118) The World screen the AI itself opened to send a squad or the messenger (and the moment it takes to close): no
+-- player's hand. Half the menus that sent the camera away for a minute were these.
+local function own_screen()
+    local ok, run = pcall(function() return reqscript('ai-mission-send').RUN end)
+    if ok and run then CAM.own_at = now() end
+    return CAM.own_at ~= nil and now() - CAM.own_at <= 5
+end
+
+-- (0.118) The keeper has lifted a pause of the game's own. DF pauses when a siege comes; the minute's rest after it kept
+-- the view away from the first 90 seconds of all 20 sieges that paused. Kept when the view was moved in the pause.
+function ai_unpaused()
+    local v = CAM.pause_view
+    CAM.pause_view = nil
+    if v and v.x == df.global.window_x and v.y == df.global.window_y and v.z == df.global.window_z then CAM.hold_until = 0 end
+end
+
 -- One step: what to show now, if anything.
 function step()
     local mode, why = wanted_mode()
@@ -767,16 +793,24 @@ function step()
     local busy = player_busy()
     if busy then
         if taste() and CAM.shot then taste().cut(CAM, CAM.cur, HELP) end      -- (0.111) (the AI's own World screen is a menu too)
-        close_shot('the player: ' .. busy)
-        CAM.hold_until, CAM.set, CAM.why = now() + HOLD_S, nil, busy
+        local ours = busy == 'a menu is open' and own_screen()
+        if ours then busy = 'the AI sends a mission' end
+        close_shot(ours and busy or 'the player: ' .. busy)
+        if busy == 'paused' then
+            CAM.pause_view = CAM.pause_view or {x = df.global.window_x, y = df.global.window_y, z = df.global.window_z}
+        end
+        CAM.hold_until, CAM.set, CAM.why, CAM.was_busy = ours and 0 or now() + HOLD_S, nil, busy, true
         return 'held'
     end
+    CAM.pause_view = nil
     if CAM.skip then
         CAM.skip, CAM.hold_until = false, 0
         if CAM.cur then CAM.since = -math.huge end
     end
     if now() < CAM.hold_until then return 'held' end
     CAM.why = nil
+    -- (0.118) the view may stand elsewhere now: what was shown before is not on screen any more
+    if CAM.was_busy then CAM.was_busy, CAM.cur = false, nil end
     if mode == 'on' then
         local f = find_fight()
         if f then
@@ -914,8 +948,13 @@ function go(i)
     local h = CAM.history[tonumber(i) or 0]
     if not h then return false end
     if centre_on(h.x, h.y, h.z) then
+        close_shot('the player: back to an entry')
         CAM.pinned = true
-        CAM.caption = {text = h.label, sub = 'from ' .. h.date, at = now()}
+        -- (0.118) this is what it shows now: the panel and the tab went on naming the shot before, and let go,
+        -- the view went back to follow that one's dwarf
+        CAM.cur = {x = h.x, y = h.y, z = h.z, fx = h.x, fy = h.y, fz = h.z, kind = 'event', key = 'back', prio = 10, again = true, label = h.label}
+        CAM.since = now()
+        CAM.caption = {text = h.label, sub = 'from ' .. (h.date or ''), at = now()}
         return true
     end
     return false

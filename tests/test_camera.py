@@ -471,7 +471,7 @@ def _():
     seen = []
     run_until(env, W, lambda: seen.append(env.status().showing) and False, steps=30, dt=10)
     assert "unit 100 is now a legendary miner" in seen and "unit 100 is the new mayor" in seen, seen
-    lua.execute("local W = ...; W.G.world.raws.creatures.all = {[1] = {flags = {}}, [9] = {flags = {CASTE_FEATURE_BEAST = true}}}", W)
+    env.dfhack.units.isForgottenBeast = lua.eval("function(u) return u.race == 9 end")      # (0.118) the raw flag asked before is in no DF of ours
     W.units[66] = W.unit(66, 80, 80, 1)
     W.units[66].race = 9
     W.handlers.active["ai-camera"](66)
