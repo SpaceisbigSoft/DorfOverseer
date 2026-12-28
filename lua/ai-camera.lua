@@ -832,6 +832,7 @@ function step()
         CAM.hold_view = nil
         return 'held'
     end
+    CAM.own_at = nil                                        -- (0.119) its screen is shut: a menu from here on is the player's
     if CAM.pause_view then CAM.pause_view, CAM.hands_until = nil, CAM.hold_until end      -- (0.119) not the keeper: lifted by hand
     if CAM.skip then
         CAM.skip, CAM.hold_until, CAM.hands_until = false, 0, 0

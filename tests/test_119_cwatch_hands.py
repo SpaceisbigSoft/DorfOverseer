@@ -92,6 +92,10 @@ def _():
         assert look(env, W, 5) == "held"
         W.sending, W.focus_default = False, True
         assert look(env, W) == ("held" if hand else "moved")
+        W.focus_default = False                                       # seconds later: the player's own menu
+        assert look(env, W) == "held"
+        W.focus_default = True
+        assert look(env, W) == "held"
 
 
 @test("a player who goes on moving the view is not cut off after a minute; a follow left on does not hold it")
