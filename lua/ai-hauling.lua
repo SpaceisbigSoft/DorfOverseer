@@ -816,7 +816,8 @@ function relieve_haulers(count, back, dry_run, txt, shrink, light)
                 local u = df.unit.find(tonumber(k))
                 local why = u and key_reason(u, st)
                 if u and not (light and type(st.cooks) == 'table' and st.cooks[k]) then
-                    table.insert(list, {id = u.id, unit = u, key = why and 1 or 0, light = from == st.off})
+                    -- (0.118y) as they were relieved, the other way round: a legendary mason before a doctor
+                    table.insert(list, {id = u.id, unit = u, key = why and 10 - (KEY_ORDER[why] or 9) or 0, light = from == st.off})
                 end
             end
         end

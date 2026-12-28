@@ -104,6 +104,13 @@ def _supply_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: lis
     fg_tiles, fg_used, fg_loose = int(fg.get("tiles") or 0), int(fg.get("used") or 0), int(fg.get("loose") or 0)
     if fg_tiles and fg_used >= fg_tiles * 0.95 and fg_loose >= 20:
         bins_want = max(bins_want, min(bins + cfg["bins_for_goods_step"], bins + fg_used // 20))
+    # (0.118y) or, while the shops lie full, the tiles that wait for a bin: DF puts goods in a bin while any has room (B: 9 in 10
+    # of them) and leaves the free tiles alone. Fort B's 21-tile pile, bins allowed on each, stood at 19-20 free for two years
+    # with 0 to 2 bins, 330 to 479 goods in the shops: 90 bins were "enough", and the free tiles read as room
+    from planner_stores import bins_to_room
+    tiles = bins_to_room(s, cfg)
+    room = min(tiles, 10, max(0, wood - citizens * cfg["wood_per_dwarf"]))
+    bins_want = max(bins_want, bins + room)
     if (bins + queued(s, {"wooden_bin"}) < bins_want and not young_fort(s, cfg)
             and wood - citizens * cfg["wood_per_dwarf"] >= bins_want - bins):
         proposals.append(Proposal(
@@ -111,6 +118,8 @@ def _supply_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: lis
             (f"the finished-goods piles are full ({fg_used} of {fg_tiles} tiles, {fg_loose} loose) and the "
              f"fort has {bins} bins: make more (a bin holds many crafts)"
              if fg_tiles and fg_used >= fg_tiles * 0.95 and fg_loose >= 20 else
+             f"the goods lie in the workshops while {tiles} tiles of their piles wait for a bin (DF puts goods in bins first): "
+             "make some" if room and bins + queued(s, {"wooden_bin"}) >= bins_want - room else
              f"only {bins} bins for {citizens} dwarves (goods and bars pile up loose and take many trips): "
              "make some"), 5, True))
 

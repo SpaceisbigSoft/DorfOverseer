@@ -426,6 +426,17 @@ def bins_filter(s: dict, ctx, proposals: list, notes: list) -> None:
         notes.append(f"{w['empty']} empty bins find no tile on the full piles: no more are made")
 
 
+def bins_to_room(s: dict, cfg: dict) -> int:
+    """(0.118y) Free tiles of the finished-goods piles that take a bin and have none, past the empty bins lying about; 0 while the
+    workshops are not cluttered with goods (planner_industry's bins rule)."""
+    if not conf(cfg, "stores_bins_on") or "stores_watch" in _errors(s) or cluttered(s, cfg) < conf(cfg, "stores_room_clutter"):
+        return 0
+    w = _d(s.get("stores_watch"))
+    n = sum(max(0, min(_n(r.get("free")), _n(r.get("max_bins")) - _n(r.get("bins"))))
+            for r in _l(_d(w.get("goods")).get("piles")) if isinstance(r, dict) and not r.get("only") and not r.get("far"))
+    return max(0, n - _n(_d(w.get("bins")).get("empty")))
+
+
 def bins_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     w = _d(_d(s.get("stores_watch")).get("bins"))
     if not conf(ctx.cfg, "stores_bins_on") or young_fort(s, ctx.cfg) or not _n(w.get("full")) or s.get("civ_alert") is True:
