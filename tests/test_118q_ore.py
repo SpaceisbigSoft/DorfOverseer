@@ -1,6 +1,6 @@
 """(0.118q, 3.2) From ore to a dressed soldier in new forts: three waits of our own, out of the two-year games of 26 and 27 Dec.
 
-1. The forge's level: the shops waited for its last tile (Garden fort 27 Dec: 182 of 198 tiles by day 168, the first furnace on day 189).
+1. The forge's level: the shops waited for its last tile (35 to 212 days from the ask; Deep mine, 163719: 172 of 198 tiles by day 154, all on day 268).
 2. A young fort without a farm burned no charcoal beside a standing forge (Deep mine, 004431: days 244 to 461).
 3. A squad in leather waited for a second set of metal shirts and helms (War-hold, 231311: 16 and 15 made for 7, days 171 to 298).
 

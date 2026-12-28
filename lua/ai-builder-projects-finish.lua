@@ -499,9 +499,9 @@ function well_refused(data, p, results, qf_build)
 end
 
 -- (0.118 q-ore) A workshops level's shops, each as soon as its own room is dug, while the rest of the level is still rock.
--- Two years of seven new forts (27 Dec): the level with the furnaces and the forge stood in "dig" for 56 to 167 days, dug at 5
--- or 6 tiles a day beside the beds and the halls; Garden fort's had 182 of its 198 tiles on day 168 and the first furnace
--- on day 189, a Deep mine's 172 on day 168 and 192 on day 252. Nothing is dug sooner for it, no slot is taken.
+-- Eight new forts of 26 and 27 Dec: the level with the furnaces and the forge took 35 to 212 days from the ask to its last
+-- tile (the middle one 72), beside the beds and the halls; a Deep mine's had 172 of 198 tiles on day 154 and the last on
+-- day 268. Nothing is dug sooner for it, no slot is taken.
 -- A shop is ready when its 3x3 is dug floor with nothing on it, no tile of the level in the ring round it is rock (nobody
 -- has to come through), and a dwarf can walk there. EARLY_TRIES times, then it waits for the level's own furnishing.
 EARLY_TRIES = 2

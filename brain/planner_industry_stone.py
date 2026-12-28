@@ -157,19 +157,6 @@ def _fuel_trim_rule(s: dict, cfg: dict, proposals: list) -> None:
                                       "still waiting: cancel one (the smelter has other work)", 5))
 
 
-def smelter_goes_on(s: dict, cfg: dict) -> bool:
-    """(0.118 q-ore) A young fort without a farm digs nothing for metal: food first. But where the smelter stands and there is
-    food and drink, burning and smelting cost a bench hand now and then. A Deep mine that found no soil (night of 26 Dec,
-    004431) had furnaces and forge by day 244, 75 ore, 38 lignite and 36 logs in reach, 13 drinks a head, and its first
-    charcoal on day 461, when it came to 20 dwarves: three guards without a shield all that time."""
-    if cfg.get("industry_farmless_on") is not True or "stocks" in _d(s.get("_errors")):
-        return False
-    furnaces, drink = _d(_d(s.get("buildings")).get("furnaces")), _d(s.get("stocks")).get("drink")
-    pop = max(1, int(_d(s.get("dwarves")).get("total") or 1))
-    return (bool(furnaces.get("Smelter") or furnaces.get("MagmaSmelter")) and isinstance(drink, (int, float))
-            and drink >= cfg["urgent_drink_per_dwarf"] * 2 * pop and food_per_dwarf(s) >= cfg["found_food_per_dwarf"])
-
-
 def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, notes: list) -> None:
     """Metal: once ore is uncovered near the fort, the furnaces and forge;
     a vein of the most wanted metal mined while bars run low; charcoal for
@@ -180,6 +167,7 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
     dug = word_on(cfg) and bool(_d(_d(s.get("industry")).get("ore_stock_by")))
     if ores and not (young_fort(s, cfg) and not has_farms(s)) or word_on(cfg):
         _fuel_trim_rule(s, cfg, proposals)
+    from planner_dress import smelter_goes_on
     farmless = young_fort(s, cfg) and not has_farms(s)
     if not (ores or dug) or farmless and not smelter_goes_on(s, cfg):
         return

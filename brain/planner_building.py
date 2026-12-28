@@ -23,11 +23,6 @@ from planner_building_rooms import *  # noqa: F401,F403  (r7 d4: split out by th
 __all__ = ["STUCK_FALLBACKS", "stuck_fallback", "magma_access", "GROWTH", "GROWTH_EXTRA_SCORE", "GROWTH_MAX", "growth_want", "growth_candidates", "settled_times", "growth_wait", "GROWTH_SOLDIERS", "GROWTH_ZONES", "GROWTH_MAX_OF", "GROWTH_AT", "TRAIT_NAMES_SHORT", "FURNITURE_RECIPES", "SHOP_PIECE_RECIPES", "waiting_shops", "METAL_FURNITURE", "spare_metal", "WOODEN_FURNITURE", "BASIC_WORKSHOPS", "BASIC_STOCKPILES", "memorial_due", "_well_rule", "_well_lid_rule", "cavern_danger", "_planned_note", "_planned_parts_rule", "planned_wants", "_water_zone_rule", "cavern_well_need", "cavern_points", "cavern_action", "cavern_well_safe", "WELL_PARTS_SHOPS", "chain_metal", "well_parts_plan", "_well_parts", "_room_repair_rule", "_water_traffic_rule", "_cleanup_rule", "STORE_GROW", "stone_tidiness", "jail_plan", "cistern_pop", "tavern_factor", "full_stores", "LEARNING_NEEDS", "_stairwell_rule", "WATER_WORDS", "water_summary", "_water_rules", "CISTERN_WORDS", "_cistern_parts", "_cistern_rule", "_deep_notes", "good_times", "ORDINALS", "garden_name", "_pop_cap_rule", "fort_strain", "hospital_shortfall", "dining_shortfall", "social_shortfall", "SOCIAL_KINDS", "_join_rule", "_dig_stall_rule", "_shrink_rule", "room_size", "_project_rules", "CHARACTER_KINDS", "is_character_level", "character_slot_reserved", "character_slot_filter", "temple_size", "more_temple", "has_grand_temple", "piety_slot", "LADDER_BASE", "LADDER_TRAITS", "_ladder_kind", "_ladder_word", "ladder_score", "tombs_short", "PLACEMENT_CUSTOMS", "apply_customs", "customs_pass"]
 
 
-def _early(p: dict) -> list:
-    """(0.118 q-ore) The shops of a level still being dug whose own rooms are dug (the bridge's early_shops)."""
-    return [x for x in _l(_d(p.get("early")).get("ready")) if isinstance(x, str)]
-
-
 def social_shortfall(s: dict, cfg: dict) -> list:
     """(0.104.137) [(kind, why)] for taverns and temples too few for the dwarves
     who badly miss what they give: one for every `*_badly_per` of them (the
@@ -174,6 +169,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     if one_stone and isinstance(s.get("stone_types"), list) and s["stone_types"] and isinstance(s["stone_types"][0], dict):
         stone = s["stone_types"][0]
 
+    from planner_dress import rooms_ready
     # Move projects along. The game says what's next for each one; older
     # bridges don't, so the phases are also read directly.
     for p in open_ + decorating:
@@ -192,10 +188,10 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                                           f"{what} is dug out: furnish it{left}", 3))
             else:
                 notes.append(f"{what} is dug, waiting for buildingplan to be on")
-        elif not step and cfg.get("shops_early_on") is True and _early(p) and _d(s.get("tools")).get("buildingplan") is True:
+        elif not step and cfg.get("shops_early_on") is True and rooms_ready(p) and _d(s.get("tools")).get("buildingplan") is True:
             proposals.append(Proposal("project", {"type": "furnish_project", "project_id": p["id"], "early": True},
                                       f"{what} is still being dug ({dig.get('dug')} of {dig.get('total')} tiles), but the "
-                                      f"room of its {', '.join(_early(p))} is ready: build there now", 3))
+                                      f"room of its {', '.join(rooms_ready(p))} is ready: build there now", 3))
         elif step == "finish":
             # Includes levels with nothing to build (storage: only stockpiles).
             proposals.append(Proposal("project", {"type": "finish_project", "project_id": p["id"]},
