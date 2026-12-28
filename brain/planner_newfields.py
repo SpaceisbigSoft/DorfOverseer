@@ -205,6 +205,20 @@ def fruit_enough(s: dict, cfg: dict, paused: bool) -> bool | None:
             and brew >= (pop / 3 if paused else pop))
 
 
+GROWN_FOOD, GROWN_FOOD_LOW = 40, 20      # ...and a grown one's
+
+
+def fruit_plenty(s: dict, paused: bool) -> bool:
+    """(0.119) A grown fort with fruit enough: B (27 Dec) had 45 food a head and 2,800 plants to brew, and its zone kept
+    250 to 358 jobs waiting for two years, for the pause asked 150 food a head."""
+    from planner_core_fort import food_per_dwarf
+    pop, sup = _n(_d(s.get("dwarves")).get("total")), _d(s.get("supplies"))
+    if pop <= 0 or {"stocks", "supplies"} & set(_d(s.get("_errors"))) or "brewable_plants" not in sup:
+        return False
+    return (food_per_dwarf(s) >= (GROWN_FOOD_LOW if paused else GROWN_FOOD)
+            and _n(sup.get("brewable_plants")) >= pop * (1 if paused else 2))
+
+
 def many_bedless(s: dict) -> bool:
     """A quarter of the fort (three at least) without a bedroom: their level is a need, and takes no ordinary slot.
     (Day 117: 7 households without, and a shrine, a cistern, a smithy and two levels short of one box held every slot.)"""

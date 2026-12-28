@@ -620,10 +620,14 @@ local function fish_water(c)
     return n, ice
 end
 
--- Shrubs near the fort that could be gathered (outside, revealed, unmarked).
+-- Shrubs near the fort that could be gathered (outside, revealed, unmarked). (0.119) Marked nearest first: they were
+-- taken as the scan met them, so the lowest level's west edge, 40 tiles out, came first; and none past the work leash.
+-- Returns how many, and the places marked.
 local function shrubs(c, limit, mark)
     if not c then return 0 end
-    local n = 0
+    local n, found = 0, {}
+    local okl, leash = pcall(gather_leash)
+    leash = okl and leash or nil
     local oks, stand = pcall(gather_standing)        -- (0.118) a shrub whose job waits already isn't one more
     local at = oks and type(stand) == 'table' and stand.at or {}
     local SHRUB = df.tiletype_shape.SHRUB
@@ -635,20 +639,29 @@ local function shrubs(c, limit, mark)
                 local attrs = tt and df.tiletype.attrs[tt]
                 if attrs and attrs.shape == SHRUB and (DEAD == nil or attrs.special ~= DEAD) then
                     local d, occ = dfhack.maps.getTileFlags(x, y, z)
-                    if d and not d.hidden and d.outside and d.dig == df.tile_dig_designation.No and not at[x .. ',' .. y .. ',' .. z] then
+                    if d and not d.hidden and d.outside and d.dig == df.tile_dig_designation.No and not at[x .. ',' .. y .. ',' .. z]
+                            and (not leash or leash(x, y, z)) then
                         n = n + 1
                         if mark then
-                            d.dig = df.tile_dig_designation.Default
-                            local block = dfhack.maps.getTileBlock(x, y, z)
-                            if block then block.flags.designated = true end
-                        end
-                        if n >= limit then return n end
+                            table.insert(found, {x = x, y = y, z = z, i = n,
+                                                 d = math.abs(x - c.x) + math.abs(y - c.y) + 3 * math.abs(z - c.z)})
+                        elseif n >= limit then return n end
                     end
                 end
             end
         end
     end
-    return n
+    if not mark then return n end
+    table.sort(found, function(a, b) if a.d ~= b.d then return a.d < b.d end return a.i < b.i end)
+    local places = {}
+    for i = 1, math.min(limit, #found) do
+        local p = found[i]
+        dfhack.maps.getTileFlags(p.x, p.y, p.z).dig = df.tile_dig_designation.Default
+        local block = dfhack.maps.getTileBlock(p.x, p.y, p.z)
+        if block then block.flags.designated = true end
+        table.insert(places, p.x .. ',' .. p.y .. ',' .. p.z)
+    end
+    return #places, places
 end
 
 -- One job's row of the survey: who does it, who could, soldiers with the
@@ -709,7 +722,7 @@ function survey()
     lap('designations')
     local c = centre()
     local out = {dig = dig, gather_marked = gather, jobs = {}, ms = ms}
-    pcall(function() local g = gather_standing() out.gather_jobs, out.gather_twice = g.n, #g.twice end)      -- (0.118, ai-labor-trim)
+    pcall(function() local g = gather_standing() out.gather_jobs, out.gather_twice, out.gather_own = g.n, #g.twice, #gather_own(g) end)      -- (0.118, ai-labor-trim)
     local memo = {}
     for _, job in ipairs(JOB_ORDER) do out.jobs[job] = job_row(job, memo) end
     lap('jobs')
