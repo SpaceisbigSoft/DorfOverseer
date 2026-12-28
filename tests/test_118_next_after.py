@@ -333,7 +333,7 @@ def _():
             A.folders = was
 
 
-@after_test("(0.119) long-B's look at the old stair: closed, the way out open, nobody stranded: good, with the ticks without a hatch; else said why")
+@after_test("(0.119) long-B's look at the old stair: closed, the way out open, nobody stranded: good; nobody built it: no verdict, a fact about DF; else said why")
 def _():
     with World() as w:
         fort = w.t / "logs" / "forts" / "x"
@@ -350,13 +350,16 @@ def _():
         def day(n):
             return {"year": 257, "tick": n * 1200, "day": n % 28 + 1, "month": "Galena"}
         ask = {"kind": "decision", "rule": "stair_wall", "date": day(150), "result": {"ok": False, "error": "a caravan is here"}}
-        shut = {"kind": "gates", "event": "stair_wall", "date": day(152), "text": "the old stair at x133 y127 is closed for good: ...; it stood without a hatch for 240 ticks"}
+        shut = {"kind": "gates", "event": "stair_wall", "date": day(152), "text": "the old stair at x133 y127 is closed for good, from the inside: nothing leads up to its hatch any more"}
         state = {"date": day(168), "way_out": {"open": True}, "entrances": {"stranded_total": 0}}
         settled, good, words = judged([ask, shut], state)
-        assert settled and good is True and "without a hatch 240 ticks" in words and "way out open: True" in words and "2.0 days after" in words, words
+        assert settled and good is True and "from the inside" in words and "way out open: True" in words and "2.0 days after" in words, words
         assert judged([ask])[1] is None and "NOT closed" in judged([ask])[2] and "a caravan is here" in judged([ask])[2]
         assert judged([ask, shut])[1] is None and "not read after it" in judged([ask, shut])[2]
         assert judged([shut], {**state, "way_out": {"open": False}})[1] is False and judged([shut], {**state, "entrances": {"stranded_total": 2}})[1] is False
+        vain = {**shut, "text": "the old stair at x133 y127 stays as it was, under its hatch: nobody built it within three days"}
+        assert judged([ask, vain], state)[:2] == (True, None) and "a fact about DF" in judged([ask, vain], state)[2]
+        assert judged([ask, vain, {**shut, "date": day(160)}], state)[1] is True
         late = {"kind": "decision", "rule": "stranded", "date": day(160), "reason": "4 citizens shut outside"}
         assert judged([shut, late], state)[1] is False and judged([{**late, "date": day(100)}, shut], state)[1] is True
 

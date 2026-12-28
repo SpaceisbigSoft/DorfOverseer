@@ -28,12 +28,13 @@ local e = setmetatable({}, {__index = env})
 assert(load(src, 'ai-scenario-stair', 't', e))()
 local old = env.reqscript
 env.reqscript = function(n) if n == 'ai-scenario-stair' then return e end return old(n) end
-W.walls = {walled = {}}
-W.tile = {material = 'CONSTRUCTION', shape = 'FLOOR'}
+W.walls = {walled = {}, tried = {}}
+W.tile = {material = 'CONSTRUCTION', shape = 'STAIR_DOWN'}
 e.GAME.now = function() return env.df.global.cur_year * 403200 + env.df.global.cur_year_tick end
-e.GAME.report = function() return W.walls end
-e.GAME.tile = function() return W.tile end
-W.close = function() W.walls.walled[1] = {x = 60, y = 100, z = 10, at = 5, bare = 240} end
+e.GAME.book = function() return W.walls end
+e.GAME.tile = function(p) return p.z == 8 and W.tile or {material = 'STONE', shape = 'STAIR_UPDOWN'} end
+e.GAME.hatch = function(id) return id == 511 and not W.no_hatch end
+W.close = function() W.walls.walled['60,100,10'] = {at = 5, fz = 8, form = 'DownStair', hatch = 511} end
 return e
 """
 
@@ -54,9 +55,12 @@ class Fort(DR.Fort):
 def _():
     f = Fort()
     assert f.ask("watch")["stair"]["state"] == "waiting" and "not closed yet" in f.stage()["error"] and len(f.w.calls) == 0
-    f.w.walls.op = f.env["load"]("return {stage = 'cut', why = 'an enemy'}")()
-    assert f.ask("watch")["stair"] == {"state": "building", "stage": "cut", "why": "at cut: an enemy"}
+    f.w.walls.op = f.env["load"]("return {stage = 'down', why = 'an enemy'}")()
+    assert f.ask("watch")["stair"] == {"state": "building", "stage": "down", "why": "at down: an enemy"}
     f.w.walls.op = None
+    f.w.walls.tried["60,100,10"] = 7
+    s = f.ask("watch")["stair"]
+    assert s["state"] == "stuck" and "within three days" in s["why"], s
     f.w.close()
     assert f.ask("watch")["stair"]["state"] == "ready"
     r = f.stage()
@@ -67,7 +71,7 @@ def _():
     assert 15 <= max(abs(at.x - 60), abs(at.y - 100)) <= 25, dict(at)
 
 
-@test("the verdict: near it and the floor stands: pass, with the ticks without a hatch; the floor gone or a troll inside: fail; none near: void")
+@test("the verdict: near it and it stays closed: pass, the hatch broken or not; what closed it gone or a troll inside: fail; none near: void")
 def _():
     def go(x, y=100):
         f = Fort()
@@ -81,10 +85,13 @@ def _():
     f = go(62)
     assert f.judge() is None
     got = f.judge(True)
-    assert got[0] == "pass" and "240 ticks without a hatch" in got[1][0] and "2 tile(s)" in got[1][0], got
+    assert got[0] == "pass" and "its hatch still there" in got[1][0] and "2 tile(s)" in got[1][0], got
+    f.w.no_hatch = True
+    f.w.run(30)
+    assert f.judge(True)[0] == "pass" and "hatch broken or gone on day" in f.judge(True)[1][0], f.judge(True)
     f.w.tile.shape = "EMPTY"
     f.w.run(30)
-    assert f.judge()[0] == "fail" and "floor was gone" in f.judge()[1][0], f.judge()
+    assert f.judge()[0] == "fail" and "from the inside was gone" in f.judge()[1][0], f.judge()
     f = go(30)
     assert f.judge()[0] == "fail" and "another way in" in f.judge()[1][0], f.judge()
     assert go(90).judge(True)[0] == "void"

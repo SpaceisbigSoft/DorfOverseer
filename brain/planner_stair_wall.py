@@ -4,7 +4,7 @@
 breaches, and the hole open for 41 days, beside two gates with drawbridges. The owner, 28 Dec: "yes walling stairs is fine".
 
 Here: which stair, and when to ask. lua/ai-stair-wall.lua looks at the walk itself (through each gate alone to the map's edge),
-does the work step by step and stops or goes back by itself when a danger comes; it can refuse, and says why.
+has one stair built from the inside, under the hatch, and gives it up by itself when a danger comes; it can refuse, and says why.
 Opened again (rule `stair_open`) once fewer than two such gates have worked for `stair_wall_lost_days` calm days, or the fort is
 sealed in; not closed again before `stair_wall_again_days`. Off (`stair_wall_on`): none is begun; one closed can still be opened."""
 
@@ -17,16 +17,16 @@ __all__ = ["DEFAULTS", "stair_wall_rule", "stair_wall_filter", "note_stair_wall"
 DAY = 1200
 DEFAULTS = {
     "stair_wall_on": True,
-    "stair_wall_calm_days": 7,       # so long no enemy, alarm or shut gate before a hatch comes off
+    "stair_wall_calm_days": 7,       # so long no enemy, alarm or shut gate before it is begun
     "stair_wall_ask_days": 2,        # "not now" (a caravan, somebody on the stair): asked again
     "stair_wall_refused_days": 28,   # "not there" (the walk, the step's shape): asked again
     "stair_wall_mission_days": 28,   # a party out is waited for so long, no longer
     "stair_wall_lost_days": 7,       # calm days with fewer than two working gates: opened again
     "stair_wall_again_days": 56,     # opened: not closed again before
 }
-# what the gates' own rules would do to an entrance, held back while it is being closed
-WORKS = {"fortify_entrance", "cut_entrance", "build_gate_doors", "build_gatehouse", "free_gate_jobs", "unstick_gate", "open_entrance",
-         "build_killzone", "build_wings", "place_traps", "place_gate_lever", "link_lever", "way_out_open", "mission_way", "clear_gate"}
+# what would build at an entrance or take its gate down, held back while it is being closed (its hatch works on as its gate)
+WORKS = {"fortify_entrance", "cut_entrance", "build_gate_doors", "build_gatehouse", "unstick_gate", "build_killzone", "build_wings",
+         "place_traps", "place_gate_lever", "link_lever", "clear_gate"}
 
 
 def _setting(cfg, k):
@@ -115,13 +115,14 @@ def stair_wall_rule(s, ctx, proposals, notes) -> None:
     op = _d(sec.get("op"))
     if op:
         notes.append(f"the old stair at x{op.get('x')} y{op.get('y')} is being "
-                     + ("opened again" if op.get("stage") == "stair" else "given its hatch back" if op.get("stage") == "back" else "closed for good")
+                     + ("opened again" if op.get("stage") in ("up", "open") else "closed for good")
                      + (f": it waits, {op['why']}" if op.get("why") else ""))
         return
     restless, good = _restless(s), bridged_gates(s)
     calm = book.get("calm")
     if restless:
         book.pop("calm", None)
+        book.pop("lost", None)                  # (seven calm days: a siege's are none)
         return                                  # (what a siege shuts is no gate lost: judged in calm times)
     if not isinstance(calm, int) or now < calm or any(e.get("closed") for e in _surface(s)):
         calm = book["calm"] = now
@@ -178,12 +179,12 @@ def stair_wall_rule(s, ctx, proposals, notes) -> None:
             continue
         proposals.append(Proposal("stair_wall", {"type": "stair_wall", "entrance_id": e.get("id"), "entrance_spot": _spot(e)},
                                   f"{where}: no gatehouse fits round it, and whoever breaks buildings breaks a hatch; {len(good)} gates with a "
-                                  "drawbridge stand: close it for good with a floor of stone", 6))
+                                  "drawbridge stand: close it for good from the inside, under its hatch", 6))
         return
 
 
 def stair_wall_filter(s, ctx, proposals, notes) -> None:
-    """While a stair is being closed (its hatch off) no other rule builds or works a gate there."""
+    """While a stair is being closed no other rule builds there or takes its hatch down."""
     op = _d(_d(_section(s)).get("op"))
     if not all(isinstance(op.get(k), int) for k in "xyz"):
         return
