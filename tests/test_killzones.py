@@ -74,6 +74,8 @@ env.gates = function() return W.G end
 env.game_map = function(G, starts) return W.M(starts) end
 env.builder = function() return {qf_try = function(mode, cells, z)
     table.insert(W.dug, {mode = mode, text = cells[1].text, x = cells[1].x, y = cells[1].y, z = z}); return true end} end
+env.real_round = env.way_round
+env.way_round = function() return W.round ~= false end          -- (0.118y: a walk through ai-gates; its own tests have it)
 env.tile_now = function(x, y, z) return W.now[k3(x, y, z)] or W.T(x, y, z) end
 env.building_info = function(x, y, z) return W.buildings[k3(x, y, z)] end
 env.siege_mod = function() return {tile = W.T, survey = function() return {fortifications = 2, posts = 3} end} end

@@ -52,7 +52,8 @@ def _rows(s: dict, cfg: dict) -> list | None:
            if isinstance(q, dict) and q.get("id") is not None and is_ranged(q) and (_int(q.get("members")) or 0) > 0]
     if not out or any(_int(_d(q.get("ammo")).get(k)) is None for q in out for k in FIELDS):
         return None
-    return sorted(out, key=lambda q: q["id"])
+    from planner_bow_range import fight_ammo              # (0.118y) metal lent to the range in a man's quiver is the fight's too
+    return sorted((dict(q, ammo=fight_ammo(q, cfg)) for q in out), key=lambda q: q["id"])
 
 
 def supplied(s: dict, cfg: dict) -> bool:
@@ -64,7 +65,7 @@ def _fight(q: dict, cfg: dict) -> int:
     return min(int(q["members"]) * int(cfg.get("bolts_reserve_per_soldier") or 0), int(q["ammo"]["wanted"]) // 2)
 
 
-def sort_rule(s: dict, cfg: dict, proposals: list) -> None:
+def sort_rule(s: dict, cfg: dict, proposals: list, memory=None) -> None:
     """One squad a cycle, at rest: the reserve's size, and metal on it."""
     if s.get("civ_alert") is True or any(p.rule == "bolts" for p in proposals):
         return
@@ -82,9 +83,14 @@ def sort_rule(s: dict, cfg: dict, proposals: list) -> None:
             continue
         n = min(a["wanted"] // 2, max(n, a["reserve_metal"] + a["train_metal"]))     # (more metal than that: all of it kept)
         metal = a["train_metal"] > 0 and a["reserve_metal"] < n
-        if metal or abs(a["reserve"] - n) >= 2 * per:
-            proposals.append(Proposal("bolts", {"type": "gear_bolts_sort", "squad_id": q["id"], "reserve": n},
-                                      f"{name}: " + (f"{a['train_metal']} metal bolts lie with those for the range: " if metal else "")
+        from planner_bow_range import lends
+        lend = lends(s, memory, cfg, q)
+        if metal or lend or abs(a["reserve"] - n) >= 2 * per:
+            keep = {"keep": True} if on(cfg, "gear_bow_quiver_on") and _int(a.get("lent")) is not None else {}
+            proposals.append(Proposal("bolts", {"type": "gear_bolts_sort", "squad_id": q["id"], "reserve": n, **keep,
+                                                **({"lend": True} if lend else {})},
+                                      f"{name}: " + (f"{q['range']['stocked']} of {q['members']} carry bolts to practise with, and who carries only the "
+                                                     "fight's never shoots at the range: a stack he carries is lent to it; " if lend else "") + (f"{a['train_metal']} metal bolts lie with those for the range: " if metal else "")
                                       + f"{n} bolts kept for combat, metal first; wood and bone for the range", 3))
             return
 
@@ -242,10 +248,11 @@ def _state(s: dict) -> dict | None:
     bows = [(float(_d(q.get("power"))["bow"]), int(q["members"])) for q in rows
             if isinstance(_d(q.get("power")).get("bow"), (int, float))]
     marks = [(q["range"], int(q["members"])) for q in rows if isinstance(_d(q.get("range")).get("xp"), (int, float))]      # (0.118)
-    men = [_int(r.get("shooting")) for r, _ in marks]
+    men, has = ([_int(r.get(k)) for r, _ in marks] for k in ("shooting", "stocked"))
     return {"xp": round(sum(r["xp"] * m for r, m in marks) / sum(m for _, m in marks), 1) if len(marks) == len(rows) else None,
             # (0.118n) of every squad, or it is no count: one of two read as half the men at the targets
             "at": sum(men) if len(men) == len(rows) and None not in men else None,
+            "has": sum(has) if has and len(has) == len(rows) and None not in has else None,     # (0.118y)
             "rest": 2 * sum(int(q["members"]) for q in rows if resting(q)) >= n,          # (0.118n2) on its month off: no archer of a mind to shoot
             "have": have, "members": n, "bow": round(sum(b * m for b, m in bows) / sum(m for _, m in bows), 2) if bows else None,
             "calm": s.get("civ_alert") is not True and not any(q.get("orders") for q in rows),
@@ -263,7 +270,7 @@ def note_shot(s: dict, memory, cfg: dict) -> None:
     b = _d(ext.get("bolt_shot"))
     if b.get("season") != season or now < (_int(b.get("tick")) or 0):
         done = {k: b.get(k) for k in ("season", "since", "tick", "shot", "fought", "came", "dry", "looks", "metal", "bow0", "bow", "members",
-                                       "thin", "rest", "at", "seen", "xp0", "xp", "members0")} \
+                                       "thin", "rest", "at", "has", "seen", "xp0", "xp", "members0")} \
             if isinstance(b.get("season"), int) and b["season"] < season else None
         b = {"season": season, "since": now, "shot": 0, "fought": 0, "came": 0, "dry": 0, "looks": 0, "metal": 0,
              "bow0": st["bow"], "have": st["have"], "thin": 0, "rest": 0, "at": 0, "seen": 0, "xp0": st["xp"], "members0": st["members"], **({"done": done} if done else {})}
@@ -276,6 +283,8 @@ def note_shot(s: dict, memory, cfg: dict) -> None:
     b["rest"] = b.get("rest", 0) + st["rest"]
     if st["at"] is not None:
         b["at"], b["seen"] = b.get("at", 0) + st["at"], b.get("seen", 0) + 1
+        if st["has"] is not None:
+            b["has"] = b.get("has", 0) + st["has"]
     b["metal"] = max(b["metal"], st["metal"])         # the most metal seen on the range's entry
     b.update(have=st["have"], bow=st["bow"], xp=st["xp"], members=st["members"], tick=now)
     ext["bolt_shot"] = b

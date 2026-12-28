@@ -50,10 +50,13 @@ CONFIG = {
     "alarm_work_dry_days": 1,          # ...or this many with no drink in the shelter
     "alarm_work_smithy_on": True,      # ...the forges and furnaces too, while a soldier holds no weapon
     "alarm_work_clear_tiles": 40,      # ...and no live enemy this close to the place
-    "alarm_grips_tiles": 25,           # a lone grazer (no predator, not agitated) whose last target was a dwarf raises
+    "alarm_grips_tiles": 8,            # a lone grazer (no predator, not agitated) whose last target was a dwarf raises
                                        # it only this near one (planner_core.wild_pack; 0: at any distance)
     "alarm_lone_on": True,             # (0.109.1) one ordinary ambusher, gone to ground: over once unseen this long
     "alarm_lone_days": 2,
+    "alarm_many_on": True,             # (0.118y) an army of more than the bridge watches: every one of those watched gone and
+    "alarm_many_days": 1,              # ...no other enemy listed, hidden or held off for so long: over
+    "alarm_unseen_on": True,           # (0.118y) raised on DF's word of an intruder: over with that word's days, nobody seen
 }
 CONFIG["alarm_band_min"] = 3           # this many new invaders in reach raise it past the holds after a lowering (0: off)
 GONE = ("dead", "caged", "left")
@@ -141,7 +144,7 @@ def _add(up: dict, rows: list) -> None:
         if k in foes:
             continue
         if len(foes) >= FOES_MAX:
-            up["blind"] = True              # more than the bridge watches: not all can be told
+            up["many"] = True               # more than the bridge watches: not all can be told by name
             return
         foes[k] = [str(r.get("name") or "?")[:30], ""]
         if r.get("plain") or _plain_invader(r):
@@ -206,6 +209,19 @@ def _lone_gone(s: dict, up: dict, memory, cfg: dict) -> str:
     return "" if other else up["foes"][left[0]][0]
 
 
+def _unseen_over(s: dict, up: dict, memory, cfg: dict) -> str:
+    """(0.118y) Why an alarm raised on DF's record of an intruder is over ("" if it isn't): the record's days are past
+    and nothing has reached the dwarves for as long. No id stands for him, so the long hold ran: 10.2 days for "2 days at
+    most" (27 Dec)."""
+    now, seen = abs_tick(s), getattr(memory, "last_threat_tick", None)
+    days = cfg.get("intrusion_alert_days", 2) if isinstance(cfg, dict) else 2
+    if (not _c(cfg, "alarm_unseen_on") or up.get("cause") != "intruder" or up.get("blind") or up.get("many") or not _int(now)
+            or not _int(up.get("t")) or now - max(up["t"], seen if _int(seen) else 0) < max(1, days or 0) * TICKS_PER_DAY
+            or _still(up) or other_danger(s, memory, cfg)):
+        return ""
+    return f"DF's intruder has not been seen for {(now - up['t']) // TICKS_PER_DAY} days and no other danger is about"
+
+
 def _still(up: dict, calm=()) -> str:
     """The first of the alarm's enemies not known to be gone ("" if all are)."""
     for k, (name, fate) in up["foes"].items():
@@ -231,7 +247,7 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
             _close(e, up, abs_tick(s), "not lowered by the AI")
         short = [{"id": r["id"], "name": r["name"][:30], **({"wild": True} if wildlife_threat(r, any_size=True) else {}),
                   **({"plain": True} if _plain_invader(r) else {})} for r in now["reach"][4:FOES_MAX]]
-        e["cand"] = {"reach": now["reach"][:4] + short, "blind": now["blind"] or len(now["reach"]) > FOES_MAX,
+        e["cand"] = {"reach": now["reach"][:4] + short, "blind": now["blind"], "many": len(now["reach"]) > FOES_MAX,
                      "named": [{k: r[k] for k in ("id", "name", "layer", "animal", "snatcher") if r.get(k)}
                                for r in now["named"][:12]]}
         return
@@ -251,6 +267,7 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
     if up["foes"] and not _still(up, _calm(s, up, memory, cfg)) and not other_danger(s, memory, cfg):
         c = up.setdefault("clear", {"w": wall_now(s), "n": 0})
         c["n"] += 1
+        c.setdefault("t", abs_tick(s))
     else:
         up.pop("clear", None)
 
@@ -268,6 +285,9 @@ def facts_over(s: dict, memory, cfg: dict) -> tuple[bool, str]:
     if not _c(cfg, "alarm_on") or s.get("civ_alert") is not True or not getattr(memory, "ai_alert_raised", False) \
             or not isinstance(up, dict):
         return False, ""
+    unseen = _unseen_over(s, up, memory, cfg)
+    if unseen:
+        return True, unseen
     if not up.get("raiser"):
         return False, ""                     # raised for no enemy it could name: the long hold
     if up.get("blind"):
@@ -283,6 +303,11 @@ def facts_over(s: dict, memory, cfg: dict) -> tuple[bool, str]:
     if not _num(c.get("w")) or c.get("n", 0) < _c(cfg, "alarm_facts_cycles") \
             or not paced_age(c["w"], wall_now(s)) >= _c(cfg, "alarm_dead_clear_s" if all_dead(memory, cfg) else "alarm_facts_clear_s"):
         return False, "its enemies are gone only a moment ago"
+    if up.get("many"):
+        now = abs_tick(s)
+        if not _c(cfg, "alarm_many_on") or not _int(c.get("t")) or not _int(now) \
+                or not now - c["t"] >= _c(cfg, "alarm_many_days") * TICKS_PER_DAY:
+            return False, f"more than {FOES_MAX} came and not every one could be told apart"
     from planner_alarm import FACTS_WHY
     from planner_fliers import rest_words
     birds = rest_words(s, memory, cfg)
@@ -311,8 +336,9 @@ def on_change(memory, now: int, on: bool, reason: str, wall=None, raiser=None) -
     cand, cause = _d(e.pop("cand", None)), alarm_cause(reason)[0]
     reach, named = _l(cand.get("reach")), _l(cand.get("named"))
     up = {"t": now, "w": float(wall) if _num(wall) else None, "cause": cause, "why": str(reason or "")[:100], "foes": {}}
-    if cand.get("blind"):
-        up["blind"] = True
+    for k in ("blind", "many"):
+        if cand.get(k):
+            up[k] = True
     by = [r for r in named if r.get("snatcher")] if cause == "snatcher" else \
         [] if cause == "reach" else [r for r in named + reach if r["name"] != "?" and r["name"] in str(reason or "")]
     if cause != "reach" and not by:
@@ -325,7 +351,7 @@ def on_change(memory, now: int, on: bool, reason: str, wall=None, raiser=None) -
     rows = (by or reach)[:4]
     e["log"] = (_l(e.get("log")) + [{"t": now, "cause": cause, "by": [[r["id"], r["name"][:30]] for r in rows[:3]]}])[-LOG_KEEP:]
     _say(e, {"kind": "alarm", "what": "raised", "tick": now, "cause": cause, "why": up["why"], "by": rows,
-             "n": len(up["foes"]), "blind": bool(up.get("blind"))})
+             "n": len(up["foes"]), "blind": bool(up.get("blind") or up.get("many"))})
 
 
 def _close(e: dict, up: dict, now, why: str) -> None:

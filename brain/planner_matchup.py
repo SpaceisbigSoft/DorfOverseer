@@ -477,6 +477,11 @@ def _siege(memory) -> dict:
     return _d(_d(h).get("siege"))
 
 
+def siege_army_off(memory) -> bool:
+    """(0.118y) The army outside was judged too strong to go out at (planner_holdfast._army_go)."""
+    return _d(_siege(memory).get("army")).get("on") is False
+
+
 def siege_days(s: dict, memory) -> float:
     """How long the siege (invaders or a great danger in reach, without a
     break: planner_holdfast's record) has lasted, in game days; 0 if none."""

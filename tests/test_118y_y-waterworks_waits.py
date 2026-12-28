@@ -83,7 +83,7 @@ def _():
         assert r.waiting and not r.retired and "frozen" in r.error, (day, dict(r))
 
 
-@test("cistern: a plug that can't be dug: why is said, and after three tries it is given up; one tries on")
+@test("cistern: a plug dig-now leaves three times is given up whatever its tile is; twice, it is tried on")
 def _():
     plan, zi, _zw = cistern("opening")
     plan.shaft = T({"x": plan.floodgate.x, "y": plan.floodgate.y})
@@ -91,19 +91,15 @@ def _():
     B.cistern_sealed = lambda *a: True
     try:
         BL.execute("dfhack.run_command_silent = function() return 'no', 0 end")
-        BW.set(plan.plug.x, plan.plug.y, zi, T({"material": "ROOT"}))
         for n in (1, 2, 3):
-            assert not B.cistern_status().plug_dead
+            f = B.cistern_status().plug_fail
+            assert f is None or not f.dead, n
             r = B.cistern_step(False)
-            assert not r.ok and "didn't dig the plug" in r.error and "wall of root" in r.error and r.plug_fails == n, dict(r)
-        st = B.cistern_status()
-        assert st.plug_dead is True and "root" in st.plug_why
+            assert not r.ok and "didn't dig the plug" in r.error and "stone wall" in r.error, dict(r)
+        f = B.cistern_status().plug_fail
+        assert f.dead and f.n == 3 and "stone wall" in f.why, dict(f)
     finally:
         B.cistern_sealed = was
-    p, _ = TC.crule(TC.cstate(stage="opening", gate="shut", lever_linked=True, plug_dead=True, plug_why="wall of root at x1 y2"))
-    assert [x.action.get("retire") for x in p] == [True] and "root" in p[0].action["why"], [x.action for x in p]
-    p, _ = TC.crule(TC.cstate(stage="opening", gate="shut", lever_linked=True, plug_why="wall of root at x1 y2"))
-    assert len(p) == 1 and not p[0].action.get("retire"), [x.action for x in p]
 
 
 @test("cistern: the floodgate or the lever gone while they are built: placed again, only the one that is gone")

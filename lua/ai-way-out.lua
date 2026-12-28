@@ -381,7 +381,9 @@ end
 -- The dangers in sight, as the watcher counts them: {invaders, great,
 -- nearest (to any surface entrance), seen}. (0.105.152) unknown: true when
 -- the dangers, or how far one is, couldn't be read (never taken as none).
-function cause(G)
+-- all (0.118): for the AI stopping, whose open_all opens the caverns' gates too. In the report such a beast was "a great
+-- danger in sight" for good, and the brain never opened a surface gate of a sealed fort
+function cause(G, all)
     local out = {invaders = 0, great = 0, seen = 0}
     if not G then return out end
     local okv, vis, unread = pcall(G.visible_dangers)
@@ -390,7 +392,7 @@ function cause(G)
     local nearest = math.huge
     -- (0.109.1) a beast shut in the caverns counts while the watcher holds a cavern's gate shut (open_all would open it)
     local cave_held = false
-    for _, e in ipairs((G.GATES or {}).entrances or {}) do
+    for _, e in ipairs(all and (G.GATES or {}).entrances or {}) do
         if e.kind == 'cavern' and G.GATES.closed and G.GATES.closed[e.id] then cave_held = true end
     end
     for _, d in ipairs(vis) do
@@ -560,7 +562,7 @@ function open_way(id, o)
         if st and st.shut then
             local lid, own = piece_lever(G, e, g, levers)
             local mine = ai_owned(G, g, b, own)
-            local where = ('%s %d'):format(g.kind, g.id)
+            local where, before = ('%s %d'):format(g.kind, g.id), out.opened
             local okseal, sealed = pcall(G.seal_has, held, g)
             if okseal and sealed then
                 out.kept = out.kept + 1
@@ -624,7 +626,8 @@ function open_way(id, o)
                         else out.opened = out.opened + 1; table.insert(out.did, 'unlocked ' .. where) end
                     end
                 end
-                if not o.dry_run and type(GT.mine) == 'table' then GT.mine[g.id] = nil end
+                -- (0.118) only one that opens: a bridge left up for whoever stands by it read as the player's from then on
+                if not o.dry_run and out.opened > before and type(GT.mine) == 'table' then GT.mine[g.id] = nil end
             elseif mine and st.locked and g.kind ~= 'bridge' then
                 -- (0.105.48, K2) a lock the AI put on (a plain door at rest reads
                 -- closed too: no `not closed` test); on the player's lever, its
@@ -715,7 +718,7 @@ local function leave_gates(dry_run)
         local okr, r = pcall(G.open_all)
         return {ok = okr, unmapped = true, opened = okr and type(r) == 'table' and r.opened or 0}
     end
-    local c = cause(G)
+    local c = cause(G, true)
     if c.unknown or c.invaders > 0 or c.great > 0 or (c.nearest and c.nearest <= (G.WIDE or 60)) then
         return stay_shut(G, c, dry_run)
     end

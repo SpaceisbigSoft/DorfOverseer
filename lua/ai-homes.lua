@@ -13,7 +13,7 @@
 -- census(): the households, read once a game day (the report's `homes`
 -- section): adults and children with and without a bedroom, couples in one
 -- room, in two (each spouse kept the one they had before the wedding) or in
--- none, free bedrooms, and the citizens who slept rough lately (the game's
+-- none, free bedrooms (their bed built; `free_waiting`: placed only), and the citizens who slept rough lately (the game's
 -- SleptGrass / SleptFloor ... and LackBedroom thoughts) with or without a
 -- room of their own.
 --
@@ -135,6 +135,8 @@ local function furnish(z, items)
             pcall(function() r.kinds[df.building_type[t] or t] = true end)
             if t == df.building_type.Bed then
                 r.bed = true
+                local okb, there = pcall(function() return b:getBuildStage() >= b:getMaxBuildStage() end)
+                if not okb or there then r.laid = true end      -- (0.118y) it stands: a bed only placed is no bed yet
                 r.bed_pos = r.bed_pos or {x = b.centerx, y = b.centery, z = b.z}
             elseif t == df.building_type.Statue and not liked_statues[b.id] then
                 r.statue = true
@@ -439,6 +441,7 @@ function census(units, txt)
         if z.assigned_unit_id == -1 and not loc[z.id] and not cell[z.id] then
             local f = furnish(z)
             if not f.bed then c.free_bedless = c.free_bedless + 1
+            elseif not f.laid and not f.statue then c.free_waiting = (c.free_waiting or 0) + 1
             elseif f.statue then c.free_suites = c.free_suites + 1
             else
                 c.free_bedrooms = c.free_bedrooms + 1
@@ -907,7 +910,9 @@ function house(n_house, n_upgrade, dry_run, txt, units, place)
     for _, z in ipairs(bedroom_zones()) do
         if z.assigned_unit_id == -1 and not calm[z.id] and not loc[z.id] then
             local r = room_of(z)
-            if r.bed and not r.statue then table.insert(pool, r) end
+            -- (0.118y) nor one whose bed is only placed: given away, the household counted as housed and its bed lost its
+            -- place before the chests (f_finished beds_wanted): 27 Dec, seven housed on day 72, the beds built day 76 to 94
+            if r.laid and not r.statue then table.insert(pool, r) end
         end
     end
     local out = {merged = 0, freed = 0, housed = 0, upgraded = 0, lines = {}, free_before = #pool}
@@ -938,9 +943,9 @@ function house(n_house, n_upgrade, dry_run, txt, units, place)
                     for _, z in ipairs(x.own) do table.insert(rooms, {r = room_of(z), owner = x}) end
                 end
             end
-            local keep, kv = nil, -1
+            local keep, kv = nil, -math.huge
             for _, e in ipairs(rooms) do
-                local v = room_value(e.r, ps) + (noble(e.owner) and 1e9 or 0)
+                local v = room_value(e.r, ps) + (noble(e.owner) and 1e9 or 0) - (e.r.laid and 0 or 1e8)
                 if v > kv then keep, kv = e, v end
             end
             if mine then keep = {r = room_of(mine), owner = p} end

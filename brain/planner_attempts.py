@@ -134,6 +134,8 @@ def attempt_text(action) -> str:
         a.pop("entrance_id", None)
     if a.get("type") == "work_order":                    # (0.109) select() adds it after the hold was looked up
         a.pop("approve", None)
+        a.pop("magma", None)                             # (0.118y) nor these (at_magma): no hold of an order at a magma smelter held
+        a.pop("share", None)
     return json.dumps(_canon(a), sort_keys=True, default=str, separators=(",", ":"))
 
 

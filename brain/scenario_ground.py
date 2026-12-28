@@ -15,7 +15,7 @@ One line an army: who, how many, killed, lost, days shut, breaches, the kills by
     breached   somebody got in, and the fort dealt with it (brain/scenario_siegerun.py's rule)
     fail       a quarter dead, no alarm in a day, a breach not seen or not answered, a gate that did not outlast the save
     parley, no army, raid, void    no line that counts: the next army is asked for at once
-The ground passes with `--armies` lines that count and no fail. A fort with half its people gone ends it.
+The ground passes with `--armies` lines that count and no fail (0.118y: or ENOUGH of them when its --minutes are over). A fort with half its people gone ends it.
 
 (0.112) One command of the bench that breaks, or one army that can't be asked for, costs that army and not the night
 (tests/test_112_siege_ground.py breaks every command at every call): any error is that army's void line; a fort worn
@@ -45,6 +45,8 @@ MIN_CITIZENS = 20               # (0.112) the staging's own floor is 60: a fort 
 CIVS_TRIES = 4
 SAME_VOID_MAX = 2               # a variant that gave no line so often together: the plain one
 ERRORS_MAX = 5                  # armies in a row that broke off by an error of the bench itself: the night ends
+ENOUGH = 5                      # (0.118y) its time over with so many lines that count and no fail: they stand. Since an army over 50 is judged whole,
+                                # the gate is held at bad odds and a siege can last its 90 days: some 50 minutes an army, not 10
 COUNTS = ("held", "breached", "fail")
 AT_PEACE = ("Peace", "NoContact", "Alliance")   # (0.118h) DF's words for who is no enemy; a word not told is no peace
 
@@ -340,7 +342,7 @@ class Ground(SL.Long):
                 return
             left, need = self.left(), self.minutes_for()
             if left is not None and need > left:
-                self.stopped = f"another army needs about {need:.0f} real minutes, {max(0, left):.0f} left"
+                self.stopped, self.timed = f"another army needs about {need:.0f} real minutes, {max(0, left):.0f} left", True
                 return
             civ, variant = left_civs[turn % len(left_civs)], self.variants[self.counted() % len(self.variants)]
             if voids.get(self.counted(), 0) >= SAME_VOID_MAX:
@@ -403,7 +405,7 @@ class Ground(SL.Long):
                 why = not_quiet or why
         raise self.bench.Void(f"no army can be asked for: {why}")
 
-    stopped = None
+    stopped, timed = None, False
 
     def minutes_for(self) -> float:
         """An army and the season before the next, by what the last ones took (else 0.2 minutes a day)."""
@@ -433,7 +435,7 @@ class Ground(SL.Long):
         words += [f"failed: {', '.join(bad)}"] if bad else []
         words += [f"not counted: {', '.join(other)}"] if other else []
         words += [self.stopped] if self.stopped else []
-        return ("fail" if bad else "pass" if n >= self.armies else "void"), words
+        return ("fail" if bad else "pass" if n >= self.armies or self.timed and n >= ENOUGH else "void"), words
 
     def table(self) -> str:
         head = ("army", "variant", "result", "size", "killed", "lost", "shut", "breaches", "traps", "archers", "refuge", "ended")

@@ -191,6 +191,19 @@ def _():
         assert note(out, 0)[:2] == (True, False) and note(out, 2)[:2] == (False, None)
 
 
+@after_test("(0.118y) a counter-run the bench calls void since the thing ended by itself all the same is an answer: settled, no proof for the switch; fort C's moat has time for a winter")
+def _():
+    with World() as w:
+        for name, why, good in (("without_beast_waves", "the beast died, but no squad was ever seen with an order on it: no wave was sent", False),
+                                ("without_tree_stair", "he came down without a stair that was ever finished: 3 levels up", None)):
+            out = w.t / name
+            (out / "batch" / "x-batch").mkdir(parents=True)
+            (out / "batch" / "x-batch" / "batch.json").write_text(json.dumps({"runs": [{"reasons": [why]}]}))
+            assert note(out, 2)[:2] == (True, good) and why in note(out, 2)[2]
+            assert note(out, 2, "stopped by hand")[0] is False and note(out, 1)[:2] == (True, True)
+        assert all(j.limit >= 150 for n, j in w.jobs().items() if "moat" in n)
+
+
 @after_test("a long run cut off by its own time is told and not begun again; one stopped by hand is; what is settled is left out of the next go")
 def _():
     was = A.folders, A.list_all
@@ -207,6 +220,20 @@ def _():
             assert sorted(j.name for j in A.list_after()) == sorted(j.name for j in jobs if j.name != "long-A")
         finally:
             A.folders, A.list_all = was
+
+
+@after_test("(0.118y) a void tells why and what the drill had come to; a restart that waits for a calm moment goes within the run's year")
+def _():
+    with World() as w:
+        out = w.t / "drill"
+        (out / "batch").mkdir(parents=True)
+        (out / "batch" / "result.json").write_text(json.dumps({
+            "outcome": "void", "why": "1.5 game years played, the drill is not over", "years": 1.5, "deaths": 0,
+            "drill": [{"fault": "game", "outcome": "pass", "back_s": 170}]}))
+        settled, good, words = note(out, 2)
+        assert settled is False and good is None and "the drill is not over" in words and "game pass (170 s)" in words, words
+        much = {n: m for n, _f, _d, m, *_r in A.LONG}["restart"]["config"]
+        assert much["fresh_start_hours"] + much["fresh_start_max_wait_hours"] <= 1, much
 
 
 if __name__ == "__main__":

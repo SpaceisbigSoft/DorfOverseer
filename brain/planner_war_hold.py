@@ -686,6 +686,16 @@ def recall_hold(s: dict, memory, cfg: dict, q: dict, rows: list, ratio: float | 
         return ""
     if losses_turned([q], kill_start(memory), cfg):
         return ""
+    on = [x for x in _squads(s) if _on_them(x) and _kill(x) & _kill(q)] or [q]
+    if ratio is None and not any(t.get("great_danger") for t in rows):
+        # (0.118y) an army judged too strong to go out at (planner_holdfast._army_go: half a day before they go again, so
+        # no turns): who loses to those round them comes back now, not after a dead one, or a day behind a shut gate
+        from planner_holdfast import _ratio as odds, army_facing, retreating_ids
+        from planner_matchup import siege_army_off, strike_bar
+        facing = army_facing(s, memory, cfg, rows)
+        if siege_army_off(memory) and odds(facing, on, memory) < strike_bar(facing, cfg, retreating_ids(memory, cfg))[0] * 0.75:
+            return ""
+        rows = facing
     if ratio is None:
         all_rows = _rows(s)
         try:
@@ -693,7 +703,7 @@ def recall_hold(s: dict, memory, cfg: dict, q: dict, rows: list, ratio: float | 
         except Exception:  # noqa: BLE001
             reach = []
         both = list({t.get("id", id(t)): t for t in list(rows) + reach}.values())
-        ratio = _ratio(s, memory, both, [x for x in _squads(s) if _on_them(x) and _kill(x) & _kill(q)] or [q])
+        ratio = _ratio(s, memory, both, on)
     if ratio < float(_c(cfg, "r1g5_recall_hopeless_ratio", 0.25)):
         return ""
     # (x4) at poor odds (below about even) the first real losses end the hold

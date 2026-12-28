@@ -183,7 +183,9 @@ def _chokekill(tr, rule: dict, final: bool):
             return "void", ["the beast left or was caught: not shot"]
         if got["manned"] is None or tr.day(tr.steps["resolved"]) < got["manned"]:
             return "void", ["the beast died with nobody seen in the gallery: not known to be shot"]
-        if got.get("there") is False:
+        # (0.118y) a squad whose bolts are shot comes up and another takes its place: the beast may bleed to death between the two
+        w = got["fight"] or {}
+        if got.get("there") is False and not ((w.get("both") or 0) > 0 and (w.get("ours") or 0) > 0):
             return "void", ["the squad had left the gallery before the beast died: not known to be shot from the openings"]
         rows = [x for x in tr.last.get("staged") or [] if isinstance(x, dict) and x.get("id") in tr.staged]
         by, of = {x.get("ended_by") for x in rows}, ", ".join(sorted({str(x.get("ended_of")) for x in rows}))

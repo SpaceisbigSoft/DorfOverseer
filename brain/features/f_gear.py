@@ -24,7 +24,7 @@ from planner_squad_arms import CONFIG as KIND_CONFIG, book_kind, squad_kinds
 from planner_squad_life import CONFIG as LIFE_CONFIG, life_off, life_rules
 from planner_squads_train import CONFIG as WALK_CONFIG, book_room, cut_off, flat_squads, note_skill, rooms_for, skill_line, train_rooms
 from planner_bolt_supply import CONFIG as SUPPLY_CONFIG, journal_line as bolts_line, note_idle, note_shot
-from planner_bow_range import CONFIG as BOW_CONFIG, bow_barracks, note_bolts
+from planner_bow_range import CONFIG as BOW_CONFIG, book_lent, bow_barracks, note_bolts
 from planner_gear_state import book_rest, gear_mem, on, resting
 from planner_gear_train import tools_keep
 from planner_peace_drill import CONFIG as PEACE_CONFIG
@@ -305,6 +305,7 @@ def record(action, reply, memory, now) -> None:
     book_kind(action, reply, memory, now)
     book_disband(action, reply, memory, now)
     book_room(action, reply, memory, now)
+    book_lent(action, reply, memory, now)                # (0.118y)
     if _d(action).get("type") == "gear_barracks_move" and isinstance(now, int):
         if isinstance(reply, dict) and reply.get("ok") is not True:
             gear_mem(memory).setdefault("bad_zone", {})[str(action.get("to"))] = now

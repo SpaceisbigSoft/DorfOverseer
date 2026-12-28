@@ -273,6 +273,29 @@ function doors_look(t)
     if changed then save(d) end
 end
 
+-- (0.118y) counted as locked in a room with no door to lock
+local function no_door(c)
+    local z = c.locked and c.kind ~= 'vault' and c.zone and zone_by_id(c.zone)
+    return z and next(zone_doors(z)) == nil or false
+end
+
+-- (0.118y) A door put into his room after he was locked in stood unlocked for good: on no list of ours, so doors_look never saw it.
+-- Locked as its own once he is in there alone (the caller saves).
+local function new_doors(c, u)
+    local z = c.locked and not c.restock and c.kind ~= 'vault' and c.zone and zone_by_id(c.zone)
+    if not z or not in_zone(z, u.pos.x, u.pos.y, u.pos.z) then return end
+    c.doors = c.doors or {}
+    local mine, alone = {}, nil
+    for _, id in ipairs(c.doors) do mine[id] = true end
+    for id, b in pairs(zone_doors(z)) do
+        local okx, built = pcall(function() return b.flags.exists end)      -- (one not built yet is left to its builder)
+        if not mine[id] and not b.door_flags.forbidden and not (okx and built == false) then
+            if alone == nil then alone = not other_in_zone(z, u.id) end
+            if alone and select(2, U.lock_door(b, true, 'killers')) then table.insert(c.doors, id) end
+        end
+    end
+end
+
 -- (0.115) behind his wall for good: whoever does not ask for him any more, he stays (ai-lurkers walled says when not)
 local function stays(c, u)
     if c.kind ~= 'vault' or not u then return false end
@@ -680,9 +703,11 @@ function report()
                           kind = c.kind, days = c.tick and (t - c.tick) // DAY or nil}
             if u and not dead(u) then
                 crow.urgent = urgent_of(u)    -- (0.105.114) the unit's own, live
+                pcall(new_doors, c, u)
                 pcall(function() crow.shut, crow.why = cell_shut(c, u) end)              -- (0.112)
                 crow.relocked = c.relocked
-                if c.locked and crow.why == 'it has no door' and not foodless(u) then       -- (0.118w) the brain asks for the move
+                pcall(function() crow.stress = dfhack.units.getStressCategory(u) end)     -- (0.118y) no row in the list once the killing is old
+                if no_door(c) and not (LURKERS and foodless(u)) then       -- (0.118w) the brain asks for the move; (0.118y) also while he is out of it
                     pcall(function() crow.door_free = cell_room(u.pos, taken_zones(d), true) ~= nil or nil end)
                 end
             end

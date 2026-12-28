@@ -323,10 +323,11 @@ def _location_petition_rules(s: dict, cfg: dict, proposals: list, notes: list, r
             action["urgent"] = True
         elif len(open_) >= limit:
             notes.append(f"{_wish_words(w)} (agreed) waits for a building slot ({left} days left of the year)")
-            return
-        proposals.append(Proposal("petition_build", action,
-                                  f"the fort agreed to {_wish_words(w)}: build it ({left} days left of the year)",
-                                  4 if late else 5))
+            action = None               # (0.118y) no `return`: with every slot taken no petition was answered at all, and they lapsed
+        if action is not None:
+            proposals.append(Proposal("petition_build", action,
+                                      f"the fort agreed to {_wish_words(w)}: build it ({left} days left of the year)",
+                                      4 if late else 5))
     if not pending:
         return
     if young_fort(s, cfg):
@@ -566,7 +567,9 @@ def _quick_location_rule(s: dict, cfg: dict, proposals: list, rules_: dict) -> N
     if "locations" in s.get("_errors", {}) or not (zones.get("DiningHall") or zones.get("MeetingHall")):
         return
     levels = _d(rules_.get("levels"))
-    open_ = {p.get("kind") for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)}
+    # (0.118y) a guildhall is dug as a `temple` dedicated to a trade: nobody prays there
+    open_ = {p.get("kind") for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)
+             and not _d(p.get("dedication")).get("profession")}
     at = cfg["needs_build_at"]
     for kind, key, needs in (("temple", "TEMPLE", ("PrayOrMeditate",)), ("tavern", "INN_TAVERN", SOCIAL_NEEDS)):
         n = max(unmet(s, k) for k in needs)        # dwarves, not needs summed over them

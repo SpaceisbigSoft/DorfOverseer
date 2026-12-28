@@ -204,7 +204,7 @@ def _way_out_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
     if ents and tries < int(_cfg(cfg, "way_out_tries")):
         if any(p.action.get("type") == "way_out_open" for p in proposals):
             return
-        e = ents[0]
+        e = ents[tries % len(ents)]        # (0.118) not the same gate again while another could open
         pcs = [p for p in _l(wo.get("shut_by")) if isinstance(p, dict) and p.get("entrance") == e and p.get("ai")]
         what = ", ".join(_piece_words(p) for p in pcs[:3]) or "its gate"
         from planner_gates_open import with_spot            # (0.105.153) the number and the spot

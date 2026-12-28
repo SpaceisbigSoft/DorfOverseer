@@ -46,6 +46,11 @@ function GAME.status() return reqscript('ai-builder').cistern_status() end
 function GAME.survey(a) return reqscript('ai-bridge').act_survey_water(a) end
 function GAME.step(a) return reqscript('ai-bridge').act_cistern_step(a) end
 function GAME.dig(c) return reqscript('ai-scenario-works').dig_quick(reqscript('ai-waterworks'), c) end
+-- (0.118y) the floodgate and mechanisms, as the works' scenes have them: on 27 Dec it stood 55 of its 80 days at 'building'
+function GAME.parts()
+    local X = reqscript('ai-scenario-works')
+    return X.lay_parts(reqscript('ai-waterworks'))
+end
 -- a tile of rock made the brook's bed, seen
 function GAME.bed(c)
     local b = dfhack.maps.getTileBlock(c.x, c.y, c.z)
@@ -225,5 +230,6 @@ function stage(a, dry, T)
     if not w or w.material ~= 'BROOK' or not w.liquid then return {ok = false, error = 'the brook does not read back as one'} end
     local run = GAME.begin({x = tiles[1].x, y = tiles[1].y, z = tiles[1].z, dir = tiles[1].x == tiles[2].x and 'y' or 'x', phase = 'survey', stages = {}, hurt = 0, topped = 0}, look, T)
     run.bed, run.quick = tiles, a.quick ~= false
-    return {ok = true, what = 'brook', units = {}, spot = tiles[1], name = ('a brook %d tiles long in the rock'):format(#tiles)}
+    local n = try(GAME.parts)
+    return {ok = true, what = 'brook', units = {}, parts = n, spot = tiles[1], name = ('a brook %d tiles long in the rock'):format(#tiles)}
 end

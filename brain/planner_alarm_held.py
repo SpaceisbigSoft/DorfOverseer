@@ -183,7 +183,10 @@ def held_over(s: dict, memory, cfg: dict) -> str:
     rows = held_rows(s, cfg)
     if not rows or now - _since(g["held"], now) < _c(cfg, "alarm_held_ticks") * 2 ** min(on.get("back") or 0, 2):
         return ""
-    if _siege_size(dict(s, others_on_map={"threats": [dict(t, can_reach_dwarves=True) for t in rows]}), cfg,
+    # (0.118y) as planner_alarm.siege_party and _near_quiet: shut in with nothing to drink or eat is no safety
+    sup = _d(getattr(memory, "shelter_supply", None))
+    empty = _d(s.get("stocks")).get("drink") == 0 or any(sup.get(k) for k in ("no_water", "dry", "no_food"))
+    if not empty and _siege_size(dict(s, others_on_map={"threats": [dict(t, can_reach_dwarves=True) for t in rows]}), cfg,
                    [t.get("id") for t in rows]) and now - on["tick"] < _c(cfg, "reach_alarm_siege_days") * TICKS_PER_DAY:
         return ""
     from planner_siegecraft import no_wall
@@ -251,6 +254,11 @@ def _short(s: dict, memory, cfg: dict) -> bool:
     return bool(on(cfg) and fort_short(s, memory, cfg))
 
 
+def _floor(s: dict, cfg: dict) -> float:
+    from planner_holdfast import all_out_floor
+    return all_out_floor(s, cfg)
+
+
 def _party(s: dict, memory, cfg: dict, rows: list, bar: float, every: bool = False) -> tuple[list, float]:
     """(the strongest squads, as few as reach the bar; their odds), by the weapons they hold. every: all of them,
     the thirsty too."""
@@ -294,7 +302,7 @@ def _note_sortie(s: dict, memory, cfg: dict, g: dict, now: int) -> None:
         if _unread(s) and now - since < _c(cfg, "alarm_sortie_ticks"):
             return
         short = rec.get("short") is True
-        keep = _c(cfg, "all_out_min_ratio" if short else "alarm_sortie_keep_ratio")
+        keep = _floor(s, cfg) if short else _c(cfg, "alarm_sortie_keep_ratio")
         over = not ids or now - since >= _c(cfg, "alarm_sortie_ticks") or bool(rows and _party(
             s, memory, cfg, rows, keep, short)[1] < keep)
         if over:
@@ -309,7 +317,7 @@ def _note_sortie(s: dict, memory, cfg: dict, g: dict, now: int) -> None:
         bar = _c(cfg, "alarm_sortie_ratio")
         short = _party(s, memory, cfg, rows, bar)[1] < bar and _short(s, memory, cfg)
         if short:
-            bar = _c(cfg, "all_out_min_ratio")
+            bar = _floor(s, cfg)
         if all(t.get("invader") for t in want) and _party(s, memory, cfg, rows, bar, short)[1] >= bar:
             g["sortie"] = dict({"since": now, "ids": [t["id"] for t in want][:50]}, **({"short": True} if short else {}))
     g["sortie_tried"] = tried
@@ -332,12 +340,17 @@ def sortie_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> set
         return set()
     ids = [t["id"] for t in rows]
     short = rec.get("short") is True
-    party, r = _party(s, memory, cfg, rows, _c(cfg, "all_out_min_ratio" if short else "alarm_sortie_ratio"), short)
+    party, r = _party(s, memory, cfg, rows, _floor(s, cfg) if short else _c(cfg, "alarm_sortie_ratio"), short)
     out = {q["id"] for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("ai_orders")
            and set(_l(q.get("kill_ids"))) & set(ids)}
     names = ", ".join(sorted({str(t.get("name") or "?") for t in rows}))[:60]
-    if not out:
-        for q in party:
+    # (0.118y) nobody on them yet, or not enough: one order refused or put off left the rest of the party at home, booked as gone
+    from planner_core import can_fight
+    from planner_muster import held_view
+    from planner_war_hold import _ratio
+    gone = [held_view(q) for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") in out and can_fight(q, cfg)]
+    if not out or (len(gone) < len(party) and _ratio(s, memory, rows, gone) < _c(cfg, "all_out_min_ratio" if short else "alarm_sortie_keep_ratio")):
+        for q in (q for q in party if q["id"] not in out):
             proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids[:50]},
                                       f"{len(ids)} enemies held off outside ({names}): send {q.get('name') or 'the squad'} "
                                       f"({r:.1f}x: " + ("the fort runs short of drink or food, so every squad goes)" if short

@@ -143,6 +143,25 @@ def fill_water_liquid(s: dict, memory, cfg: dict) -> bool | None:
     return temp >= FREEZE + int(cfg.get("water_fill_zone_margin", 6)) - (2 if season == "spring" else 0)
 
 
+FILL_STALL_DAYS = 42        # (0.118y) a bucket cistern under 3/7 this long no longer keeps the other sources waiting
+CISTERN_LOW_DAYS = 28       # (0.118y) a built cistern under 3/7 this long gives no winter water
+
+
+def _cistern_low(s: dict, memory) -> bool:
+    """(0.118y) The built cistern has stood under 3/7 for CISTERN_LOW_DAYS (its source gone or frozen): it counted as
+    winter water for good, whatever was in it."""
+    book, st, now = _book(memory), _d(_d(s.get("water")).get("cistern_status")), abs_tick(s)
+    if book is None:
+        return False
+    depth = st.get("depth")
+    if st.get("stage") != "done" or not isinstance(depth, int) or isinstance(depth, bool) or depth >= WELL_MIN_DEPTH:
+        book.pop("low", None)
+        return False
+    if not isinstance(book.get("low"), int) or book["low"] > now:
+        book["low"] = now
+    return now - book["low"] >= CISTERN_LOW_DAYS * TICKS_PER_DAY
+
+
 def filling_projects(s: dict) -> list:
     """(y2) The winter cisterns still open projects, filled before their well (the bridge's `filling`)."""
     return [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict) and p.get("kind") == "well"
@@ -171,7 +190,12 @@ def _source_zone(s: dict, memory, cfg: dict, proposals: list, notes: list, who: 
     """(y2) The dwarves fill a pond from a well or a water source zone ("cancels Fill pond: No water
     source"): with neither, a zone at the pond while its water is liquid. b2, spring 251: a cistern
     at 2/7 with one Fill pond job stood still for 48 days, no well and no zone on the map."""
-    if not cfg.get("water_fill_zone", True) or not fill_water_liquid(s, memory, cfg):
+    liquid = fill_water_liquid(s, memory, cfg)
+    # (0.118y) not known (nobody is outside, and the zone it was read by went before the ice): from spring to autumn's
+    # start it is asked for, the bridge takes no frozen tile. 7ef3, spring 251: a dry tank, no zone, nothing said
+    if liquid is None:
+        liquid = _d(s.get("date")).get("season") in ("spring", "summer")
+    if not cfg.get("water_fill_zone", True) or not liquid:
         return
     from planner_ice import _frost
     rows = [z for z in _l(_frost(s).get("zones")) if isinstance(z, dict) and z.get("water") == "water"]
@@ -207,7 +231,13 @@ def _filling_step(s: dict, memory, cfg: dict, proposals: list, notes: list, need
                                   f"the winter cistern holds {depth}/7 and " + (f"{thirsty} need water" if thirsty else
                                   "the water it is filled from is freezing") + ": build its well now", 1 if thirsty else 3))
     elif (0 < depth < WELL_MIN_DEPTH and thirsty and not usable_wells(s) and not water_zones_usable(s)
-          and all(isinstance(f.get(k), int) for k in ("x", "y", "z")) and not any(x.rule == "water_zone" for x in proposals)):
+          and all(isinstance(f.get(k), int) for k in ("x", "y", "z"))):
+        # (0.118y) another zone is asked for already: the chamber is its last resort, for when the bridge finds no bank at the
+        # others (that ask, refused every time, kept this one from ever being made)
+        asked = [x.action for x in proposals if x.rule == "water_zone" and isinstance(x.action.get("points"), list)]
+        if asked:
+            asked[0]["points"] = asked[0]["points"][:5] + [{k: f[k] for k in ("x", "y", "z")}]
+            return
         proposals.append(Proposal("water_zone", {"type": "water_zone",
                                                  "points": [{k: f[k] for k in ("x", "y", "z")}]},
                                   f"{thirsty} need water and there is no other: a water source zone over the winter "
@@ -238,7 +268,8 @@ def winter_water_need(s: dict, memory, cfg: dict) -> str:
     if ww is None:
         return ""
     winter, surface = ww
-    if winter > 0 or _cistern_works(s):
+    low = _cistern_low(s, memory)
+    if winter > 0 or (_cistern_works(s) and not low):
         return ""
     from planner_lake_cistern import reserve_holds       # (0.110 2.1)
     if reserve_holds(s):
@@ -408,8 +439,10 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
         _filling_step(s, memory, cfg, proposals, notes, need, thirsty)
         # (0.107.4) the ice came with it under 3/7: no water from it before spring, so the other
         # sources below are looked at too (was: nothing else until the bridge's 112 days were up)
-        if not pool and (fill_water_liquid(s, memory, cfg) is not False
-                or any(int(p["filling"].get("depth") or 0) >= WELL_MIN_DEPTH for p in fills)):
+        # (0.118y) nor after FILL_STALL_DAYS under 3/7: those of 26 and 27 Dec stood at 2-3/7 on the first day of summer
+        if not pool and (any(int(p["filling"].get("depth") or 0) >= WELL_MIN_DEPTH for p in fills)
+                or fill_water_liquid(s, memory, cfg) is not False
+                and any(int(p["filling"].get("days") or 0) < FILL_STALL_DAYS for p in fills)):
             return
     if coming:
         what = "the winter cistern" if _d(coming[0].get("summary")).get("filled") else "a well off the surface water"
@@ -485,7 +518,8 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
     # need as a shortage, soldiers still wanted); a small or young fort too
     safe = cavern_well_safe(s, cfg, urgent=True, winter=need) if not cavern_failure else None
     layer = unfound_cavern(s)
-    if safe is True and layer and not cistern_wait:
+    # (0.118y) nor one nobody can fill before spring: four forts of 26 Dec had their second one at 0-2/7 in winter
+    if safe is True and layer and not cistern_wait and (fill_water_liquid(s, memory, cfg) is not False or usable_wells(s)):
         # (r2 h2) the first breach of a cavern brings its creatures and the
         # forgotten beasts: not while a cistern that opens nothing can be dug
         safe = (f"it would open {layer} for the first time, and a winter cistern that opens nothing is "

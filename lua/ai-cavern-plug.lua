@@ -102,6 +102,17 @@ local function removal_job(p)
     return ok and yes == true
 end
 
+-- (0.118) its removal called off: the mark and the jobs at it
+function keep_plug(p)
+    dfhack.maps.getTileFlags(p.x, p.y, p.z).dig = df.tile_dig_designation.No
+    local gone = {}
+    for _, j in require('utils').listpairs(df.global.world.jobs.list) do
+        if j.job_type == df.job_type.RemoveConstruction and j.pos.x == p.x and j.pos.y == p.y and j.pos.z == p.z then table.insert(gone, j) end
+    end
+    for _, j in ipairs(gone) do dfhack.job.removeJob(j) end
+    if #gone > 0 then pcall(function() B().job_tiles(true) end) end
+end
+
 -- (item16) the plug counts "being taken down" while its mark is on the tile,
 -- a removal job is at it, or its marking (d.plug.removing) is under this old
 REMOVING_TICKS = 2 * 1200
@@ -333,6 +344,15 @@ function seal_plug(dry_run, layer)
     if held(st) then return {held = 'bridge'} end
     if not st.breached then return {held = 'rock'} end
     local p = look(d)
+    if p and p.removing and not dry_run then
+        -- (0.118) a removal ordered in quieter days (somebody beyond it) went on behind the seal, which counted on the wall: called off
+        pcall(function() keep_plug(p) end)
+        if type(d.plug) == 'table' then d.plug.removing = nil; save(d) end
+        p = look(d)
+    end
+    if p and p.built and p.removing then
+        return {unheld = 'NOT HELD: the plug in its tunnel at ' .. where(p) .. ' is being taken down'}
+    end
     if p and p.built then return {held = 'plug', x = p.x, y = p.y, z = p.z} end
     local r = p and step(d, st, dry_run, now(), true, true) or {ok = false, error = 'no tunnel tile takes the plug'}
     local words = 'NOT HELD: no working drawbridge, its door alone does not hold a beast that breaks buildings; '

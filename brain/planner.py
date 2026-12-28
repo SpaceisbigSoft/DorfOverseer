@@ -340,6 +340,11 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
                     # (0.105.23) the larger source first: 4 brewable plants made a
                     # brew of 4 while the fruit waited for the next cycle (B)
                     # (an older bridge's raw growths are mostly leaves: plants first then)
+                    if crisis_drink and len(sources) > 1:
+                        # (0.118y) all plants kept for the kitchen: the fruit is brewed (the plants, being more, were picked every
+                        # cycle and every cycle none of them could go)
+                        if plants <= citizens * cfg["crisis_plants_keep_per_dwarf"] and drink + pending >= target / cfg["crisis_drink_share"]:
+                            sources = [x for x in sources if x[0] != "brew_drink"]
                     recipe, have = (max(sources, key=lambda x: x[1]) if isinstance(sup_.get("brewable_plants"), int)
                                     else sources[0])
                     jobs = _clamp(math.ceil((target - drink - pending) / per_job), cfg["min_order"], cfg["max_order"])

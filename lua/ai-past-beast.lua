@@ -160,8 +160,9 @@ end
 local function lift(r)
     local sq = df.squad.find(r.sid)
     local n = 0
-    for _, pos in ipairs(sq and sq.positions or {}) do
-        for j = #pos.orders - 1, 0, -1 do
+    for i, pos in ipairs(sq and sq.positions or {}) do
+        -- (0.118y) his own place alone: two of a squad sent at one look to one tile have the same order, and his going took the other's
+        for j = (r.i == nil or r.i == i) and #pos.orders - 1 or -1, 0, -1 do
             local o = pos.orders[j]
             if is_mine(o, r) then
                 pos.orders:erase(j)
@@ -182,14 +183,14 @@ function let_go(sid)
     return n
 end
 
-local function give(u, sid, pos, t)
+local function give(u, sid, i, pos, t)
     local o = df.squad_order_movest:new()
     o.pos.x, o.pos.y, o.pos.z = t.x, t.y, t.z
     o.point_id = -1
     o.year, o.year_tick = df.global.cur_year, df.global.cur_year_tick
     pos.orders:insert('#', o)
     WATCH.given = WATCH.given + 1
-    return {sid = sid, x = t.x, y = t.y, z = t.z, year = o.year, tick = o.year_tick, at = U.abs_tick()}
+    return {sid = sid, i = i, x = t.x, y = t.y, z = t.z, year = o.year, tick = o.year_tick, at = U.abs_tick()}
 end
 
 -- An AI order that calls the squad in or to a post (not one to kill).
@@ -214,7 +215,7 @@ function look()
         local sq = df.squad.find(sid)
         if sq and called_in(M, sq, sid) then
             busy = true
-            for _, pos in ipairs(sq.positions) do
+            for i, pos in ipairs(sq.positions) do
                 pcall(function()
                     local u = Mu.occupant(pos)
                     if not u then return end
@@ -242,7 +243,7 @@ function look()
                     if r and (not t or not may or nearest(r, near) >= CLEAR and not blocked(p, r, near, true)) then keep[id] = r return end
                     if not t or not may then return end
                     if r then lift(r) end
-                    keep[id] = give(u, sid, pos, t)
+                    keep[id] = give(u, sid, i, pos, t)
                     marks[id] = keep[id]
                     if not r then
                         reqscript('ai-gate-call').drop_out(G, u)

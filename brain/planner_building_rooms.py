@@ -249,9 +249,15 @@ def dining_shortfall(s: dict, cfg: dict) -> dict | None:
             lack = int(c.get("citizens") or 0)
     lacking = lack >= cfg["lack_tables_min"]
     if isinstance(dn.get("hall"), int):
-        have = dn["hall"]
+        # (0.118y) with the tables placed there and not built yet: a hall finished before its last tables stood had
+        # another dug the day after (26 Dec: "0 tables in the dining halls" with four placed)
+        have = dn["hall"] + (dn["coming"] if isinstance(dn.get("coming"), int) else 0)
         want = math.ceil(cit * cfg["dining_seat_share"])
-        short = have < want or (lacking and have < math.ceil(cit * cfg["lack_tables_seat_cap"]))
+        # (0.118y) one or two short is no reason for a level of 150 tiles before all other digging (26 and 27 Dec: 12 of
+        # 13, 8 of 9, 4 of 5), unless they are upset at it; and then as many as end it, not eight at a time
+        short = want - have >= cfg["dining_short_min"]
+        if lacking and have < math.ceil(cit * cfg["lack_tables_seat_cap"]):
+            short, want = True, max(want, math.ceil(cit * cfg["lack_tables_seat_cap"]))
         source = "public"
     else:                                  # an older bridge: every table the fort has
         have = int(_d(_d(s.get("buildings")).get("other")).get("Table") or 0)

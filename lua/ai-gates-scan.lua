@@ -1205,11 +1205,16 @@ function scan_map(now_tick)
         end
         return out
     end
-    local closed = carried(GATES.closed)
+    -- (0.118y) shut by nothing that stands: a hatch broken in the siege (27 Dec, armies 3 and 8) left its way in booked as
+    -- shut, open to whoever came, and every rule that asks took it for a shut gate till the siege was over
+    local closed, opening = carried(GATES.closed), carried(GATES.opening)
+    for _, e in ipairs(entrances) do
+        if #(e.equipment or {}) + #(e.outer or {}) == 0 then closed[e.id], opening[e.id] = nil, nil end
+    end
     local old = GATES
     GATES = {scanned = true, entrances = entrances, inside = inside, inside_tiles = n,
              scanned_tick = now_tick, armed = GATES.armed, closed = closed,
-             opening = carried(GATES.opening),                        -- (0.105.33)
+             opening = opening,                                       -- (0.105.33)
              lever_wait_since = lever_wait,                           -- (0.105.33)
              closing_since = since, timer = GATES.timer, reopen_timer = GATES.reopen_timer,
              watch_error = GATES.watch_error, gone_ids = GATES.gone_ids, repulled = GATES.repulled,

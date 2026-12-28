@@ -20,7 +20,8 @@ said ok. Nothing ordered the part, and nothing noticed. So:
       parts     the part ordered; then a weapon trap as a stone-fall trap, any
                 other in another material (planner_building_stores.stuck_fallback)
       workers   the labour given to a dwarf
-      idle      (suspended, or parts at hand and nobody comes) placed again, once
+      idle      (suspended, or parts at hand and nobody comes) placed again, once; a level's furniture first has its
+                turns among the jobs done first (f_finished)
       reach     only said: the way there is the digging rules' work
 
 State, memory.ext["built"]: a {id: day first seen}, for an older bridge only;
@@ -59,6 +60,7 @@ CONFIG = {
     "built_follow": True,               # the planned-to-built check
     "built_days": 28,                   # unfinished this long: overdue
     "built_again_days": 14,             # the second way this long after the first
+    "built_again_late_days": 84,        # (0.118y) a level's piece that never had its turn among the first is placed again only then
     "built_real_seconds": 900,          # ...and this many real seconds
     "built_say_days": 84,               # said again a season on
     "built_scholar_without_paper": 1,   # planner_health.scholars_wanted (0: none, as before)
@@ -396,9 +398,23 @@ def _first(g: dict, batch: list, s: dict, memory, cfg: dict, proposals: list, tr
     if g["by"] == "workers" and not tries:
         return ({"type": "assign_labor", "job": g["thing"], "count": 1}, "the labour given to a dwarf",
                 False, batch)
+    if g["by"] == "idle" and g["thing"] == "nobody has come":
+        mine = [r for r in mine if not _turn_first(r, s, memory, cfg)]
+        ids = [r["id"] for r in mine]
     if g["by"] == "idle" and not tries and followed and g["kind"] in AGAIN and ids:
         return {"type": "built_replan", "ids": ids, "as": "again"}, "placed again, with a fresh job", False, mine
     return None
+
+
+def _turn_first(r: dict, s: dict, memory, cfg: dict) -> bool:
+    """(0.118y) A level's furniture whose job was never done first (f_finished), or not yet as often as it may be: taken off
+    and placed again it is only new, not nearer to a builder. 26 and 27 Dec: of 451 askings that stood in time after it 419 took ten days or more,
+    half of them 17; done first a piece stands in one to three. Not for ever: past built_again_late_days it is placed again."""
+    f = _d(s.get("finished"))
+    if f.get("mode") is not True or str(r.get("id")) not in _d(f.get("pieces")) or r["days"] >= int(cfg.get("built_again_late_days", 84)):
+        return False
+    n = _d(_d(_d(getattr(memory, "ext", None)).get("finished")).get("tries")).get(str(r.get("id")))
+    return (n if isinstance(n, int) else 0) < int(cfg.get("finished_first_tries", 3))
 
 
 def _same(a) -> str:
@@ -445,7 +461,9 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                         "days": max(0, day - int(rec.get("d") or day)), "what": k.split("|")[0],
                         "text": f"{k.split('|')[0]}: " + ("no longer waiting, built" if stands else
                                                          "no longer waiting, but some were taken away unbuilt")})
-    order = sorted(late, key=lambda k: (late[k]["kind"] not in ("WeaponTrap", "Trap", "Bridge", "Hatch", "Door", "Well",
+    # (0.118y) the groups tried as often as is tried come last: ten of them kept the eleventh from ever being helped
+    spent = {k for k, g in late.items() if all((tried.get(str(r.get("id"))) or [0])[0] >= TRIES for r in g["rows"])}
+    order = sorted(late, key=lambda k: (k in spent, late[k]["kind"] not in ("WeaponTrap", "Trap", "Bridge", "Hatch", "Door", "Well",
                                                                 "Floodgate"), -len(late[k]["rows"]), k))
     again, sent = int(cfg.get("built_again_days", 14)), False
     old = int(cfg.get("built_days", 28)) + again

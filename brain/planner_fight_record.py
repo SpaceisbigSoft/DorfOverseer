@@ -193,6 +193,8 @@ def note_met(s: dict, memory, cfg: dict) -> None:
                  and r.get("squad") not in f["sq"]]
         if apart:
             f["apart"] = list(dict.fromkeys(_ids(f.get("apart")) + apart))[-40:]
+            of = {**_d(f.get("apart_of")), **{str(r["id"]): r.get("squad") for r in _l(sec.get("out")) if isinstance(r, dict) and r.get("id") in apart}}
+            f["apart_of"] = {k: v for k, v in of.items() if int(k) in f["apart"]}
 
 
 def note_order(action: dict, reply: dict, memory, now: int) -> None:
@@ -269,7 +271,8 @@ def note_deaths(memory, events) -> None:
                     f["dead"].append(e["unit_id"])
                     f["by_fort"] += e.get("killer_kind") == "citizen"
             elif e.get("killer_id") in f["ids"] and not e.get("animal") and not e.get("hostile"):
-                if e.get("unit_id") in _ids(f.get("apart")):        # (0.111) alone outside, of a squad not sent
+                # (0.111) alone outside, of a squad not sent; (0.118y) sent after all since then: one of theirs
+                if e.get("unit_id") in _ids(f.get("apart")) and _d(f.get("apart_of")).get(str(e["unit_id"])) not in f["sq"]:
                     f["lone"] = int(f.get("lone") or 0) + 1
                 else:
                     f["lost"] += 1

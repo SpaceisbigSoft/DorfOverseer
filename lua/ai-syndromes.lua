@@ -134,7 +134,13 @@ SOURCES = SOURCES or {}           -- syndrome id -> {kind, what}
 
 function reset()
     SYN_CACHE, MAT_CACHE, SOURCES, PASS, LAST, RAWS = {}, {}, {}, nil, nil, nil
-    QCACHE = nil
+    QCACHE, CLEAN_CURSOR = nil, nil
+end
+
+-- (0.118y) Another map: a generated beast's material and its syndrome have other numbers in another world. What was
+-- learned in the last one hid its poison ("carries nothing") or called clean blood poison.
+if dfhack.onStateChange then
+    dfhack.onStateChange['ai-syndromes'] = function(sc) if sc == SC_MAP_UNLOADED then reset() end end
 end
 
 -- What kind of source a material token is: forgotten beast, cave spider,
@@ -248,11 +254,16 @@ function material_syndromes(mt, mi)
     c = {ids = {}, contact = false, name = src.what, source = src}
     for _, sd in ipairs(list) do
         local okid, id = pcall(function() return sd.id end)
-        if okid and id ~= nil then
+        -- (0.118y) not being drunk: spilt beer is no poison to clean each day
+        if okid and id ~= nil and not syndrome_info(id).drink then
             table.insert(c.ids, id)
             if not SOURCES[id] then SOURCES[id] = src end
             if spreads(syndrome_info(id)) then c.contact = true end
         end
+    end
+    if #c.ids == 0 then
+        MAT_CACHE[key] = false
+        return nil
     end
     MAT_CACHE[key] = c
     return c
@@ -599,6 +610,37 @@ local function item_contaminants(it)
     return nil
 end
 
+-- (0.118y) The fort's animals too: one that walked through a beast's dust carried it back onto the cleaned floors.
+local function soiled()
+    local out, seen = citizens(), {}
+    for _, u in ipairs(out) do seen[u.id] = true end
+    pcall(function()
+        for _, u in ipairs(df.global.world.units.active) do
+            if not seen[u.id] and dfhack.units.isFortControlled(u) and not dfhack.units.isDead(u) then
+                seen[u.id] = true
+                table.insert(out, u)
+            end
+        end
+    end)
+    return out
+end
+
+-- (0.118y) Does something he wears or carries hold a contact syndrome's material?
+local function gear_carries(u)
+    local ok, yes = pcall(function()
+        for _, inv in ipairs(u.inventory) do
+            local v = item_contaminants(inv.item)
+            for i = 0, vlen(v) - 1 do
+                local mt, mi = spatter_mat(vget(v, i))
+                local m = mt and material_syndromes(mt, mi)
+                if m and m.contact then return true end
+            end
+        end
+        return false
+    end)
+    return ok and yes
+end
+
 -- o.units (default true), o.tiles (default true), o.budget_ms
 function clean(o, dry_run)
     o = o or {}
@@ -607,7 +649,7 @@ function clean(o, dry_run)
     local res = {ok = true, units = 0, unit_spatter = 0, items = 0, tile_events = 0, tiles = 0,
                  dry_run = dry_run or nil, materials = {}}
     if o.units ~= false then
-        for _, u in ipairs(citizens()) do
+        for _, u in ipairs(soiled()) do
             local got = 0
             pcall(function() got = clean_vector(u.body.spatters, dry_run) end)
             pcall(function()
@@ -630,7 +672,9 @@ function clean(o, dry_run)
         local n = #list
         local i = (CLEAN_CURSOR or 0) % math.max(1, n)
         local walked = 0
-        while walked < n and ms_since(t0) < budget do
+        -- (0.118y) the floors' own time: in a big fort the dwarves and all they wear took it whole, no block was ever cleaned
+        local tf = os.clock()
+        while walked < n and ms_since(tf) < budget do
             local b = get_block(list[i + 1])
             if b then
                 local evs = block_syndrome_events(b)
@@ -672,7 +716,7 @@ function report()
     local car = carriers()
     local unknown = false
     for _, u in ipairs(citizens()) do
-        local syns = {}
+        local syns, touch = {}, false
         pcall(function()
             for _, a in ipairs(u.syndromes.active) do
                 local info = syndrome_info(a.type)
@@ -684,12 +728,15 @@ function report()
                                  deadly = info.deadly or nil, effects = info.effects,
                                  source = src and src.kind or nil, source_what = src and src.what or nil}
                     if not src then unknown = true end
+                    touch = touch or has_route(info, 'contact')
                     table.insert(syns, row)
                 end
             end
         end)
         if #syns > 0 then
             out.afflicted = out.afflicted + 1
+            -- (0.118y) sick by touch, his skin clean: his boots or armour still may hold it (only the sick's are looked over)
+            if touch and not car[u.id] and gear_carries(u) then out.gear = (out.gear or 0) + 1 end
             local deadly = false
             for _, r in ipairs(syns) do
                 out.by_name[r.name] = (out.by_name[r.name] or 0) + 1

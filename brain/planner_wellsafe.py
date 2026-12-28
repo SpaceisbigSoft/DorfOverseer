@@ -185,6 +185,9 @@ def _well_safety_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=N
         # deep): said, not asked again until they move or the well changes (it asked every ~24 s)
         from planner_water_facts import rescue_no_way
         nw = rescue_no_way(memory, r, w)
+        # (0.118y) a week at most: a tile on order or built on is "no way" too, and passes without either of them moving
+        if nw and not 0 <= abs_tick(s) - int(nw.get("tick") or 0) < 7 * TICKS_PER_DAY:
+            nw = None
         if nw:
             notes.append(f"{_where(r, off)} is stranded in the cavern under cavern well {w.get('project_id')}, and "
                          f"no way up can be dug from the well ({str(nw.get('why') or 'no way')[:120]}): asked "

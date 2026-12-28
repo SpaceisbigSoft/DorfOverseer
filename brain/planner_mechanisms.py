@@ -152,6 +152,19 @@ def _cistern_need(s: dict) -> tuple[int, str]:
     return (LINK, "its floodgate's lever link") if link_wanted(_d(_d(s.get("water")).get("cistern_status"))) else (0, "")
 
 
+def _works_need(s: dict) -> tuple[int, str]:
+    """(0.118y) A waterwork's lever link, 2 each, once all of it stands: nothing ordered them, and without them its step
+    only waits (0.118w: no mechanism is no link lost, so it is not given up either)."""
+    n = 0
+    for row in _d(_d(s.get("waterworks")).get("works")).values():
+        row = _d(row)
+        if row.get("shut") or row.get("linked") or row.get("link_pending"):
+            continue
+        if row.get("stage") == "linking" or row.get("stage") == "building" and row.get("build_left") == 0:
+            n += 1
+    return n * LINK, (f"{n} waterwork(s) to link" if n else "")
+
+
 def _planned_need(s: dict) -> tuple[int, str]:
     from planner_building_stores import planned_wants
     n = _int(planned_wants(s).get("mechanism"))
@@ -166,6 +179,7 @@ def mechanism_demand(s: dict, cfg: dict | None = None, memory=None) -> list:
     for what, fn in (("were cells", lambda: _were_need(s, cfg, memory)), ("gates", lambda: _gate_need(s, bridges)),
                      ("kill zones", lambda: _killzone_need(s, bridges)),
                      ("the cavern way", lambda: _cavern_way_need(s)), ("the cistern", lambda: _cistern_need(s)),
+                     ("the waterworks", lambda: _works_need(s)),
                      ("the rest", lambda: _planned_need(s))):
         try:
             n, words = fn()

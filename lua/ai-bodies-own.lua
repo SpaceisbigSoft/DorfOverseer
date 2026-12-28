@@ -13,9 +13,12 @@
 -- citizens alone. So n, indoors, indoors3, oldest_days, tomb_no_job are the fort's dwarves; apart from them:
 --   pets        {n, indoors, indoors3, oldest_days, open (free tombs that take pets), want (tombs to open now)}
 --   others      strangers' bodies DF's burial flag kept here (a dead visitor)
---   outside     ours under the sky, reachable, no danger by, seen for FETCH_DAYS at most: nobody was seen fetching one
+--   outside     ours under the sky, reachable, no danger by, seen for FETCH_DAYS at most (JOB_DAYS with a burial job standing): nobody was seen fetching one
 --               while DF's order to gather refuse from outside was off (brain/planner_industry_disposal); outside_tomb: with a tomb
---   list        indoors first; kind, who, and for one with a tomb and no job what the coffin holds (coffin, walk)
+--   list        indoors first; kind, who, and for one with a tomb and no job what the coffin holds (coffin, walk), `part` (0.118y:
+--               a severed part of his lies in a coffin already) and `held` (forbidden, dumped, or without DF's bury flag). Mörul of
+--               the Deep mine, 475 days: beside his body lay a part of him, buried within the first season in his tomb; he lost that
+--               tomb, got a second, empty one in reach, and still no job was seen in five seasons' reports
 --   open_pets   the action's half: free tombs of the AI's opened to pets, KEEP_TOMBS left to the dwarves alone
 -- Nobody is sent outside for one, and nothing of the own dead is ever marked, moved or taken out of the game.
 --@ module = true
@@ -25,6 +28,7 @@ KEEP_TOMBS = 3
 PET_DAYS = 3
 PET_MAX = 3
 FETCH_DAYS = 56
+JOB_DAYS = 336      -- (0.118y) the Deep mine of 27 Dec: Stakud's job came between day 139 and 224; given up at 56, the order would go off and nobody take it
 
 -- item id -> {job, taken}: the fort's burial jobs
 function burial_jobs()
@@ -130,12 +134,32 @@ function open_pets(rows, safe, ctx, try)
     return n
 end
 
+-- (0.118y) {unit id = true}: whose severed parts lie in a coffin
+local function parts_buried()
+    local out = {}
+    pcall(function()
+        for _, it in ipairs(df.global.world.items.other.CORPSEPIECE) do
+            local id = it.unit_id
+            if id and id >= 0 and not out[id] and flag(it.flags, 'in_building') then
+                local ok, b = pcall(dfhack.items.getHolderBuilding, it)
+                if ok and b and b:getType() == df.building_type.Coffin then out[id] = true end
+            end
+        end
+    end)
+    return out
+end
+
+local function held_by(it)
+    local f = it.flags
+    return flag(f, 'forbid') and 'forbid' or flag(f, 'dump') and 'dump' or not flag(f, 'dead_dwarf') and 'no_bury' or nil
+end
+
 -- held: {job id = true}, asked for already
 function summary(rows, safe, held, ctx)
     local by, owners = burial_jobs(), tomb_owners()
     local out = {n = 0, indoors = 0, indoors3 = 0, oldest_days = 0, on_job = 0, taken = 0, first = 0, tomb_no_job = 0, others = 0,
                  outside = 0, outside_tomb = 0, pets = {n = 0, indoors = 0, indoors3 = 0, oldest_days = 0, open = 0, want = 0}, list = {}}
-    local waiting = 0
+    local waiting, parts = 0, nil
     for _, r in ipairs(rows) do
         local j, d, w = by[r.it.id], r.days or 0, who(r.it, r.kind, ctx)
         local to = w == 'own' and out or w == 'pet' and out.pets or nil
@@ -146,7 +170,7 @@ function summary(rows, safe, held, ctx)
             if d >= 3 then to.indoors3 = to.indoors3 + 1 end
         end
         local tomb = has_tomb(r, owners)
-        if to == out and r.place == 'outside' and d < FETCH_DAYS and safe(r) then
+        if to == out and r.place == 'outside' and d < (j and JOB_DAYS or FETCH_DAYS) and safe(r) then
             out.outside = out.outside + 1
             if tomb then out.outside_tomb = out.outside_tomb + 1 end
         end
@@ -162,6 +186,8 @@ function summary(rows, safe, held, ctx)
             if tomb then
                 out.tomb_no_job = out.tomb_no_job + 1
                 pcall(function() row.coffin, row.walk = W().tomb_state_of(r.it) end)
+                parts = parts or parts_buried()
+                row.part, row.held = parts[r.it.unit_id], held_by(r.it)
             end
         elseif w == 'pet' and pet_waits(r, j, safe, owners) then
             waiting = waiting + 1

@@ -469,7 +469,7 @@ class Bridge:
             tick = (st["date"]["year"], st["date"]["tick"])
             if tick != last_tick:
                 if last_tick is not None:
-                    used += now - last_change
+                    used += min(now - last_change, stall_after_s)     # (0.118y: a popup's minutes counted, and the run broke off as it closed)
                 last_tick, last_change, warned = tick, now, False
             else:
                 stalled = now - last_change

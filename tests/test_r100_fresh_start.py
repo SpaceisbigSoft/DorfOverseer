@@ -374,7 +374,7 @@ REAL_REVIVER = revive.Reviver
 def _():
     rv = RV(world_since=time.time() - 2 * H)
     _keeper_reset(rv)
-    dfhack.CONFIG_PATH.write_text(json.dumps({"dfhack_port": 5000, "fresh_start_hours": 1}), encoding="utf-8")
+    dfhack.CONFIG_PATH.write_text(json.dumps({"dfhack_port": 5000, "fresh_start_hours": 1, "df_launch": "steam://rungameid/975370"}), encoding="utf-8")
     _calm(time.time())
     procs, spawned, closed = [], [], []
     keeper.FRESH_HOOKS.update(wait_saved=lambda asked: "region1",
@@ -405,7 +405,7 @@ def _():
 def _():
     rv = RV(world_since=time.time() - 2 * H)
     _keeper_reset(rv)
-    dfhack.CONFIG_PATH.write_text(json.dumps({"dfhack_port": 5000, "fresh_start_hours": 1}), encoding="utf-8")
+    dfhack.CONFIG_PATH.write_text(json.dumps({"dfhack_port": 5000, "fresh_start_hours": 1, "df_launch": "steam://rungameid/975370"}), encoding="utf-8")
     _calm(time.time())
     procs, waits = [], []
     keeper.FRESH_HOOKS.update(wait_saved=lambda asked: None, close=lambda r, log: 1 / 0,
@@ -616,7 +616,7 @@ def _():
 
 def _due_keeper(rv):
     _keeper_reset(rv)
-    dfhack.CONFIG_PATH.write_text(json.dumps({"dfhack_port": 5000, "fresh_start_hours": 1}), encoding="utf-8")
+    dfhack.CONFIG_PATH.write_text(json.dumps({"dfhack_port": 5000, "fresh_start_hours": 1, "df_launch": "steam://rungameid/975370"}), encoding="utf-8")
     _calm(time.time())
     keeper.LOG.unlink(missing_ok=True)
 

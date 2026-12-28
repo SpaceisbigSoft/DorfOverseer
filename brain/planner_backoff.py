@@ -108,3 +108,21 @@ def repeat_book(memory, name: str) -> dict:
     if not isinstance(b.get(name), dict):
         b[name] = {}
     return b[name]
+
+
+# (0.118y) a long wait of a new level, or for want of people, ends REFUSAL_CHANGED_DAYS after the refusal once a level was
+# finished or the adults are more or fewer: the game of 27 Dec 13:43 had one shaft that let no level be dug, and when that
+# is over ten rules (smelters, cloth, bags, beds) would each have sat out what was left of 84 days
+REFUSAL_CHANGED_DAYS = 14
+
+
+def refusal_facts(p, state, why) -> dict:
+    """What a long refusal hangs on (planner_attempts.fingerprint); {} for a step whose wait ends with its time alone."""
+    import planner_refusal_streak as rs
+    from digest import _d
+    from planner_attempts import _PEOPLE, fingerprint
+    if not isinstance(state, dict) or rs._water(p) or rs._farm(p) or {"projects", "dwarves"} & set(_d(state.get("_errors"))):
+        return {}
+    if _d(p.action).get("type") != "start_project" and not _PEOPLE.search(str(why or "")):
+        return {}
+    return {k: v for k, v in fingerprint(p, state, why).items() if k in ("levels", "dwarves")}

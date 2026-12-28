@@ -61,7 +61,15 @@ function keep_data()
     return d.x and d or nil
 end
 
+-- (0.118y) as the surface hall's stages (ai-builder-halls): one stair or roof tile nobody ever built held the keep there for
+-- good, and the hall and the garden court behind it. KEEP_WAIT_DAYS a stage, its walls aside, then on with that tile planned.
+KEEP_WAIT_DAYS = 60
+function keep_stage_days(k)
+    return k.stage_tick and k.stage_of == k.stage and now_tick() >= k.stage_tick and (now_tick() - k.stage_tick) // 1200 or nil
+end
+
 local function save_keep(d)
+    if d and d.stage_of ~= d.stage then d.stage_of, d.stage_tick = d.stage, now_tick() end
     site_put(KEEP_KEY, d or {})
 end
 
@@ -564,6 +572,11 @@ function keep_status()
         out.blocks_needed = out.walls_left + roof + stair
     end
     out.elevation = ez(k.z)
+    if k.stage ~= 'done' then
+        out.stage_days = keep_stage_days(k)
+        out.untimed = out.stage_days == nil or nil
+        out.wait_over = k.stage ~= 'walls' and (out.stage_days or 0) >= KEEP_WAIT_DAYS or nil
+    end
     return out
 end
 
@@ -633,6 +646,8 @@ function place_keep(dry_run)
         end
     end
     local st = {}
+    if not dry_run and not k.stage_of and keep_data() then save_keep(k) end      -- (an older save's stage gets its start now)
+    local over = (keep_stage_days(k) or 0) >= KEEP_WAIT_DAYS
     if k.stage == 'clearing' then
         -- (0.104.0) a depot dug underground since the site was chosen
         -- ((0.105.23) a court away from the way in doesn't stand in the wagons' way)
@@ -694,7 +709,7 @@ function place_keep(dry_run)
     end
     if k.stage == 'stair' then
         st = keep_status() or {}
-        if (st.stair_planned or 0) > 0 then
+        if (st.stair_planned or 0) > 0 and not over then
             return {ok = false, rejected = true, waiting = true, stage = 'stair', roof_left = st.roof_planned,
                     error = 'the keep\'s stair to the roof is being built'}
         end
@@ -702,7 +717,7 @@ function place_keep(dry_run)
     end
     -- the roof is going up
     st = keep_status() or {}
-    if (st.roof_planned or 0) > 0 then
+    if (st.roof_planned or 0) > 0 and not over then
         return {ok = false, rejected = true, waiting = true, stage = 'roof', roof_left = st.roof_planned,
                 error = ('the keep\'s roof is going up: %d tile(s) to build'):format(st.roof_planned)}
     end

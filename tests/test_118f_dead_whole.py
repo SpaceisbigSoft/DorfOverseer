@@ -98,6 +98,8 @@ def _():
     assert env.report().own.outside == 0
     w.danger = None
     w.now += 56 * 1200
+    assert env.report().own.outside == 1, "(0.118y) only the one whose job still stands"
+    w.now += 280 * 1200
     assert env.report().own.outside == 0
 
 

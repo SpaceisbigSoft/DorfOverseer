@@ -681,7 +681,7 @@ function open_entrance(id, dry_run, cavern_ok, spot)
             return {ok = false, rejected = true, waiting = true,
                     error = 'the brief opening could not be kept in the save: not opened'}
         end
-        done = F.set_now(_ENV, e, false)
+        done = F.set_now(_ENV, judged.inner and F.inner_of(e) or e, false)      -- (0.118) the bridge stays up
     else
         done = set_entrance(e, false)
         if F and F.SWITCH.race ~= false then pcall(function() reqscript('ai-gate-race').opened(_ENV, e) end) end      -- (0.111)

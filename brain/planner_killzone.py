@@ -267,7 +267,7 @@ def _killzone_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
     # channel never dug, its traps never built) no longer holds the others: said
     now = abs_tick(s)
     limit = _c(cfg, "killzone_stage_days") * TICKS_PER_DAY
-    building = []
+    building, late = [], []
     # (0.106 caverns) E, 5 Dec: a zone in the cavern way's own tunnel (5 cages, a channel for a bridge of its
     # own): not gone on with, and it holds no other
     from planner_cavern_ways import own_way_entrance, switched
@@ -283,16 +283,19 @@ def _killzone_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
                          f"traps {_d(e.get('traps')).get('built', '?')} of {_d(e.get('traps')).get('planned', '?')} "
                          "built): it no longer holds the other zones")
             if br.get("stage") in ("channel", "ramp") and br.get("step_ready"):
-                building.append(e)
+                late.append(e)          # (0.118y) after the others': a bridge the game refuses held them all the same
             continue
         building.append(e)
-    for e in building:
-        br = _d(e.get("drawbridge"))
-        if br.get("stage") in ("channel", "ramp") and br.get("step_ready"):
-            proposals.append(Proposal("killzone", {"type": "build_killzone", "entrance_id": e["id"],
-                                                   "drawbridge": True},
-                                      f"the kill zone at x{e['x']} y{e['y']}: the channel is dug: the drawbridge "
-                                      "over it (its ramp left: no miner shut in the pit)", 5))
+
+    def go_on(rows_: list) -> None:
+        for e in rows_:
+            br = _d(e.get("drawbridge"))
+            if br.get("stage") in ("channel", "ramp") and br.get("step_ready"):
+                proposals.append(Proposal("killzone", {"type": "build_killzone", "entrance_id": e["id"],
+                                                       "drawbridge": True},
+                                          f"the kill zone at x{e['x']} y{e['y']}: the channel is dug: the drawbridge "
+                                          "over it (its ramp left: no miner shut in the pit)", 5))
+    go_on(building)
     if building:
         return
     wanted = [r for r in zone_reasons(s, memory, cfg, rows) if r[1].get("state") == "possible"]
@@ -302,6 +305,7 @@ def _killzone_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
         wanted = [r for r in wanted if r[1].get("kind") != "cavern"
                   or (_d(r[1].get("drawbridge")).get("possible") and not own_way_entrance(s, r[1]))]
     if not wanted:
+        go_on(late)
         for _, e, why in zone_reasons(s, memory, cfg, rows)[:1]:
             if e.get("state") == "none" and e.get("why"):
                 notes.append(f"no kill zone at the {e.get('kind')} entrance x{e['x']} y{e['y']} ({why[0]}): "

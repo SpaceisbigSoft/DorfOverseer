@@ -922,9 +922,9 @@ function power_step(opts)
             if link_pending(wk.lever_id) or dry then return wait('the lever is being linked to the power\'s gear') end
             if (wk.relinks or 0) >= 3 then return hold('the lever\'s link to the power\'s gear was lost 3 times: the AI retires it') end
             local r = link(wk.lever_id, wk.gate_id)
+            -- (0.118w) no mechanism free is no link lost; (0.118y) all else counts: a lever or gate toppled was asked for ever
+            if r.ok or not r.mechanisms_needed then wk.relinks = (wk.relinks or 0) + 1 save() end
             if not r.ok then return r end
-            wk.relinks = (wk.relinks or 0) + 1      -- (0.118w) only a link really asked for: no mechanism free is no link lost
-            save()
             return wait('the link was lost: asked for again')
         end
         if dry then return {ok = true, dry_run = true, stage = 'running'} end

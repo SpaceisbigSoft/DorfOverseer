@@ -643,6 +643,7 @@ class Reviver:
         self.damaged = damaged_folder
         self.damaged_said: set = set()
         self.late_load: str | None = None         # (r14 k1 fixes) the last load counted failed, game still up
+        self.late_hung = False                    # (0.118y) ... and it was still silent then: what comes up of itself is that load's
         self.loading: tuple[str, float] | None = None
         self.restore = restore_from_backup
         self.restored: list[str] = []
@@ -860,7 +861,7 @@ class Reviver:
             # exit: not a hung game (a healthy game was closed hourly)
             self.broken_why = str(e)[:160]
             return "broken"
-        m = re.search(r"SITE=(-?\d+)", out)
+        m = re.search(r"SITE=(\d+)", out)        # (0.118y: -1 is a map with no fort's site yet: read as another fort's, a good save was struck off)
         self.site = m.group(1) if m else None
         pm = re.search(r"DFPATH=(.*)$", out, re.M)
         self.df_path = pm.group(1).strip() if pm else None
@@ -905,7 +906,18 @@ class Reviver:
         import pin
         p = pin.current()
         site = getattr(self, "site", None)
-        if site in (None, "") or (p and str(site) != str(p.get("site"))):
+        if site in (None, ""):
+            if self.late_hung:
+                # (0.118y) hung past its time, then a world and no fort: nothing ended that (tick closes it after HUNG_S)
+                self.half_load = self.half_load or (self.late_load, self.clock())
+            return
+        if p and str(site) != str(p.get("site")):
+            if not self.late_hung:
+                return
+            # (0.118y) ... or another fort: closed as one that came up in time (tick), and that save not tried again
+            self.wrong_load, self.late_load = self.late_load, None
+            self._count_fail(self.wrong_load, "another site", full=True)
+            self.late_load = None
             return
         folder, self.late_load = self.late_load, None
         if self.load_fails.pop(folder, None):
@@ -933,6 +945,8 @@ class Reviver:
                 self._late_success()
             elif state == "down":
                 self.late_load = None
+            if state in ("down", "title"):
+                self.late_hung = False                # (what comes up from a title is the player's, or a load of its own)
             return
         folder, since = self.loading
         if state == "world":
@@ -984,6 +998,7 @@ class Reviver:
             # (r14 k1 fixes) only when silent from (about) the load's start:
             # a busy PC's timeouts later in the load are one failure
             silent_from = self.unknown_since if self.unknown_since is not None else now
+            self.late_hung = True
             if silent_from <= since + HUNG_LOAD_MARGIN_S:
                 self.loading = None
                 self._count_fail(folder, f"Dwarf Fortress gave no answer from the load's start through "
@@ -1242,7 +1257,7 @@ class Reviver:
                     if '"ok":true' in out.replace(" ", ""):
                         self.tries.load(folder, self._stamp(folder))
                         self.loading = (folder, now)
-                        self.late_load = None
+                        self.late_load, self.late_hung = None, False
                         self.log(f"{self._tag()}: the game sat at the title screen; loading the save '{folder}'.")
                     else:
                         self.tries.refused()     # (0.110 r3: a passing refusal wore out a good save)

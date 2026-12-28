@@ -726,6 +726,9 @@ local function fells()
     return type(rec) == 'table' and type(rec.list) == 'table' and rec.list or {}
 end
 
+-- (0.118) Where they stand, for the work leash (ai-leash): a cutter in its burrow could take none past it.
+function fell_spots() return fells() end
+
 function fell_look()
     FELL_TIMER.id = nil
     local list = fells()
@@ -741,6 +744,8 @@ function fell_look()
         elseif dd and okp and plant and pcall(dfhack.designations.unmarkPlant, plant) then
             F.note('tree_back', ('the tree at %d,%d,%d is not felled for now: an enemy is %d tiles from it'):format(r.x, r.y, r.z, dd),
                    {unit_id = r.unit})
+        elseif r.other and nobody_up(r) then
+            -- (0.118) not our mark: it stands, out of the book
         elseif F and F.SWITCH.perch ~= false and okp and plant and nobody_up(r) and pcall(dfhack.designations.unmarkPlant, plant) then
             F.note('tree_free', ('the tree at %d,%d,%d is left standing: nobody is up in it any more'):format(r.x, r.y, r.z), {unit_id = r.unit})
         else

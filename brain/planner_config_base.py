@@ -106,6 +106,8 @@ PART = {
     "dwarves_per_table": 3,
     "dining_short_share": 0.5,
     "dining_seat_share": 0.5,      # (0.105.51) a table in a public dining hall for every other dwarf (the bridge's table census)
+    "dining_short_min": 3,         # (0.118y) tables short of that before another hall is dug (upset citizens: at once)
+    "dining_first_tables": 10,     # (0.118y) the first hall's tables in a fort that grows: 44 tiles more than for four
     "lack_tables_min": 5,          # (0.105.51) citizens upset at eating without a table (28 days) that make the halls short...
     "lack_tables_seat_cap": 0.75,  # ...while their tables seat under this share of the fort
     "tavern_badly_per": 30, "temple_badly_per": 25,   # (0.104.137) a tavern / temple for every this many badly missing...

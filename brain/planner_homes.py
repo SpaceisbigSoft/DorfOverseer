@@ -128,7 +128,9 @@ def _homes_rules(s: dict, cfg: dict, traits: dict, proposals: list, notes: list)
     # more households without a bedroom than free ones they can walk to: dig
     # the difference ((0.105.48, A7) a free room nobody roomless reaches was
     # counted: 7 roomless, 12 cut-off rooms, only a note every cycle)
-    short = wanted - min(free, reach)
+    # (0.118y) a room whose bed is placed and not built yet is on its way: neither free nor to be dug again
+    coming = _int(h.get("free_waiting"))
+    short = wanted - min(free, reach) - coming
     open_kinds = {_d(p).get("kind") for p in _l(_d(s.get("projects")).get("open"))}
     # (0.106 homes) an open level blocks the next only while dug or short of beds, and
     # a dormitory (beds, no rooms) never (planner_comfort; B: 233 days for cabinets)
@@ -147,6 +149,7 @@ def _homes_rules(s: dict, cfg: dict, traits: dict, proposals: list, notes: list)
         proposals.append(Proposal("homes_dig", {"type": "start_project", "kind": "bedrooms", "rooms": rooms,
                                                 "room_size": room_size(traits)},
                                   f"{wanted} household(s) have no bedroom and {free} bedroom(s) are free"
+                                  + (f", {coming} more wait for their bed to be built" if coming else "")
                                   + (f" ({free - min(free, reach)} of them out of their reach)" if reach < free else "")
                                   + f" (the fort's other beds are the hospital's, the barracks' or outside a room): "
                                   f"dig {rooms} bedrooms", 4))

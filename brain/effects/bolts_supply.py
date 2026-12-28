@@ -24,6 +24,8 @@ def _sorted(before, now, action, result):
     n = _d(action).get("reserve")
     if a is None or not all(isinstance(a.get(k), int) for k in ("train_metal", "reserve_metal", "reserve")) or not isinstance(n, int):
         return None
+    if _d(action).get("keep") and isinstance(a.get("lent"), int) and a["lent"] > 0:      # (0.118y) a man's practice stack stays his: the fight's too
+        return a["train_metal"] == a["lent"] or a["reserve_metal"] + a["lent"] >= n
     return a["reserve"] == n and (a["train_metal"] == 0 or a["reserve_metal"] >= n)
 
 

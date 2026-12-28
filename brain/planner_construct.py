@@ -104,7 +104,9 @@ def keep_wanted(traits: dict, cfg: dict, memory=None) -> bool:
 def keep_open(s: dict) -> str | None:
     """The keep's stage while it builds (clearing to roof), else None."""
     k = _d(s.get("buildings")).get("keep")
-    if isinstance(k, dict) and k.get("stage") in KEEP_OPEN:
+    # (0.118y) as hall_open: 120 days at a stage, and it holds the hall and the garden court up no more
+    if isinstance(k, dict) and k.get("stage") in KEEP_OPEN and not (
+            isinstance(k.get("stage_days"), int) and k["stage_days"] >= 120):
         return k["stage"]
     return None
 

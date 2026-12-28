@@ -78,7 +78,7 @@ def _():
       env.link_pending = function() return false end
       env.link = function()
         W.asked = W.asked + 1
-        if W.none then return {ok = false, error = 'a link needs 2 free mechanisms (0 free)'} end
+        if W.none then return {ok = false, error = 'a link needs 2 free mechanisms (0 free)', mechanisms_needed = 2} end
         return {ok = true}
       end""", g.env, g.W)
     for _i in range(8):

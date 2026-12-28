@@ -30,7 +30,7 @@
 BEAT, LOOK = 50, 10            -- ticks between looks; once a leak is made
 FAILS = 20
 HOLD, LEAK_FROM = 600, 2     -- (0.118e) ticks the farm room's dose is held off for its leak; how deep it stands where the wall is opened
-MOAT_DAYS = 40                 -- the moat's scene lasts so long (brain/scenario_works.py)
+MOAT_DAYS = 60                 -- the moat's scene lasts so long (brain/scenario_works.py)
 TRIES, SECONDS = 24, 4         -- places tried on paper at most, and how long
 LEVEL_TRIES = 72               -- (0.118) of the stack with its power: at each level
 S = S or nil
@@ -442,7 +442,7 @@ local function safe_stone(W)
                                     ignite_point = h.ignite_point, heatdam_point = h.heatdam_point}) then return mi end
     end
 end
-local function lay_parts(W, shop)
+function lay_parts(W, shop)        -- (0.118y: ai-scenario-brook's too)
     local maker
     for _, u in ipairs(dfhack.units.getCitizens(true)) do if dfhack.units.isAdult(u) then maker = u break end end
     local stone = safe_stone(W)
@@ -752,7 +752,15 @@ function stage(a, dry, T)
     if not high or high < 1 or high > 4 or (high > 1 and kind ~= 'irrigation' and kind ~= 'pump' and not a.forge) then return reject('works: high 1-4, the farm room\'s pond alone') end
     local g = T.danger_about(false)
     if g then return reject('there is already a threat on the map (' .. T.plain_name(g) .. ')') end
-    if kind == 'moat' and df.global.cur_year_tick >= 302400 - MOAT_DAYS * 1200 then return reject('it is winter within ' .. MOAT_DAYS .. ' days: a pool outside would freeze') end
+    if kind == 'moat' and df.global.cur_year_tick >= 302400 - MOAT_DAYS * 1200 then
+        -- (0.118y) wait_days: till spring. More than a third of the year is refused, and a run alone gave up after three days of it
+        -- (no gate with room for its trench: spring changes nothing of that)
+        local sides, no = trench_sides()
+        if #sides == 0 then return reject('works: no gate of this fort has room for a moat\'s trench: ' .. no) end
+        local r = reject('it is winter within ' .. MOAT_DAYS .. ' days: a pool outside would freeze')
+        r.wait_days = (403200 - df.global.cur_year_tick + 1199) // 1200
+        return r
+    end
     local W = works()
     local id = kind == 'magma' and 'magma:' .. (a.shop or 'MagmaForge') or kind
     local old = W.load_state().works[id]

@@ -299,21 +299,31 @@ local function before_bridge(e, pos)
 end
 
 -- Ticks a tile, the fastest walk seen between two of this module's reads.
+-- (0.118) A slow one was never measured: 4 steps are asked between two looks 50 ticks apart, so a beast at 43 ticks a
+-- tile stayed "unseen" (100 tiles asked) from 97 tiles off to 57, and three soldiers stayed out (bench, 27 Dec).
+-- Its steps are now also counted from a second, older place, SLOW_FROM to SLOW_TO ticks back. One that runs is still seen by the
+-- short look first, and the fastest walk seen counts.
+SLOW_FROM, SLOW_TO = 200, 400
 local function note_speed(d, t)
     if d.id == nil or t == nil then return nil end
     local p = ST.seen[d.id]
     if p and t < p.t then p = nil end
-    if p and t - p.t >= 40 and t - p.t <= 400 then
-        local moved = math.max(math.abs(d.pos.x - p.x), math.abs(d.pos.y - p.y))
-        if moved >= 4 and moved <= 200 then
-            local tpt = (t - p.t) / moved
-            p.tpt = p.tpt and math.min(p.tpt, tpt) or tpt
-        end
+    local tpt, base = p and p.tpt or nil, p and (p.base or {x = p.x, y = p.y, t = p.t}) or nil
+    local function walked(q)
+        local moved = math.max(math.abs(d.pos.x - q.x), math.abs(d.pos.y - q.y))
+        if moved < 4 or moved > 200 then return false end
+        tpt = math.min(tpt or math.huge, (t - q.t) / moved)
+        return true
     end
-    if not p or t - p.t >= 40 then
-        ST.seen[d.id] = {x = d.pos.x, y = d.pos.y, z = d.pos.z, t = t, tpt = p and p.tpt or nil}
+    if p and t - p.t >= 40 and t - p.t <= 400 then walked(p) end
+    if base and t - base.t >= SLOW_FROM then
+        local seen = t - base.t <= SLOW_TO and walked(base)
+        if seen or t - base.t >= SLOW_TO then base = nil end
     end
-    return ST.seen[d.id].tpt
+    if not p or t - p.t >= 40 then p = {x = d.pos.x, y = d.pos.y, z = d.pos.z, t = t} end
+    p.tpt, p.base = tpt, base or {x = d.pos.x, y = d.pos.y, t = t}
+    ST.seen[d.id] = p
+    return tpt
 end
 
 -- Pure: how far a great danger must be. tpt: ticks a tile seen (nil: unseen);
@@ -391,6 +401,58 @@ function waiting_at(G, e)
     end)
     return ok and out or nil
 end
+
+-- (0.118) Those shut in between the hatch and the gatehouse's raised bridge. No danger gets to them there, yet they stood
+-- before the hatch for five days in two bench games of 26 Dec (the mayor, an armorer), "a great danger is 47 tiles off".
+-- For them the hatch alone opens, briefly, and the bridge stays up. -> their ids, or nil: no such pocket (its walk group is
+-- the open ground's, or a danger's own), a flier about (it has no roof), or it was tried within INNER_REST and nobody came.
+INNER_REST = 1200
+function pocketed(G, e, vis)
+    local t, last = now(), (ST.inner or {})[('%s,%s,%s'):format(tostring(e.x), tostring(e.y), tostring(e.z))]
+    if not t or last and t >= last and t - last < INNER_REST then return nil end
+    local up, open = 0, {}
+    for _, g in ipairs(e.outer or {}) do
+        local b = g.kind == 'bridge' and df.building.find(g.id)
+        if not b or not b.gate_flags.raised or b.gate_flags.raising or b.gate_flags.lowering then return nil end
+        up = up + 1
+        for x = b.x1 - 1, b.x2 + 1 do
+            for y = b.y1 - 1, b.y2 + 1 do
+                local p = {x = x, y = y, z = b.z}
+                if not (e.outs or {})[G.key(x, y, b.z)] then open[y * 100000 + x] = p end
+            end
+        end
+    end
+    if up == 0 then return nil end
+    local pocket, edges = {}, {}
+    for k in pairs(e.outs or {}) do
+        local x, y, z = G.unkey(k)
+        local w = wgroup({x = x, y = y, z = z})
+        if w ~= 0 then pocket[w] = true end
+    end
+    -- (the ground round the bridge is the pocket's on the near side and the open ground's before it: two groups at least)
+    for _, p in pairs(open) do
+        local w = wgroup(p)
+        if w ~= 0 and not pocket[w] then edges[w] = true end
+    end
+    if next(pocket) == nil or next(edges) == nil then return nil end
+    for _, d in ipairs(vis) do
+        local w = wgroup(d.pos)
+        if w == 0 or pocket[w] then return nil end
+        if flier(d.id) then
+            local dist = reach_distance(G, e, d.pos)
+            if not dist or dist <= (d.great and GREAT_MAX or G.WIDE or 60) then return nil end
+        end
+    end
+    local out = {}
+    for _, id in ipairs(waiting_at(G, e) or {}) do
+        local u = df.unit.find(id)
+        if u and pocket[wgroup(u.pos)] then table.insert(out, id) end
+    end
+    return #out > 0 and out or nil
+end
+
+-- The entrance without the gates in front of it: what is worked for them.
+function inner_of(e) return setmetatable({outer = {}}, {__index = e}) end
 
 -- The other way to read the dangers, for when the first has failed for
 -- UNREAD_LIMIT ticks: plain fields only, and every live creature that isn't
@@ -477,6 +539,13 @@ function judge(e, o)
     if not raw and nearest <= (G.IMMINENT or 12) then
         return refuse(('an enemy is %d tiles from this entrance'):format(nearest), {nearest = nearest})
     end
+    if vis and SWITCH.pulse and not o.long and (look.n > 0 or nearest <= (G.WIDE or 60)) then
+        local okp, who = pcall(pocketed, G, e, vis)
+        if okp and who then
+            return {ok = true, pulse = true, inner = true, who = who, nearest = nearest < math.huge and nearest or nil,
+                    great = look.nearest or nearest}
+        end
+    end
     if look.n > 0 and (o.long or not SWITCH.pulse) then return refuse('a great danger is in sight', {great = look.nearest}) end
     if look.n > 0 and look.short and look.short > 0 then
         return refuse(('a great danger is %d tiles from this entrance (opened with it %d or more tiles off%s)')
@@ -525,7 +594,8 @@ function wait_for(e, r, cavern_ok)
     local k = wait_key(e)
     local w = ST.wait[k] or {id = e.id, spot = k, since = t, tries = 0}
     ST.wait[k] = w
-    if not ST.in_waiter then w['until'] = t + WAIT_TIME end
+    -- (0.118: one the waiter makes itself, the entrance's first tile moved by a scan, had no end: `t > nil` stopped every gate's look)
+    if not ST.in_waiter or not w['until'] then w['until'] = t + WAIT_TIME end
     w.cavern_ok = cavern_ok == true
     w.why = tostring(r.error or ''):sub(1, 120)
     if r.unknown then w.unread_since = w.unread_since or t else w.unread_since = nil end
@@ -597,7 +667,7 @@ PULSE_KEY = 'ai-overseer/gates-pulse'
 function begin(e, j)
     local G = gates()
     if not G or ST.pulse then return false end
-    local P = {id = e.id, key = wait_key(e), start = now() or 0, who = j.who, great = j.great, lead = j.lead, phase = 'open', looks = 0,
+    local P = {id = e.id, key = wait_key(e), start = now() or 0, who = j.who, great = j.great, lead = j.lead, inner = j.inner, phase = 'open', looks = 0,
                pieces = {}}
     for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
         for _, g in ipairs(list) do
@@ -711,7 +781,7 @@ function resume()
 end
 
 -- Must the open gate be shut now? why, or nil. Dangers unread: yes.
-local function pulse_danger(G, e, lead)
+local function pulse_danger(G, e, lead, inner)
     local vis, why = read_dangers()
     if not vis then
         local raw = raw_nearest(G, e)
@@ -721,6 +791,10 @@ local function pulse_danger(G, e, lead)
         local okd, dd = pcall(G.distance_to, e, d.pos)
         if not okd or type(dd) ~= 'number' then return 'the distance to the gate could not be read' end
         if dd <= (G.IMMINENT or 12) then return ('an enemy %d tiles off'):format(dd) end
+    end
+    if inner then           -- (0.118) its bridge up: only what could come into the pocket counts
+        local okp, who = pcall(pocketed, G, e, vis)
+        return not (okp and who) and 'nobody is left before the hatch, or the bridge does not keep the danger off' or nil
     end
     local look, why2 = great_look(G, e, vis, lead)
     if not look then return why2 end
@@ -772,13 +846,13 @@ pulse_look = function()
     end
     if P.phase == 'open' then
         local out = still_outside(G, P.who)
-        local why = pulse_danger(G, e, P.lead)
+        local why = pulse_danger(G, e, P.lead, P.inner)
         if not why and out and #out == 0 then why = 'everyone is in' end
         if not why then
             local working = false
             for id in pairs(ST.split) do if entrance_holding(G, id) == e then working = true end end
             for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
-                for _, g in ipairs(list) do if g.kind == 'bridge' then working = true end end
+                for _, g in ipairs(list) do if g.kind == 'bridge' and not P.inner then working = true end end
             end
             if t - P.start >= (working and PULSE_TIME_SPLIT or PULSE_TIME) then why = 'the time is up' end
         end
@@ -809,12 +883,24 @@ pulse_look = function()
             local came = #P.who - #out
             count('came_in', came)
             if came == 0 then count('nobody_came') end
+            if P.inner then
+                count('inner')
+                if came == 0 then ST.inner = ST.inner or {}; ST.inner[P.key] = t end
+            end
             local text = ('the gate at %s opened %d ticks for %s with a great danger %s tiles off: %d came in, %d still outside; %s (%s)')
-                :format(P.key, P.open_ticks or 0, names_of(P.who), tostring(P.great or '?'), came, #out, 'shut again', P.why)
+                :format(P.key, P.open_ticks or 0, names_of(P.who), tostring(P.great or '?'), came, #out,
+                P.inner and 'only the hatch, its bridge stayed up; shut again' or 'shut again', P.why)
             log('pulse', text, {spot = P.key, came_in = came, still_out = #out})
             announce(text, came > 0)
             local w = ST.wait[P.key]
-            if #out > 0 then
+            -- (0.118) others called to this gate and on their way still: the first one in ended the wait and their call
+            local rest = {}
+            pcall(function()
+                local c = reqscript('ai-gate-call').CALLS[P.key]
+                for id in pairs(c and c.ids or {}) do table.insert(rest, id) end
+                rest = still_outside(G, rest) or rest
+            end)
+            if #out > 0 or #rest > 0 then
                 w = w or {id = e.id, spot = P.key, since = t, tries = 0, ['until'] = t + WAIT_TIME}
                 w.not_before = t + WAIT_AGAIN
                 ST.wait[P.key] = w
@@ -832,131 +918,7 @@ end
 -- (0.113) The split watch is in ai-gatewatch-split.lua.
 
 
----------------------------------------------------------------------------
--- A citizen who can't walk in from where they stand
----------------------------------------------------------------------------
-
-LEDGE_TILES = 60
-
-local function tile_of(G, x, y, z)
-    local ok, t = pcall(G.tile, x, y, z)
-    return ok and t or nil
-end
-
--- Why no way leads in from here: {kind = 'tree'|'water'|'air'|'ledge', tile,
--- up (levels above the ground under it, for a tree)}, or nil (ground like any other).
-function perch(G, pos, group)      -- (0.109.1) beside: the crown's tile they hold on to, from the air next to it
-    local t = tile_of(G, pos.x, pos.y, pos.z)
-    if not t then return nil end
-    local mat, shape = t.material, t.shape
-    local what = tostring(shape) .. ' ' .. tostring(mat)
-    if mat == 'TREE' or shape == 'BRANCH' or shape == 'TRUNK_BRANCH' or shape == 'TWIG' then
-        local up = 0
-        for dz = 1, 15 do
-            local d = tile_of(G, pos.x, pos.y, pos.z - dz)
-            if not d then break end
-            up = dz
-            if d.material ~= 'TREE' and d.shape ~= 'EMPTY' and d.shape ~= 'NONE' then break end
-        end
-        return {kind = 'tree', tile = what, up = up}
-    end
-    if group == 0 and (shape == 'EMPTY' or shape == 'RAMP_TOP') then
-        for dx = -1, 1 do
-            for dy = -1, 1 do
-                local n = tile_of(G, pos.x + dx, pos.y + dy, pos.z)
-                if n and n.material == 'TREE' then
-                    local up = 1
-                    for dz = 1, 15 do
-                        up = dz
-                        local d = tile_of(G, pos.x, pos.y, pos.z - dz)
-                        if not d or (d.material ~= 'TREE' and d.shape ~= 'EMPTY' and d.shape ~= 'RAMP_TOP' and d.shape ~= 'NONE') then break end
-                    end
-                    return {kind = 'tree', tile = what, up = up, beside = {x = pos.x + dx, y = pos.y + dy, z = pos.z}}
-                end
-            end
-        end
-    end
-    if (t.depth or 0) >= 4 then return {kind = 'water', tile = what} end
-    if group == 0 then return {kind = 'air', tile = what} end
-    -- a small patch of its own walk group: a ledge, a roof, a pit
-    local seen, queue, n = {}, {{pos.x, pos.y, pos.z}}, 0
-    seen[G.key(pos.x, pos.y, pos.z)] = true
-    local head = 1
-    while queue[head] do
-        local x, y, z = table.unpack(queue[head])
-        head, n = head + 1, n + 1
-        if n > LEDGE_TILES then return nil end
-        for dz = -1, 1 do
-            for dx = -1, 1 do
-                for dy = -1, 1 do
-                    local k = G.key(x + dx, y + dy, z + dz)
-                    if not seen[k] and wgroup({x = x + dx, y = y + dy, z = z + dz}) == group then
-                        seen[k] = true
-                        table.insert(queue, {x + dx, y + dy, z + dz})
-                    end
-                end
-            end
-        end
-    end
-    return {kind = 'ledge', tile = what, tiles = n}
-end
-
--- (0.114) Is he up a tree and cut off there now, by the game's own look, with no enemy near? {G, id, u, p (perch),
--- stuck}, or nil and the refusal. Felling and the stair (ai-tree-stair) both ask it.
-function tree_case(a, what)
-    local G = gates()
-    local id = math.tointeger(tonumber(a.unit_id))
-    local function no(r) r.ok, r.rejected = false, true return nil, r end
-    if not id then return no{error = what .. ' needs unit_id'} end
-    if not G then return no{error = 'no gates module'} end
-    local oku, u = pcall(df.unit.find, id)
-    local okc, citizen = pcall(function() return dfhack.units.isCitizen(u) end)
-    if not oku or not u or not okc or not citizen then return no{error = 'no such citizen'} end
-    local p = perch(G, u.pos, wgroup(u.pos))
-    if not p or p.kind ~= 'tree' then
-        return no{not_in_tree = true, error = 'they are not up a tree now'}
-    end
-    -- still cut off now, by the game's own look (on a branch with a way down they walk)
-    local oks, st = pcall(G.stranded_citizens)
-    local cut_off, stuck = false, 0
-    for _, r in ipairs(oks and type(st) == 'table' and st.list or {}) do
-        if r.id == id and r.cause == 'no_path' and r.perch and r.perch.kind == 'tree' then cut_off, stuck = true, tonumber(r.out_ticks) or 0 end
-    end
-    if not cut_off then
-        return no{waiting = true, error = 'that they are cut off up there could not be confirmed'}
-    end
-    local vis, why = read_dangers()
-    if not vis then return no{waiting = true, error = why .. ': nothing is done at the tree now'} end
-    local dd = G.fell_danger(vis, u.pos, stuck)
-    if dd then return no{waiting = true, error = ('an enemy is %d tiles from the tree'):format(dd)} end
-    return {G = G, id = id, u = u, p = p, stuck = stuck}
-end
-
--- The tree under a citizen marked for felling (a woodcutter outside must do
--- it, and the dwarf in it falls with it: only for one out for days, no enemy near).
-function fell_tree(a)
-    local c, refused = tree_case(a, 'gates_fell_tree')
-    if not c then return refused end
-    local G, id, u, p, stuck = c.G, c.id, c.u, c.p, c.stuck
-    local hold = p.beside or u.pos
-    local okp, plant = pcall(dfhack.maps.getPlantAtTile, hold.x, hold.y, hold.z)
-    if not okp or not plant then return {ok = false, rejected = true, error = 'the tree could not be found'} end
-    local at = {x = plant.pos.x, y = plant.pos.y, z = plant.pos.z}
-    local okm, marked = pcall(dfhack.designations.isPlantMarked, plant)
-    if okm and marked then return {ok = true, already = true, tree = at, up = p.up} end
-    local okk, can = pcall(dfhack.designations.canMarkPlant, plant)
-    if okk and can == false then return {ok = false, rejected = true, tree = at, error = 'that tree cannot be marked for felling'} end
-    if a.dry_run == true then return {ok = true, dry_run = true, tree = at, up = p.up} end
-    if not G.fell_book({x = at.x, y = at.y, z = at.z, unit = id, tick = now(), stuck = stuck}) then
-        return {ok = false, rejected = true, waiting = true, error = 'the mark could not be kept in the save: not made'}
-    end
-    local okf, done = pcall(dfhack.designations.markPlant, plant)
-    pcall(G.fell_watch)
-    if not okf or done == false then return {ok = false, error = 'the game would not mark the tree', tree = at} end
-    count('trees')
-    log('tree', ('the tree at %d,%d,%d is marked for felling: %s is up in it'):format(at.x, at.y, at.z, names_of({id})), {unit_id = id})
-    return {ok = true, tree = at, up = p.up}
-end
+-- (0.118) A citizen who can't walk in from where they stand (perch, tree_case, fell_tree): in ai-gatewatch-split.lua too.
 
 ---------------------------------------------------------------------------
 
@@ -1011,7 +973,7 @@ if dfhack and dfhack.onStateChange then
 end
 
 -- (0.113) this file's locals ai-gatewatch-split uses, handed on: all functions, tables and fixed values, set once
-GATEWATCH_PART_LOCALS = {gates = gates, now = now, halted = halted, count = count, log = log, announce = announce, timer = timer, entrance_holding = entrance_holding, wait_look = wait_look, pulse_look = pulse_look, keep_split = keep_split, pulse_danger = pulse_danger}
+GATEWATCH_PART_LOCALS = {gates = gates, now = now, halted = halted, count = count, log = log, announce = announce, timer = timer, entrance_holding = entrance_holding, wait_look = wait_look, pulse_look = pulse_look, keep_split = keep_split, pulse_danger = pulse_danger, wgroup = wgroup, names_of = names_of}
 -- (0.113) run here in this file's own environment (not named ai-feat-...: it is no feature)
 do
     local name = 'ai-gatewatch-split'

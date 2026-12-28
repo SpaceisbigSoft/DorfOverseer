@@ -220,7 +220,7 @@ local function tunnel_to_water(c, z, maxlen, pause, G)
         if code(x, y, z) & B.SOLID ~= 0 then
             -- beside still water: this is the plug
             for _, d in ipairs(DIR4) do
-                if code(x + d[1], y + d[2], z) & B.STILL ~= 0 then
+                if code(x + d[1], y + d[2], z) & B.STILL ~= 0 and code(x, y, z) & B.HARD == 0 then
                     local way = way_out_of(prev, x, y, z, in_room, G)
                     if way then return {path = way, water = {x = x + d[1], y = y + d[2]}} end
                 end
@@ -376,7 +376,7 @@ local function tunnel_to_goal(c, z, maxlen, goal, late, need_cap, G)
         local x, y, n = e.x, e.y, e.n
         if G.is(x, y, z, B.SOLID) then
             for _, d in ipairs(DIR4) do
-                if G.is(x + d[1], y + d[2], z, wanted) then
+                if G.is(x + d[1], y + d[2], z, wanted) and not G.is(x, y, z, B.HARD) then
                     local way = way_out_of(prev, x, y, z, in_room, G)
                     if way then return {path = way, water = {x = x + d[1], y = y + d[2]}} end
                 end
@@ -509,12 +509,17 @@ function tunnel_stretch_ok(t)
 end
 
 function cistern_far_len(maxlen)
+    -- (0.118w) a puddle or salt water, which the plan refuses anyway, is no water near enough; (0.118y) nor open water under
+    -- CISTERN_MIN_SURFACE_WATER while small pools are not asked for (three new forts of seven had only an 85-tile pool)
+    local function enough(b, open)
+        local n, least = tonumber(b.tiles), open and not CISTERN_POOL and CISTERN_MIN_SURFACE_WATER or CISTERN_MIN_WATER
+        return n == nil or n >= least
+    end
     local okw, w = pcall(function() return reqscript('ai-water').last() end)
     if not okw or type(w) ~= 'table' or type(w.waters) ~= 'table' then return nil end
     for _, b in ipairs(type(w.bodies) == 'table' and w.bodies or {}) do
-        -- (0.118w) a puddle or salt water, which the plan refuses anyway, is no water near enough
         if b.kind ~= 'river' and b.kind ~= 'cavern' and type(b.nearest) == 'table'
-                and (tonumber(b.tiles) or CISTERN_MIN_WATER) >= CISTERN_MIN_WATER and (tonumber(b.salt_share) or 0) < 100
+                and enough(b, b.kind == 'surface') and (tonumber(b.salt_share) or 0) < 100
                 and (tonumber(b.nearest.d) or math.huge) <= maxlen + CISTERN_HALF + 2 then return nil end
     end
     local m = type(w.map) == 'table' and math.tointeger(tonumber(w.map.w)) or 192
@@ -523,7 +528,8 @@ function cistern_far_len(maxlen)
     if not cap or cap < 0 then cap = m end
     local best
     for _, b in ipairs(w.waters) do
-        if type(b) == 'table' and b.flow == 'stagnant' and (tonumber(b.salt_share) or 0) == 0 and type(b.nearest) == 'table' then
+        if type(b) == 'table' and b.flow == 'stagnant' and (tonumber(b.salt_share) or 0) == 0 and type(b.nearest) == 'table'
+                and enough(b, not b.underground) then
             local cost = tonumber(b.reach) or tonumber(b.d)
             if cost and cost > maxlen and cost <= cap and (not best or cost < best) then best = cost end
         end
@@ -918,6 +924,8 @@ function cistern_plan_valid(p)
             return false, ('the tunnel\'s rock is no longer solid at x%d y%d'):format(q.x, q.y)
         end
     end
+    local k = p.tunnel_path[#p.tunnel_path]
+    if PLUG_UNDUG[(tile_info(k.x, k.y, zi) or {}).material] then return false, 'its plug is a tree\'s root' end      -- (0.118y)
     -- (a shaft's water stands higher and presses on it; a level one's roof may be open: the search and cistern_sealed say the same)
     if type(p.shaft) == 'table' and not (tunnel_closed(p.tunnel_path, zi) and capped(tile_info(p.shaft.x, p.shaft.y, zi + 1))) then return false, 'the tunnel is no longer capped' end
     -- (0.117) and the rock round both, as the search asks: it reads a tile once a day, and a survey's plan is older still.
@@ -945,6 +953,11 @@ function cistern_plan_valid(p)
         local safe, unsafe = water_body_safe(p.water.x, p.water.y, zi)
         if not safe then return false, unsafe end
     end
+    if CISTERN_GATE_HOLDS and type(p.floodgate) == 'table' then      -- (0.118y) a survey's plan of before
+        local spot, other = cistern_gate_spot(p)
+        if not spot then return false, 'the water would go round its floodgate' end
+        if other then p.floodgate = {x = spot.x, y = spot.y} end
+    end
     local l = type(p.lever) == 'table' and tile_info(p.lever.x, p.lever.y, p.lever.z) or nil
     if not (l and l.shape == 'FLOOR' and not l.building) or building_at(p.lever.x, p.lever.y, p.lever.z) then
         p.lever = cistern_lever_spot(p.well.x, p.well.y, p.well.z)
@@ -953,130 +966,8 @@ function cistern_plan_valid(p)
     return true
 end
 
--- (0.104.145) Is the cistern still closed where the water goes? The room's
--- ring (rock but the well's stair and the corner or tunnel), rock under the
--- room, a floor or wall over it but the well; the tunnel and shaft rock all
--- round. Returns ok, where (in words) when not.
--- (0.104.168) and, when not, every open spot found: {x, y, z, fix = 'wall' |
--- 'floor' | nil (nothing the AI can build there), words}, so the AI can close
--- them itself (cistern_close_gaps); `where` is still the first.
--- (r2h1) The water works' outlets from this cistern: the muddied farm
--- level fed from a river-fed cistern (ai-waterworks plan_irrigation, its plan
--- `cistern_fed`) cuts its plug through the room's wall, its own floodgate in
--- its tunnel (that tunnel checked by the water works). Its plug and tunnel
--- are no gap in the cistern's wall: {["x,y,z"] = true}.
-function cistern_outlets(p)
-    local out = {}
-    pcall(function()
-        local st = reqscript('ai-waterworks').load_state()
-        local wk = type(st) == 'table' and type(st.works) == 'table' and st.works.irrigation or nil
-        local q = type(wk) == 'table' and wk.plan or nil
-        if type(q) ~= 'table' or type(q.cistern_fed) ~= 'table' or wk.stage == 'retired' then return end
-        local f = q.cistern_fed
-        if f.x1 ~= p.cistern.x1 or f.y1 ~= p.cistern.y1 or f.z ~= p.cistern.z then return end
-        for _, list in ipairs({{q.plug or {}}, q.upstream or {}, {q.gate or {}}}) do
-            for _, c in ipairs(list) do
-                if c.x and c.y and c.z then out[c.x .. ',' .. c.y .. ',' .. c.z] = true end
-            end
-        end
-    end)
-    return out
-end
-
-function cistern_sealed(p, stage)
-    local d_stage_hole = stage == 'hole' or stage == 'well' or stage == 'done'
-    local c, z = p.cistern, p.cistern.z
-    local zi = p.intake_z or z
-    local open_ = cistern_outlets(p)
-    local function mark(x, y, zz) open_[x .. ',' .. y .. ',' .. zz] = true end
-    for yy = c.y1, c.y2 do for xx = c.x1, c.x2 do mark(xx, yy, z) end end
-    for _, t in ipairs(p.tunnel_path or {}) do mark(t.x, t.y, zi) end
-    if p.shaft then
-        for zz = z, zi do mark(p.shaft.x, p.shaft.y, zz) end
-    end
-    local function closed(x, y, zz)
-        if open_[x .. ',' .. y .. ',' .. zz] then return true end
-        local t = tile_info(x, y, zz)
-        -- (review) any wall holds water, a built one too (the player's repair)
-        return (t ~= nil and t.shape == 'WALL' and not t.liquid)
-            or (t and t.liquid and zz == zi and x == p.water.x and y == p.water.y)
-    end
-    local function where(x, y, zz) return ('x%d y%d elevation %d'):format(x, y, ez(zz)) end
-    -- (0.104.168) every gap collected (each tile once), not just the first
-    local gaps, seen_gap = {}, {}
-    local function gap(fix, words, x, y, zz)
-        local k = x .. ',' .. y .. ',' .. zz
-        if seen_gap[k] then return end
-        seen_gap[k] = true
-        table.insert(gaps, {x = x, y = y, z = zz, fix = fix, words = words .. where(x, y, zz)})
-    end
-    -- the room: its ring and what lies under and over it
-    for yy = c.y1 - 1, c.y2 + 1 do
-        for xx = c.x1 - 1, c.x2 + 1 do
-            local inside = xx >= c.x1 and xx <= c.x2 and yy >= c.y1 and yy <= c.y2
-            if not inside and not closed(xx, yy, z) then gap('wall', 'the cistern\'s wall is open at ', xx, yy, z) end
-            if inside then
-                local here = tile_info(xx, yy, z)
-                if here and (here.shape == 'EMPTY' or here.shape == 'RAMP_TOP' or here.shape == 'STAIR_DOWN'
-                        or here.shape == 'STAIR_UPDOWN' or here.shape == 'RAMP')
-                        and not (xx == p.well.x and yy == p.well.y and d_stage_hole) then
-                    gap('floor', 'the cistern\'s floor is open at ', xx, yy, z)
-                end
-                if not (xx == p.well.x and yy == p.well.y) and not capped(tile_info(xx, yy, z + 1)) then
-                    gap('floor', 'the cistern\'s roof is open at ', xx, yy, z + 1)
-                end
-            end
-        end
-    end
-    -- the tunnel (under pressure): rock all round, over and under; the plug's water side excepted
-    local path = p.tunnel_path or {}
-    for i = 1, #path - 1 do
-        local q = path[i]
-        for _, e in ipairs(DIR8) do
-            local nx, ny = q.x + e[1], q.y + e[2]
-            local zz = zi
-            local inroom = zi == z and nx >= c.x1 and nx <= c.x2 and ny >= c.y1 and ny <= c.y2
-            if not inroom and not closed(nx, ny, zz) then
-                -- (water beside the plug's neighbours is the source itself)
-                local t = tile_info(nx, ny, zz)
-                if not (t and t.liquid and math.abs(nx - p.plug.x) <= 1 and math.abs(ny - p.plug.y) <= 1) then
-                    gap('wall', 'the cistern\'s tunnel is open at ', nx, ny, zz)
-                end
-            end
-        end
-        if p.shaft and not capped(tile_info(q.x, q.y, zi + 1)) then
-            gap('floor', 'the tunnel\'s roof is open at ', q.x, q.y, zi + 1)
-        end
-    end
-    -- the tunnel's own tiles: dug floors (a channel or a stair would let it down)
-    for i = 1, #path - 1 do
-        local q = tile_info(path[i].x, path[i].y, zi)
-        if q and (q.shape == 'EMPTY' or q.shape == 'RAMP_TOP' or q.shape == 'STAIR_DOWN' or q.shape == 'STAIR_UPDOWN') then
-            gap('floor', 'the cistern\'s tunnel floor is open at ', path[i].x, path[i].y, zi)
-        end
-    end
-    -- the shaft: rock all round on every level, the corner diagonal at the bottom
-    if p.shaft then
-        local foot = tile_info(p.shaft.x, p.shaft.y, z)
-        if foot and foot.shape ~= 'STAIR_UP' and foot.shape ~= 'WALL' then
-            gap(nil, 'the shaft\'s foot is open below at ', p.shaft.x, p.shaft.y, z)
-        end
-        for zz = z, zi do
-            for _, e in ipairs(DIR8) do
-                local nx, ny = p.shaft.x + e[1], p.shaft.y + e[2]
-                local ok_ = closed(nx, ny, zz) or (zz == z and p.corner and nx == p.corner.x and ny == p.corner.y)
-                if not ok_ then gap('wall', 'the cistern\'s shaft is open at ', nx, ny, zz) end
-            end
-        end
-        if not capped(tile_info(p.shaft.x, p.shaft.y, zi + 1)) then
-            gap('floor', 'the shaft\'s top is open at ', p.shaft.x, p.shaft.y, zi + 1)
-        end
-    end
-    if #gaps > 0 then return false, gaps[1].words, gaps end
-    return true
-end
-
+-- (0.118y) cistern_outlets and cistern_sealed: in ai-builder-cistern-ground.lua.
 -- (r8) The file goes on in ai-builder-cistern-status.lua (the saved cistern, its status,
 -- its levers, retiring it, closing its gaps) and ai-builder-cistern-step.lua (one step a
 -- call), loaded right after this one. The top-level locals they use, handed on:
-CISTERN_PART_LOCALS = {DIR8 = DIR8, still_water = still_water, river_water = river_water}
+CISTERN_PART_LOCALS = {DIR8 = DIR8, capped = capped, still_water = still_water, river_water = river_water}

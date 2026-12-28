@@ -34,7 +34,7 @@ def stock_lots(cfg: dict, wood: int, end: int) -> int | None:
     return max(0, wood - end) if _d(cfg).get("gear_bolts_stock_on") is True else None
 
 
-def link(used: float, days: float, thin_pct: float, points: float | None, rest_pct: float = 0) -> str | None:
+def link(used: float, days: float, thin_pct: float, points: float | None, rest_pct: float = 0, has_pct: float | None = None) -> str | None:
     """The first link that is short: `used` bolts a man in `days`; None: enough shot and learned, or too short a look."""
     if days < 14:
         return None
@@ -43,7 +43,8 @@ def link(used: float, days: float, thin_pct: float, points: float | None, rest_p
     if used >= USED * days / 84:
         return None
     # (0.118n2) most of the season off duty: about 1 point a man a day then, 5 to 7 on training (B, 27 Dec, 3 days read)
-    return "supply" if thin_pct >= 40 else "leave" if rest_pct >= 50 else "shooting"
+    # (0.118y) "quiver": the bolts lie there and most men carry only the fight's (planner_bow_range)
+    return "supply" if thin_pct >= 40 else "leave" if rest_pct >= 50 else "quiver" if has_pct is not None and has_pct < 40 else "shooting"
 
 
 def season_words(r: dict, days: float) -> dict:
@@ -60,6 +61,9 @@ def season_words(r: dict, days: float) -> dict:
            "points_a_bolt": round(points / used, 1) if points is not None and used >= 1 else None,
            "levels_due": round(used * POINTS_A_BOLT / level_cost(r["bow0"]), 2) if r.get("bow0") is not None else None,
            "link": link(used, days, thin, points, rest)}
+    if r.get("seen") and r.get("has") is not None:
+        has = r["has"] / r["seen"]
+        out.update(with_practice=round(has, 1), link=link(used, days, thin, points, rest, 100 * has / n))
     if r.get("seen"):
         out["at_target"] = round(r.get("at", 0) / r["seen"], 1)      # men in DF's ranged practice at one look
     return out

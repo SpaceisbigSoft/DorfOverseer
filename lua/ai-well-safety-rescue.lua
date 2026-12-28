@@ -175,6 +175,26 @@ local function well_over(data, x, y, z, pid)
     return best
 end
 
+-- (0.118y) Is the stair on the books still being dug: a step in rock, designated or under a digger's hands?
+RESCUE_DIG_DAYS = 28
+local function still_digging(p)
+    local r = p.rescue
+    local age = now_tick() - r.tick
+    if age < 3 * DAY then return true end
+    if age >= RESCUE_DIG_DAYS * DAY or type(r.cells) ~= 'table' then return false end
+    local B = builder()
+    local okj, jobs = pcall(function() return B.job_tiles() end)
+    local steps = {table.unpack(r.cells)}
+    if type(r.plug) == 'table' then steps[#steps + 1] = r.plug end
+    for _, c in ipairs(steps) do
+        local t = B.tile_info(c.x, c.y, c.z)
+        if t and t.shape == 'WALL' and (t.designated or okj and type(jobs) == 'table' and jobs[c.x .. ',' .. c.y .. ',' .. c.z]) then
+            return true
+        end
+    end
+    return false
+end
+
 function rescue(x, y, z, pid, dry_run)
     x, y, z = math.tointeger(tonumber(x)), math.tointeger(tonumber(y)), math.tointeger(tonumber(z))
     if not (x and y and z) then return refuse('well_rescue needs x, y, z (where the stranded stand)') end
@@ -248,7 +268,7 @@ function rescue(x, y, z, pid, dry_run)
     local unwalled = feet('open_for', p, target, dry_run)   -- (0.106 caverns) a wall of ours shuts them out
     if unwalled then return unwalled end
     -- 2. a stair dug out to them
-    if type(p.rescue) == 'table' and p.rescue.tick and now_tick() - p.rescue.tick < 3 * DAY then
+    if type(p.rescue) == 'table' and p.rescue.tick and still_digging(p) then
         return refuse(('a stair out is already being dug for them (cavern well %d)'):format(p.id), {digging = true})
     end
     local plan, why = rescue_plan(p, target)

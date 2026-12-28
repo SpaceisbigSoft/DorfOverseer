@@ -40,6 +40,11 @@ def fort_short(s: dict, memory, cfg: dict) -> str:
             short = ["no drink in the shelter"]
         if short:
             return f"the shelter runs short ({'; '.join(short)[:80]})"
+    return fort_dry(s, cfg)
+
+
+def fort_dry(s: dict, cfg: dict) -> str:
+    """The fort itself, not its shelter: no drink and no water, or no food at all ("" if not, or not read)."""
     st = s.get("stocks")
     if not on(cfg) or not isinstance(st, dict) or {"stocks", "buildings"} & set(_d(s.get("_errors"))):
         return ""
@@ -98,13 +103,16 @@ def gate_goes(s: dict, memory, cfg: dict, able: list, targets: list, threats: di
             set(_l(p.action.get("kill"))) & set(targets) for p in proposals if isinstance(p.action, dict)):
         return
     from planner_core import Proposal
-    from planner_holdfast import _fit, _hf, _inside_ids, _players, _ratio, _rest_of_army
+    from planner_holdfast import _fit, _inside_ids, _players, _ratio, _rest_of_army
     from planner_matchup import all_out
     from planner_squad_owner import owners
     rows = [threats[i] for i in targets if i in threats]
     qs = [q for q in able if q.get("guarding") and q.get("ai_orders") and not _players(q)
           and _d(owners(memory).get(str(q.get("id")))).get("what") != "post"]
-    if not qs or not rows or any(t.get("great_danger") for t in rows):
+    from planner_matchup import siege_army_off
+    # (0.118y) a great danger's own verdict, but not while the army it leads keeps every squad at the gate: nobody was
+    # asked again, not when they had died down, nor when the fort had no drink
+    if not qs or not rows or any(t.get("great_danger") for t in rows) and not siege_army_off(memory):
         return
     # (review) with those already out on them, as _many_matchup counts them: three of four sent, the fourth's own
     # odds turned the mark off again (days_count), and it stayed at the gate while they fought
@@ -114,7 +122,7 @@ def gate_goes(s: dict, memory, cfg: dict, able: list, targets: list, threats: di
     r = _ratio(rows, out + _fit(rows, qs), memory)
     why = all_out(s, memory, cfg, r, targets)
     from planner_parley import _conf
-    if not why and _d(_d(_hf(memory).get("siege")).get("army")).get("on") is False and r >= _conf(cfg, "parley_go_ratio"):
+    if not why and siege_army_off(memory) and r >= _conf(cfg, "parley_go_ratio"):
         why = f"the army is down to {len(rows)}: {r:.1f}x"
     for q in qs if why else ():
         proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": targets[:50]},

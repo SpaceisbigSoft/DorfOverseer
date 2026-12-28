@@ -485,6 +485,21 @@ local function stack_units(ids)
     return n
 end
 
+-- (0.118y) {bolt stack id = the man's place} of what the squad's men carry in their quivers
+local function in_quivers(sq)
+    local out = {}
+    for p, pos in ipairs(sq.positions) do
+        local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
+        local u = hf and df.unit.find(hf.unit_id)
+        for _, inv in ipairs(u and u.inventory or {}) do
+            if inv.item:getType() == df.item_type.QUIVER then
+                for _, it in ipairs(dfhack.items.getContainedItems(inv.item)) do out[it.id] = p end
+            end
+        end
+    end
+    return out
+end
+
 -- A crossbow squad's bolts: its ammunition entries, the bolts wanted and
 -- those DF has assigned. nil for a squad that doesn't shoot.
 -- (r2h4) `units`: the bolts on the entries' assigned lists (`assigned` counts
@@ -524,6 +539,18 @@ function squad_ammo(sq)
         out.items = #sq.ammo.ammo_items
     end)
     if whole and kinds then out.train_metal, out.reserve_metal = kinds.train, kinds.reserve end
+    -- (0.118y) the metal bolts among the range's that a man carries: he may shoot with them in a fight too
+    local okq, lent = pcall(function()
+        local held, n = in_quivers(sq), 0
+        for _, a in ipairs(sq.ammo.ammunition) do
+            for _, id in ipairs(a.flags.use_training and a.assigned or {}) do
+                local it = held[id] and df.item.find(id)
+                if it and metal_token(it) then n = n + (it:getStackSize() or 1) end
+            end
+        end
+        return n
+    end)
+    if okq and out.train_metal then out.lent = lent end
     return out
 end
 
@@ -801,7 +828,12 @@ end
 -- reserve to its half). B, 25 Dec: DF filled the range's entry alone, and 27 lots of iron were shot there in 127 days
 -- while the reserve stood at 283-320 of 400. Both lists written anew in id order: DF searches them by halves
 -- (df-structures: 'binary'), and split_bolts had written them the other way round.
-function sort_bolts(squad_id, reserve, dry_run)
+-- (0.118y) A man whose quiver holds the fight's bolts alone fetches none to practise with and never stands at the target (B, 27 Dec: the
+-- first sort took 8 of 10 men's practice stacks; 0 points in 83 days with 270 bolts on the range's list; in the scene `archers` 1.5 points
+-- a man a day, and 20.4 once the stacks they carried counted as the range's). `keep`: a stack of the range's that a man carries
+-- stays his; `lend`: a man who carries only the fight's has one of them for the range (soft before metal). Metal so carried counts as the
+-- reserve's (squad_ammo's `lent`): the range's entry is for a fight too.
+function sort_bolts(squad_id, reserve, dry_run, keep, lend)
     local sq = M.fort_squad(squad_id)
     if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
     if not squad_ammo(sq) then return {ok = false, rejected = true, error = 'the squad has no crossbows'} end
@@ -814,6 +846,12 @@ function sort_bolts(squad_id, reserve, dry_run)
     end
     if not res or not src then return {ok = false, rejected = true, error = 'the squad keeps no combat-only reserve yet'} end
     local all = (res.amount or 0) + (src.amount or 0)
+    local held = {}
+    if keep or lend then
+        local okq, h = pcall(in_quivers, sq)
+        if not okq then return {ok = false, error = 'the quivers are unread: ' .. tostring(h):sub(1, 120)} end
+        held = h
+    end
     if reserve < 1 or reserve >= all then return {ok = false, rejected = true, error = 'the reserve must be under the ' .. all .. ' bolts it asks for'} end
     local rows, seen, err = {}, {}, nil
     local lists = {reserve = {}, range = {}}
@@ -832,6 +870,21 @@ function sort_bolts(squad_id, reserve, dry_run)
         end
     end
     if err then return {ok = false, error = 'the bolts\' material is unread: ' .. err:sub(1, 120)} end
+    local his, given, lent = {}, 0, 0             -- {place = a practice stack he carries}
+    for _, r in ipairs(rows) do
+        if held[r.id] and r.was == 'range' then r.his, his[held[r.id]] = true, r end
+    end
+    if lend then
+        local best = {}
+        for _, r in ipairs(rows) do
+            local p = held[r.id]
+            local b = p and best[p]
+            if p and not his[p] and (not b or (r.metal and 1 or 0) < (b.metal and 1 or 0)
+                                     or r.metal == b.metal and r.n < b.n) then best[p] = r end
+        end
+        for _, r in pairs(best) do r.his, given = true, given + 1 end
+    end
+    for _, r in ipairs(rows) do if r.his and r.metal then lent = lent + r.n end end
     local rank = function(r) return r.metal and 0 or r.was == 'reserve' and 1 or 2 end
     table.sort(rows, function(a, b)
         local ra, rb = rank(a), rank(b)
@@ -839,10 +892,10 @@ function sort_bolts(squad_id, reserve, dry_run)
         if a.n ~= b.n then return a.n > b.n end
         return a.id < b.id
     end)
-    local kept, moved, metal_left = 0, 0, 0
+    local kept, moved, metal_left = lent, 0, 0
     for _, r in ipairs(rows) do
-        local to = kept < (rank(r) == 2 and reserve / 2 or reserve) and 'reserve' or 'range'
-        if to == 'reserve' then kept = kept + r.n elseif r.metal then metal_left = metal_left + r.n end
+        local to = not r.his and kept < (rank(r) == 2 and reserve / 2 or reserve) and 'reserve' or 'range'
+        if to == 'reserve' then kept = kept + r.n elseif r.metal and not r.his then metal_left = metal_left + r.n end
         if to ~= r.was then moved = moved + r.n end
         table.insert(lists[to], r.id)
     end
@@ -852,12 +905,15 @@ function sort_bolts(squad_id, reserve, dry_run)
         for i = #e.assigned - 1, 0, -1 do e.assigned:erase(i) end
         for _, id in ipairs(lists[k]) do e.assigned:insert('#', id) end
     end
-    res.amount, src.amount = reserve, all - reserve
+    -- (what is lent is asked for on the range's entry: DF and assign_bolts would fill the reserve with it a second time)
+    if lent > 0 then res.amount = math.min(reserve, math.max(25, reserve - lent)) else res.amount = reserve end
+    src.amount = all - res.amount
     pcall(function()
         sq.ammo.update.ammo = true
         sq.ammo.update.quiver = true
         df.global.plotinfo.equipment.update.ammo = true
         df.global.plotinfo.equipment.update.quiver = true
     end)
-    return {ok = true, reserve = reserve, training = all - reserve, moved_bolts = moved, reserve_units = kept, metal_left = metal_left}
+    return {ok = true, reserve = reserve, training = src.amount, moved_bolts = moved, reserve_units = kept, metal_left = metal_left,
+            lent = (keep or lend) and lent or nil, men_given = lend and given or nil}
 end

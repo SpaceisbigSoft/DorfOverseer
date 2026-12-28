@@ -49,22 +49,37 @@ local function mark_lost(d)
     end)
 end
 
--- (0.118y) the plug marked and dug at once: nil, or why it still stands (27 Dec: four times "didn't dig it", and nothing said why)
-PLUG_TRIES = 3
-local function cut_plug(p, zi)
-    local cells = {{x = p.plug.x, y = p.plug.y, text = 'd'}}
-    local ok, _, stats = qf_try('dig', cells, zi, 0, 0, false, 1, true)
-    local pos = ('%d,%d,%d'):format(p.plug.x, p.plug.y, zi)
-    pcall(dfhack.run_command_silent, 'dig-now', pos, pos)
-    local t = tile_info(p.plug.x, p.plug.y, zi)
-    if t and t.shape ~= 'WALL' then return nil end
-    return ('%s of %s at x%d y%d%s'):format(t and tostring(t.shape):lower() or 'no tile', t and tostring(t.material):lower() or '?', p.plug.x, p.plug.y,
-        ok and ', marked' or (', the mark refused' .. (type(stats) == 'table' and stats.dig_guard_why and ': ' .. tostring(stats.dig_guard_why) or '')))
-end
-
 CISTERN_TUNNEL_ASKED = nil       -- (0.105.3) the brain's cistern_tunnel_max, set by cistern_step's caller
 CISTERN_SEARCH = CISTERN_SEARCH or nil   -- (R29 W3) the level-a-call search's progress: {i, tick, tunnel, best, why, cut}
 CISTERN_SEARCH_DAYS = 14         -- (R29 W3) a search older than this (game days) begins again
+-- (0.118y) Why dig-now left the plug (27 Dec 2026, 4 times, and no log said what the tile was): the tile as it stood
+-- marked, the digging job on it, and what DFHack answered.
+local function plug_words(before, after, marked, ran, said, code, x, y, z)
+    local ok, words = pcall(function()
+        local t = before or after or {}
+        local out = {tostring(t.material):lower() .. ' ' .. tostring(t.shape):lower()}
+        local function add(yes, w) if yes then table.insert(out, w) end end
+        add(marked ~= true, 'the dig order refused')
+        add(not t.designated, 'no dig mark on it')
+        add(t.designated and t.dig and t.dig ~= 'Default', 'marked ' .. tostring(t.dig))
+        add(t.marked, 'marked as a blueprint only')
+        add(t.hidden, 'hidden')
+        add(t.warm, 'warm')
+        add(t.aquifer, 'aquifer')
+        add(t.feature, 'a feature\'s')
+        add(t.smoothed, 'smoothed')
+        add(t.building, 'a building on it')
+        add(t.items, 'an item on it')
+        pcall(function()
+            local j = job_tiles(true)[x .. ',' .. y .. ',' .. z]
+            add(j, 'a job on it')
+        end)
+        add(not ran or code ~= CR_OK, 'dig-now answered ' .. tostring(ran and code or 'an error') .. ': ' .. tostring(said):gsub('%s+', ' '):sub(1, 80))
+        return table.concat(out, ', ')
+    end)
+    return ok and words or 'the tile could not be read'
+end
+
 -- (r33b) instant: the done step's top-up pull made at once (lever pull
 -- --instant), the dwarves' queued pulls on the lever taken away first (one
 -- walking up after would toggle it back, 0.105.33 L5). The brain asks it
@@ -231,6 +246,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             end
         end)
     end
+    local mended = cistern_gate_mend(d, dry_run)      -- (0.118y) an old plan's gate, where water would go round it
+    if mended then return mended end
     if d.stage == 'dig' then
         if dry_run then return {ok = true, dry_run = true, stage = 'dig', plan = p} end
         local room = {}
@@ -512,8 +529,13 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                 r.swim = true
                 return r
             end
-            local stands = cut_plug(p, zi)
-            if not stands then
+            local marked = designate({{x = p.plug.x, y = p.plug.y, text = 'd'}}, zi, 'dig')
+            local before = tile_info(p.plug.x, p.plug.y, zi)
+            local pos = ('%d,%d,%d'):format(p.plug.x, p.plug.y, zi)
+            local ran, said, code = pcall(dfhack.run_command_silent, 'dig-now', pos, pos)
+            local pt = tile_info(p.plug.x, p.plug.y, zi)
+            if pt and pt.shape ~= 'WALL' then
+                d.plug_fail = nil
                 local ok, out = pull(d.lever_id, true)
                 if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
                 return advance('filling', {plug = 'dug at once', opened = true})
@@ -521,6 +543,9 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             -- no dig-now here: the old way (the gate opened, a miner digs it),
             -- never down a shaft (the miner would drown fleeing it)
             if p.shaft then
+                local seen = plug_words(before, pt, marked, ran, said, code, p.plug.x, p.plug.y, zi)
+                d.plug_fail = {n = (math.tointeger(d.plug_fail and d.plug_fail.n) or 0) + 1, why = seen}
+                save_cistern(d)
                 -- (0.109) the order taken back: left standing, a miner may go down and dig it (E, 29 Nov: refused
                 -- at 06:14, the water in by 06:38)
                 pcall(function()
@@ -529,11 +554,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                     W.cancel_dig_jobs({{x = p.plug.x, y = p.plug.y, z = zi}})
                     job_tiles(true)
                 end)
-                -- (0.118y) after PLUG_TRIES the brain gives this place up (cistern_status: plug_dead), not the stuck sweep 84 days on
-                d.plug_fails, d.plug_why = (math.tointeger(d.plug_fails) or 0) + 1, stands
-                save_cistern(d)
-                return {ok = false, rejected = true, needs_player = true, plug_fails = d.plug_fails,
-                        error = 'DFHack\'s dig-now didn\'t dig the plug (' .. stands .. '), and a miner digging it would drown in the shaft'}
+                return {ok = false, rejected = true, needs_player = true,
+                        error = 'DFHack\'s dig-now didn\'t dig the plug, and a miner digging it would drown in the shaft (' .. seen .. ')'}
             end
             d.plug_by_hand = true
             save_cistern(d)
@@ -548,7 +570,7 @@ function cistern_step(dry_run, prefs, tunnel, instant)
         end
         if not designate({{x = p.plug.x, y = p.plug.y, text = 'd'}}, zi, 'dig') then
             if not dry_run then
-                d.plug_fails, d.plug_why = (math.tointeger(d.plug_fails) or 0) + 1, 'the game takes no mark on it'
+                d.plug_fail = {n = (math.tointeger(d.plug_fail and d.plug_fail.n) or 0) + 1, why = 'the game takes no mark on it'}
                 save_cistern(d)
             end
             return {ok = false, error = 'the game would not designate the plug'}
