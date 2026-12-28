@@ -220,7 +220,7 @@ local function tunnel_to_water(c, z, maxlen, pause, G)
         if code(x, y, z) & B.SOLID ~= 0 then
             -- beside still water: this is the plug
             for _, d in ipairs(DIR4) do
-                if code(x + d[1], y + d[2], z) & B.STILL ~= 0 then
+                if code(x + d[1], y + d[2], z) & B.STILL ~= 0 and code(x, y, z) & B.HARD == 0 then
                     local way = way_out_of(prev, x, y, z, in_room, G)
                     if way then return {path = way, water = {x = x + d[1], y = y + d[2]}} end
                 end
@@ -376,7 +376,7 @@ local function tunnel_to_goal(c, z, maxlen, goal, late, need_cap, G)
         local x, y, n = e.x, e.y, e.n
         if G.is(x, y, z, B.SOLID) then
             for _, d in ipairs(DIR4) do
-                if G.is(x + d[1], y + d[2], z, wanted) then
+                if G.is(x + d[1], y + d[2], z, wanted) and not G.is(x, y, z, B.HARD) then
                     local way = way_out_of(prev, x, y, z, in_room, G)
                     if way then return {path = way, water = {x = x + d[1], y = y + d[2]}} end
                 end
@@ -918,6 +918,8 @@ function cistern_plan_valid(p)
             return false, ('the tunnel\'s rock is no longer solid at x%d y%d'):format(q.x, q.y)
         end
     end
+    local k = p.tunnel_path[#p.tunnel_path]
+    if PLUG_UNDUG[(tile_info(k.x, k.y, zi) or {}).material] then return false, 'its plug is a tree\'s root' end      -- (0.118y)
     -- (a shaft's water stands higher and presses on it; a level one's roof may be open: the search and cistern_sealed say the same)
     if type(p.shaft) == 'table' and not (tunnel_closed(p.tunnel_path, zi) and capped(tile_info(p.shaft.x, p.shaft.y, zi + 1))) then return false, 'the tunnel is no longer capped' end
     -- (0.117) and the rock round both, as the search asks: it reads a tile once a day, and a survey's plan is older still.

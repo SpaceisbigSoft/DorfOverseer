@@ -439,6 +439,14 @@ function cistern_status()
             end
         end
     end)
+    -- (0.118y) the plug dig-now left, down a shaft: how often, what was seen, and whether it can never dig it (a tree's
+    -- root, a built wall): the brain retires it then, no water has come in
+    pcall(function()
+        if d.stage ~= 'opening' or type(d.plug_fail) ~= 'table' then return end
+        local t = tile_info(p.plug.x, p.plug.y, p.intake_z or p.cistern.z)
+        out.plug_fail = {n = math.tointeger(d.plug_fail.n), why = d.plug_fail.why,
+                         dead = t and t.shape == 'WALL' and PLUG_UNDUG[t.material] or nil}
+    end)
     -- (fix148 W3) whether the floodgate has a lever the AI can pull (the refill
     -- needs one); (0.109.2) by the link itself, at every stage past the linking,
     -- and what the relink waits for (its parts counted as in the linking stage)
