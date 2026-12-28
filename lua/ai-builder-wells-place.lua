@@ -40,9 +40,10 @@ function revive_cavern_well(data, pri, dry_run)
                     if not landing then
                         p.revive_why = lwhy
                         if not dry_run then save_projects(data) end
-                        return nil
+                        goto next_well          -- (0.118w) the next one may be fit: this one hid all after it
                     end
                 end
+                do
                 local out = {ok = true, project_id = p.id, revived = true, cavern = true, x = a.x, y = a.y,
                              elevation = ez(p.z), landing = landing and {x = landing.x, y = landing.y} or nil,
                              dry_run = dry_run or nil}
@@ -61,8 +62,10 @@ function revive_cavern_well(data, pri, dry_run)
                 p.well_refusals, p.well_retry_at = nil, nil
                 if not save_projects(data) then return {ok = false, error = 'could not save the project with the fort'} end
                 return out
+                end
             end
         end
+        ::next_well::
     end
     return nil
 end

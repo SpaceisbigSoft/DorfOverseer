@@ -459,6 +459,9 @@ function well_lids(probe, data)
                                                       {x = sg.lever.x, y = sg.lever.y, z = sg.lever.z or p.z})
                     if okm and type(m) == 'table' then
                         r.gate_mechanisms_reachable = #m
+                        local ids = {}
+                        for _, i in ipairs(m) do table.insert(ids, tostring(i.id)) end
+                        if #m >= 2 and shaft_link_again(sg, table.concat(ids, ',')) then r.gate_link_again = true end      -- (0.118w)
                         if (far or 0) > 0 then r.gate_mechanisms_far = far end
                         if type(far_at) == 'table' and #far_at > 0 then
                             r.gate_mechanisms_far_at = table.concat(far_at, '; ')
