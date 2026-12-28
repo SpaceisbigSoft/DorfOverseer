@@ -183,7 +183,8 @@ def held_over(s: dict, memory, cfg: dict) -> str:
     rows = held_rows(s, cfg)
     if not rows or now - _since(g["held"], now) < _c(cfg, "alarm_held_ticks") * 2 ** min(on.get("back") or 0, 2):
         return ""
-    if _siege_size(dict(s, others_on_map={"threats": [dict(t, can_reach_dwarves=True) for t in rows]}), cfg,
+    # (0.118y) as planner_alarm.siege_party: shut in with the store empty of drink is no safety
+    if _d(s.get("stocks")).get("drink") != 0 and _siege_size(dict(s, others_on_map={"threats": [dict(t, can_reach_dwarves=True) for t in rows]}), cfg,
                    [t.get("id") for t in rows]) and now - on["tick"] < _c(cfg, "reach_alarm_siege_days") * TICKS_PER_DAY:
         return ""
     from planner_siegecraft import no_wall
@@ -336,8 +337,13 @@ def sortie_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> set
     out = {q["id"] for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("ai_orders")
            and set(_l(q.get("kill_ids"))) & set(ids)}
     names = ", ".join(sorted({str(t.get("name") or "?") for t in rows}))[:60]
-    if not out:
-        for q in party:
+    # (0.118y) nobody on them yet, or not enough: one order refused or put off left the rest of the party at home, booked as gone
+    from planner_core import can_fight
+    from planner_muster import held_view
+    from planner_war_hold import _ratio
+    gone = [held_view(q) for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") in out and can_fight(q, cfg)]
+    if not out or (len(gone) < len(party) and _ratio(s, memory, rows, gone) < _c(cfg, "all_out_min_ratio" if short else "alarm_sortie_keep_ratio")):
+        for q in (q for q in party if q["id"] not in out):
             proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids[:50]},
                                       f"{len(ids)} enemies held off outside ({names}): send {q.get('name') or 'the squad'} "
                                       f"({r:.1f}x: " + ("the fort runs short of drink or food, so every squad goes)" if short

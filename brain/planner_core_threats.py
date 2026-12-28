@@ -241,6 +241,7 @@ def thief_rows(s: dict, threats: dict | None = None) -> list:
         if r is None:
             r = by[t["id"]] = {"id": t["id"], "name": t.get("name"), "kind": t.get("thief"),
                                "invader": t.get("invader"), "inside": t["id"] in inside or None}
+            r["dwarf_near"] = t.get("distance_to_nearest_dwarf")      # (0.118y; civ_near is the full report's alone)
         for k in ("can_reach_dwarves", "pos", "crowd", "location", "hidden"):
             if k in t:
                 r[k] = t[k]
@@ -269,9 +270,9 @@ def snatcher_ids(s: dict) -> list:
     it is out of reachable_threats like a lone thief (no gates, no sortie of
     the defence; the thieves rule's one squad), but it keeps the alarm up
     (the civilians in: planner_alarm.snatch_alarm)."""
-    th = _d(_d(s.get("threats")).get("thieves"))
-    return [x["id"] for x in _l(th.get("list")) if isinstance(x, dict) and x.get("id") is not None
-            and x.get("kind") == "snatcher" and (x.get("inside") or x.get("can_reach_dwarves") is True)]
+    # (0.118y) the pulse's own rows too (thief_rows): the list is the full report's, up to a day old, and one who came since
+    # was no enemy to the triage (thief_ids knows them) and no snatcher here: no alarm at all until the next full report
+    return [x["id"] for x in thief_rows(s) if x.get("kind") == "snatcher" and (x.get("inside") or x.get("can_reach_dwarves") is True)]
 
 
 def _lone_thieves(s: dict, cfg: dict, ids: list, rows: dict) -> bool:

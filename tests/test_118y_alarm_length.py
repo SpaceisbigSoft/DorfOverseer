@@ -20,7 +20,9 @@ import alarm_replay as R  # noqa: E402
 import planner_alarm as PA  # noqa: E402
 from features import f_alarm as F  # noqa: E402
 from planner import Memory, PLANNER_CONFIG  # noqa: E402
-from planner_core import reachable_threats  # noqa: E402
+from planner_core import reachable_threats, snatcher_ids  # noqa: E402
+import planner_alarm_held as H  # noqa: E402
+import planner_hazards as PH  # noqa: E402
 
 CFG = {**PLANNER_CONFIG, **F.CONFIG}
 DAY = 1200
@@ -116,6 +118,66 @@ def _():
         return reachable_threats(s, {}, CFG)
     assert ids() == [] and ids(distance=25) == [] and ids(distance=9) == []
     assert ids(distance=2) == [7] and ids(distance=None) == [7] and ids(grazer=None) == [7]
+
+
+def siege(drink, day=6, squads=()):
+    s = report(day * DAY, True, [gob(200 + i, can_reach_dwarves=False, pos={"x": 10, "y": 90, "z": 100}) for i in range(9)])
+    s["entrances"] = {"scanned": True, "armed": True, "citizens_outside": 0, "intruders_inside": [], "entrances": [
+        {"id": 1, "kind": "surface", "x": 50, "y": 50, "z": 100, "closed": True, "equipment": [{"kind": "bridge"}]}]}
+    s["stocks"] = dict(s.get("stocks") or {}, drink=drink)
+    s["military"] = {"squads": list(squads)}
+    m = Memory()
+    m.ai_alert_raised = True
+    t0 = R.abs_tick(s) - day * DAY
+    m.alarm_gov = {"on": {"tick": t0, "cause": "reach"}, "held": {"since": t0}}
+    return s, m
+
+
+@test("a siege party held off by the shut gates, everyone in: the alarm stays; with the store empty of drink it comes down")
+def _():
+    assert H.held_over(*siege(40), CFG) == ""
+    assert H.held_over(*siege(0), CFG).startswith(H.HELD_WHY)
+
+
+@test("the sortie: one squad on them and too few, the rest of the party is ordered as well; enough, nobody more")
+def _():
+    def squad(i, power, **kw):
+        return dict({"id": i, "name": f"Squad {i}", "members": 10, "kill_ids": [], "ai_orders": 0,
+                     "power": {"power": power, "armed": 10, "in_hand": 10, "weapons": 10}}, **kw)
+
+    def ordered(first):
+        out = squad(1, first, ai_orders=1, kill_ids=[200 + i for i in range(9)])
+        s, m = siege(40, squads=[out, squad(2, 60.0)])
+        m.alarm_gov["sortie"] = {"since": R.abs_tick(s), "ids": [200 + i for i in range(9)]}
+        props = []
+        H.sortie_rule(s, m, CFG, props, [])
+        return [p.action["squad_id"] for p in props]
+    assert ordered(1.0) == [2], ordered(1.0)
+    assert ordered(400.0) == []
+
+
+@test("a snatcher the pulse alone knows raises the alarm near a dwarf, and none far off; the full report's row as before")
+def _():
+    def one(d, **kw):
+        s = report(0, False, [gob(5, name="Goblin Snatcher", thief="snatcher", distance_to_nearest_dwarf=d)])
+        s["threats"] = {"thieves": dict({"list": []}, **kw)}
+        return s
+    s = one(6)
+    assert reachable_threats(s, {}, CFG) == [] and snatcher_ids(s) == [5]
+    assert "snatcher" in PA.snatch_alarm(s, Memory(), CFG)["raise"]
+    assert PA.snatch_alarm(one(90), Memory(), CFG)["raise"] == ""
+
+
+@test("the surface wells frozen and one below with 2/7 of water: no well that draws, so a new one is asked for; with 3/7 none")
+def _():
+    def rules(depth):
+        s = report(0, False)
+        s["env_hazards"] = {"frost": {"wells": [{"x": 1, "y": 1, "z": 9, "water": "ice"},
+                                                {"x": 5, "y": 5, "z": 3, "water": "water", "depth": depth}], "zones": []}}
+        props = []
+        PH._frost(s, CFG, s["env_hazards"], Memory(), props, [])
+        return [p.rule for p in props]
+    assert rules(2) == ["frost_well"] and rules(3) == [] and rules(None) == []
 
 
 if __name__ == "__main__":
