@@ -87,4 +87,60 @@ def _():
     assert py(env.clean(None, False))["tiles"] == 3 and len(b.block_events) == 1
 
 
+@test("clean: the dwarves and their things take the whole time: the floor is cleaned all the same")
+def _():
+    need_lua()
+    lua, env, w = hooked()
+    fb_fort(lua, w)
+    env.os = lua.eval("{clock = function() CLOCK = (CLOCK or 0) + 0.001 return CLOCK end}")
+    slow = lua.eval("function(t) return setmetatable({}, {__index = function(_, k) if k == 'spatters' then CLOCK = CLOCK + 1 return t end end}) end")
+    w.unit(T(lua, {"id": 1, "body": slow(T(lua, []))}))
+    b = w.block(0, 0, 100)
+    w.spatter(b, 200, 1, 5)
+    r = py(env.clean(None, False))
+    assert r["tiles"] == 5 and r["walked"] == r["of"] and len(b.block_events) == 0, r
+
+
+@test("the poison on a sick one's boots alone: counted, and cleaned; a healthy one's boots, or another illness: not looked at")
+def _():
+    need_lua()
+    lua, env, w = hooked()
+    fb_fort(lua, w)
+
+    def boots():
+        return [{"item": {"contaminants": [spat(lua, 200, 1)]}}]
+    w.unit(T(lua, {"id": 1, "inventory": boots(), "syndromes": {"active": [{"type": 5, "ticks": 9}]}}))
+    w.unit(T(lua, {"id": 2, "inventory": boots()}))
+    w.unit(T(lua, {"id": 3, "inventory": boots(), "syndromes": {"active": [{"type": 6, "ticks": 9}]}}))
+    r = py(env.report())
+    assert r["carriers"] == 0 and r["gear"] == 1 and r["floors"]["tiles"] == 0, r
+    sys.path.insert(0, str(ROOT / "brain"))
+    import planner_syndromes as PS
+    from planner import Memory, PLANNER_CONFIG
+    for sec, want in ((r, ["syndrome_clean"]), (dict(r, gear=None), [])):
+        props = []
+        PS._syndrome_rule({"syndromes": sec}, PLANNER_CONFIG, props, [], Memory(), {"syndrome_care": True})
+        assert [p.rule for p in props] == want, props
+    env.clean(None, False)
+    assert py(env.report()).get("gear") is None
+
+
+@test("the first clean's trial is no clean: the true one comes at the next cycle, the one after that a day later")
+def _():
+    import json
+    sys.path.insert(0, str(ROOT / "brain"))
+    from digest import normalize
+    from planner import Memory, record
+    from planner_core import Proposal
+    from planner_core_base import abs_tick
+    from planner_core_refusals import cooldown_key
+    s = normalize(json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8")))
+    m = Memory()
+    true = Proposal("syndrome_clean", {"type": "clean_contaminants"}, "", 3)
+    record([(Proposal("syndrome_clean", {"type": "clean_contaminants", "dry_run": True}, "", 3), {"ok": True})], s, m)
+    assert m.syndromes_seen.get("dry") is not None and m.last_fired.get(cooldown_key(true)) is None, m.last_fired
+    record([(true, {"ok": True})], s, m)
+    assert m.last_fired.get(cooldown_key(true)) == abs_tick(s)
+
+
 finish()

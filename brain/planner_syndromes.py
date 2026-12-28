@@ -163,6 +163,7 @@ def _syndrome_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None
     carriers, quarantined = _int(sec.get("carriers")), _int(sec.get("quarantined"))
     floors = _d(sec.get("floors"))
     tiles = _int(floors.get("tiles"))
+    gear = _int(sec.get("gear"))                   # (0.118y) sick by touch, clean skin, the poison on what they wear
     if afflicted:
         names = sorted(_d(sec.get("by_name")).items(), key=lambda kv: (-_int(kv[1]), str(kv[0])))
         text = f"{afflicted} citizen{'s have' if afflicted != 1 else ' has'} an active syndrome"
@@ -209,14 +210,14 @@ def _syndrome_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None
                                        f"hospital burrow {cfg['syndrome_quarantine_days']} days after last seen "
                                        "carrying it" if keepable else
                                        f"{quarantined} kept apart: those clean again a while let out"), 3))
-    if carriers or tiles >= cfg["syndrome_clean_min_tiles"]:
+    if carriers or gear or tiles >= cfg["syndrome_clean_min_tiles"]:
         a = {"type": "clean_contaminants"}
         trial = not _seen(memory).get("dry")
         if trial:
             a["dry_run"] = True
         proposals.append(Proposal("syndrome_clean", a,
                                   ("a trial (counts, removes nothing): " if trial else "")
-                                  + f"the syndrome's material cleaned off {carriers} citizen(s) and their things and "
+                                  + f"the syndrome's material cleaned off {carriers + gear} citizen(s) and their things and "
                                     f"{tiles} floor tile(s) of the fort (blood, mud and the rest left)", 3))
 
 
