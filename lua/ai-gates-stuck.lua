@@ -279,6 +279,15 @@ function note_split_after_open(g, b)
     return true
 end
 
+function entrance_of_piece(id)          -- (0.119: for ai-span-safe) the entrance a gate piece belongs to, and the piece
+    for _, e in ipairs(GATES.entrances or {}) do
+        for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
+            for _, g in ipairs(list) do if g.id == id then return e, g end end
+        end
+    end
+    return nil
+end
+
 local function find_piece(id)
     for _, e in ipairs(GATES.entrances or {}) do
         for _, g in ipairs(e.equipment or {}) do
@@ -819,6 +828,30 @@ function fix_link_job(lever_id, cancel, dry_run)
     return {ok = true, unsuspended_link = 1, lever_id = lv.id, dry_run = dry_run or nil}
 end
 
+-- (0.119) DFHack's suspendmanager holds a building job while a forbidden item, or one on another job, lies on its site
+-- ("Blocked by an unmovable item"), and holds it again after every resume: armies, 13 to 27 Malachite 259, the hatch over
+-- the old stair resumed four times, open 41 days. What is forbidden there is let go, so its builder clears it (as
+-- act_free_slabs has it): never the job's own, one on a job, an artifact. How many.
+function clear_site(b, dry_run)
+    local own, n = {}, 0
+    for _, j in ipairs(b.jobs or {}) do pcall(function() for _, ji in ipairs(j.items) do own[ji.item.id] = true end end) end
+    for x = b.x1 or 0, b.x2 or b.x1 or -1 do
+        for y = b.y1, b.y2 or b.y1 do
+            pcall(function()
+                for _, iid in ipairs(dfhack.maps.getTileBlock(x, y, b.z).items) do
+                    local o = df.item.find(iid)
+                    if o and not own[o.id] and o.pos.x == x and o.pos.y == y and o.pos.z == b.z and o.flags.on_ground
+                            and o.flags.forbid and not o.flags.in_job and not o.flags.artifact then
+                        if not dry_run then o.flags.forbid = false end
+                        n = n + 1
+                    end
+                end
+            end)
+        end
+    end
+    return n
+end
+
 function free_gate_jobs(id, dry_run, ai_plan, opts)
     opts = type(opts) == 'table' and opts or {}
     if opts.link_lever ~= nil then return fix_link_job(opts.link_lever, opts.cancel_link == true, dry_run) end
@@ -873,7 +906,7 @@ function free_gate_jobs(id, dry_run, ai_plan, opts)
     end
     local n, seen, theirs, works = 0, 0, 0, 0
     local jobless, standing, cancelled, theirs_dead = 0, 0, 0, 0     -- (G2)
-    local unparted = 0
+    local unparted, cleared = 0, 0
     local function parts_wait(b)
         local okp, p = pcall(function() return reqscript('ai-builder').is_planned(b) end)
         return okp and p == true
@@ -907,7 +940,7 @@ function free_gate_jobs(id, dry_run, ai_plan, opts)
                         if mine and parts_wait(b) then
                             unparted = unparted + 1
                         elseif mine then
-                            n = n + 1
+                            n, cleared = n + 1, cleared + clear_site(b, dry_run)
                             if not dry_run then j.flags.suspend = false end
                         elseif ai_work(b) then
                             works = works + 1
@@ -945,7 +978,7 @@ function free_gate_jobs(id, dry_run, ai_plan, opts)
                     or ('no suspended job at the %d piece(s) planned there'):format(seen)
                         .. (#how > 0 and (': ' .. table.concat(how, '; ')) or '')}
     end
-    return {ok = true, unsuspended = n, dry_run = dry_run or nil}
+    return {ok = true, unsuspended = n, cleared = cleared > 0 and cleared or nil, dry_run = dry_run or nil}
 end
 
 -- (the file's own functions, as just defined above: a reload of the script takes the new ones)

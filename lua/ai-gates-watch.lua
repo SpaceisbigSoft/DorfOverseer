@@ -67,6 +67,16 @@ function inside_fort(pos)
     return true
 end
 
+-- (0.119) In the tunnel before a gate the watcher holds shut: on the map of the inside, and not in the fort. 28 Hematite 258:
+-- a hammerman at x137 y124, five tiles before the raised bridge, was told as a breach "though every gate was shut".
+function before_shut(pos)
+    local k = key(pos.x, pos.y, pos.z)
+    for _, e in ipairs(GATES.entrances or {}) do
+        if e.porch and e.porch[k] and GATES.closed and GATES.closed[e.id] then return true end
+    end
+    return false
+end
+
 -- (fix41) At the fort's walls: on the same level and within AT_GATE_REACH
 -- tiles of one of an entrance's own tiles (its inside line, the tiles just
 -- outside it, its porch): at a shut door, before a raised bridge, in the
@@ -228,6 +238,8 @@ end
 --   lies    one of them beside it who lies there and goes nowhere: holds a lowering alone
 --   cross   one of them whose path's next BRIDGE_PATH_STEPS steps or destination are on it, and who gets on (no_headway)
 --   person  one of them on it who is no animal (0.115)
+--   walk    (0.119) steps to the bridge of the nearest of ours on his way over it; foe, foes: the nearest such enemy's tiles
+--           from it, and how many; fierce: one of them great, a flier, or not read
 --   enemy   a live, loose danger or invader (not the fort's) within IMMINENT of
 --           the bridge (|dz| <= 3): true / false, nil when the units can't be read
 --   unknown a unit standing within NEAR_BOX (one level), not hostile, whose isCitizen can't be read
@@ -321,9 +333,15 @@ function bridge_watch(b, but)          -- but: {[unit id]}, not looked at
                     end
                     if hostile then
                         -- one of the fort's own turned dangerous (a were) is neither own nor the enemy, as before
-                        if not own and not w.enemy and close_by then
+                        if not own and close_by then
                             local okf, loose = pcall(function() return not u.flags1.caged and not u.flags1.chained end)
-                            if not okf or loose then w.enemy = true end
+                            if not okf or loose then
+                                w.enemy, w.foes, w.foe = true, (w.foes or 0) + 1, math.min(w.foe or d, d)
+                                local okt, tame = pcall(function()
+                                    return not dfhack.units.isGreatDanger(u) and u.enemy.caste_flags.FLIER == false
+                                end)
+                                if not okt or not tame then w.fierce = true end
+                            end
                         end
                     elseif own then
                         if dz == 0 and d == 0 then
@@ -337,7 +355,10 @@ function bridge_watch(b, but)          -- but: {[unit id]}, not looked at
                         local lies = d == 1 and dz <= 1 and lies_beside(u)          -- (0.116)
                         if lies then w.lies = true elseif dz <= 1 and d <= 1 and (dz == 0 or d == 1) then w.near = true end
                         if dz == 0 and d == 0 then CROSSING[b.id .. ':' .. tostring(u.id)] = nil     -- (there: the next way over is a new one)
-                        elseif not lies and crosses() then w.cross, w.near = true, true end        -- (each one's own clock runs)
+                        elseif not lies and crosses() then
+                            w.cross, w.near = true, true        -- (each one's own clock runs)
+                            w.walk = math.min(w.walk or steps, steps)
+                        end
                     elseif trader_unit(u) then
                         -- (0.109) a merchant, a pack animal or a wagon on it or beside it; (0.115) or on its way over it
                         if dz == 0 and d == 0 then w.trader_on = true; CROSSING[b.id .. ':' .. tostring(u.id)] = nil end
@@ -377,9 +398,28 @@ end
 --     whose other fields can't be read: waits
 --   (0.109) one of a caravan's on it: waits, but not a close with an enemy within WIDE
 --   a lowering also waits while anyone at all is on its tiles (bridge_occupied)
+--   (0.119) close with an enemy within IMMINENT, and one of ours ahead of it: waits, AHEAD_FOR ticks at most (ours_ahead)
+--
+-- (0.119) 28 Dec, armies, 23 and 24 Sandstone 258: two soldiers stepped on the wagon road's bridge between the signal and
+-- its move 105 ticks later. With an enemy within 12 tiles only who stood ON it was waited for. Now also one so near that he
+-- would be on it as it moves, and nearer than every enemy by AHEAD_MARGIN. Never for long, nor with a pack at the gate, a
+-- great beast or a flier, nor with an enemy within AHEAD_NEVER tiles.
+AHEAD_STEPS, AHEAD_MARGIN, AHEAD_NEVER, AHEAD_PACK, AHEAD_FOR, AHEAD_REST = 10, 4, 5, 3, 100, 1200
+AHEAD = AHEAD or {}         -- [bridge id] = the tick such a wait began
+function ours_ahead(b, w)
+    if not (w.enemy and w.walk and w.foe) or w.fierce or w.foes > AHEAD_PACK or w.walk > AHEAD_STEPS
+            or w.foe <= AHEAD_NEVER or w.walk + AHEAD_MARGIN > w.foe then return false end
+    local t = now_tick_abs()
+    if not t then return false end
+    local since = AHEAD[b.id]
+    if not since or t < since or t - since >= AHEAD_REST then AHEAD[b.id] = t; return true end
+    return t - since < AHEAD_FOR
+end
+
 function bridge_hold(b, close, but)
     local w = bridge_watch(b, but)
     if w.on and (w.person or not (close and w.enemy)) then return true, 'own on it' end
+    if close and ours_ahead(b, w) then return true, 'own ahead of the enemy' end
     if not w.blind and not (close and w.enemy) then
         if w.near or w.lies and not close then return true, 'own near' end
         -- (0.109) a caravan rolling over the inside depot's gate: it waits a look,
@@ -396,8 +436,8 @@ end
 -- bridge_hold, but for those only standing beside it: a refuge's or a cell's own people stand there for good, and
 -- each caller asks bridge_hold where that counts. Nor while it moves: DF takes no signal then (the wiki, Lever),
 -- and the lever would be out of step with its bridge. The two dangers weighed: with an enemy within IMMINENT
--- (12 tiles, about the 100 ticks a bridge takes) a raise waits only for a person ON it now, for nobody who
--- comes; with none so near it waits for whoever comes too, and is asked again at the next look. urgent (a flood being
+-- (12 tiles, about the 100 ticks a bridge takes) a raise waits only for a person ON it now, and for one ahead of the
+-- enemy (0.119, ours_ahead); with none so near it waits for whoever comes too, and is asked again at the next look. urgent (a flood being
 -- shut off, ai-builder's pull): up or down it waits for nobody who comes either, only for somebody ON it.
 function lever_bridges(lever_id)
     local out = {}
@@ -428,7 +468,7 @@ function bridge_pull_hold(lever_id, urgent)
         if moving then return true, 'its bridge is moving' end
         local close, w = not up, looks[i]
         local why
-        if enemy then why = w.on and w.person and 'own on it' or nil
+        if enemy then why = w.on and w.person and 'own on it' or close and not urgent and ours_ahead(b, w) and 'own ahead of the enemy' or nil
         elseif w.on and (w.person or not (close and urgent)) then why = 'own on it'
         elseif urgent and w.trader_on then why = 'merchants on it'
         elseif not w.blind and not urgent then
@@ -587,9 +627,10 @@ local function set_bridge(g, b, close, pulled, at_once)
     -- read, unless it is a close with an enemy within IMMINENT (bridge_hold)
     if not (ok and c ~= close and not (okm and moving) and g.lever_id and #b.jobs == 0) then return false end
     if pulled[g.lever_id] then return false end
-    local held = bridge_hold(b, close)
+    local held, why = bridge_hold(b, close)
     if held then
         GATES.bridge_holds = (GATES.bridge_holds or 0) + 1
+        if why == 'own ahead of the enemy' then pcall(function() reqscript('ai-span-safe').ask_again(g.id) end) end
         return false
     end
     pulled[g.lever_id] = true
