@@ -582,7 +582,7 @@ SECTION_MAX_DAYS = {
 CACHE_INVALIDATES = {
     place_in_zone = {'justice'}, convict = {'justice'},
     give_room = {'noble_rooms'}, appoint = {'noble_rooms'}, quick_location = {'locations'},
-    send_mission = {'missions'}, send_envoy = {'missions'},   -- (0.105.24) the sender's status read again; (0.118w) the errands': sent twice else
+    send_mission = {'missions'},   -- (0.105.24) the sender's status read again (send_envoy says so itself: ai-feat-missions)
     add_posts = {'locations'}, staff_location = {'locations'}, vacate_post = {'locations', 'health'}, retarget_hall = {'locations', 'registry'},
     answer_petition = {'petitions', 'locations'}, petition_orders = {'petitions'},
     give_trinkets = {'needs'}, idle_crafting = {'needs'}, unload_depot = {'needs'},

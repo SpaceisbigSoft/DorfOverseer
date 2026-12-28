@@ -136,7 +136,7 @@ function get_hazards()
         for _, u in ipairs(report_units()) do
             -- (0.104.140) one of the fort's own changed into a beast (a
             -- werebeast's night, its race not its own): it attacks everyone, and
-            -- like a berserk dwarf only soldiers stop it
+            -- as a berserk, only soldiers stop it
             local changed = false
             pcall(function()
                 changed = not dfhack.units.isDead(u) and dfhack.units.isActive(u) and u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race
@@ -147,7 +147,7 @@ function get_hazards()
                 seen[u.id] = true
                 table.insert(out.berserk, {id = u.id, name = txt(dfhack.units.getReadableName(u)), changed = true})
             end
-            if u.mood == df.mood_type.Berserk and not seen[u.id] and not dfhack.units.isDead(u) and dfhack.units.isActive(u) then      -- (0.118w) here, not gone off the map
+            if u.mood == df.mood_type.Berserk and not seen[u.id] and not dfhack.units.isDead(u) and dfhack.units.isActive(u) then
                 local own = false
                 pcall(function() own = dfhack.units.isOwnGroup(u) end)
                 if not own then pcall(function() own = u.civ_id == df.global.plotinfo.civ_id end) end

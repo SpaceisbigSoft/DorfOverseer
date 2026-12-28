@@ -622,7 +622,12 @@ def _():
     w.set(50, 50, 137, "FLOOR")
     w.set(51, 50, 137, "FLOOR", True)
     w.breakable = T(L, [{"x": 50, "y": 50, "z": 137, "type": "DOOR"}])
+    assert gate(L, w, d, st) is None                             # (0.118w) rock behind it: who breaks it stands before the rock
+    w.set(49, 50, 137, "FLOOR")
+    w.groups["49,50,137"] = 1                                   # the fort's own floor behind it: a way
     assert "a door at x50" in gate(L, w, d, st).error
+    w.tiles["49,50,137"] = None
+    w.groups["49,50,137"] = None
     w.breakable = T(L, [])
     w.set(51, 50, 137, "EMPTY", True)                           # a hall's edge over the cavern (a flier's way)
     w.groups["50,50,137"] = 1

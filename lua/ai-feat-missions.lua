@@ -32,7 +32,10 @@ FEATURE = {
             if not G or not G.envoy or a.goal == 'make_contact' then
                 return {ok = false, rejected = true, error = 'send_envoy: goal is open_trade, improve_trade or request_peace'}
             end
-            return S.start({goal = a.goal, site_id = a.site_id, dry_run = a.dry_run == true})
+            local r = S.start({goal = a.goal, site_id = a.site_id, dry_run = a.dry_run == true})
+            -- (0.118w) as send_mission: with the old copy the brain saw nobody out and sent him again 25-38 s later
+            if type(r) == 'table' and r.ok and a.dry_run ~= true then r.stale, r.invalidates = {'missions'}, {'missions'} end
+            return r
         end,
     },
     dry_ok = {'mission_opts', 'send_envoy'},

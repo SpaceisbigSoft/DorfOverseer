@@ -29,15 +29,22 @@ def _():
     TBM.reset()
     M = H.module()
     H.scripts = LUA.eval("{['ai-status'] = {is_halted = function() return false end}}")
+    src = (ROOT / "lua" / "ai-feat-missions.lua").read_text(encoding="utf-8")
     for kind in ("send_mission", "send_envoy"):
-        LUA.execute("""local M, kind = ...
-          M.ACTIONS[kind] = function(a) return {ok = a.site_id == 9, sending = a.site_id == 9 or nil} end
-          M.DRY_OK[kind] = true""", M, kind)
+        LUA.execute("""local M, kind, src = ...
+          local start = function(a) return {ok = a.site_id == 9, sending = a.site_id == 9 or nil} end
+          M.ACTIONS[kind] = start
+          if kind == 'send_envoy' then                 -- the feature's own action, the sender faked
+              local env = setmetatable({reqscript = function() return {GOALS = {improve_trade = {envoy = true}}, start = start} end}, {__index = _G})
+              assert(load(src, 'ai-feat-missions', 't', env))()
+              M.ACTIONS[kind] = env.FEATURE.actions.send_envoy
+          end
+          M.DRY_OK[kind] = true""", M, kind, src)
         for more in ({"site_id": 8}, {"site_id": 9, "dry_run": True}):
             M.SECTION_CACHE.missions = t({"x": 1})
-            M.run_action(t({"type": kind, **more}))
+            M.run_action(t({"type": kind, "goal": "improve_trade", **more}))
             assert M.SECTION_CACHE.missions is not None, (kind, more)
-        r = M.run_action(t({"type": kind, "site_id": 9}))
+        r = M.run_action(t({"type": kind, "goal": "improve_trade", "site_id": 9}))
         assert r.ok is True and M.SECTION_CACHE.missions is None, (kind, "the old copy is still sent")
         assert r.invalidates is not None and list(r.invalidates.values()) == ["missions"], kind
 
