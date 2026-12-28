@@ -50,8 +50,8 @@ CHRONIC = 3               -- tantrums in a year that make a chronic case
 KILL_DAYS = 2             -- a killer with a tantrum this recent killed in one
 SEEN_STEP = 100           -- (0.105.99) a tantrum's "last seen on" written this often at most
 EPISODE_GAP = 300         -- a tantrum seen again this soon after one began is the same one
-MAX_TICKS = 12            -- tantrum starts kept a dwarf
-MAX_ROWS = 12             -- tantrum-throwers listed at most (in one now first, then the most)
+MAX_TICKS = 40            -- tantrum starts kept a dwarf ((0.118y) was 12: of one a day the third kept is never 28 days old, chronic_convict's test)
+MAX_ROWS = 12             -- tantrum-throwers listed at most (in one now first, then the most), and past them those with a post or hospital work
 STRESS_LABELS = {[0] = 'miserable', [1] = 'very_unhappy', [2] = 'unhappy', [3] = 'fine',
                  [4] = 'content', [5] = 'happy', [6] = 'ecstatic'}
 -- the hospital labours (ai-society POST_LABORS, every post's)
@@ -435,7 +435,10 @@ function report(txt)
         if a.year ~= b.year then return a.year > b.year end
         return (a.last or 0) > (b.last or 0)
     end)
-    for i = 1, math.min(MAX_ROWS, #rows) do out.dwarves[i] = rows[i] end
+    for i, row in ipairs(rows) do
+        -- (0.118y) the brain takes a post only from one it is shown
+        if i <= MAX_ROWS or #row.posts > 0 or row.medical then table.insert(out.dwarves, row) end
+    end
     out.listed_all = #rows <= MAX_ROWS or nil
     -- the hospitals and squads only while they matter (a tantrum loose, or a
     -- guard to check): the section is in the pulse, and the zones walk every building

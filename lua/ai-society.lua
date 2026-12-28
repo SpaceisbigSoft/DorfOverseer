@@ -678,8 +678,8 @@ function setup_shelter()
         return {ok = false, rejected = true, error = 'the civilian alert already has a burrow'}
     end
     local b = find_burrow(SHELTER_NAME) or new_burrow(SHELTER_NAME)
-    dfhack.burrows.clearTiles(b)
-    local n, info = fill_shelter(b, picked_levels())        -- (0.105.45)
+    -- (0.118y) as every later drawing: a pick with no water gives way to the whole fort (an alarm within the day used it dry)
+    local n, info = refresh_fill(b)
     if n == 0 then
         return {ok = false, error = 'found no inside tiles to shelter in'}
     end
