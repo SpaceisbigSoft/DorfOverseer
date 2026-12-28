@@ -613,12 +613,12 @@ function advance(d, max_s, fresh)
             local g, n = fort_groups()
             if n > 0 then
                 S.pass.groups = g
-                if S.done then S.done.groups = g end
+                if S.done then S.done.groups, S.done.groups_at = g, t end
             end
         end
         if walk(S.pass, max_s) then
             local p, was = S.pass, S.done
-            S.done = {contacts = p.contacts, cut = p.cut, unread = p.unread, groups = p.groups, at = p.at, blocks = p.blocks,
+            S.done = {contacts = p.contacts, cut = p.cut, unread = p.unread, groups = p.groups, groups_at = t, at = p.at, blocks = p.blocks,
                       watch = p.news, pockets = p.pockets, z1 = p.z1, z2 = p.z2, nx = p.nx, ny = p.ny}
             if p.news then NEWS().ready(S, p, was, t) end
             S.pass = nil
@@ -655,22 +655,29 @@ function verdict(d)
             return t
         end
         -- (0.118y) the fort's walk of now: DF numbers its walk areas anew at every door, and by the old numbers a door
-        -- open to the fort was "walled off" (asked by the way's watcher between two reports)
-        local g, gn = fort_groups()
-        if gn > 0 then S.done.groups = g end
+        -- open to the fort was "walled off" (asked by the way's watcher between two reports). Read only before a way is
+        -- let go as shut, and once a moment: an old number that still fits says "open", the safe side.
+        local function apart_now(t)
+            if S.done.groups[t.g] then return false end
+            if S.done.groups_at ~= now() then
+                local g, n = fort_groups()
+                if n > 0 then S.done.groups, S.done.groups_at = g, now() end
+            end
+            return not S.done.groups[t.g]
+        end
         for _, c in ipairs(S.done.contacts) do
             local t = read(c.x, c.y, c.z)
             local k = okey(c.x, c.y, c.z)
             local how = not t and 'open' or (not t.cave and t.shape ~= 'WALL' and touches(read, c.x, c.y, c.z, t, own)) or nil
             if seen[k] then how = nil end
-            if how and t and c.kind == 'floor' and not S.done.groups[t.g]
+            if how and t and c.kind == 'floor' and apart_now(t)
                     and not reaches_fort(read, c.x, c.y, c.z, S.done.groups, memo)
                     and not reaches_fort(read, c.x, c.y, c.z, S.done.groups, air_memo, true) then how = nil end      -- (a landing over an open shaft)
             -- (run dry or floored over since, its tile has a walk area: asked all the same, or one walled off stayed a way till the next survey)
-            if how and t and not S.done.groups[t.g] and (c.kind == 'flooded tile' or c.kind == 'open drop')
+            if how and t and (c.kind == 'flooded tile' or c.kind == 'open drop') and apart_now(t)
                     and not ((t.g ~= 0 or through_kind(t)) and reaches_fort(read, c.x, c.y, c.z, S.done.groups, air_memo, true)) then how = nil end
             -- (0.118w) a door, floodgate or hatch walled off on the fort's side: a beast that breaks it stands before the wall
-            if how and t and BREAKS[c.kind] and not S.done.groups[t.g]
+            if how and t and BREAKS[c.kind] and apart_now(t)
                     and not reaches_fort(read, c.x, c.y, c.z, S.done.groups, memo)
                     and not reaches_fort(read, c.x, c.y, c.z, S.done.groups, air_memo, true) then how = nil end
             if how == 'air' and reqscript('ai-cavern-feet').capped(c.x, c.y, c.z) then

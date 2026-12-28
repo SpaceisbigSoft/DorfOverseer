@@ -169,7 +169,7 @@ local function look_now(d, S, t)
     local Y = WAYS()
     local groups, n, main = Y.fort_groups()
     if n == 0 then return end
-    D.groups = groups                                    -- (DF numbers its walk areas anew: the survey's own numbers grow old)
+    D.groups, D.groups_at = groups, t                                    -- (DF numbers its walk areas anew: the survey's own numbers grow old)
     local found, had = 0, #D.contacts
     for i = #D.pockets, 1, -1 do
         local c = D.pockets[i]

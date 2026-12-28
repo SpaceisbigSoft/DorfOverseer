@@ -59,6 +59,7 @@ def _():
     w, m = ways({2: ["", "#~~~~D......", "#,,,,#######"]})
     assert w.ask()[:2] == (True, False)
     w.walk["."] = 5
+    w.t += 200                                           # (the way's watcher, between two reports)
     m.GROUPS_FN = lambda: (w.lua.eval("{[5] = true}"), 1)
     v = m.verdict(w.lua.eval(D))
     assert not v.closed and v.n_open == 1, dict(v)
