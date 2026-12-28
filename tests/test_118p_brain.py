@@ -43,6 +43,7 @@ def judged(listed, others, inside=(), out=()):
 
 
 FEW, ARMY = foes(12, 1000, (140, 40, 165)), foes(80, 1200, (150, 40, 165))
+SOME = [dict(t, size=150000) for t in foes(36, 1200, (150, 40, 165))]                 # (0.118x) with FEW fifty at most: over that the whole army decides (test_118x_army)
 
 
 @test("the squads out beat the list, not the army behind it: more go along, one stays; without that army the others stay home")
@@ -50,12 +51,12 @@ def _():
     first = {p.action["squad_id"] for p in judged(FEW, [])[0]}
     assert first
     assert judged(FEW, [], out=first)[0] == []
-    more, notes = judged(FEW, ARMY, out=first)
+    more, notes = judged(FEW, SOME, out=first)
     assert more and len(more) + len(first) < len(F.SQUADS), (first, more, notes)
     assert "whole army" in more[0].reason, more[0].reason
     rest = {r[0] for r in F.SQUADS} - first
     last = sorted(rest)[0]
-    got, notes = judged(FEW, ARMY, out={r[0] for r in F.SQUADS} - {last})
+    got, notes = judged(FEW, SOME, out={r[0] for r in F.SQUADS} - {last})
     assert got == [] and "keeps the gate" in notes[-1], (got, notes)
 
 
@@ -68,8 +69,8 @@ def _():
 
 @test("those of the army who are inside and on no list send no more squads outside")
 def _():
-    a = judged(FEW, ARMY)[0]
-    b = judged(FEW, ARMY, inside=[t["id"] for t in ARMY])[0]
+    a = judged(FEW, SOME)[0]
+    b = judged(FEW, SOME, inside=[t["id"] for t in SOME])[0]
     assert 1 == len(b) < len(a), (len(a), len(b))
 
 

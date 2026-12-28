@@ -95,7 +95,8 @@ def timing(s: dict, memory, cfg, rows: list, squads: list, gap_s: float, hurry: 
     cyc = _d(_d(getattr(memory, "ext", None)).get("muster")).get("gap_t")
     cyc = cyc if isinstance(cyc, int) and cyc > 0 else 600
     # (the unarmed ones stay behind: the odds of those who go)
-    r = _ratio(s, memory, rows, [held_view(q) for q in squads])
+    from planner_holdfast import army_facing       # (0.118x) even odds with 160 is 3x the 50 named: "no waiting"
+    r = _ratio(s, memory, army_facing(s, memory, cfg, rows), [held_view(q) for q in squads])
     mine = max([squad_ticks(s, cfg, q, e) or 0 for q in squads] or [0])
     if r >= conf(cfg, "muster_plain_ratio") and not any(t.get("great_danger") for t in rows):
         if foe <= mine + cyc:

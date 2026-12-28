@@ -92,12 +92,13 @@ def worn_on(s: dict, siege: dict, cfg: dict, why: str) -> str:
 
 def gate_goes(s: dict, memory, cfg: dict, able: list, targets: list, threats: dict, proposals: list) -> None:
     """Every squad stands at the gate: none is free, so nobody was asked to go, and the odds were judged no more.
-    With the wait over their kill orders are asked for; planner_holdfast._many_matchup judges them as any."""
+    With the wait over their kill orders are asked for; planner_holdfast._many_matchup judges them as any. (0.118x) So they are
+    when an army too big to go out at (_army_go) has died down: from `parley_go_ratio` against all who are left."""
     if not on(cfg) or not targets or any(
             set(_l(p.action.get("kill"))) & set(targets) for p in proposals if isinstance(p.action, dict)):
         return
     from planner_core import Proposal
-    from planner_holdfast import _fit, _players, _ratio
+    from planner_holdfast import _fit, _hf, _inside_ids, _players, _ratio, _rest_of_army
     from planner_matchup import all_out
     from planner_squad_owner import owners
     rows = [threats[i] for i in targets if i in threats]
@@ -109,7 +110,12 @@ def gate_goes(s: dict, memory, cfg: dict, able: list, targets: list, threats: di
     # odds turned the mark off again (days_count), and it stayed at the gate while they fought
     out = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("ai_orders")
            and q.get("id") not in {x["id"] for x in qs} and set(_l(q.get("kill_ids"))) & set(targets)]
-    why = all_out(s, memory, cfg, _ratio(rows, out + _fit(rows, qs), memory), targets)
+    rows = rows + _rest_of_army(s, set(targets), _inside_ids(s), memory, cfg)
+    r = _ratio(rows, out + _fit(rows, qs), memory)
+    why = all_out(s, memory, cfg, r, targets)
+    from planner_parley import _conf
+    if not why and _d(_d(_hf(memory).get("siege")).get("army")).get("on") is False and r >= _conf(cfg, "parley_go_ratio"):
+        why = f"the army is down to {len(rows)}: {r:.1f}x"
     for q in qs if why else ():
         proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": targets[:50]},
                                   f"{len(targets)} enemies can reach the dwarves: {q.get('name') or 'the squad'} leaves the "

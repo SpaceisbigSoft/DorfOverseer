@@ -53,12 +53,14 @@ def _():
     assert not any(set(p.action["kill"]) & {t["id"] for t in ELEVEN} for p in got), [(p.action["squad_id"], p.reason) for p in got]
 
 
-@test("a list the squads beat, an army behind it they don't: they go together, one squad stays")
+@test("a list the squads beat, an army behind it they don't: they go together, one squad stays; over fifty nobody goes (0.118x)")
 def _():
     few = foes(12, 1000, (140, 40, 165))
     alone, _n = judged(few, [])
-    army, _n = judged(few, foes(80, 1200, (150, 40, 165)))
-    print("      squads against 12:", len(alone), "- with 80 more behind them:", len(army))
+    army, _n = judged(few, foes(36, 1200, (150, 40, 165)))
+    great, _n = judged(few, foes(80, 1200, (150, 40, 165)))
+    assert great == [], [p.reason for p in great]
+    print("      squads against 12:", len(alone), "- with 36 more behind them:", len(army))
     assert len(alone) < len(army) < len(F.SQUADS), [p.reason for p in army]
 
 
