@@ -11,10 +11,11 @@ again on 14 Limestone; meanwhile the player was told that the way up was gone. `
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import TICKS_PER_DAY, Proposal
+from planner_core import TICKS_PER_DAY, Proposal, abs_tick
 
 __all__ = ["on_mission", "travellers_out", "far_rescue"]
 
+WALK_DAYS = 28            # (0.119) ...unless he still gets on from look to look
 OUT_DAYS = 10             # a traveller cut off longer than this is somebody lost like any other (ai-gates-save WAYFARER_DAYS)
 
 
@@ -24,10 +25,26 @@ def on_mission(s: dict) -> set:
             for w in _l(_d(c).get("waiting")) if isinstance(_d(w).get("unit_id"), int)}
 
 
-def travellers_out(s: dict, rows: list, notes: list, where) -> list:
+def _got_on(s: dict, r: dict, memory) -> bool:
+    """(0.119) He has got on since the last look, or within a day (armies, 6 to 9 Timber 257: the messenger, out for 11 days, 20 to 30
+    tiles farther at each look, was told as lost for good; he came home from his mission)."""
+    seen = getattr(memory, "world_seen", None)
+    if not isinstance(seen, dict) or not all(isinstance(r.get(k), int) for k in ("x", "y", "z")):
+        return False
+    now, book = abs_tick(s), seen.setdefault("cave_walk", {})
+    for k in [k for k, v in book.items() if not 0 <= now - v[3] < 28 * TICKS_PER_DAY]:
+        del book[k]
+    old = book.get(str(r.get("id")))
+    if old and max(abs(old[0] - r["x"]), abs(old[1] - r["y"]), abs(old[2] - r["z"])) <= 3:
+        return bool(old[4]) and now - old[3] < TICKS_PER_DAY
+    book[str(r.get("id"))] = [r["x"], r["y"], r["z"], now, bool(old)]
+    return bool(old)
+
+
+def travellers_out(s: dict, rows: list, notes: list, where, memory=None) -> list:
     """The rows left: a mission's travellers are on their way to the map's edge, not lost."""
     ids = on_mission(s)
-    going = [r for r in rows if (r.get("mission") is True or r.get("id") in ids) and int(r.get("out_days") or 0) < OUT_DAYS]
+    going = [r for r in rows if (r.get("mission") is True or r.get("id") in ids) and int(r.get("out_days") or 0) < (WALK_DAYS if _got_on(s, r, memory) else OUT_DAYS)]
     if going:
         notes.append(f"{', '.join(where(r) for r in going[:4])}: on a mission, on the way to the map's edge through the caverns; "
                      "nothing is dug for them")

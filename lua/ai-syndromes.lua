@@ -1119,7 +1119,12 @@ function miasma_report()
     local ctx = #m.found > 0 and ctx_for(dumps) or nil
     for _, e in ipairs(m.found) do
         local why = keep_rotting(e, ctx, dumps)
-        local k = why == 'own_dead' and 'own_dead' or (BODY_KINDS[e.kind] and (e.kind == 'REMAINS' and 'remains'
+        -- (0.119) a goat was told as "the fort's own dead", and two readers looked for the dwarf
+        if why == 'own_dead' then
+            local okp, pet = pcall(function() return U.corpse_side(e.it, e.kind, ctx) == 'other' and U.corpse_was_pet(e.it) end)
+            e.pet = okp and pet == true
+        end
+        local k = why == 'own_dead' and (e.pet and 'own_pet' or 'own_dead') or (BODY_KINDS[e.kind] and (e.kind == 'REMAINS' and 'remains'
                   or 'corpse') or 'food')
         out.sources[k] = (out.sources[k] or 0) + 1
         if why then out.kept[why] = (out.kept[why] or 0) + 1 else out.markable = out.markable + 1 end

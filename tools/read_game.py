@@ -489,10 +489,30 @@ def _decisions(rows: list, out: dict) -> None:
                     "why": [[v["sample"][w], n] for w, n in v["why"].most_common(4)]} for k, v in acts.items()]
 
 
+def abs_tick(year, tick) -> int | None:
+    return year * YEAR_DAYS * DAY + tick if isinstance(year, int) and isinstance(tick, (int, float)) else None
+
+
+BACK_TICKS = 200                 # the first look after a save is loaded comes so long after the save's own moment
+
+
 def _deaths(rows: list, out: dict) -> None:
-    seen, got = set(), []
+    seen, got, last, fresh = set(), [], None, []        # (fresh: told since the last dated line, so perhaps of the save just loaded)
     for d in rows:
         e = _d(d.get("event"))
+        t = abs_tick(_d(d.get("date")).get("year"), _d(d.get("date")).get("tick"))
+        if t is not None:
+            if last is not None and t < last:
+                # a save loaded back: what came after it has not happened. (28 Dec, 16 Sandstone 259: Datan told dead at 253274, the save's
+                # game was first seen again at 253352, and Datan lay in hospital a day later)
+                for x in [x for x in got if x not in fresh]:
+                    at = abs_tick(x["year"], x["tick"])
+                    if at is not None and at > t:
+                        got.remove(x)
+                        seen.discard(str(x["id"] if x["id"] is not None else (x["name"], x["tick"])))
+                    elif at is not None and at > t - BACK_TICKS:
+                        x["undone"] = True
+            last, fresh = t, []
         if d.get("kind") != "event" or e.get("kind") != "death" or e.get("animal") is True or e.get("hostile") is True or e.get("own_civ") is not True \
                 or e.get("again") or e.get("rest"):
             continue
@@ -503,6 +523,7 @@ def _deaths(rows: list, out: dict) -> None:
         got.append({"id": e.get("unit_id"), "name": str(e.get("name")), "cause": e.get("cause"), "killer": e.get("killer"), "killer_kind": e.get("killer_kind"),
                     "at": [e.get("x"), e.get("y"), e.get("z")], "tick": e.get("tick"), "year": e.get("year"), "date": date_words(e.get("tick"), e.get("year")),
                     "mood": e.get("mood"), "patient": bool(e.get("patient")), "conflict": e.get("conflict"), "time": d.get("time")})
+        fresh.append(got[-1])
     out["deaths"] = got
 
 
@@ -784,8 +805,8 @@ def place_deaths(res: dict, runs: list) -> list[dict]:
             else:
                 for s in res["scenes"]:
                     q = s["staged"]
-                    if s["run_id"] == r["id"] and q and isinstance(d["tick"], (int, float)) and d["year"] == q.get("year") \
-                            and 0 <= d["tick"] - _n(q.get("tick")) <= _n(s["days"]) * DAY + DAY // 4:
+                    if s["run_id"] == r["id"] and q and abs_tick(d["year"], d["tick"]) is not None and abs_tick(q.get("year"), _n(q.get("tick"))) is not None \
+                            and 0 <= abs_tick(d["year"], d["tick"]) - abs_tick(q["year"], _n(q.get("tick"))) <= _n(s["days"]) * DAY + DAY // 4:
                         scene = s["name"] + (", second go" if s.get("first_go") else "")
                 begun = stamp(r["id"])
                 mine = [p for p in plays if not p["alone"] and begun and p["began"] >= begun]
@@ -947,7 +968,8 @@ def page(g: dict, long: bool = False) -> str:
     for d in g["deaths"]:
         at = "x{} y{} z{}".format(*d["at"]) if d["at"] and None not in d["at"] else "place not told"
         say(f"  {d['name']}: {d['cause']}" + (f" by {d['killer']}" if d.get("killer") else "") + f", {at}, {d['date']}; {d['scene']}"
-            + (f"; {d['mood']}" if d.get("mood") else "") + (f"; from {d['from']}" if d.get("from") else ""))
+            + (f"; {d['mood']}" if d.get("mood") else "") + (f"; from {d['from']}" if d.get("from") else "")
+            + ("; told just before a save was loaded back: this death may not have happened" if d.get("undone") else ""))
 
     a = g["actions"]
     say(f"\nREFUSED: {a['asked']} asks, {a['done']} done, {a['refused']} refused, {a['waits']} told to wait")

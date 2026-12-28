@@ -35,8 +35,8 @@ reason changes (memory.world_seen["swap_said"]).
 
 from __future__ import annotations
 
-from digest import _d, _l
-from planner_core import Proposal, TICKS_PER_DAY, _refused_wait, abs_tick, player_rules
+from digest import _d, _l, game_text
+from planner_core import Proposal, TICKS_PER_DAY, TICKS_PER_YEAR, _refused_wait, abs_tick, player_rules
 from planner_traffic import _danger_near
 
 __all__ = ["_office_swap_rule", "swap_needed", "SWAP_ORDER", "OFFICE_WORDS"]
@@ -76,6 +76,29 @@ def _messenger_busy(s: dict, ms: dict) -> str | None:
     from planner_world import _messenger_out
     if _messenger_out(missions):
         return "a Diplomacy mission is out"
+    return None
+
+
+def _never_left(s: dict, ms: dict, holder, last) -> dict | None:
+    """(0.119) The mission DF has not sent this messenger on in missions_stale_days (planner_messenger.mark_controllers), set up
+    since the post last changed hands; None while he is away or another mission is on the road. DF ties a messenger's mission to
+    the post, not to the dwarf (lua/ai-missions.lua waiting_people), so whoever holds it next has it to go on."""
+    from planner_messenger import riders
+    raw = s.get("missions")
+    if ms.get("away") or "missions" in _d(s.get("_errors")) or not isinstance(raw, dict) or "error" in raw \
+            or _d(_d(raw.get("send")).get("running")):
+        return None
+    rows = [c for c in _l(raw.get("controllers")) if isinstance(c, dict) and c.get("goal") == "DIPLOMACY"]
+    if any(c.get("departed") is not False and c.get("home") is not True and riders(c) != 0 for c in rows):
+        return None
+    for c in rows:
+        since = _d(c.get("since"))
+        if c.get("stale") is not True or c.get("home") is True or c.get("left_once") or not all(isinstance(since.get(k), int) for k in ("year", "tick")):
+            continue
+        if isinstance(last, int) and since["year"] * TICKS_PER_YEAR + since["tick"] <= last:
+            continue
+        if any(_d(w).get("unit_id") == holder and _d(w).get("on_map") is not False for w in _l(c.get("waiting"))):
+            return c
     return None
 
 
@@ -146,6 +169,18 @@ def _office_swap_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=N
             proposals.append(p)
             return
     swap = _d(offices.get("swap"))
+    # (0.119) a messenger DF never sends (Monastery, Stakud: three missions of 252 and 253 never left, he stood in the fort): another
+    # in his place, however well the holder speaks (the margins given so that any suitable free citizen passes)
+    o = _d(swap.get("MESSENGER"))
+    if o.get("cand_unit") is not None and o.get("holder_unit") is not None and o["cand_unit"] not in held \
+            and not o.get("fixed") and not o.get("busy") and cooled("MESSENGER"):
+        c = _never_left(s, ms, o["holder_unit"], fired.get("office_swap:MESSENGER"))
+        p = c and Proposal("office_swap", {"type": "appoint", "office": "MESSENGER", "replace": True, "margin_add": -1000, "margin_factor": 0.0},
+                           f"{o.get('holder')} was to go to {game_text(c.get('site') or 'a site', 40)} and never set out in "
+                           f"{int(cfg.get('missions_stale_days', 84))} days: {o.get('cand')} takes the messenger's post", 4)
+        if p and not _refused(memory, p, s, now):
+            proposals.append(p)
+            return
     for code in SWAP_ORDER:
         o = _d(swap.get(code))
         if not o or o.get("fixed") or o.get("cand_unit") is None or o.get("holder_unit") is None:

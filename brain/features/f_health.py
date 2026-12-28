@@ -105,7 +105,9 @@ def bodies_rule(s, ctx, proposals, notes) -> None:
                      f"oldest {b.get('oldest_days')} days), {n['mark']} lying indoors unmarked")
     if _num(own.get("indoors3")):
         notes.append(f"{own['indoors3']} of the fort's own dead have lain indoors for 3 days and more, unburied (the longest "
-                     f"{own.get('oldest_days')} days; {own.get('on_job')} of {own.get('n')} unburied have a burial job, {own.get('taken')} taken)")
+                     f"{own.get('oldest_days')} days; {own.get('on_job')} of {own.get('n')} unburied"
+                     + (f", {own['parts']} of them severed parts," if _num(own.get("parts")) else "")
+                     + f" have a burial job, {own.get('taken')} taken)")
     if _num(pets.get("indoors3")):
         notes.append(f"{pets['indoors3']} dead pet(s) have lain indoors for 3 days and more (the longest {pets.get('oldest_days')} days): "
                      f"DF buries them only in a tomb that takes pets, {pets.get('open')} of the free ones do")

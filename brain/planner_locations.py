@@ -418,7 +418,10 @@ def _location_petition_rules(s: dict, cfg: dict, proposals: list, notes: list, r
         return
 
 
-def _meeting_notes(s: dict, notes: list) -> None:
+MEETING_ASK_S = 120.0            # (0.119) so long, by the wall clock, a meeting screen stands unanswered before the player is asked
+
+
+def _meeting_notes(s: dict, notes: list, memory=None) -> None:
     """(0.91) A diplomat's or the liaison's meeting screen waits for the
     player's answers (DF's meeting screen): said in Needs you, with who is
     meeting whom. (r9, audit A8 #25) The AI answers it itself since
@@ -426,12 +429,16 @@ def _meeting_notes(s: dict, notes: list) -> None:
     place shown, else the word or the reply line read off the screen); this
     Needs you stands only while it can't."""
     m = _d(s.get("meetings"))
+    screen = str(m.get("screen") or "")
+    is_open = any(w in screen.lower() for w in ("meeting", "diplomacy"))
+    seen = getattr(memory, "world_seen", None)
+    if isinstance(seen, dict) and not is_open:
+        seen.pop("meeting_open", None)
     if not m:
         return
-    screen = str(m.get("screen") or "")
     acts = [a for a in _l(m.get("activities")) if isinstance(a, dict)]
     who = "; ".join(f"{a.get('actor')} with {a.get('noble')}" for a in acts[:2]) or "a diplomat"
-    if any(w in screen.lower() for w in ("meeting", "diplomacy")):
+    if is_open:
         # (0.94.1) only the meeting screen itself, which holds the game until
         # answered, is a Needs you
         # (0.105.0) the AI answers it once shown the screen's buttons (brain/planner_world.py)
@@ -448,6 +455,18 @@ def _meeting_notes(s: dict, notes: list) -> None:
             notes.append(f"DF's meeting screen is open ({who}) and asks for a barony's holder, which the AI "
                          "can't pick: it leaves the screen after 2 minutes so the game goes on")
             return
+        if memory is not None:
+            # (0.119) the night of 28 Dec: four such Needs you, each answered by the AI 5 to 7 seconds later. The buttons are
+            # learned as the screen is read, and the game stands still meanwhile: the wall clock counts, not the game's
+            from planner_switch import wall_now
+            if not isinstance(seen, dict):
+                seen = memory.world_seen = {}
+            first = seen.setdefault("meeting_open", wall_now(s))
+            if not isinstance(first, (int, float)) or not 0 <= wall_now(s) - first < 86400:
+                first = seen["meeting_open"] = wall_now(s)
+            if wall_now(s) - first < MEETING_ASK_S:
+                notes.append(f"DF's meeting screen is open ({who}): the AI reads its buttons and answers it")
+                return
         ask_player(notes, f"DF's meeting screen is open ({who}) and the AI can't press its buttons yet (it hasn't "
                           "been shown where they are; with one open, the mouse on Yes: python brain\\probe_meeting.py "
                           "--here Yes; then No, and Done on the requests screen); meanwhile it leaves the screen "

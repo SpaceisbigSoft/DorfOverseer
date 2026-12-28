@@ -377,6 +377,8 @@ def note_watch(s: dict, memory, cfg=None) -> list:
     now, cur, names, out = abs_tick(s), standings(s), _names(s), []
     keep = []
     told: set = set()
+    ms = _d(getattr(memory, "missions_seen", None))
+    outs = [t for k in ("out", "trips") for t in _d(ms.get(k)).values() if isinstance(t, dict)]
     if "world" in _d(s.get("_errors")) or "missions" in _d(s.get("_errors")):
         return []
     for x in reversed(w):                             # the newest first
@@ -396,11 +398,23 @@ def note_watch(s: dict, memory, cfg=None) -> list:
             told.add(("r", civ))
             bad = _worse(a, cur[civ])
             who = game_text(names.get(civ) or f"civ {civ}", 40)
-            if bad and str(x.get("civ")) == civ:
+            # (0.119) squads out at that very people come first ("at war with us now, since ... ask for more trade Aquaowl", while they
+            # raided its Braveknives), and told once: a mission still out set off with the old standing and told it again as it came home
+            y = max((t for t in outs if str(t.get("civ")) == civ), key=lambda t: _int(t.get("since")) or 0, default=None)
+            for t in outs:
+                if civ in _d(t.get("stand")):
+                    t["stand"][civ] = cur[civ]
+            if bad and civ in (str(x.get("civ")), str(_d(y).get("civ"))):
                 b.setdefault("sour", {})[civ] = now
-            out.append((f"{who}: {STAND.get(cur[civ], cur[civ])} now, {STAND.get(a, a)} before, {after}" + (" (worse)" if bad else " (better)" if bad is False else ""),
-                        {"event": "feelings", "goal": x.get("goal"), "site": x.get("site"), "civ": _int(civ) if _int(civ) is not None else civ,
-                         "name": who, "before": a, "now": cur[civ], "days": days}))
+            g, when = y or x, after
+            if y:
+                goal = y.get("goal") or "make_contact"
+                when = (f"while the fort's mission to {MISSION_WORDS.get(goal, str(goal).replace('_', ' '))}"
+                        + (f" {y['site']}" if y.get("site") else "") + " is out")
+            out.append((f"{who}: {STAND.get(cur[civ], cur[civ])} now, {STAND.get(a, a)} before, {when}" + (" (worse)" if bad else " (better)" if bad is False else ""),
+                        {"event": "feelings", "goal": g.get("goal"), "site": g.get("site"), "civ": _int(civ) if _int(civ) is not None else civ,
+                         "name": who, "before": a, "now": cur[civ], "days": days if not y else max(0, now - (_int(y.get("since")) or now)) // TICKS_PER_DAY,
+                         **({"out": True} if y else {})}))
         f = _feel(memory, x.get("civ")) if x.get("civ") is not None else None
         if f and f != x.get("feel"):
             a, x["feel"] = x.get("feel"), f

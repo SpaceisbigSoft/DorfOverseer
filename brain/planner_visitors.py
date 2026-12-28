@@ -405,7 +405,11 @@ def residency_verdict(e: dict, s: dict, cfg: dict, stance: str, memory=None) -> 
     from planner_guests import cursed, full               # (0.111) a known were, or no place left
     if cursed(s, cfg, e.get("applicant")):
         return False, "a werebeast"
-    no = full(s, cfg)
+    # (0.119) by the line DF's standing orders are held to: the Monastery had 24 residents of 25, its orders off until under 20, and 55
+    # times the player was asked to agree to 3 to 13 petitions "this fort would take", which nobody could
+    orders = _d(_d(s.get("petitions")).get("orders"))
+    by_order = stance == "accept" and _code.on(cfg) and bool(orders)
+    no = full(s, cfg, taking=not by_order or _code.taking(orders, PETITION_KINDS[:-1], cfg))
     kind = residency_kind(e)
     fighters = petition_orders_wanted(s, cfg)
     if kind in ("mercenary", "monster_hunter") and not fighters.get(kind):

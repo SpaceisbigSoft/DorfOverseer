@@ -57,6 +57,20 @@ def departure_words(s: dict, c: dict, cfg: dict = PLANNER_CONFIG) -> str:
     return f"set up {days} days ago and still hasn't set out" + (f" ({who})" if who else "")
 
 
+def _note_waiting(s: dict, seen: dict, c: dict, days: int) -> None:
+    """(0.119) Where the messenger is and what he does, once a day while his mission waits: three missions of one messenger never
+    left (Monastery 252 and 253), others waited 30 to 80 days, and no log told whether he ever walked towards the map's edge."""
+    w = _d((_l(c.get("waiting")) or [None])[0])
+    said = _d(seen.get("wait_said"))
+    if not w or said.get(str(c["id"])) == days:
+        return
+    seen["wait_said"] = {str(c["id"]): days}
+    seen.setdefault("journal", []).append(
+        {"event": "waits", "messenger": True, "goal": "diplomacy", "site": game_text(c.get("site"), 40) if c.get("site") else None,
+         "site_id": c.get("site_id"), "days": days, "way_blocked": c.get("way_blocked"),
+         **{k: w.get(k) for k in ("unit_id", "on_map", "x", "y", "z", "job", "path_goal") if w.get(k) is not None}})
+
+
 def note_departures(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> list:
     """The fort's missions the AI set up (the sender's `sent_ac`) and the
     ones followed: a note when an army first points at one (it set out),
@@ -88,8 +102,12 @@ def note_departures(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> list:
             notes.append(f"the mission ({what}) set out: an army left for it")
         elif c.get("departed") is False and cid in dep:
             c["left_once"] = True                    # (0.118v) DF drops the army days before the mission: they have been and gone
-        elif c.get("departed") is False and cid not in late:
+        elif c.get("departed") is False:
             days = _age_days(s, c)
+            if c.get("goal") == "DIPLOMACY" and days is not None and days >= cfg.get("mission_depart_wait_days", 14) and not c.get("stale"):
+                _note_waiting(s, seen, c, days)
+            if cid in late:
+                continue
             if days is not None and days >= cfg.get("mission_depart_wait_days", 14):
                 late.append(cid)
                 notes.append(f"the mission ({what}) {departure_words(s, c, cfg)}; the AI sends no second one meanwhile")

@@ -131,7 +131,7 @@ def _beast(t: Teller, rs: list) -> list[str]:
             before = [r for r in t.rows if r["kind"] == "death" and r["t"] < end["t"] and r not in dead
                       and same(person(r, "killer"), person(end, "dead"))]
             verb = "shot" if " shot " in end["what"] else "killed"
-            out.append(t.pick("slain", [
+            out.append(f"{bb} died {at}{t.where(end)} of the wounds {k} had dealt." if "from wounds" in end["what"] else t.pick("slain", [
                 f"{cap(at)} {k} {verb} {bb}{t.where(end)}.",
                 f"{k} {verb} {bb} {at}{t.where(end)}.",
                 f"{bb} met {k} {at}{t.where(end)}, and that was the end of it."]))
@@ -140,6 +140,8 @@ def _beast(t: Teller, rs: list) -> list[str]:
                 out.append(t.pick("paid", [f"That answers for {names}{'' if t.people and not dead else ' as well'}.", f"It had also killed {names}."]))
             elif len(dead) > 1:
                 out.append(t.pick("closed", [f"That closed an account of {num(len(dead))}.", "The debt is struck from the book."]))
+        elif "from wounds" in end["what"]:             # (0.119) he may be dead himself for days
+            out.append(f"On {day(end)} {t.who(b)} died{t.where(end)} of the wounds {t.who(s)} had dealt.")
         else:
             out.append(f"On {day(end)} {t.who(s)} killed {t.who(b)}{t.where(end)}. "
                        + t.pick("others", ["The last blow was not ours.", "It saved us a blow."]))

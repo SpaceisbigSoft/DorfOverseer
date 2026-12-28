@@ -254,7 +254,7 @@ def _miasma_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
     if spots:
         w = spots[0]
         text += f"; worst at x{w.get('x')} y{w.get('y')} z{w.get('z')}"
-    parts = [f"{_int(src.get(k))} {words}" for k, words in (("own_dead", "of the fort's own dead"),
+    parts = [f"{_int(src.get(k))} {words}" for k, words in (("own_dead", "of the fort's own dead"), ("own_pet", "dead pet(s)"),
                                                              ("corpse", "bodies or parts"), ("remains", "remains"),
                                                              ("food", "rotten food")) if _int(src.get(k))]
     text += ": rotting there " + ", ".join(parts) if parts else ": nothing rotting found near it (it drifts in)"
@@ -262,6 +262,9 @@ def _miasma_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
     if _int(src.get("own_dead")):
         notes.append(f"{_int(src.get('own_dead'))} of the fort's own dead rot near the miasma: the burial rules give "
                      "them tombs (the AI doesn't dump its own)")
+    if _int(src.get("own_pet")):
+        notes.append(f"{_int(src.get('own_pet'))} dead pet(s) of the fort's rot near the miasma: a free tomb is opened to them "
+                     "(DF buries a pet only in one that takes pets)")
     kept = _d(m.get("kept"))
     if proposals is None:
         return

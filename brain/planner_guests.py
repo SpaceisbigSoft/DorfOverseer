@@ -114,7 +114,8 @@ def full(s: dict, cfg, taking: bool = True) -> str | None:
         return None
     r, slack = counts(s)["residents"], 1.0 if taking else 0.8
     if r is not None and r >= max(1, cap(s, cfg) * slack):
-        return f"{r} residents live here, {cap(s, cfg)} for {_people(s)} citizens at most"
+        return f"{r} residents live here, {cap(s, cfg)} for {_people(s)} citizens at most" + (
+            "" if taking or r >= cap(s, cfg) else f", taken in again under {math.ceil(cap(s, cfg) * slack)}")
     more, d = 1.0 if taking else 1.5, _drink_a_mouth(s, cfg)
     if d is not None and d < float(_opt(cfg, "taverns_full_drink_pd")) * more:
         return f"drink {d:.1f} a mouth"

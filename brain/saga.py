@@ -720,10 +720,11 @@ class Saga:
             kind = "slaying" if enemy else "killing"
             score = 78 if great else 52 if dw else 32 if n["native"] and enemy else 26 if n["native"] else 14
             people.reverse()
-            what = self.killed(who(killer), who(dead), ev)
+            what = f"{who(dead)} {verb}, from wounds {who(killer)} had dealt" if old else self.killed(who(killer), who(dead), ev)
         else:
             kind, score = "other_death", 45 if great else 12
-            what = self.killed(who(killer), who(dead), ev) if killer else f"{who(dead)} {verb}"
+            what = f"{who(dead)} {verb}" + (f", from wounds {who(killer)} had dealt" if old else "") \
+                if old or not killer else self.killed(who(killer), who(dead), ev)     # (0.119) an ettin was "killed" by a man dead for five days
         row = self.add(f"{kind}:{uid}", kind, t, people, what, score, thread, ev, cause=cause or None, tags=tags)
         if row is None:
             return

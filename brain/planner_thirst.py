@@ -857,7 +857,9 @@ def _thirst_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
     now = abs_tick(s)
     b = _book(memory)
     _prune(b["acted"], now, max(int(cfg.get("thirst_retry_ticks", 600)), 1) * 4)
-    _prune(b["told"], now, YEAR)
+    # (0.119) told once for good, as the journal's: pruned after a year, two dead of 255 were told dead again in 257 and in 258
+    for k in sorted(b["told"], key=lambda k: b["told"][k] if isinstance(b["told"][k], int) else -1)[:max(0, len(b["told"]) - JOURNALED_KEEP)]:
+        b["told"].pop(k)
     if isinstance(b.get("labor_all"), dict):
         _prune(b["labor_all"], now, YEAR)       # (item5) the work details set to everybody, as last told
     for d in _l(t.get("deaths")):

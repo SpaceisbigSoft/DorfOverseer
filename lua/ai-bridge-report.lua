@@ -797,6 +797,9 @@ function location_wish(a)
     end)
     pcall(function()
         if e.loc == 'GUILDHALL' and L.profession >= 0 then e.profession = df.profession[L.profession] end
+        for _, p in ipairs(a.parties) do                  -- (0.119) whose wish: the guild's own number
+            if p.id == L.applicant and #p.entity_ids > 0 then e.by = p.entity_ids[0] end
+        end
     end)
     pcall(function()
         e.days = math.floor(((df.global.cur_year - d.year) * 403200 + df.global.cur_year_tick - d.year_tick) / 1200)

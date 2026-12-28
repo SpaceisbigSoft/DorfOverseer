@@ -293,6 +293,8 @@ def _stranded_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None
             ask_player(notes, f"{head}: {way_status['kept']}")
         else:
             notes.append(f"{head}: the AI digs them a stair in " + (way_status.get("when") or "when it can"))
+    # (0.119) up a cavern's tree: "the AI can't reach them" was told 12 seconds before the AI had the tree felled (armies, 9 Timber 257)
+    cave = tree_notes(cave, notes, cfg, where, days)
     if cave:
         # (0.105.47) under a cavern well: its own rescue lets them up (planner_wellsafe)
         from planner_wellsafe import well_rescue_covers
@@ -300,7 +302,7 @@ def _stranded_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None
     if cave:
         # (0.115) on a mission, on the way out; far from any well: a way up behind two barriers (on trial)
         from planner_far_rescue import far_rescue, travellers_out
-        lost = travellers_out(s, cave, notes, where)
+        lost = travellers_out(s, cave, notes, where, memory)
         cave = far_rescue(s, cfg, lost, proposals, notes, where, days, memory, skip=[r.get("id") for r in cave if r not in lost])
     if cave:
         # (0.105.35) no gate to open: no way in is dug from a cavern (the

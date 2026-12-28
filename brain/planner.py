@@ -874,7 +874,7 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         _guard(_location_petition_rules, s, cfg, proposals, notes, rules_, memory)
         _guard(_location_value_rule, s, cfg, proposals, notes, memory)
         _guard(_grandeur_rule, s, cfg, proposals, notes, memory)
-        _guard(_meeting_notes, s, notes)
+        _guard(_meeting_notes, s, notes, memory)
         # (0.105.0, 12b/13b) the world outside: meetings answered, war and peace,
         # goods for export, the messenger and Make contact (brain/planner_world.py)
         if can_use("world"):

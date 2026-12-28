@@ -5,7 +5,9 @@ The night of 24 Dec: 107 petitions for a guildhall in four War-holds, 107 times 
 fort A alone 53 times: the guild asks again one to four weeks after every "no", each time as a new
 petition. A fort whose leaning is against halls (planner_locations.petition_lean) says no and that
 stands; when the same trade has asked homes_guild_asks times in a year, it gets ONE hall of the small
-size, which answers it for good. Never while the fort is young, in a crisis or a recovery, or while
+size. (0.119: it answers the wish, not the asking. 28 Dec: the Garden fort's farmers, their hall worth 16,641,
+asked 33 times more, the Monastery's three trades 102 times; each yes costs nothing and none of the agreements was seen
+concluded. Why DF asks on is not known: petitions.agreed[].by names the guild.) Never while the fort is young, in a crisis or a recovery, or while
 another promised hall is unbuilt; at most homes_guild_halls halls against the fort's leaning.
 
 The book: memory.ext["homes"]["asked"] = {wish: {at: [ticks of the last year], ids: [petitions counted]}}.
