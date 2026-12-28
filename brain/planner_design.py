@@ -946,6 +946,8 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
         return []
     if a.get("dry_run") or r.get("dry_run"):
         return []
+    if r.get("searching") is True:
+        return []                         # (0.119) sites looked for over several calls: no try used up, asked again soon
     out: list[str] = []
     e = active_landmark(memory)
     if t == "start_project":

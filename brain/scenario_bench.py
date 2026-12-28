@@ -86,6 +86,7 @@ sys.path.insert(0, str(HERE))
 import scenario_dangers  # noqa: E402
 import scenario_firsts  # noqa: E402
 import scenario_orders  # noqa: E402
+import scenario_pace  # noqa: E402
 import scenario_works  # noqa: E402
 import scenario_rules  # noqa: E402
 import scenario_ruler  # noqa: E402
@@ -481,6 +482,13 @@ class Slot:
             self.proc.kill()
             self.proc.wait(CLOSE_S)                 # (TimeoutExpired: told, and the run is void)
         self.info["game_closed"] = self.proc.poll() is not None
+        try:                                        # (0.119) how fast this one process ran
+            now = datetime.now().isoformat(timespec="seconds")
+            p = scenario_pace.of_process(self.rundir, datetime.fromtimestamp(getattr(self, "launched_at", 0)).isoformat(timespec="seconds"), now)
+            if p and p["from"] not in [x["from"] for x in self.info.get("processes") or []]:       # (closed twice: told once)
+                self.info.setdefault("processes", []).append(p)
+        except Exception as e:  # noqa: BLE001
+            self.info["processes_unread"] = f"{type(e).__name__}: {e}"[:200]
         others = self.pids()
         if others:
             self.info["left_running"] = others      # not this run's: only named
@@ -1106,10 +1114,13 @@ class Play:
 # --- the commands ---------------------------------------------------------------------
 
 def finish(res: dict, out: Path) -> int:
+    slow = scenario_pace.tell(res, out)
     write_json(out, res)
     say(f"{res['scenario']}: {res['outcome'].upper()}: {'; '.join(res['reasons'])}")
     for t in res.get("trouble") or []:
         say(f"Trouble: {t}")
+    for t in slow:
+        say(t)
     if res.get("left_running"):
         say(f"A game was left running (process {res['left_running']}): not known to be this run's.")
     if SCENARIOS[res["scenario"]]["rule"]["kind"] in ("grow", *scenario_ruler.KINDS) and isinstance(res.get("health"), dict):
@@ -1242,8 +1253,12 @@ def run_cmd(scenario: str, s: dict, out: Path, days, args: dict, spend: bool = F
 
 def batch_end(rows: list[dict], out_dir: Path, more: dict, first: str) -> int:
     count = {k: sum(1 for r in rows if r["outcome"] == k) for k in EXIT}
-    write_json(out_dir / "batch.json", {**more, "counts": count, "runs": rows})
+    named = {f"{i + 1} {r[first]}": r for i, r in enumerate(rows)}
+    slow = [f"{n}: {t}" for n, r in named.items() for t in scenario_pace.words(n, r, named)]        # (0.119) the first ones could not know
+    write_json(out_dir / "batch.json", {**more, "counts": count, "runs": rows, **({"slow_process": slow} if slow else {})})
     print("\n" + table(rows, first) + "\n", flush=True)
+    for t in slow:
+        say(t)
     say(f"{count['pass']} pass, {count['fail']} fail, {count['void']} void"
         + (f", {n} not run or skipped" if (n := len(rows) - sum(count.values())) else "") + f" ({out_dir / 'batch.json'})")
     return 1 if count["fail"] else 0 if count["pass"] == len(rows) else 2
