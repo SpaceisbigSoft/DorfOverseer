@@ -494,7 +494,7 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
     from planner_wells_caverns import brook_arg
     step.update(brook_arg(cfg))
     # (fix148) the step's waits and the retire cap (a module of their own: planner_wells' size)
-    from planner_cistern_wait import cistern_waits, cistern_retire as _cistern_retire
+    from planner_cistern_wait import cistern_stalled, cistern_waits, cistern_retire as _cistern_retire
     if cfg["cistern_hold"]:
         # (0.104.144) the player: as built, the cistern doesn't work and would
         # flood the fort if it did. No step (the bridge holds it too) until it
@@ -627,6 +627,8 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
                 "cistern", {"type": "cistern_step", "retire": True, "why": f"its plug can't be dug ({fail.get('why')})"[:110]},
                 f"the cistern's plug can't be dug ({fail.get('why')}), before any water came in: retire it; another is "
                 "planned elsewhere", 4))
+            return
+        if cistern_stalled(st, proposals, notes, Proposal):         # (0.119) open to its water, and none comes in
             return
         if swim_held(st):
             notes.append(f"the cistern ({st.get('depth') or 0}/7 deep): {swim_held(st)}; its watch opens it again")

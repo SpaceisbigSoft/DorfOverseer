@@ -536,6 +536,7 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             local pt = tile_info(p.plug.x, p.plug.y, zi)
             if pt and pt.shape ~= 'WALL' then
                 d.plug_fail = nil
+                cistern_wake(p)
                 local ok, out = pull(d.lever_id, true)
                 if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
                 return advance('filling', {plug = 'dug at once', opened = true})
@@ -627,6 +628,12 @@ function cistern_step(dry_run, prefs, tunnel, instant)
         if st.depth < CISTERN_FULL then
             local why = st.path and (' (gate %s; %s)'):format(st.gate or '?', path_words(st.path)) or ''
             if dry_run then return wait(('the cistern is filling: %d/7%s'):format(st.depth, why)) end
+            -- (0.119) days with the gate shut, ice or no water by the plug are no days it took none
+            local by = d.woken_at and tile_info(p.water.x, p.water.y, zi)
+            if d.woken_at and not (gate and gate.built and not gate.closed and by and by.liquid and not iced(by)) then
+                d.woken_at = nil
+                save_cistern(d)
+            end
             -- (0.104.100) the gate shut (the flood rule, while dwarves stood in deep
             -- water): reopened after CISTERN_REOPEN_DAYS with nobody in deep water
             -- (Teacheroar sat at 5/7 behind a shut gate from 03:18 all night)
@@ -741,6 +748,11 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             end
             local still = (now_t - (math.tointeger(d.depth_tick) or now_t)) // 1200
             if not (st.depth >= CISTERN_LEVEL_MIN and still >= CISTERN_LEVEL_DAYS) then
+                -- (0.119) the gate open and still filling: the game is told again that the water may flow
+                if gate and gate.built and not gate.closed and src and src.liquid and not frozen then
+                    cistern_wake(p)
+                    if not d.woken_at then d.woken_at = now_t; save_cistern(d) end
+                end
                 return wait(('the cistern is filling: %d/7%s'):format(st.depth, why))
             end
         end

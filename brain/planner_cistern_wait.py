@@ -21,10 +21,11 @@ from __future__ import annotations
 from digest import _d
 
 __all__ = ["cistern_waits", "cistern_retire", "retire_capped", "cistern_shut_now", "cistern_relink",
-           "unlinked", "link_wanted", "RELINK_FIRST_DAYS", "RELINK_MAX_DAYS", "cistern_never_waits"]
+           "unlinked", "link_wanted", "RELINK_FIRST_DAYS", "RELINK_MAX_DAYS", "cistern_never_waits", "cistern_stalled"]
 
 RELINK_FIRST_DAYS = 7           # a link made and lost again: asked again after this, doubling
 RELINK_MAX_DAYS = 84
+STALL_TOLD_DAYS = 7            # (0.119) no water that long: told
 LINK_MECHANISMS = 2
 
 
@@ -144,3 +145,20 @@ def cistern_retire(st: dict, proposals: list, notes: list, p) -> None:
                          f"one is left as it is ({p.reason})")
         return
     proposals.append(p)
+
+
+def cistern_stalled(st: dict, proposals: list, notes: list, proposal) -> bool:
+    """(0.119) Its gate open, water by its plug, and it does not rise (28 Dec 2026: 0/7 for 68 days, "filling" to the end).
+    The bridge counts the days and wakes the water at each step; past its limit (`stall_dead`) the cistern is retired and
+    another planned. True: nothing more is asked of it this cycle. No lever: it can't be shut, the relink comes first."""
+    days = _count(st.get("stalled"))
+    if days is None or days < STALL_TOLD_DAYS:
+        return False
+    what = f"the cistern takes no water: {st.get('depth') or 0}/7 for {days} days, its gate open and water beside its plug"
+    if st.get("stall_dead") is not True or unlinked(st):
+        notes.append(f"{what}: the AI has the game look at that water again, then retires it and plans another")
+        return False
+    cistern_retire(st, proposals, notes, proposal(
+        "cistern", {"type": "cistern_step", "retire": True, "why": f"it took no water for {days} days"},
+        f"{what}: retire it, its floodgate shut; another is planned elsewhere", 4))
+    return True
