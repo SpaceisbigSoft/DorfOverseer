@@ -725,9 +725,12 @@ function step(kind, opts)
             if now() - math.max(wk.dry_low_at or 0, wk.since or now()) > IRR_DRY_DAYS * DAY then
                 wk.slow = true
                 shut_now(gate_of(p))
+                -- (0.118e) how much lies there, and how much did when the gate was seen shut: no more now is no leak
+                local units, was = d and d.units, wk.shut_seen and wk.shut_seen.units
                 return hold(('the farm room is still wet after %d days (%d tile(s)): water is still getting in '
-                             .. '(the floodgate leaks, or a second way in); the AI keeps it watched, its floodgate shut, '
-                             .. 'and looks again every few days'):format(IRR_DRY_DAYS, wet))
+                             .. '(the floodgate leaks, or a second way in)%s; the AI keeps it watched, its floodgate shut, '
+                             .. 'and looks again every few days'):format(IRR_DRY_DAYS, wet, units and was
+                             and (', or it lies too deep to dry: %d sevenths now, %d when the gate was seen shut'):format(units, was) or ''))
             end
             if d and d.ready then
                 if dry then return {ok = true, dry_run = true, stage = 'drying', planted = d.planted + #d.bare, wet = wet} end
