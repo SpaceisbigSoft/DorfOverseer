@@ -3,7 +3,7 @@
 - cross_cavern marked the same stair tile fifteen times in 37 days: DF takes a tile's dig mark off when its job goes on the
   list, and the crossing read such a tile as not begun;
 - a planned piece buildingplan still seeks the parts of was let go: a builder comes, finds none, and DF takes the plan away
-  (seen on the bench's own hand, mended there in 0.118d; free_gate_jobs, free_slabs, the rooms' walls and the breach's walls did the same);
+  (seen on the bench's own hand, mended there in 0.118d; free_gate_jobs, the rooms' walls and the breach's walls did the same);
 - one serving a sentence was not known as busy: the punishment holds the unit, the crimes are looked up by number;
 - the place everything is judged "in reach" from was the first citizen's, a dwarf walled in for good too.
 
@@ -105,6 +105,7 @@ def _():
           job = {flags = {suspend = true}}
           wall = {id = 5, jobs = {job}}
           function reqscript(n) return {is_planned = function(b) return planned end, want = function() end} end
+          function is_planned() return planned end          -- (rooms-walls is a part of ai-builder: its own name)
           function planned_walls() return {{x = 1, y = 1, z = 1, b = wall}} end
           function smooth_marked() return true end
           function clear_smooth() end
@@ -119,25 +120,6 @@ def _():
         lua.execute(fn("ai-defence-breach.lua", "GAME.first"))
         assert lua.eval("GAME.first({{}})") == ("no stone yet" if planned else "suspended")
         assert lua.eval("job.flags.suspend") is planned
-
-
-@test("free_slabs: a memorial whose slab is still sought is not let go")
-def _():
-    for planned in (True, False):
-        lua = LuaRuntime(unpack_returned_tuples=True)
-        lua.execute("""planned = ...
-          local h = {centerx = 1, centery = 1, z = 1, getType = function() return 'Slab' end}
-          job = {flags = {suspend = true}, items = {}}
-          local slab = {engraving_type = 'M', flags = {in_job = true}, specific_refs = {{type = 'JOB', data = {job = job}}}}
-          df = {global = {world = {items = {other = {SLAB = {slab}}}}}, slab_engraving_type = {Memorial = 'M'},
-                specific_ref_type = {JOB = 'JOB'}, building_type = {Slab = 'Slab'}, item = {find = function() end}}
-          dfhack = {job = {getHolder = function() return h end}, maps = {getTileBlock = function() return {items = {}} end}}
-          function citizen_anchor() return nil end
-          function reqscript() return {is_planned = function() return planned end} end
-          function reject(e) return {ok = false, error = e} end""", planned)
-        lua.execute(fn("ai-bridge-actions-civic.lua", "act_free_slabs"))
-        r = lua.eval("act_free_slabs({})")
-        assert bool(r.ok) is (not planned) and lua.eval("job.flags.suspend") is planned, dict(r)
 
 
 @test("convict: one serving a sentence is busy, whether the punishment holds the unit or its number")

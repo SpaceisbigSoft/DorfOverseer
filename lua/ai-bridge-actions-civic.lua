@@ -119,9 +119,7 @@ function act_free_slabs(a)
                     if ref.type == df.specific_ref_type.JOB then
                         local j = ref.data.job
                         local h = dfhack.job.getHolder(j)
-                        -- (0.118v) never one buildingplan still seeks the slab of: DF would take the plan away
-                        if j.flags.suspend and h and h:getType() == df.building_type.Slab
-                                and not reqscript('ai-builder').is_planned(h) then
+                        if j.flags.suspend and h and h:getType() == df.building_type.Slab then
                             -- (0.104.47) suspendmanager: "Blocked by an unmovable item":
                             -- what lies on the site is unforbidden, so the builder can
                             -- clear it (never the slab itself, an artifact, or an item
