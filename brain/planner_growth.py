@@ -422,19 +422,6 @@ def is_character_level(a: dict) -> bool:
                 or _d(a.get("summary")).get("set_piece"))
 
 
-def homeless(s: dict) -> int:
-    """(0.118v) Households with no bedroom, past the free ones they can walk to and those whose bed is on its way (planner_homes'
-    own sum); 0 when the report doesn't say. The beds that stand count the hospital's, the barracks' and the jail's too: the Deep
-    mine of 27 Dec had 28 beds for 25 dwarves and 7 of them without a room, the Merchant city 49 for 44 and 4."""
-    h = _d(s.get("homes"))
-    if "error" in h or "homes" in _d(s.get("_errors")):
-        return 0
-    n = {k: h[k] if isinstance(h.get(k), int) and not isinstance(h.get(k), bool) else 0
-         for k in ("rooms_wanted", "rooms_reachable", "free_bedrooms", "free_waiting")}
-    reach = n["rooms_reachable"] if "rooms_reachable" in h else n["rooms_wanted"]
-    return max(0, n["rooms_wanted"] - min(n["free_bedrooms"], reach) - n["free_waiting"])
-
-
 def character_slot_reserved(s: dict, traits: dict, cfg: dict, memory, open_: list) -> str | None:
     """(0.105.10, 14.1 step 3) Is the last free building slot the fort's own?
     Once the basics are met (beds for everyone, food and drink, the basic
@@ -455,7 +442,7 @@ def character_slot_reserved(s: dict, traits: dict, cfg: dict, memory, open_: lis
         return None
     citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))
     b = _d(s.get("buildings"))
-    if int(_d(b.get("other")).get("Bed") or 0) < citizens or homeless(s):
+    if int(_d(b.get("other")).get("Bed") or 0) < citizens:
         return None
     if not _d(b.get("zones")).get("DiningHall"):
         return None
@@ -476,7 +463,10 @@ def character_slot_filter(s: dict, proposals: list, notes: list) -> list:
         return proposals
     import crisis
     held = [p for p in proposals if p.action.get("type") == "start_project" and not p.action.get("urgent")
-            and not is_character_level(p.action) and p.rule not in crisis.RECOVERY_RULES]
+            and not is_character_level(p.action) and p.rule not in crisis.RECOVERY_RULES
+            # (0.118v) nor rooms for dwarves who have none: the beds counted for the slot are the hospital's and the barracks' too
+            # (the Deep mine of 27 Dec: 28 beds, 25 dwarves, 7 without a room)
+            and p.rule != "homes_dig"]
     if held:
         notes.append(f"the last building slot waits for the fort's own {cs.get('kind')} level: "
                      + ", ".join(sorted({f"{p.action.get('kind')} ({p.rule})" for p in held})) + " wait")
