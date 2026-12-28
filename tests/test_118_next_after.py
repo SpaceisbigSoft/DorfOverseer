@@ -74,14 +74,14 @@ def _():
         w.save(w.d / "DF-C", "AI Run x autosave 2", 3000)
         before, jobs = files(w.d), w.jobs()
         # (0.119) the scenes of the launcher's own zip; with none beside it, dry_gate and the brook on a block's edge are told and left out
-        assert {"dry_gate", "without_lastout", "brook_edge", "long-C", *A.MINES}.isdisjoint(jobs), sorted(jobs)
+        assert {"dry_gate", "without_lastout", "brook_edge", "stair_trolls", "long-C", *A.MINES}.isdisjoint(jobs), sorted(jobs)
         zip_ = w.t / "code-0.118-new.zip"
         with zipfile.ZipFile(zip_, "w") as z:
             for f in (ROOT / "brain").glob("scenario_*.py"):
                 z.write(f, f"brain/{f.name}")
         jobs = {j.name: j for j in A.list_all(w.docs, w.d, w.said.append, zip_)}
-        batch = {n for n, j in jobs.items() if "works" in n or n in ("dry_gate", "brook_edge", "reserve_beasts") or n.startswith("without")}
-        assert batch == {"dry_gate", "brook_edge", "reserve_beasts", "works_forge_leak", "works_moat", *(f"works_{k}-{i}" for k in ("irrigation", "step") for i in (1, 2)),
+        batch = {n for n, j in jobs.items() if "works" in n or n in ("dry_gate", "brook_edge", "stair_trolls", "reserve_beasts") or n.startswith("without")}
+        assert batch == {"dry_gate", "brook_edge", "stair_trolls", "reserve_beasts", "works_forge_leak", "works_moat", *(f"works_{k}-{i}" for k in ("irrigation", "step") for i in (1, 2)),
                          *(f"without_{k}" for k in ("lastout", "seal_round", "cavern_lost", "beast_waves"))}, sorted(jobs)
         assert set(jobs) - batch == {*A.ARMIES, "4years-monastery", "long-A", "long-B-40-days", "drill", "restart", "bait", "drop", "choke"} | ({"trade-probe"} & set(jobs)), sorted(jobs)
         assert set(jobs) <= set(A.ORDER) and list(jobs)[:3] == ["armies", "armies_groups", "choke"], list(jobs)
@@ -96,7 +96,7 @@ def _():
                 continue
             if name in A.ARMIES:
                 off = cmd[cmd.index("--switches-off") + 1:] if "--switches-off" in cmd else []
-                assert cmd[3] == "ground" and off == (["army_round_on"] if name == "armies_groups" else []) and scenario_switches.unknown([], off) == []
+                assert cmd[3] == "ground" and off == (["army_round_on", "stair_wall_on"] if name == "armies_groups" else ["stair_wall_on"]) and scenario_switches.unknown([], off) == []
                 assert cmd[cmd.index("--save") + 1] == str(w.place()["save"])
                 continue
             if name == "trade-probe":
@@ -331,6 +331,37 @@ def _():
             assert "of ours dead" in A.verdict(fs[0])[2]
         finally:
             A.folders = was
+
+
+@after_test("(0.119) long-B's look at the old stair: closed, the way out open, nobody stranded: good; nobody built it: no verdict, a fact about DF; else said why")
+def _():
+    with World() as w:
+        fort = w.t / "logs" / "forts" / "x"
+        (fort / "states").mkdir(parents=True)
+        out = w.t / "long-B-40-days"
+        (out / "batch").mkdir(parents=True)
+        (out / "batch" / "result.json").write_text(json.dumps({"outcome": "done", "why": "played", "years": 0.12, "deaths": 0, "logs": str(w.t / "logs")}))
+
+        def judged(rows, state=None):
+            (fort / "journal.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
+            (fort / "states" / "257-summer.json").write_text(json.dumps(state or {}))
+            return note(out, 0)
+
+        def day(n):
+            return {"year": 257, "tick": n * 1200, "day": n % 28 + 1, "month": "Galena"}
+        ask = {"kind": "decision", "rule": "stair_wall", "date": day(150), "result": {"ok": False, "error": "a caravan is here"}}
+        shut = {"kind": "gates", "event": "stair_wall", "date": day(152), "text": "the old stair at x133 y127 is closed for good, from the inside: nothing leads up to its hatch any more"}
+        state = {"date": day(168), "way_out": {"open": True}, "entrances": {"stranded_total": 0}}
+        settled, good, words = judged([ask, shut], state)
+        assert settled and good is True and "from the inside" in words and "way out open: True" in words and "2.0 days after" in words, words
+        assert judged([ask])[1] is None and "NOT closed" in judged([ask])[2] and "a caravan is here" in judged([ask])[2]
+        assert judged([ask, shut])[1] is None and "not read after it" in judged([ask, shut])[2]
+        assert judged([shut], {**state, "way_out": {"open": False}})[1] is False and judged([shut], {**state, "entrances": {"stranded_total": 2}})[1] is False
+        vain = {**shut, "text": "the old stair at x133 y127 stays as it was, under its hatch: nobody built it within three days"}
+        assert judged([ask, vain], state)[:2] == (True, None) and "a fact about DF" in judged([ask, vain], state)[2]
+        assert judged([ask, vain, {**shut, "date": day(160)}], state)[1] is True
+        late = {"kind": "decision", "rule": "stranded", "date": day(160), "reason": "4 citizens shut outside"}
+        assert judged([shut, late], state)[1] is False and judged([{**late, "date": day(100)}, shut], state)[1] is True
 
 
 if __name__ == "__main__":

@@ -629,6 +629,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "renewal_switch": lambda f: [{"on": True}, {"on": False}],
     "grand_plan": lambda f: [{"step": "compose", "seed": 1, "n": 60}, {"step": "void"}],
     "gates_fell_tree": lambda f: {"unit_id": f.unit},
+    "stair_wall": lambda f: {"entrance_id": f.entrance},
     "gates_tree_stair": lambda f: {"unit_id": f.unit},
     "gates_switch": lambda f: {"on": True, "pulse": True, "split": True},
     "gear_mode": lambda f: {"on": False},

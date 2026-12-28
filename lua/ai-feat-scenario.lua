@@ -348,6 +348,7 @@ function watch(units)
         if L.id then out.choke.led, out.choke.lead_error = L.n, L.error end
     end)
     for k, v in pairs(try(function() return reqscript('ai-scenario-scenes').bench() end) or {}) do out[k] = v end      -- (0.111)
+    out.stair = try(function() return reqscript('ai-scenario-stair').bench() end)              -- (0.119)
     out.cavern_way = try(function() return reqscript('ai-cavern-open').bench() end)
     out.hunt = try(function()                                        -- (0.109) ai-berserk's own log and rows
         local r = reqscript('ai-berserk').report()
@@ -921,7 +922,7 @@ STAGE.hatch = function(a, dry) return reqscript('ai-scenario-hatch').stage(a, dr
 for _, op in ipairs({'tree_up', 'seal_door', 'lost_below'}) do      -- (0.118) switches that waited for luck
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-waited').stage(op, a, dry, TOOLS) end
 end
-for op, m in pairs({thrower = 'ai-scenario-thrower', archers = 'ai-archers', brook = 'ai-scenario-brook', works = 'ai-scenario-works', fetch = 'ai-scenario-fetch', dry_gate = 'ai-scenario-dry'}) do
+for op, m in pairs({thrower = 'ai-scenario-thrower', archers = 'ai-archers', brook = 'ai-scenario-brook', works = 'ai-scenario-works', fetch = 'ai-scenario-fetch', dry_gate = 'ai-scenario-dry', stair_trolls = 'ai-scenario-stair'}) do
     STAGE[op] = function(a, dry) return reqscript(m).stage(a, dry, TOOLS) end
 end
 STAGE.siege_resume = function(a)

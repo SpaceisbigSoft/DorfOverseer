@@ -110,9 +110,9 @@ end
 
 -- on the walk area of the ground under the sky right beside a gate: once it opens, the two can meet. (Not told by "another area
 -- than the fort's": in the tick a bridge is up DF may not have parted the two yet)
-function spot(T)
+function spot(T, list)         -- list: other places than the gates (ai-scenario-stair)
     local G, no = T.gates(), 'no way in from the surface'
-    for _, e in ipairs(G and G.GATES and G.GATES.entrances or {}) do
+    for _, e in ipairs(list or G and G.GATES and G.GATES.entrances or {}) do
         if e.kind ~= 'cavern' and e.x then
             local function sky(p) return GAME.standable(p) and T.outside(p) == true and (T.group(p) or 0) > 0 end
             local by = ring(e, 1, BESIDE, sky)

@@ -930,13 +930,14 @@ end
 ---------------------------------------------------------------------------
 
 local function try_stair() local ok, r = pcall(function() return reqscript('ai-tree-stair').report() end); return ok and type(r) == 'table' and (r.n > 0 or r.done > 0 or r.given_up > 0) and r or nil end
+local function try_stair_wall() local ok, r = pcall(function() local S = reqscript('ai-stair-wall') S.watch() return S.report() end); return ok and r or nil end      -- (0.119)
 local function try_race() local ok, r = pcall(function() return reqscript('ai-gate-race').report() end); return ok and r or nil end
 local function try_soldier() local ok, r = pcall(function() return reqscript('ai-gate-soldier').report() end); return ok and r or nil end
 
 -- What the report shows (the entrances report's `gates_watch`).
 function section()
     local out = {on = SWITCH.on, pulse_on = SWITCH.pulse, split_on = SWITCH.split, let_in_on = SWITCH.let_in ~= false,
-                 lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, second_way_on = SWITCH.second_way ~= false, past_on = SWITCH.past ~= false, sealed_on = SWITCH.sealed ~= false, race_on = SWITCH.race ~= false, sortie_on = SWITCH.sortie ~= false, perch_on = SWITCH.perch ~= false, call_back_on = SWITCH.call_back == true, call_soldier_on = SWITCH.call_soldier == true, call_soldier = try_soldier(), lying_on = SWITCH.lying ~= false, race = try_race(), tree_stair = try_stair(), n = {}, log = {}, error = ST.error}
+                 lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, second_way_on = SWITCH.second_way ~= false, past_on = SWITCH.past ~= false, sealed_on = SWITCH.sealed ~= false, race_on = SWITCH.race ~= false, sortie_on = SWITCH.sortie ~= false, perch_on = SWITCH.perch ~= false, call_back_on = SWITCH.call_back == true, call_soldier_on = SWITCH.call_soldier == true, call_soldier = try_soldier(), lying_on = SWITCH.lying ~= false, race = try_race(), tree_stair = try_stair(), stair_wall = try_stair_wall(), n = {}, log = {}, error = ST.error}
     for k, v in pairs(ST.n) do out.n[k] = v end
     for i, r in ipairs(ST.log) do out.log[i] = r end
     for _, it in pairs(ST.split) do
@@ -1002,8 +1003,9 @@ if PART_VERSIONS['ai-gatewatch-split'] ~= PART_VERSION then PART_VERSION = tostr
 FEATURE = {
     name = 'gates',
     actions = {gates_fell_tree = fell_tree, gates_switch = switch,
-               gates_tree_stair = function(a) return reqscript('ai-tree-stair').build(a) end},     -- (0.114)
-    dry_ok = {'gates_fell_tree', 'gates_switch', 'gates_tree_stair'},
+               gates_tree_stair = function(a) return reqscript('ai-tree-stair').build(a) end,     -- (0.114)
+               stair_wall = function(a) return reqscript('ai-stair-wall').act(a) end},     -- (0.119)
+    dry_ok = {'gates_fell_tree', 'gates_switch', 'gates_tree_stair', 'stair_wall'},
     halted_ok = {},
     sections = {},                 -- (shown in the `entrances` report as `gates_watch`)
     pulse = {},
@@ -1011,6 +1013,7 @@ FEATURE = {
         resume()      -- a gate left open by a pulse shut; else nothing runs until one is opened or refused
         pcall(function() gates().fell_watch() end)
         pcall(function() reqscript('ai-tree-stair').watch() end)       -- (0.114)
+        pcall(function() reqscript('ai-stair-wall').watch() end)       -- (0.119)
         pcall(function() reqscript('ai-past-beast').start() end)      -- (0.109.1) an order of before the save: watched again without a report
     end,
     on_unload = unload,

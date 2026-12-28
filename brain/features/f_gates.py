@@ -6,6 +6,7 @@ gate opened briefly, each split cured or given up."""
 from __future__ import annotations
 
 from digest import _d, _l
+from planner_stair_wall import note_stair_wall, stair_wall_filter, stair_wall_rule      # (0.119)
 
 NAME = "gates"
 DAY = 1200
@@ -274,6 +275,7 @@ def spot_filter(s, ctx, proposals, notes) -> None:
 def record(action, reply, memory, now) -> None:
     a, r = _d(action), _d(reply)
     note_second_way_ask(a, r, memory, now)
+    note_stair_wall(a, r, memory, now)
     if a.get("type") == "gates_tree_stair" and a.get("stop"):
         return
     if a.get("type") in ("gates_tree_stair", "gates_fell_tree") and not a.get("dry_run") and r.get("waiting") and not r.get("ok"):
@@ -312,13 +314,14 @@ def journal(s, memory) -> list:
 FEATURE = {
     "name": NAME,
     "config": CONFIG,
-    "rules": [("safety", switch_rule), ("safety", stuck_rule), ("needs", tree_rule), ("needs", second_way_rule), ("filter", spot_filter)],
+    "rules": [("safety", switch_rule), ("safety", stuck_rule), ("needs", tree_rule), ("needs", second_way_rule), ("needs", stair_wall_rule), ("filter", spot_filter), ("filter", stair_wall_filter)],
     "classes": {"gates_switch": "survival", "gates_tree": "survival", "gates_fell_tree": "survival", "gates_tree_stair": "survival", "second_way_gate": "survival",
-                "second_way_shut": "survival"},
-    "words": {"gates_fell_tree": "fell the tree under a stuck dwarf", "gates_tree_stair": "build a stair up to a dwarf stuck in a tree", "gates_switch": "set the gates' switches"},
+                "second_way_shut": "survival", "stair_wall": "defence", "stair_open": "survival"},
+    "words": {"gates_fell_tree": "fell the tree under a stuck dwarf", "gates_tree_stair": "build a stair up to a dwarf stuck in a tree", "gates_switch": "set the gates' switches", "stair_wall": "close the old stair for good"},
     "themes": {"gates_tree": "a citizen up a tree brought down", "gates_switch": "the gates' switches",
                "second_way_gate": "a gate on the second way in",
-               "second_way_shut": "the second way in shut for good"},
+               "second_way_shut": "the second way in shut for good",
+               "stair_wall": "the old stair closed for good", "stair_open": "the old stair opened again"},
     "no_cooldown": ["gates_switch"],
     "record": record,
     "journal": journal,
