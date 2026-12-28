@@ -114,7 +114,7 @@ Of 26 and 27 Dec the run's time alone is given (`231208 j.2:869`: line 869 of `j
 | 6.3 | Halls worth visiting | seen | sixteen halls finished in one run (231208), the tavern worth 2,629 and the temple 3,563 (j.3:1817, 1855); seven in 134249 | a hall takes 105 to 148 days, two years' forts finish none to three |
 | 6.4 | Floors that last | seen | 051522 e34: 83 to 100% of levels on a floor in six first years | later years, empty rooms used again: a `long` |
 | 6.5 | A royal court | built, unseen | a titled noble since 27 Dec: the baroness of Hammerstirred, a bedroom worth 416 (134249 j.1:60) | no `court_suite_dig` in the 200 days after: a `long` on a copy of A (its queen), or a War-hold of four years |
-| 6.6 | Craft for its own sake | built, unseen | craft need under 40% in every run; three copies in B's library (154429 state). Works of its own: 0. Masterpieces 232 in B, 2 to 30 in new forts (states, `citizens_taste`) | masterpieces: nobody counted them till today (`citizens_taste.masterpieces`); own works: `long`, two years |
+| 6.6 | Craft for its own sake | built, unseen | craft need under 40% in every run; three copies in B's library (154429 state). Works of its own: 0. Masterpieces 232 in B, 2 to 30 in new forts (states, `citizens_taste`) | masterpieces: nobody counted them till today (`citizens_taste.masterpieces`); own works: two in fort A on 0.109 (night, 257), 0 in B: its scholars work all day, and a term an enemy cut short counted as a try (mended 0.118q): `long`, two years |
 
 ### Release 7, 0.116: Six different forts
 
@@ -143,8 +143,8 @@ Of 26 and 27 Dec the run's time alone is given (`231208 j.2:869`: line 869 of `j
 | --- | --- | --- | --- | --- |
 | 9.1 | Showpieces | built, unseen | a landmark of two levels stands (040509); six openings cut in the hall. Two first breweries became a memorial (231208 j.2:869, 983; 134249 j.2:1116, 1902) | renewals: seven begun on 0.109, one ended; four shops were kept `still in use`. They go before other work since 0.110: a `long` in year 5 or later |
 | 9.2 | Mansions and whole-fort plans | off | a larger home finished: 040509 j1096; two lived in (231208 states/259-summer `mansions.list`) | `grandplan_on` off, digging for nothing: `long`, two years, on a fort of its second year |
-| 9.3 | New crafts | built, unseen | dyed cloth and toys: 033830 e298 on; potash on a field: 134249 j.3:1783, eight times; porcelain made and used: 004531 states/252-spring (21 and 21) | toys and dyed cloth used: 0; honey: `bees_on` off, dwarves outside |
-| 9.4 | Zoo and taming | built, unseen | war and hunting dogs trained: 062648 e703; a caught coati on show: 215922 j:155, 174929 j:1021 | one tame: none |
+| 9.3 | New crafts | built, unseen | dyed cloth and toys: 033830 e298 on; potash on a field: 134249 j.3:1783, eight times; porcelain made and used: 004531 states/252-spring (21 and 21) | a toy in a child's hand: 160344, 170433, 170628, 180616 (257-autumn). Dyed clothes: 0, B sews none beside its heap of loot clothes; honey: `bees_on` off, dwarves outside |
+| 9.4 | Zoo and taming | built, unseen | war and hunting dogs trained: 062648 e703; a caught coati on show: 215922 j:155, 174929 j:1021 | one tame: none; two coatis caught, both in B, and only a Garden fort asked for taming: `zoo_tame_shown_on` (0.118q) asks in B, too |
 | 9.5 | One cart line | off | never laid | `cartline_on` off: do miners climb the ramps they dig? a year on B |
 
 ### Release 10, 0.119: Long life

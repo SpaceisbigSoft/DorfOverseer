@@ -75,6 +75,10 @@ end
 
 -- (0.118) does this item's cloth have a dye on it?
 local function is_dyed(it)
+    -- (0.118q) DF's own word first (item.isDyed, as DFHack's tailor asks it): 0 of 90 dwarves wore anything dyed by the
+    -- improvements alone, in every report of two years
+    local okd, dyed = pcall(function() return it:isDyed() end)
+    if okd and dyed == true then return true end
     for _, im in ipairs(it.improvements) do
         local ok, yes = pcall(function() return im.dye.mat_type >= 0 end)
         if ok and yes then return true end
@@ -97,7 +101,7 @@ function used(fired)
     for _, it in ipairs(other.TOY) do if counts(it) and it.flags.in_inventory and dfhack.items.getHolderUnit(it) then out.toys_used = out.toys_used + 1 end end
     for _, list in ipairs({'ARMOR', 'HELM', 'PANTS', 'GLOVES', 'SHOES'}) do
         for _, it in ipairs(other[list]) do
-            if counts(it) and it.flags.in_inventory and #it.improvements > 0 and is_dyed(it) and dfhack.items.getHolderUnit(it) then out.dyed_worn = out.dyed_worn + 1 end
+            if counts(it) and it.flags.in_inventory and is_dyed(it) and dfhack.items.getHolderUnit(it) then out.dyed_worn = out.dyed_worn + 1 end
         end
     end
     return out

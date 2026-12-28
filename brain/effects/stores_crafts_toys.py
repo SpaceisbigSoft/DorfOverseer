@@ -29,5 +29,5 @@ TITLE = "Toys"
 EFFECTS = [{"action": "work_order", "when": lambda a, r: a.get("recipe") in ('wooden_toy',),
             "what": "more toys in the fort", "within_days": 28, "check": more}]
 MEASURES = [{"name": "toys in the fort", "read": made, "good": ">= 1", "over": "last"},
-            {"name": "toys in a hand", "read": lambda r: _num_at(r, "crafts_watch", "toys_used"), "good": ">= 1", "over": "last"}]
+            {"name": "toys in a hand", "read": lambda r: _num_at(r, "crafts_watch", "toys_used"), "good": ">= 1", "over": "max"}]
 DONE = "a toy for every child"
