@@ -32,7 +32,7 @@ LIST = {
     {file = 'ai-gates-stuck', timers = 2, every = 601, reads = 'once', acts = 'the shelter', away = 'ends', ends = 'one look'},
     {file = 'ai-feat-gates', timers = 2, name = {'gates_wait'}, every = '5 to 100', reads = 'units', acts = 'gates', away = 'on', ends = 'the wait or pulse over'},
     {file = 'ai-gate-race', timers = 5, name = {'gate_race'}, every = '10 or 50, one for each open gate', reads = 'units, citizens', acts = 'gates', away = 'on', ends = 'the gate shut'},
-    {file = 'ai-span-safe', timers = 1, name = {'span_safe'}, every = 5, reads = 'its bridges, units', acts = 'a dwarf\'s pull taken off', away = 'on', ends = 'the bridge has moved, no pull waiting'},
+    {file = 'ai-span-safe', timers = 2, name = {'span_safe'}, every = 5, reads = 'its bridges, units', acts = 'a dwarf\'s pull taken off; a gate kept down for one of ours asked again', away = 'on', ends = 'the bridge has moved, no pull waiting; nobody wants it shut'},
     {file = 'ai-threats-seal', timers = 2, name = {'cavern_seal'}, every = 50, reads = 'the caverns\' great beasts', acts = 'cavern doors', away = 'on', ends = 'the plan stale or gone'},
     {file = 'ai-cavern-way', timers = 2, name = {'cavern_way'}, every = 100, reads = 'units', acts = 'its hatch and bridge', away = 'on', ends = 'the way shut'},
     {file = 'ai-choke', timers = 2, name = {'cavern_gallery'}, every = 100, reads = 'units near the way', acts = 'its hatch', away = 'on', ends = 'its hatch shut'},
@@ -85,6 +85,7 @@ LIST = {
     {file = 'ai-scenario-how', timers = 2, every = 10, bench = true}, {file = 'ai-scenario-works', timers = 2, every = 50, bench = true},
     {file = 'ai-scenario-siege', timers = 2, every = 100, bench = true}, {file = 'ai-scenario-orders', timers = 2, every = 50, bench = true},
     {file = 'ai-scenario-people', timers = 3, every = 10, bench = true}, {file = 'ai-scenario-scenes', timers = 3, every = 25, bench = true},
+    {file = 'ai-scenario-prey', timers = 2, every = 5, bench = true},
 }
 
 -- The features looked after every 300 frames (ai-bridge-features features_dog_beat), with nobody at the wheel too:

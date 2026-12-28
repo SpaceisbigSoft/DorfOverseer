@@ -20,13 +20,14 @@ LUA_DIR = ROOT / "lua"
 ROOM = {n: 60_000 for n in ("ai-lake-cistern", "ai-lake-cistern-step", "ai-threats-actions", "ai-threats-cells", "ai-society",
         "ai-society-fill", "ai-builder-projects", "ai-builder-projects-start", "ai-builder-farms", "ai-builder-farms-crops",
         "ai-feat-scenario", "ai-scenario-people", "ai-bridge-actions", "ai-bridge-actions-lore", "ai-bridge-dry", "ai-bridge-state",
-        "ai-berserk", "ai-berserk-party", "ai-well-safety", "ai-well-safety-rescue", "ai-cavern-way", "ai-cavern-way-build")}
+        "ai-berserk", "ai-berserk-party", "ai-well-safety", "ai-well-safety-rescue", "ai-well-safety-seal", "ai-cavern-way", "ai-cavern-way-build")}
 ROOM |= {"ai-bridge": 58_000, "ai-bridge-catalog": 58_000}
 HUBS = {"ai-lake-cistern": ("ai-lake-cistern-step", "LAKE_PART_LOCALS", ["step", "report", "find_place"]),
         "ai-berserk": ("ai-berserk-party", "BERSERK_PART_LOCALS", ["look", "report", "squads_for"]),
-        "ai-well-safety": ("ai-well-safety-rescue", "WELL_SAFETY_LOCALS", ["rescue", "rescue_plan", "step"]),
+        "ai-well-safety": ("ai-well-safety-rescue", "WELL_SAFETY_LOCALS", ["rescue", "rescue_plan", "step", "door_seal_skip", "door_let_go"]),
         "ai-cavern-way": ("ai-cavern-way-build", "CAVERN_WAY_LOCALS", ["build_step", "status", "report"]),
         "ai-feat-scenario": ("ai-scenario-people", "SCENARIO_LOCALS", ["handle", "watch", "surface_spot"])}
+MORE = {"ai-well-safety": ["ai-well-safety-seal"]}      # (0.119) a hub's further parts, the same demands
 
 
 def text(n):
@@ -76,7 +77,7 @@ def _():
         if hub == "ai-feat-scenario":
             assert env.PART_VERSION == env.PART_VERSIONS[part] == version
         else:
-            assert dict(env.PART_VERSIONS.items()) == {hub: version, part: version}, hub
+            assert dict(env.PART_VERSIONS.items()) == {n: version for n in [hub, part, *MORE.get(hub, [])]}, hub
 
 
 def _top_locals(src):
@@ -93,7 +94,9 @@ def _code(src):
 
 @test("locals: neither half reads a file-scope local only the other has")
 def _():
-    for hub, (part, tab, _f) in HUBS.items():
+    pairs = [(hub, part, tab) for hub, (part, tab, _f) in HUBS.items()]
+    pairs += [(hub, part, HUBS[hub][1]) for hub, parts in MORE.items() for part in parts]
+    for hub, part, tab in pairs:
         h, p = text(hub), text(part)
         for mine, other in ((h, p), (p, h)):
             code = "\n".join(l for l in _code(mine).split("\n") if tab not in l)
