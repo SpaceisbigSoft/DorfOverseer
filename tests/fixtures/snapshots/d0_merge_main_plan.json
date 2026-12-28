@@ -316,8 +316,8 @@
  ],
  "enxah-0.104.52-y73-winter.json:Garden fort": [
   {
-   "notes": "sha256:b93c8d42160d271ab047d477",
-   "props": "sha256:cf453b5bbb2bb21c03646b2c",
+   "notes": "sha256:c2e6ed418fbfa385ee1326bf",
+   "props": "sha256:c62056cea13c42666e5dcf2d",
    "rules": [
     "build",
     "stress_danger",
@@ -330,6 +330,7 @@
     "soap",
     "crossbow_shop",
     "instrument_orders",
+    "surface_farm",
     "pop_cap",
     "train",
     "train",
@@ -362,8 +363,8 @@
    ]
   },
   {
-   "notes": "sha256:37c145e493a3293fc51455f1",
-   "props": "sha256:e2e407b8f2207eaa70adc6bd",
+   "notes": "sha256:17097c8b5bf80eba4e05808c",
+   "props": "sha256:7cc2b99f1f02f9d0ee4310a1",
    "rules": [
     "build",
     "stress_danger",
@@ -376,6 +377,7 @@
     "soap",
     "crossbow_shop",
     "instrument_orders",
+    "surface_farm",
     "pop_cap",
     "train",
     "train",
@@ -407,10 +409,9 @@
    ]
   },
   {
-   "notes": "sha256:37c145e493a3293fc51455f1",
-   "props": "sha256:aba57507c7673d4f624c48f1",
+   "notes": "sha256:17097c8b5bf80eba4e05808c",
+   "props": "sha256:5130d17c0e566adb7de6442e",
    "rules": [
-    "well",
     "build",
     "stress_danger",
     "cistern",
@@ -422,6 +423,7 @@
     "soap",
     "crossbow_shop",
     "instrument_orders",
+    "surface_farm",
     "pop_cap",
     "train",
     "train",
@@ -430,6 +432,7 @@
     "labor",
     "labor",
     "recreation",
+    "well",
     "burial_others",
     "farms",
     "squad_trim",
@@ -1176,8 +1179,9 @@
  "region2-0.42-y51-winter.json:Garden fort": [
   {
    "notes": "sha256:4eb1a0c76fded3ca8f8916ac",
-   "props": "sha256:9fdf4390d239ab25bd231fde",
+   "props": "sha256:9d0f7fa3c2599cbc5265a1f1",
    "rules": [
+    "garden_court",
     "appoint",
     "squad_fill",
     "labor",
@@ -1196,8 +1200,9 @@
   },
   {
    "notes": "sha256:20bd71aa32a39a213bd5fac5",
-   "props": "sha256:1569b84dbd672a1c0b97420b",
+   "props": "sha256:4c0c32ee3391b653d3c5e9f8",
    "rules": [
+    "garden_court",
     "appoint",
     "squad_fill",
     "labor",
@@ -1215,8 +1220,9 @@
   },
   {
    "notes": "sha256:20bd71aa32a39a213bd5fac5",
-   "props": "sha256:3e5d69fc2280bd829a3a3e59",
+   "props": "sha256:8a6a10b4da08304af04f1c06",
    "rules": [
+    "garden_court",
     "appoint",
     "squad_fill",
     "labor",
@@ -1596,9 +1602,10 @@
  "region2-0.48-y52-spring.json:Garden fort": [
   {
    "notes": "sha256:02b76231e91801279423f0da",
-   "props": "sha256:e3d85f69e54007bb355c3b00",
+   "props": "sha256:80667e07a59123fdcdb6a15b",
    "rules": [
     "build",
+    "garden_court",
     "appoint",
     "furniture",
     "furniture",
@@ -1614,9 +1621,10 @@
   },
   {
    "notes": "sha256:52b35c78770bf6044fd760bb",
-   "props": "sha256:2c89e0c873c9b085347d8145",
+   "props": "sha256:4b89f648e14cdb9fc91a609d",
    "rules": [
     "build",
+    "garden_court",
     "appoint",
     "furniture",
     "furniture",
@@ -1631,9 +1639,10 @@
   },
   {
    "notes": "sha256:52b35c78770bf6044fd760bb",
-   "props": "sha256:0317ff15291a26998b71dec9",
+   "props": "sha256:8325e9921b3eb547c6671a51",
    "rules": [
     "build",
+    "garden_court",
     "appoint",
     "furniture",
     "furniture",
@@ -1958,8 +1967,9 @@
  "region2-0.50-y52-summer.json:Garden fort": [
   {
    "notes": "sha256:c688abdf864b03e17e1b64f9",
-   "props": "sha256:26700dffcc8a373ed508fcd1",
+   "props": "sha256:a06acc84a867c7491f05a320",
    "rules": [
+    "garden_court",
     "build",
     "appoint",
     "bags",
@@ -1980,8 +1990,9 @@
   },
   {
    "notes": "sha256:883b801ae7f6abbf5b11ec91",
-   "props": "sha256:0bd811ae40d1c4c6791717e1",
+   "props": "sha256:4d020f5264bb396f9bb03032",
    "rules": [
+    "garden_court",
     "build",
     "appoint",
     "bags",
@@ -2001,8 +2012,9 @@
   },
   {
    "notes": "sha256:418c2056c312ae81003f59c2",
-   "props": "sha256:d6087811c5011273b21e33bc",
+   "props": "sha256:8daa0c68ee52f90afd836381",
    "rules": [
+    "garden_court",
     "build",
     "appoint",
     "bags",

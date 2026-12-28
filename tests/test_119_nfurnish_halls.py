@@ -98,10 +98,10 @@ def _():
 
 # --- 2: tables for those who come next ----------------------------------------------------------------
 
-def eats(day, total, hall_, upset=0, cap=100, open_=()):
+def eats(day, total, hall_, upset=0, cap=100, open_=(), rooms=0):
     return {"date": {"year": 250 + day // 336, "tick": day % 336 * DAY}, "dwarves": {"total": total}, "society": {"pop_cap": cap},
             "buildings": {"zones": {"DiningHall": 2}, "dining": {"hall": hall_, "coming": 0}}, "_errors": {},
-            "projects": {"open": list(open_)},
+            "projects": {"open": list(open_)}, "homes": {"rooms_wanted": rooms},
             "needs": {"stress_causes": {"days": 28, "causes": [{"thought": "LackTables", "citizens": upset}]}}}
 
 
@@ -112,7 +112,7 @@ def asked(past, *a, room=True, **kw):
         note(eats(day, total, 0), m, CFG)
     s = eats(*a, **kw)
     note(s, m, CFG)
-    return tables_ahead(s, m, CFG, room)
+    return tables_ahead(s, m, CFG, dining_shortfall, room)
 
 
 GROWS = [(560, 49), (592, 49), (622, 50), (653, 58)]          # the Monastery's timeline.csv
@@ -142,6 +142,14 @@ def _():
     late = {"id": 3, "kind": "bedrooms", "phase": "furnish", "furnish": {"waiting": {"Cabinet": 40}}}
     assert asked([(233, 19)], 345, 30, 17, open_=[late]) is None
     assert asked([], 345, 30, 17) is None and asked([(233, 19)], 345, 30, 17, cap=None) is None
+
+
+@test("beds first: no hall ahead of need while a household has no room, none in a first year's fort of 16 that was 7")
+def _():
+    past = [(233, 19)]
+    assert asked(past, 345, 30, 17) and asked(past, 345, 30, 17, rooms=2) is None and asked(past, 345, 30, 17, rooms=None) is None
+    first = [(141, 7), (197, 16)]
+    assert asked(first, 253, 16, 10) is None and dining_shortfall(eats(253, 16, 10), CFG) is None
 
 
 @test("once the hall stands the next is asked for only when three more tables are short again")

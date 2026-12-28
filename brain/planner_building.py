@@ -479,7 +479,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     # came only as the great hall set piece, in good times
     if can_use("stocks") and "buildings" not in s["_errors"] \
             and len(open_) < (pr.get("max_open") or 2) + 2 and not any(p.get("kind") == "dining" for p in open_):
-        dn = tables_ahead(s, memory, cfg, room=len(open_) < (pr.get("max_open") or 2))
+        dn = tables_ahead(s, memory, cfg, dining_shortfall, room=len(open_) < (pr.get("max_open") or 2))
         if dn and player_rules(s)["levels"].get("dining", True):
             where = " in the dining halls" if dn.get("source") == "public" else ""
             lack = (f"; {dn['lack']} citizens upset at eating without a table this month"
