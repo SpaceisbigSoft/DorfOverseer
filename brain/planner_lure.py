@@ -327,6 +327,10 @@ def _lure_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) ->
             notes.append(f"{who}: the squads can take it ({words}): no lure")
             return
     cands = [c for c in _l(L.get("candidates")) if isinstance(c, dict) and c.get("fits") and c.get("key")]
+    if beast.get("immune") or beast.get("destroyer"):
+        # (0.118) a pocket of cage traps stays one: the bridge opens it to no beast that traps don't take or that breaks its door
+        caged = {r["key"] for r in rows if r.get("immune") is False}
+        cands = [c for c in cands if c["key"] not in caged]
     done = {r["key"] for r in rows if r["phase"] == "done" or r.get("beast_gone")}
     cands.sort(key=lambda c: (0 if c["key"] in done else 1, c["key"]))
     if not cands:

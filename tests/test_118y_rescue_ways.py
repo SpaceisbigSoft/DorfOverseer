@@ -91,5 +91,20 @@ def _():
     assert "stones" in TC.both(w.F.due())[1]
 
 
+@test("brain: a cage pocket built for another beast is not taken for one that breaks its door: the next opening is; else as before")
+def _():
+    import test_lure as TL
+    beast = {"id": 50, "name": "Ozkak", "kind": "forgotten beast", "cavern": True, "immune": False}
+    rows = [TL.row("done", key="1,1,1", done={"how": "caught"}, beast_id=49, immune=False)]
+    cands = [{"key": k, "x": 1, "y": 1, "z": 1, "fits": True, "length": 4} for k in ("1,1,1", "2,2,2")]
+
+    def asked(**more):
+        props, _n = TL.run(TL.lstate(rows, beasts=[{**beast, **more}], cands=cands))
+        return [p.action["opening"] for p in props if p.rule == "lure_build"]
+    assert asked(destroyer=True) == ["2,2,2"], asked(destroyer=True)
+    assert asked(immune=True) == ["2,2,2"]
+    assert asked(destroyer=False) == ["1,1,1"], asked(destroyer=False)
+
+
 if __name__ == "__main__":
     finish()
