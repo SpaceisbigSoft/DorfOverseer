@@ -24,7 +24,7 @@ DAY = 1200
 WALL = "no wall of ordinary (non-economic) stone beside the dwarves' ground, away from the levels"
 LEVEL = "no safe level found near 4 staircase(s) (z33: not solid rock (already dug or open) at x66 y146 z33)"
 # the year's quarries: tick, boulders the masons had, dug or refused (journal of 253/254)
-YEAR4 = [(220285, 9, 0), (223251, 8, 0), (227151, 3, 0), (232245, 0, 0), (241115, 0, 0), (255283, 0, 0), (276264, 1, 0), (294022, 0, 0),
+YEAR4 = [(220285, 9, 1), (223251, 8, 0), (227151, 3, 0), (232245, 0, 0), (241115, 0, 0), (255283, 0, 0), (276264, 1, 0), (294022, 0, 0),
          (332191, 8, 0), (349982, 0, 0), (403200 + 19380, 0, 0)]
 
 
@@ -43,10 +43,10 @@ def refused(m, tick, what="quarry", why=WALL, ok=False):
     Q.record({"type": what}, {"ok": ok, "rejected": not ok, "error": why}, m, 253 * 403200 + tick)
 
 
-@test("the Garden fort's year four: asked for once two quarries were refused, on 22 Limestone; one way, not one a cycle")
+@test("the Garden fort's year four: asked for once two quarries were refused, on 26 Limestone; one way, not one a cycle")
 def _():
     m, asked = Memory(), []
-    for tick, usable, _ok in YEAR4:
+    for tick, usable, ok in YEAR4:
         got, _n = ask(fort(tick, usable), m)
         if got:
             asked.append(tick)
@@ -54,8 +54,8 @@ def _():
             assert a["type"] == "quarry_way" and a["count"] == 26 and "stair" not in a, a
             Q.record(a, {"ok": True, "kind": "stair", "tiles": 20, "x": 1, "y": 2, "z": 3}, m, 253 * 403200 + tick)
         else:
-            refused(m, tick)
-    assert asked[0] == 227151, asked
+            refused(m, tick, ok=bool(ok))
+    assert asked[0] == 232245, asked
     assert all(b - a >= 28 * DAY for a, b in zip(asked, asked[1:])), asked
     rows = Q.journal({}, m)
     assert rows and rows[0]["state"] == "begun" and "a second stair begun, 20 tiles" in rows[0]["text"] and not Q.journal({}, m), rows
