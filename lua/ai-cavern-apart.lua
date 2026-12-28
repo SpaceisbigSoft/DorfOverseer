@@ -258,14 +258,15 @@ function free(d)
     return ok and v == true
 end
 
-function spares(x, y, z)
+-- data: the projects, read already by a caller who asks of many doors (0.118; read only)
+function spares(x, y, z, data)
     local d = U().site_get(CW().SITE_KEY, {})
     local p = type(d) == 'table' and d.plan
     if not x then return false end
-    if type(p) ~= 'table' then return lets(x, y, z) end
+    if type(p) ~= 'table' then return lets(x, y, z, data) end
     local ours = p.top.x == x and p.top.y == y and p.top.z == z
     for _, c in ipairs(ours and {} or p.tunnel) do if c.x == x and c.y == y and c.z == z then ours = true end end
-    if not ours then return lets(x, y, z) end
+    if not ours then return lets(x, y, z, data) end
     return free(d)
 end
 
@@ -278,11 +279,11 @@ end
 -- (0.112, B 257) Alu in Cavern2 kept Cavern1 sealed. A new well's stair hatch was locked on a dwarf and a child for days: he
 -- came out by the shaft into Cavern1, the rescue stair dug for him was never walled at its foot (Alu again), and half a
 -- year later a forgotten beast of Cavern1 came up it: 33 dead.
-function lets(x, y, z)
+function lets(x, y, z, data)
     if not on() then return false end
     local ok, v = pcall(function()
         local WS, F = reqscript('ai-well-safety'), reqscript('ai-cavern-feet')
-        local data = WS.builder().load_projects()
+        data = data or WS.builder().load_projects()
         for _, o in ipairs(WS.fort_doors(data)) do
             if o.x == x and o.y == y and o.z == z then
                 if not (o.rescue and F.holding_open(o.project_id)) and not WS.door_blocked(o, nil, data) then return false end

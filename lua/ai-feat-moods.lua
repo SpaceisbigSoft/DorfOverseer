@@ -56,9 +56,19 @@ local function group_at(it)
     return x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0
 end
 
+-- (0.118 speed) asked once a material in one count: a fort has hundreds of rough gems and bars of a few kinds
+local TOKENS
 local function token(it)
-    local mi = dfhack.matinfo.decode(it)
-    return mi and mi:getToken() or ''
+    local ok, mt, mi = pcall(function() return it:getActualMaterial(), it:getActualMaterialIndex() end)     -- (what decode goes by)
+    local by = ok and TOKENS and type(mt) == 'number' and type(mi) == 'number' and TOKENS
+    if by then
+        by[mt] = by[mt] or {}
+        if by[mt][mi] then return by[mt][mi] end
+    end
+    local m = dfhack.matinfo.decode(it)
+    local t = m and m:getToken() or ''
+    if by then by[mt][mi] = t end
+    return t
 end
 
 -- each item list, and which counter an item of it adds to (nil: none). An
@@ -92,6 +102,7 @@ local COUNTERS = {'bars', 'pig_iron', 'plant', 'silk', 'yarn', 'leather', 'logs'
                   'rough', 'cut', 'blocks', 'glass', 'glass_other'}
 
 function count_stock(out)
+    TOKENS = {}
     local mood = M()
     local group = fort_group()
     if not group then error('no citizen stands anywhere walkable') end

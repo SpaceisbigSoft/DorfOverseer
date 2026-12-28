@@ -95,10 +95,10 @@ def _():
     assert "deep_copy" not in p and "return ctx.projects" in p
 
 
-@test("seal_cavern's own call of seal_lockable is unchanged (reads afresh, as before)")
+@test("seal_cavern reads afresh at each call: (0.118 speed) once for all its openings, nothing kept from one seal to the next")
 def _():
-    acts = split_src("ai-threats.lua")   # (0.105.119) seal_cavern in ai-threats-seal
-    assert "pcall(seal_lockable, o)" in acts
+    s = body(split_src("ai-threats.lua"), "seal_cavern")   # (0.105.119) seal_cavern in ai-threats-seal
+    assert s.index("local ctx = {}") < s.index("ctx.data = reqscript('ai-builder').load_projects()") < s.index("pcall(seal_lockable, o, nil, ctx)")
 
 
 @test("every Lua file changed stays under 60 KB")

@@ -241,7 +241,7 @@ function seal_lockable(o, row, ctx)
         return false, row.building and ('a ' .. tostring(row.building) .. ', not a door or hatch') or 'no door or hatch there',
             nil, 'none'
     end
-    local oka, apart = pcall(function() return reqscript('ai-cavern-apart').spares(o.x, o.y, o.z) end)      -- (0.111)
+    local oka, apart = pcall(function() return reqscript('ai-cavern-apart').spares(o.x, o.y, o.z, type(ctx) == 'table' and ctx.data or nil) end)      -- (0.111)
     if oka and apart == true then return false, 'rock parts every great beast from the cavern the AI\'s way leads to', nil, 'skip' end
     local okf, freed = pcall(function() return reqscript('ai-feat-seal').frees(o.x, o.y, o.z) end)      -- (0.115)
     if okf and freed == true then return false, 'it parts nothing: another way of the fort\'s own leads round it', nil, 'skip' end
@@ -574,12 +574,13 @@ function blocking_units(tally, cands, cfg, cit)
 end
 
 -- the game's job cancellations of the last window (world.status.reports, newest first)
-local function read_cancels(now, window)
+-- after: only those behind this place of the list (-1: all), each row with its place `i` (kept_cancels)
+local function read_cancels(now, window, after)
     local rows = {}
     pcall(function()
         local reps = df.global.world.status.reports
         local seen, tail = 0, nil
-        for i = #reps - 1, 0, -1 do
+        for i = #reps - 1, (after or -1) + 1, -1 do
             seen = seen + 1
             if seen > INTERRUPT_MAX_REPORTS then break end
             local r = reps[i]
@@ -596,7 +597,7 @@ local function read_cancels(now, window)
                 text, tail = text .. ' ' .. tail, nil
             end
             if text and text:find(' cancels ', 1, true) then
-                local row = {text = text, tick = okt and t or nil, n = 1}
+                local row = {text = text, tick = okt and t or nil, n = 1, i = after and i or nil}
                 pcall(function() row.n = 1 + math.max(0, math.tointeger(r.repeat_count) or 0) end)
                 pcall(function()
                     if r.pos.x >= 0 then row.x, row.y, row.z = r.pos.x, r.pos.y, r.pos.z end
@@ -613,6 +614,55 @@ end
 -- cancelled Drink job from them
 function cancel_rows(window)
     return read_cancels(now_tick(), window or INTERRUPT_WINDOW)
+end
+
+-- (0.118 speed) cancel_rows(window) of those whose text pick() wants, for one who asks every 50 ticks (ai-full-hands: 7 ms a
+-- look, some 3,000 reports each time for a row or two). A report's text stays, new ones come behind it and the oldest go
+-- from the front: only those behind the last one read are walked, and of the rows kept the time and DF's count of repeats
+-- are read now. The list not as it was left, a report that goes on over that place, or a day over: read whole.
+CANCELS_KEPT = {}            -- name -> {window, whole, at, last (its id), place, rows = {{id, i, text}}}
+function kept_cancels(name, window, pick)
+    local now = now_tick()
+    local ok, out = pcall(function()
+        local reps = df.global.world.status.reports
+        local n, k = #reps, CANCELS_KEPT[name]
+        if n == 0 then CANCELS_KEPT[name] = nil return {} end
+        local out, kept, after = {}, {}, -1
+        local function take(i, id, text, count)
+            table.insert(kept, {id = id, i = i, text = text})
+            table.insert(out, {text = text, n = count})
+        end
+        local function older()
+            if not k or k.window ~= window or now < k.at or now - k.whole >= DAY then return false end
+            local p = n - 1
+            while p >= 0 and reps[p].id > k.last do p = p - 1 end
+            if p < 0 or reps[p].id ~= k.last or p > k.place then return false end
+            if p < n - 1 and reps[p + 1].flags.continuation then return false end
+            local rows = {}
+            for _, row in ipairs(k.rows) do
+                local i = row.i + p - k.place
+                if i >= 0 and n - i <= INTERRUPT_MAX_REPORTS then
+                    local r = reps[i]
+                    if r.id ~= row.id then return false end
+                    if now - U.abs_tick(r.year, r.time) <= window then
+                        table.insert(rows, {i, row.id, row.text, 1 + math.max(0, math.tointeger(r.repeat_count) or 0)})
+                    end
+                end
+            end
+            after = p
+            return rows
+        end
+        local rows = older()
+        for _, r in ipairs(read_cancels(now, window, after)) do
+            if pick(r.text) then take(r.i, reps[r.i].id, r.text, r.n) end
+        end
+        for _, r in ipairs(rows or {}) do take(table.unpack(r)) end
+        CANCELS_KEPT[name] = {window = window, whole = rows and k.whole or now, at = now, last = reps[n - 1].id, place = n - 1, rows = kept}
+        return out
+    end)
+    if ok then return out end
+    CANCELS_KEPT[name] = nil
+    return cancel_rows(window)
 end
 
 local function race_name(u)
