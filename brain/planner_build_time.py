@@ -49,6 +49,10 @@ RULE = "buildtime"
 # free pieces the report counts; the others are ordered early once a level (memory)
 IN_STORE = {"Bed": "beds", "Door": "doors", "Cabinet": "cabinets", "Table": "tables", "Chair": "chairs"}
 EARLY_KINDS = tuple(IN_STORE) + ("Box", "Armorstand", "Weaponrack", "Coffin", "Bookcase")     # no statues: decor
+# (0.119) a dining hall's pieces are ordered as soon as its first tile is dug, however full the bench: with 49 to 90 dwarves
+# it was never "nearly free" and the Monastery's halls stood 55 to 105 days without tables and chairs (28 Dec)
+AT_ONCE, AT_ONCE_KINDS = "dining", ("Table", "Chair", "Door")
+HURRIED = {"dining": ("Table", "Chair", "Door"), "bedrooms": ("Bed", "Door")}      # `hall_recipes`
 NOT_EARLY = {"landmark", "well", "farms", "way_in", "were_cells", "memorial"}
 
 
@@ -130,16 +134,29 @@ def _early(s: dict, cfg: dict, book: dict) -> tuple[dict, dict]:
     for p in _open(s):
         dig = _d(p.get("dig"))
         total, dug = _n(dig.get("total")), _n(dig.get("dug"))
-        if p.get("phase") != "dig" or p.get("kind") in NOT_EARLY or total <= 0 or dug <= 0 or dug < share * total:
+        if p.get("phase") != "dig" or p.get("kind") in NOT_EARLY or total <= 0 or dug <= 0:
+            continue
+        soon = dug < share * total                      # (0.119) hardly begun: a dining hall's tables, chairs and doors alone
+        if soon and p.get("kind") != AT_ONCE:
             continue
         done = _d(book.get(str(p.get("id"))))
-        for k in EARLY_KINDS:
+        for k in AT_ONCE_KINDS if soon else EARLY_KINDS:
             n = _n(_d(p.get("furniture")).get(k))
             left = n - _n(done.get(k))
             if left > 0 and not (p.get("kind") == "bedrooms" and k in ("Bed", "Door")):  # (homes orders those)
                 need[k] = need.get(k, 0) + (n if k in IN_STORE else left)
                 ids.setdefault(k, {})[str(p.get("id"))] = left
     return need, ids
+
+
+def hall_recipes(s: dict) -> set:
+    """(0.119) What a dining or bedroom level, dug and waiting, still lacks of the pieces that make it of use (orders_first)."""
+    out: set = set()
+    for p in _open(s):
+        for k, n in _d(_d(p.get("furnish")).get("waiting")).items():
+            if k in HURRIED.get(p.get("kind"), ()) and _n(n) > 0:
+                out |= family(k)
+    return out
 
 
 def _work(s: dict, cfg: dict, proposals: list) -> tuple[dict, int]:
@@ -176,6 +193,7 @@ def pieces(s: dict, memory, cfg: dict, proposals: list) -> None:
     for i in set(book) - {str(p.get("id")) for p in _open(s)}:
         del book[i]                                     # (a level closed; an open one is never forgotten)
     ahead, ids = _early(s, cfg, book)
+    dining = {str(p.get("id")) for p in _open(s) if p.get("kind") == AT_ONCE}
     asked = {_d(p.action).get("recipe") for p in proposals if _d(p.action).get("type") == "work_order"}
     (load, claimed), busy = _work(s, cfg, proposals), float(cfg.get("buildtime_early_load", CONFIG["buildtime_early_load"]))
     citizens = _n(_d(s.get("dwarves")).get("total"))
@@ -207,7 +225,8 @@ def pieces(s: dict, memory, cfg: dict, proposals: list) -> None:
         wood = min(n, logs, spare) if stone else min(n, logs)       # (a bed is made of nothing else)
         if wooden and _has_shop(b, "Carpenters") and wood >= min(n, 3):
             ways.append((load["Carpenters"], wooden, wood))
-        if not short:
+        at_once = not short and kind in AT_ONCE_KINDS and bool(dining & set(ids[kind]))
+        if not short and not at_once:
             ways = [w for w in ways if w[0] < busy]     # never beside pieces a finished level waits for
         if not ways:
             continue
@@ -228,8 +247,8 @@ def pieces(s: dict, memory, cfg: dict, proposals: list) -> None:
                     made[i] = min(left, over)
                     over -= made[i]
             action["early"] = {"kind": kind, "made": made}
-            why = f"level(s) {', '.join(ids[kind])} are being dug and the bench is nearly free: {n} {word} made now"
-        proposals.append(Proposal(RULE, action, why, 3 if short else 4, True))
+            why = f"level(s) {', '.join(ids[kind])} are being dug{'' if at_once else ' and the bench is nearly free'}: {n} {word} made now"
+        proposals.append(Proposal(RULE, action, why, 3 if short or at_once else 4, True))
 
 
 def copies_kept(s: dict, cfg: dict, proposals: list) -> None:

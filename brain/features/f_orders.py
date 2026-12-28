@@ -57,6 +57,7 @@ CONFIG = {
                                     # long: only the bench (shop_front) can say whether that is needed
 }
 PLACE = {"place": "orders_first_place_on", "rivals": "orders_first_rivals_on"}      # the report's word -> the setting
+HALL_DAYS = 2                       # (0.119) a table, chair, bed or door that a dug dining or bedroom level waits for: one such order at a time
 MARK_DAYS = 14                      # a hurried job counts against the most for so long
 LUXURY = ("crafts", "ring", "bracelet", "earring", "amulet", "statue", "figurine", "scepter", "crown", "toy")
 NEVER = {"encrust_goods", "encrust_furniture", "cut_gems", "ballista_parts", "catapult_parts", "ballista_arrows", "ballista_arrowheads"}
@@ -108,6 +109,8 @@ def first_rule(s, ctx, proposals, notes) -> None:
     fuels = fuel_kinds(s, m, cfg)
     from planner_guard_first import part_kinds, _opt        # (0.114) a gate's, a trap's or an engine's part: likewise
     guards = part_kinds(s, cfg)
+    from planner_build_time import hall_recipes
+    halls, halls_on = hall_recipes(s), 0
     arms, arms_at = bare_kinds(s, cfg) | fuels | guards, set()
     rows = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("by_ai") and _int(o.get("id")) is not None]
     book = _book(m)
@@ -126,6 +129,7 @@ def first_rule(s, ctx, proposals, notes) -> None:
                     continue
                 else:
                     marked += 1
+                    halls_on += o.get("recipe") in halls
                 benches.add(j.get("at_id"))
             continue
         w = _d(m.order_watch.get(str(o["id"])))
@@ -142,6 +146,8 @@ def first_rule(s, ctx, proposals, notes) -> None:
             r, wait = 1, cfg.get("bolts_low_first_days", 1)
         elif o.get("recipe") in arms:
             r, wait = 1, _opt(cfg, "finished_guard_order_days") if o["recipe"] in guards else cfg.get("orders_fuel_days" if o["recipe"] in fuels else "gear_bare_first_days", 1)
+        elif r is not None and o.get("recipe") in halls:
+            r, wait = min(r, 1), min(wait, HALL_DAYS)
         if r is None or days < wait:
             continue
         if b.get("left") == o.get("amount_left") and since is not None and (
@@ -166,6 +172,10 @@ def first_rule(s, ctx, proposals, notes) -> None:
         # the waiting dead's coffin or the last bolts
         if at is not None and (at in benches or r == 2 and at in arms_at):
             continue
+        if o.get("recipe") in halls:
+            if halls_on and -d < c["orders_first_days"]:
+                continue
+            halls_on += 1
         benches.add(at)
         if bolt:
             bolts += 1

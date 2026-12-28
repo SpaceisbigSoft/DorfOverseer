@@ -16,11 +16,13 @@ levels were ever looked at for polish, so no hall of the first three years was; 
                   crew: 71 to 160 tiles marked, not one done in 28 days, and the next hall the same (Merchant city: five turns of eight; two dwarves
                   then did 139 tiles in 8 days). One dwarf, once the hall has not moved for `showhalls_small_days`, from 11 workers in a
                   Monastery to 15 in a War-hold (`small_line`); more food and drink in hand than for two, and beds for nearly all.
+                     (0.119) Two dwarves fewer for each hall that rested with nobody at it, down to 11: the War-hold of 28 Dec had 10 to 13
+                     workers beside its squads for two years, so ten halls rested untouched and the first was done on 11 Felsite 252.
   smoothing          only the hall's and `showhalls_beside` more tiles stay marked; what was set aside is dropped (f_smooth).
   temples            a temple asked for while the building slots are full: one of two or more temples to every god is given to
                      that god, no digging; else after `showhalls_temple_days` the level is urgent (two places past the slots).
 
-ext: {"zone", "since", "best", "moved", "tries", "rest": {zone: tick}, "done": {zone: value}, "asked": tick, "say": [],
+ext: {"untouched": n halls that rested without a crew, "zone", "since", "best", "moved", "tries", "rest": {zone: tick}, "done": {zone: value}, "asked": tick, "say": [],
       "given": {god: [tick, spare temples then]}, "spare": n, "statues_at": {zone: tick}}
 """
 
@@ -136,29 +138,33 @@ def fed(s: dict, cfg: dict, crew: bool = False) -> bool:
         return True
 
 
-def crew_wanted(s: dict, cfg: dict, crew: int = 0, still: int = 0) -> int:
+def crew_wanted(s: dict, cfg: dict, crew: int = 0, still: int = 0, untouched: int = 0) -> int:
     """crew: so many stand already: they stay down to the urgent line itself, as the digging crew's. still: days without a tile done."""
     w, least = _n(_d(s.get("labor")).get("adults")), opt(cfg, "showhalls_min_workers")
     if not quiet(s):
         return 0
     if w >= least:
         return (3 if w >= 45 else 2) if fed(s, cfg, bool(crew)) else 0
-    return 1 if opt(cfg, "showhalls_small_on") and _small(s, cfg, w, crew, still) else 0
+    return 1 if opt(cfg, "showhalls_small_on") and _small(s, cfg, w, crew, still, untouched) else 0
 
 
 SMALL_FED, SMALL_KEPT = 2.0, 1.5      # times the urgent line of drink and meals: to begin, to stay (one of twelve is a cook's or a hauler's day)
 
 
-def small_line(s: dict) -> int:
+SMALL_LEAST = 11                      # (0.119) nor under the Monastery's own line, however many halls rested
+
+
+def small_line(s: dict, untouched: int = 0) -> int:
     """Workers from which one is given to the hall: 11 where leisure and the gods count (Monastery), 12 Merchant city, 13 Garden fort,
     14 Hermit hold and Deep mine, 15 War-hold."""
     from planner_fort_type import ease
-    return round(16 - 5 * ease(s))
+    line = round(16 - 5 * ease(s))
+    return max(min(line, SMALL_LEAST), line - 2 * untouched)
 
 
-def _small(s: dict, cfg: dict, w: int, crew: int, still: int) -> bool:
+def _small(s: dict, cfg: dict, w: int, crew: int, still: int, untouched: int = 0) -> bool:
     from dig_keepers import fed as enough
-    if w < small_line(s) - (1 if crew else 0) or not (crew or still >= opt(cfg, "showhalls_small_days")):
+    if w < small_line(s, untouched) - (1 if crew else 0) or not (crew or still >= opt(cfg, "showhalls_small_days")):
         return False
     try:
         if not enough(s, cfg, SMALL_KEPT if crew else SMALL_FED):
@@ -204,6 +210,8 @@ def note(s: dict, memory, cfg) -> list:
         elif now - b["moved"] >= opt(cfg, "showhalls_stall_days") * TICKS_PER_DAY:
             rest[str(h["zone"])] = now + opt(cfg, "showhalls_rest_days") * TICKS_PER_DAY
             what = "rests"
+            if not _l(_d(s.get("show_halls")).get("crew")):
+                b["untouched"] = min(9, _n(b.get("untouched")) + 1)
         if what:
             say.append({"what": what, "zone": h["zone"], "hall": h.get("kind"), "value": h.get("value"),
                         "smooth": h.get("smooth"), "tiles": h.get("tiles"), "engraved": h.get("engraved"),
@@ -249,7 +257,7 @@ def work_rule(s, ctx, proposals, notes) -> None:
     h, crew = in_hand(s, ctx.memory), _l(x.get("crew"))
     moved = _int(book(ctx.memory).get("moved"))
     still = (abs_tick(s) - moved) // TICKS_PER_DAY if h and moved is not None else 0
-    want = crew_wanted(s, cfg, len(crew), still) if h and rock_left(h) > FEW else 0
+    want = crew_wanted(s, cfg, len(crew), still, _n(book(ctx.memory).get("untouched"))) if h and rock_left(h) > FEW else 0
     from dig_keepers import stocks_read
     # (one report without the stocks sends nobody home; nor is the crew asked for again: its week runs out by itself)
     unread = bool(crew) and want == 0 and h is not None and rock_left(h) > FEW and quiet(s) and not stocks_read(s)

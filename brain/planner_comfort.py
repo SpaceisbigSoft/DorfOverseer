@@ -49,7 +49,7 @@ CONFIG = {
     "homes_urgent_roomless": 10,       # households without a room...
     "homes_urgent_days": 28,           # ...for this many days
     "homes_furniture": True,           # beds and doors ordered while the level is dug, boxes and cabinets last
-    "homes_furniture_dug": 0.4,        # share of the level dug before its beds and doors are ordered
+    "homes_furniture_dug": 0.0,        # share of the level dug before its beds and doors are ordered (0.119: 0.4 before; the first tile)
     # prayer
     "homes_temple": True,
     "homes_temple_badly": 10,          # citizens badly missing prayer (or homes_temple_share of the fort)
@@ -174,7 +174,7 @@ def furniture_early(s: dict, cfg: dict, proposals: list) -> None:
     for p in _open(s):
         dig = _d(p.get("dig"))
         if p.get("kind") == "bedrooms" and p.get("phase") == "dig" and _n(dig.get("total")) > 0 \
-                and _n(dig.get("dug")) >= float(cfg["homes_furniture_dug"]) * _n(dig.get("total")):
+                and _n(dig.get("dug")) >= max(1, float(cfg["homes_furniture_dug"]) * _n(dig.get("total"))):
             due.append(p)
             for k in need:
                 need[k] += _n(_d(p.get("furniture")).get(k))
@@ -186,9 +186,13 @@ def furniture_early(s: dict, cfg: dict, proposals: list) -> None:
     logs = su.get("wood_reach") if _num(su.get("wood_reach")) else _n(st.get("wood"))
     what = f"the bedrooms level (project {due[0].get('id')}) is being dug"
     for kind, have, recipes in (("Bed", su.get("beds"), BED), ("Door", su.get("doors"), DOOR)):
-        if not _num(have) or queued(s, set(recipes)) or ordered & set(recipes):
+        if not _num(have) or ordered & set(recipes):
             continue
-        n = min(need[kind] - have, int(cfg["max_order"]))
+        # (0.119) those on order count, but an order of one door holds back no other (28 Dec: 29 doors 56 days without one)
+        coming = queued(s, set(recipes))
+        if coming and need[kind] - have - coming < 3:
+            continue
+        n = min(need[kind] - have - coming, int(cfg["max_order"]))
         if n <= 0:
             continue
         recipe, shop = recipes[0], "Carpenters" if kind == "Bed" else "Masons"
