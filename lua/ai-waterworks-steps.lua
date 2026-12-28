@@ -725,11 +725,11 @@ function step(kind, opts)
                 if n > 0 and dry_look(p, wk, st).over then return advance('finishing', {wet = wet}) end
             end
             -- (0.105.0 review) not waited on for ever: held, with why
-            if now() - math.max(wk.dry_low_at or 0, wk.since or now()) > IRR_DRY_DAYS * DAY then
+            local over = dry_over(wk, d, wet)          -- (0.119) at once where it is seen to lie too deep to dry at all
+            if over then
                 wk.slow = true
                 shut_now(gate_of(p))
-                return hold(('the farm room is still wet after %d days (%d tile(s)): %s; the AI keeps it watched, its floodgate shut, '
-                             .. 'and looks again every few days'):format(IRR_DRY_DAYS, wet, dry_why(d and d.units, wk.shut_seen and wk.shut_seen.units)))
+                return hold(over)
             end
             save()
             return wait(('the farm room is drying: %d tile(s) still wet'):format(wet))

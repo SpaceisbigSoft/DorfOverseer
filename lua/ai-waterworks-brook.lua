@@ -35,6 +35,8 @@ MOAT_SPLASH = 4         -- wet tiles of ground beside the moat that are no flood
 JAM_TICKS = 300         -- a gate to be shut before its plug is dug and still open so long: what lies on its tile is moved off
 DOSE = 8                -- sevenths in the farm room at which its gate is shut (it takes its time: more comes in)
 DOSES_MAX = 3           -- the farm room watered so often at most
+DEEP_DAYS = 7           -- (0.119) a farm room all of it 2/7 or deeper, its gate shut and no more in it, so long: it never dries
+SLOW_TICKS = 200        -- (0.119) a gate that takes longer to shut (about 100 are usual): what holds it is read and said
 WATCH_TICKS = {open = 10, run = 50, idle = 100}
 WATCHED = {moat = true, irrigation = true, pump = true, magma = true}
 
@@ -286,11 +288,11 @@ end
 -- and the last film lies on (0.118q: 1/7, no more: deeper is water coming in)
 function dry_look(p, wk, st)
     local r, d = p.room, {bare = {}, planted = 0, built = 0, tiles = 0}
-    local watered, left, deep = 0, 0, 0
+    local watered, left, deep, low = 0, 0, 0, 7
     d.units, d.wet = room_water(p)
     for x = r.x1, r.x2 do for y = r.y1, r.y2 do
         local depth = depth_at({x = x, y = y, z = r.z})
-        deep = math.max(deep, depth)
+        deep, low = math.max(deep, depth), math.min(low, depth)
         if not (x == r.x1 and y == r.y1) then            -- (the stair: no plot there, but its water counts)
             d.tiles = d.tiles + 1
             local wet, muddy = depth > 0, mud(x, y, r.z)
@@ -307,6 +309,10 @@ function dry_look(p, wk, st)
     d.over = wk.planted and #d.bare == 0 and (left == 0 or d.late and d.planted * 2 >= d.tiles) and deep <= 1 or false
     -- (0.118p) all dry, or no more than a film on a room planted by half or that has no wet tile to plant
     d.fit = d.wet == 0 or deep <= 1 and (left == 0 or d.planted * 2 >= d.tiles)
+    -- (0.119) only a film of 1/7 dries: no tile of it can, and no more came in since the gate was seen shut
+    local seen = wk.shut_seen
+    d.drowned = low >= 2 and wk.stage == 'drying' and seen and seen.units and seen.tick >= (wk.since or 0) and d.units <= seen.units
+        and now() - seen.tick >= DEEP_DAYS * DAY and gate_state(building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate')) == 'closed' or false
     return d
 end
 
@@ -326,6 +332,37 @@ function dry_why(units, was)
     local both = ('%d sevenths now, %d when the gate was seen shut'):format(units, was)
     if units > was then return 'water is still getting in (the floodgate leaks, or a second way in): ' .. both end
     return ('no more than came in (%s): it lies too deep to dry, or water is still getting in as slowly as it dries'):format(both)
+end
+
+-- (0.119) why the drying room is given up, or nil. One too deep to dry says nothing of water getting in (none does), so the
+-- brain lets it go, its gate shut, and may dig another; before, it was looked at for ever and no other was begun
+function dry_over(wk, d, wet)
+    local s = wk.shut_seen
+    if d and d.drowned then
+        return ('the farm room is too deep to dry: %d sevenths on %d tiles, none under 2/7 (only 1/7 dries); its floodgate took %d ticks to shut%s')
+            :format(d.units, d.tiles + 1, s.after or 0, s.held and ' (in it: ' .. s.held .. ')' or '')
+    end
+    if now() - math.max(wk.dry_low_at or 0, wk.since or now()) <= IRR_DRY_DAYS * DAY then return nil end
+    return ('the farm room is still wet after %d days (%d tile(s)): %s; the AI keeps it watched, its floodgate shut, and looks again every few days')
+        :format(IRR_DRY_DAYS, wet, dry_why(d and d.units, s and s.units))
+end
+
+-- (0.119) what is on the tile of a gate that does not shut, in few words: works_irrigation's took 990 ticks on 28 Dec with one
+-- item moved off it, and nothing told what else held it
+function gate_held(p, m)
+    local out = {tostring(m)}
+    pcall(function()
+        for _, u in ipairs(dfhack.units.getUnitsInBox(p.gate.x, p.gate.y, p.gate.z, p.gate.x, p.gate.y, p.gate.z)) do
+            table.insert(out, 'unit ' .. u.id)
+        end
+        for _, id in ipairs(dfhack.maps.getTileBlock(p.gate.x, p.gate.y, p.gate.z).items) do
+            local it = df.item.find(id)
+            if it and it.pos.x == p.gate.x and it.pos.y == p.gate.y and it.pos.z == p.gate.z then
+                table.insert(out, ('%s %d%s'):format(df.item_type[it:getType()], id, it.flags.in_job and ' in a job' or ''))
+            end
+        end
+    end)
+    return table.concat(out, ', '):sub(1, 120)
 end
 
 -- (0.118q) the fewest wet tiles so far and when they last grew fewer: kept here, for the step isn't asked meanwhile
@@ -368,13 +405,15 @@ local function beat_one(id, wk, S, t, save)
             or p.style == 'hall' and wk.stage == 'done' then
         if m == 'closed' then
             if S.from[id] then
-                wk.shut_seen, S.from[id] = {tick = t, after = t - S.from[id]}, nil
+                wk.shut_seen, S.from[id] = {tick = t, after = t - S.from[id], held = wk.gate_held}, nil
+                wk.gate_held = nil
                 if p.room then wk.shut_seen.units, wk.shut_seen.wet = room_water(p) end      -- (0.118e) more later: a leak
                 save()
             end
             return wk.stage ~= 'retired' and WATCH_TICKS.idle or nil
         end
         S.from[id] = S.from[id] or t
+        if t - S.from[id] > SLOW_TICKS and not wk.gate_held then wk.gate_held = gate_held(p, m); save() end
         gate_shut(wk.lever_id, g)
         -- (0.118e) at every look from the first, not after 300 ticks: works_step's gate took 470 to shut where others took
         -- 90 and 110, and every tile of its farm room stayed wet for 28 days
@@ -483,7 +522,7 @@ function brook_row(row, wk, st)
         -- (0.118q: with no watcher the step itself keeps the clock)
         local d = dry_look(wk.plan, wk, st)
         row.wet, row.units, row.planted = d.wet, d.units, d.planted
-        row.dry_wait = d.wet > 0 and not d.ready and not d.over and not d.late and not (st and st.watch_off) or nil
+        row.dry_wait = d.wet > 0 and not d.ready and not d.over and not d.late and not d.drowned and not (st and st.watch_off) or nil
     end
     local S = dfhack[WATCH_KEY]
     if type(S) == 'table' then row.watch_error = S.error end
