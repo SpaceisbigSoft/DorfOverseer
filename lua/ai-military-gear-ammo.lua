@@ -599,6 +599,30 @@ function bolts_free_count()
     return n
 end
 
+-- (0.118t) The bolts counted in the fort that no squad lists and free_bolts leaves out, by why: {why = bolts}. B, 258-259: 640 of 805
+-- for five seasons, and no report said what held them (they came with 32 loose quivers after a goblin army).
+function bolts_idle_why()
+    local out, free = {}, {}
+    for _, b in ipairs(free_bolts()) do free[b.it.id] = true end
+    local claimed, eq, unm, asg = ammo_claims(), equipment_lists(), {}, {}
+    if eq then
+        pcall(function() unm = id_set(eq.items_unmanifested.AMMO) end)
+        pcall(function() asg = id_set(eq.items_assigned.AMMO) end)
+    end
+    for _, it in ipairs(df.global.world.items.other.AMMO) do
+        local f = it.flags
+        if is_bolts(it) and not claimed[it.id] and not free[it.id]
+                and not (f.forbid or f.garbage_collect or f.trader or f.removed or f.dump or f.hostile) then
+            local why = U.item_unfree(it, BOLT_OK) or f.melt and 'melt' or unm[it.id] and 'unmanifested'
+                or asg[it.id] and 'assigned, on no list' or 'far or kept'
+            local okq, box = pcall(dfhack.items.getContainer, it)
+            if okq and box and df.item_type[box:getType()] == 'QUIVER' then why = why .. ', in a quiver' end
+            out[why] = (out[why] or 0) + (it:getStackSize() or 1)
+        end
+    end
+    return out
+end
+
 -- Hand free bolts to the crossbow squads' entries short of their amount (at
 -- most `limit` stacks a call). {ok, stacks, bolts, squads} or a refusal.
 function assign_bolts(dry_run, limit)

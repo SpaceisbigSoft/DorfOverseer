@@ -23,10 +23,11 @@ from planner_army_size import CONFIG as SIZE_CONFIG, army_mode, book_disband
 from planner_squad_arms import CONFIG as KIND_CONFIG, book_kind, squad_kinds
 from planner_squad_life import CONFIG as LIFE_CONFIG, life_off, life_rules
 from planner_squads_train import CONFIG as WALK_CONFIG, book_room, cut_off, flat_squads, note_skill, rooms_for, skill_line, train_rooms
-from planner_bolt_supply import CONFIG as SUPPLY_CONFIG, journal_line as bolts_line, note_shot
+from planner_bolt_supply import CONFIG as SUPPLY_CONFIG, journal_line as bolts_line, note_idle, note_shot
 from planner_bow_range import CONFIG as BOW_CONFIG, bow_barracks, note_bolts
 from planner_gear_state import book_rest, gear_mem, on, resting
 from planner_gear_train import tools_keep
+from planner_peace_drill import CONFIG as PEACE_CONFIG
 
 CONFIG = {
     "gear_on": True,                   # all of this job (off: 0.105.152's rules)
@@ -72,6 +73,7 @@ CONFIG = {
     **KIND_CONFIG,                     # (0.110 7.4) a squad in four with a weapon of its own (planner_squad_arms)
     **WALK_CONFIG,                     # (0.110 1.7) every squad trains (planner_squads_train)
     **SUPPLY_CONFIG,                   # (0.114) bone and wood for the range, metal for the fight (planner_bolt_supply)
+    **PEACE_CONFIG,                    # (0.118) a peaceful fort's guard: a room, and a month in three (planner_peace_drill)
     **BOW_CONFIG,                      # (0.113) crossbow squads at their range alone (planner_bow_range)
     **LIFE_CONFIG,                     # (0.111) what the soldiers drink, small squads, the rests (planner_squad_life)
     **SIZE_CONFIG,                     # (0.110 1.8) an army the fort can afford (planner_army_size)
@@ -254,7 +256,9 @@ def drill_ground(s, ctx, proposals, notes) -> None:
             or s.get("civ_alert") is True or not squads):
         return
     from planner_war_drill import wants_room         # (0.116) a small War-hold's guard: the room first, then the training
-    train = [q for q in squads if ("training" in str(q.get("routine") or "").lower() or wants_room(s, ctx.memory, ctx.cfg, q)) and not is_ranged(q)]
+    from planner_peace_drill import wants_room as peace_room              # (0.118) and a peaceful fort's
+    train = [q for q in squads if ("training" in str(q.get("routine") or "").lower() or wants_room(s, ctx.memory, ctx.cfg, q)
+                                   or peace_room(s, ctx.memory, ctx.cfg, q)) and not is_ranged(q)]
     if train:
         q = max(train, key=lambda q: (int(q["members"]), -q["id"]))
         proposals.append(Proposal("gear_drill", {"type": "gear_drill_zone", "squad_id": q["id"]},
@@ -285,6 +289,7 @@ def note(s, memory, cfg) -> None:
     from planner_squad_trim import note_slider, note_stood
     note_skill(s, memory, cfg)
     note_bolts(s, memory, cfg)
+    note_idle(s, memory)                                 # (0.118t) the bolts nobody can be given
     note_shot(s, memory, cfg)                            # (0.114) the bolts shot this season
     note_stood(s, memory, cfg)                           # (0.115) since when each enemy has been about
     note_slider(s, memory)                               # (0.109.1) Militarism lowered: the trim begins

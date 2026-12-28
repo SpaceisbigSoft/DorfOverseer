@@ -557,6 +557,10 @@ def ladder_score(action: dict, s: dict, traits: dict, cfg: dict, memory=None) ->
     needs = {"tavern": SOCIAL_NEEDS, "library": LEARNING_NEEDS, "temple": ("PrayOrMeditate",)}.get(kind)
     if needs and unmet(s, *needs) >= cfg["needs_build_at"]:
         score += 2.0
+    if kind in ("barracks", "archery") and not action.get("growth"):
+        from planner_squads_train import long_bare
+        if long_bare(s, memory, cfg, kind):
+            score += 8.0                      # (0.118t) above a temple's 10.5 and its longing's 2
     # (0.103.20) the season's character decision put this hall first
     if memory is not None:
         import season

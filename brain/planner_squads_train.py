@@ -18,11 +18,12 @@ from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged
 from planner_gear_state import ai_squad_ids, gear_mem, on, resting
 
-__all__ = ["CONFIG", "rooms_for", "squad_rooms", "train_rooms", "note_skill", "skill_line", "book_room", "cut_off"]
+__all__ = ["CONFIG", "long_bare", "open_rooms", "rooms_for", "squad_rooms", "train_rooms", "note_skill", "skill_line", "book_room", "cut_off"]
 
 CONFIG = {
     "gear_walk_on": True,              # (0.110 1.7) all of the above
     "gear_walk_days": 3,               # out of reach this long, on end, before a squad gets another room
+    "gear_bare_days": 84,              # (0.118t) no room at all this long: the fort's first barracks or range goes before the halls
     "gear_ranges_each": 2,             # ranges one crossbow squad may use while others stand empty
     "gear_skill_flat_days": 56,        # no gain in this long, on training with a room: named
     "gear_skill_enough": 20,           # ...not from this mean skill on (it grows slowly there)
@@ -67,6 +68,23 @@ def rooms_for(s: dict, cfg: dict, sid, zones: list) -> list:
         return zones
     no = _blocked(s, sid)
     return [z for z in zones if z.get("id") not in no]
+
+
+def open_rooms(s: dict, memory, cfg: dict, sid, zones: list) -> list:
+    """(0.118t) ...and that the game did not refuse it lately: one refused was asked for every cycle, and as one squad a cycle is
+    housed, every squad after it waited."""
+    zones = rooms_for(s, cfg, sid, zones)
+    return zones if memory is None else _not_refused(memory, cfg, abs_tick(s), sid, zones)
+
+
+def long_bare(s: dict, memory, cfg: dict, kind: str) -> bool:
+    """(0.118t) A squad a season without any room of its kind ("archery" for crossbows, else "barracks"): the ladder's first one goes
+    before the halls (planner_growth.ladder_score). At Militarism -60 a range stands at 5.8 behind temples at 10.5 that never run out."""
+    if memory is None or not on(cfg, "gear_walk_on"):
+        return False
+    since, now = _d(gear_mem(memory).get("bare")), abs_tick(s)
+    return any(is_ranged(q) == (kind == "archery") and isinstance(since.get(str(q["id"])), int)
+               and now - since[str(q["id"])] >= float(cfg.get("gear_bare_days", 84)) * TICKS_PER_DAY for q in _squads(s))
 
 
 def cut_off(s: dict, memory, cfg: dict, squads: list, zones: list) -> list:

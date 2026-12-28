@@ -130,7 +130,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     stalk = [i for i in stalkers_inside(s, threats) if i not in off]
     if stalk:
         targets = list(dict.fromkeys(stalk + [i for i in targets if i not in stalk]))
-    recalled = set()
+    recalled, shed = set(), set()
     held_back = [i for i in reach if i not in targets and i not in fire and i not in no_sortie and i not in crowd
                  and i not in cloud and (policy != "never" or bool(threats[i].get("great_danger")))]
     if no_sortie and wp["danger"] and not wp["fight"] and policy == "ordinary":
@@ -162,6 +162,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
             kill = {x for x in _l(q.get("kill_ids")) if isinstance(x, int)}
             if not q.get("ai_orders"):
                 continue
+            if kill & lost and kill & set(targets) and not kill & off and q.get("id") not in hunting and not _players(q):
+                shed.add(q.get("id"))        # (0.118t) it stays out for the others: the great danger comes off its list below
             if kill & off or (kill & lost and q.get("id") not in hunting and not _players(q)
                               and not kill & set(targets)):
                 recalled.add(q.get("id"))
@@ -222,7 +224,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                 # (review) The new order keeps the old targets (a berserk dwarf,
                 # one behind a gate), and an id once sent isn't new again (one
                 # the game refuses, a war animal, would re-order every cycle)
-                known = [int(x) for x in q["kill_ids"] if isinstance(x, int) and x not in off]
+                drop = lost if q.get("id") in shed else set()
+                known = [int(x) for x in q["kill_ids"] if isinstance(x, int) and x not in off and x not in drop]
                 sent = {int(x) for x in _l(_d(getattr(memory, "kill_sent", None)).get(str(q["id"])))
                         if isinstance(x, int)}
                 # (0.118h) those who can get on the list: 50 names, the dead give up theirs. An army of 67: "12 more" in
@@ -234,6 +237,11 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                 ins = [i for i in want if i in inside_ and (i in known or i not in sent)]
                 kill = list(dict.fromkeys(ins + [x for x in known if x not in dead] + [i for i in want if i not in sent] + want))[:50]
                 new = [i for i in kill if i not in known and i not in sent]
+                if drop and not new and kill:
+                    proposals.append(Proposal(
+                        "squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": kill},
+                        f"{q.get('name') or 'the squad'} leaves the great danger it is too weak for now ({verdict}) and "
+                        "goes on after the others", 0))
                 if new:
                     proposals.append(Proposal(
                         "squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": kill},
@@ -306,19 +314,18 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # squad screen does; one squad a cycle
     # a crossbow squad also trains at an archery range
     rngs = [b for b in _l(mil.get("ranges")) if isinstance(b, dict) and b.get("id") is not None]
-    from planner_squads_train import rooms_for     # (0.110 1.7) only a room the squad can walk to
+    from planner_squads_train import open_rooms    # (0.110 1.7) only a room the squad can walk to; (0.118t) nor one the game refused it lately
     walk = {"walk": True} if cfg.get("gear_on", True) and cfg.get("gear_walk_on", True) else {}
     if rngs:
         at_range = {sid for b in rngs for sid in _l(b.get("squads"))}
         for q in squads:
-            near = rooms_for(s, cfg, q.get("id"), rngs)
+            near = open_rooms(s, memory, cfg, q.get("id"), rngs)
             if is_ranged(q) and q.get("id") is not None and q["id"] not in at_range and (q.get("members") or 0) > 0 and near:
                 proposals.append(Proposal("barracks_assign", {"type": "squad_barracks", "squad_id": q["id"],
                                                               "zone_id": (min(near, key=lambda b: len(_l(b.get("squads")))) if cfg.get("gear_on", True) else near[0])["id"], **walk},
                                           f"{q.get('name') or 'a squad'} shoots crossbows: train at the archery range", 4))
                 break
     bks = [b for b in _l(mil.get("barracks")) if isinstance(b, dict) and b.get("id") is not None]
-    bks = [b for b in bks if not b.get("drill")] or bks        # (0.107 x3) the training ground until a real one stands
     if bks and squads:
         using = {sid for b in _l(mil.get("barracks")) if isinstance(b, dict) for sid in _l(b.get("squads"))}
         from planner_barracks_left import left_alone
@@ -326,7 +333,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         from planner_bow_range import range_only
         using |= range_only(s, memory, cfg)                        # (0.113) crossbows at their range alone
         for q in squads:
-            near = rooms_for(s, cfg, q.get("id"), bks)
+            near = open_rooms(s, memory, cfg, q.get("id"), bks)
+            near = [b for b in near if not b.get("drill")] or near        # (0.107 x3) the training ground until a real one stands (0.118t) that it can walk to
             if q.get("id") is not None and q["id"] not in using and (q.get("members") or 0) > 0 and near:
                 b = min(near, key=lambda b: len(_l(b.get("squads"))))
                 proposals.append(Proposal("barracks_assign", {"type": "squad_barracks", "squad_id": q["id"],
