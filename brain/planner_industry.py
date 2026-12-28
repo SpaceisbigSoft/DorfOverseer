@@ -109,12 +109,14 @@ def _supply_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: lis
     # with 0 to 2 bins, 330 to 479 goods in the shops: 90 bins were "enough", and the free tiles read as room
     from planner_stores import bins_to_room
     tiles = bins_to_room(s, cfg)
-    room = min(tiles, 10, max(0, wood - citizens * cfg["wood_per_dwarf"]))
+    # (0.118z: none while some are on order: each one finished asked for the next, and with nine on order ten more)
+    room = min(tiles, 10, max(0, wood - citizens * cfg["wood_per_dwarf"])) if not queued(s, {"wooden_bin"}) else 0
     bins_want = max(bins_want, bins + room)
     if (bins + queued(s, {"wooden_bin"}) < bins_want and not young_fort(s, cfg)
             and wood - citizens * cfg["wood_per_dwarf"] >= bins_want - bins):
         proposals.append(Proposal(
-            "bins", {"type": "work_order", "recipe": "wooden_bin", "amount": min(10, bins_want - bins)},
+            "bins", {"type": "work_order", "recipe": "wooden_bin",
+                     "amount": min(10, bins_want - bins - queued(s, {"wooden_bin"}))},
             (f"the finished-goods piles are full ({fg_used} of {fg_tiles} tiles, {fg_loose} loose) and the "
              f"fort has {bins} bins: make more (a bin holds many crafts)"
              if fg_tiles and fg_used >= fg_tiles * 0.95 and fg_loose >= 20 else

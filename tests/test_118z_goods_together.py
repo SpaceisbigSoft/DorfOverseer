@@ -9,6 +9,8 @@ import copy
 
 from harness import finish, need_lua, test
 import test_1095_cooks as C
+import test_118y_building_dining as D
+import test_118y_industry_hauls as I
 import planner_season_place as SP
 from planner import PLANNER_CONFIG as CFG, Memory, abs_tick, plan
 from planner_core import Proposal, refusal_key
@@ -66,6 +68,25 @@ def _():
     assert not r["ok"] and labors(env, env.df.unit.find(C.DOMAS)) == [], r
     r = py(env.relieve_cooks(T(lua, []), True, False))               # no good meals wanted: cook_staff's own way back
     assert r["ok"] and labors(env, env.df.unit.find(C.DOMAS)) == sorted(HAULS), r
+
+
+@test("bins for the free tiles: none beside an order of them (with nine on order it asked for ten more); too few at all: the rest")
+def _():
+    order = {"id": 1, "recipe": "wooden_bin", "amount_left": 9, "amount_total": 10, "by_ai": True}
+    assert I.fort().action["amount"] == 10
+    assert I.fort(orders=[order]) is None
+    assert I.fort(bins=10, piles=[{"bins": 0, "free": 0}]).action["amount"] == 10
+    assert I.fort(bins=25, piles=[{"bins": 0, "free": 0}], orders=[dict(order, amount_left=3)]).action["amount"] == 2     # (30 for 60 dwarves)
+
+
+@test("tables placed in the hall and not built in 60 days are no seats: the hall that is short is dug")
+def _():
+    def short(days):
+        s = D.fort(25, 8, coming=5)
+        s["built_watch"] = {"list": [{"id": i, "kind": "Table", "days": days} for i in range(5)]}
+        return D.PB.dining_shortfall(s, CFG)
+    assert short(20) is None
+    assert short(60) and short(60)["have"] == 8
 
 
 if __name__ == "__main__":
