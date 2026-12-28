@@ -22,6 +22,7 @@
 
 FULL_LOW = 5              -- of 7: the gate shut at; what is on the landing then (7 tiles at most) finds room below
 DRAIN_DAYS = 14           -- still wet after this long: built all the same if the masons can wade (3/7)
+DAMP_DAYS = 3             -- (0.119) no more than 1/7 left: it may lie there for weeks (28 Dec: over 14 days, twice), and is no reason to wait
 HELD_DAYS = 14            -- a danger holds the gate shut this long while it fills: walled up as it is, filled on later
 LOW_DAYS = 56             -- between two openings of a sealed room
 WADE = 3
@@ -210,7 +211,7 @@ function step(K)
         local deep = wet(L, p)
         local t = L.tile(seal.x, seal.y, p.zr)
         local at = t and t.liquid and t.depth or 0              -- (the game takes no wall on a tile with 2/7 or more)
-        if deep > 0 and (deep > WADE or at > 1 or K.now() - (d.since or K.now()) < DRAIN_DAYS * 1200) then
+        if deep > 0 and (deep > WADE or at > 1 or K.now() - (d.since or K.now()) < (deep > 1 and DRAIN_DAYS or DAMP_DAYS) * 1200) then
             return K.wait(('the landing under its stair falls dry: %d/7'):format(deep), {wet = deep})
         end
         if not dry then d.work = 'wall' end
