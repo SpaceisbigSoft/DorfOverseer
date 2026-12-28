@@ -47,6 +47,7 @@ The record is memory.holdfast: {kill: {squad id: {ids, since}}, guards:
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 from digest import _d, _l
 from planner_core import (AGENDA_THEMES, LIMIT_EXEMPT, MULTI_PER_CYCLE, NO_COOLDOWN, PLANNER_CONFIG, Proposal, TICKS_PER_DAY,
@@ -403,7 +404,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
                 ins = [i for i in ps[0].action["kill"] if i in inside]
                 alive = set(_threats(s))
                 drop.update(id(p) for p in ps)
-                add.extend(Proposal(p.rule, dict(p.action, kill=ins), p.reason, p.priority, getattr(p, "guard", False))
+                add.extend(replace(p, action=dict(p.action, kill=ins))
                            for p in ps if _kill_set(squads[p.action["squad_id"]]) & alive != set(ins))
                 continue
         if len(rows) <= few and rest:
