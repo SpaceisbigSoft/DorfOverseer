@@ -430,6 +430,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.112) `lua/ai-society-fill.lua` | fill_shelter: which tiles of the fort the shelter's burrow covers |
 | (0.112) `lua/ai-threats-cells.lua` | moon_cell: the werebeast's, the vampire's and the insane one's cells, worked through on each call |
 | (0.112) `lua/ai-well-safety-rescue.lua` | the dwarves shut below a well's shaft: a stair planned and dug to them |
+| (0.119) `lua/ai-well-safety-seal.lua` | what the cavern seal may lock of a well: its door or hatch at the fort's end left open, let go, or locked |
 | (0.112) `tools/both_sides.py` | (0.112 4.8) Do the brain and the bridge speak of the same things? Read from the source of both, no game |
 | (0.112) `tools/caravan_rows.py` | (0.112) Every caravan of a fort's journals as a row |
 | (0.112) `tools/dress_ledger.py` | From ore to a dressed soldier, out of a fort's journals |
