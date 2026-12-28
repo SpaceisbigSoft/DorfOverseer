@@ -166,6 +166,13 @@ def _note_absent(seen: dict, na: dict, goal: str, o: dict, sid, tick, cfg: dict)
         book[k]["n"] = 0
 
 
+def _still(s: dict, o: dict, cfg: dict) -> bool:
+    """(0.118v) A run's refusal counts as long as the remembered ones: the sender keeps a goal's last run until the
+    next, so with one site alone there was no next, for ever."""
+    t = _int(_d(o).get("tick"))
+    return t is None or abs_tick(s) - t < cfg.get("mission_unreachable_ticks", 3 * 403200)
+
+
 def unavailable_sites(s: dict, goal: str, memory=None, cfg: dict = PLANNER_CONFIG) -> set:
     """(r9, audit A8 #7) The sites DF's New mission said "not OKAY" to for
     this goal (NO_CIV, ALREADY_IN_CONTACT, CANNOT_COMMUNICATE, OWN_CIV...):
@@ -181,7 +188,7 @@ def unavailable_sites(s: dict, goal: str, memory=None, cfg: dict = PLANNER_CONFI
             if g == goal and isinstance(v, int) and 0 <= now - v < keep and sid.lstrip("-").isdigit():
                 out.add(int(sid))
     last = last_of_goal(_d(_m(s).get("send")), goal)
-    if last.get("reason") == "unavailable" and _int(last.get("site_id")) is not None:
+    if last.get("reason") == "unavailable" and _int(last.get("site_id")) is not None and _still(s, last, cfg):
         out.add(last["site_id"])
     return out
 
@@ -200,7 +207,7 @@ def unreachable_sites(s: dict, memory=None, cfg: dict = PLANNER_CONFIG) -> set:
     send = _d(_m(s).get("send"))
     for o in list(_d(send.get("last_by_goal")).values()) or [_d(send.get("last"))]:
         o = _d(o)
-        if o.get("reason") == "inaccessible" and _int(o.get("site_id")) is not None:
+        if o.get("reason") == "inaccessible" and _int(o.get("site_id")) is not None and _still(s, o, cfg):
             out.add(o["site_id"])
     return out
 

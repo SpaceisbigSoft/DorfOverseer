@@ -47,7 +47,7 @@ def departure_words(s: dict, c: dict, cfg: dict = PLANNER_CONFIG) -> str:
     report can't say), else how long it has waited and, past the wait, who
     it waits on."""
     c = _d(c)
-    if c.get("departed") is not False:
+    if c.get("departed") is not False or c.get("left_once"):
         return ""
     days = _age_days(s, c)
     wait = cfg.get("mission_depart_wait_days", 14)
@@ -86,6 +86,8 @@ def note_departures(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> list:
         if c.get("departed") is True and cid not in dep:
             dep[cid] = abs_tick(s)
             notes.append(f"the mission ({what}) set out: an army left for it")
+        elif c.get("departed") is False and cid in dep:
+            c["left_once"] = True                    # (0.118v) DF drops the army days before the mission: they have been and gone
         elif c.get("departed") is False and cid not in late:
             days = _age_days(s, c)
             if days is not None and days >= cfg.get("mission_depart_wait_days", 14):
@@ -190,7 +192,7 @@ def _mission_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=N
     hours = cfg.get("mission_way_stuck_hours", 6)
     for c in _l(ms.get("controllers")):
         c = _d(c)
-        if c.get("departed") is not False or not (_int(c.get("way_blocked")) or 0) > 0:
+        if c.get("departed") is not False or c.get("left_once") or not (_int(c.get("way_blocked")) or 0) > 0:
             continue
         days = _age_days(s, c)
         since = _d(c.get("since"))

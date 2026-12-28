@@ -39,7 +39,7 @@ from planner_core import (PLANNER_CONFIG, Proposal, TICKS_PER_DAY, TICKS_PER_YEA
                           reachable_threats, _traits)
 from planner_threats import alarm_held
 from util import int_or_none as _int
-from planner_messenger import (_q, note_messenger_trips, note_send_runs, on, opts_rule, proven, screen_wait,  # noqa: F401
+from planner_messenger import (_q, first_contact_waits, note_messenger_trips, note_send_runs, on, opts_rule, proven, screen_wait,  # noqa: F401
                                send_steps)   # (0.106) the sender's outcomes and the messenger's trips
 from planner_missions_base import (JOURNAL_MAX, MISSION_GOALS, MISSION_LEVELS, MISSION_WORDS, MISSIONS_SWITCH,  # noqa: F401
                                    OFFENSIVE_GOALS, SEND_SWITCH, TRACK_MAX, _away_squads, _home_share, _m, _seen,
@@ -128,11 +128,15 @@ def mission_target(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=None
         # the squads that may go; none only for their pets: those (the rule swaps the soldier out)
         squads = sendable_squads(s, cfg)[0] or sendable_squads(s, cfg, ignore_pets=True)[0]
     best, _ = raid_choice(s, cfg, memory, squads, offensive)
-    if best is not None and not usable(best):
+
+    def manned(t) -> bool:               # (0.118v) the policy weighs all the free squads; who goes (no recruits) must beat it too
+        from planner_missions_party import party
+        return not fit_to_go or not on("missions_party_on", cfg) or bool(party(s, cfg, t, fit_to_go, memory))
+    if best is not None and not (usable(best) and manned(best)):
         # the policy's own rows (raid_sites) pass the same filters
         rest = [t for t in raid_candidates(s, cfg, memory, squads, offensive)[0]
                 if t["goal"] in allowed and usable(t)]
-        best = rest[0] if rest else None
+        best = next((t for t in rest if manned(t)), rest[0] if rest else None)
     return best, stopped
 
 
@@ -281,7 +285,7 @@ def _mission_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
     if any(p.action.get("type") in ("send_mission", "send_envoy") for p in proposals):
         return                       # the messenger goes first this cycle (0.112: on his other errands too; 25 Dec,
         #                              a raid and "improve trade" in one cycle: "a mission is being sent already")
-    if on("missions_contact_first", cfg) and not proven(memory):
+    if first_contact_waits(s, memory, cfg):
         notes.append("missions wait: one messenger must first go out and come home (Make contact), so the World "
                      "screen's sending is known to work; the soldiers stay home")
         return
