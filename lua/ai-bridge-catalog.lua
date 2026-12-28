@@ -167,7 +167,7 @@ ACTIONS = {
     adopt_uniform = act_adopt_uniform,
     set_uniform_weapon = act_set_uniform_weapon,
     allow_stone = act_allow_stone,
-    quarry = act_quarry,
+    quarry = act_quarry, quarry_way = act_quarry_way,
     polish = act_polish,
     squad_orders = act_squad_orders,
     pull_gate = act_pull_gate,
