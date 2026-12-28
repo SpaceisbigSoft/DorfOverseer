@@ -123,10 +123,10 @@ end
 
 function CameraPage:init()
     self:addviews{
-        widgets.WrappedLabel{view_id = 'head', frame = {t = 0, l = 0, r = 2, h = 5},
+        widgets.WrappedLabel{view_id = 'head', frame = {t = 0, l = 0, r = 2, h = 6},
                              auto_height = false, text_to_wrap = ''},
-        widgets.Label{frame = {t = 5, l = 0}, text = {{text = 'What it showed lately (Enter: go back there; it stays until Next):', pen = COLOR_GREY}}},
-        widgets.List{view_id = 'list', frame = {t = 6, l = 0, r = 2, b = 2},
+        widgets.Label{frame = {t = 6, l = 0}, text = {{text = 'What it showed lately (Enter: go back there; it stays until Next):', pen = COLOR_GREY}}},
+        widgets.List{view_id = 'list', frame = {t = 7, l = 0, r = 2, b = 2},
                      on_submit = function(idx)
                          local C = camera_module()
                          if C then C.go(idx) end
@@ -211,6 +211,19 @@ function CulturePage:init()
     self:refresh()
 end
 
+-- (0.118) what the overseer last logged of its learning, and whether that is a wipe
+local LEARNED_KEY = 'ai-overseer/learned'
+function learned_log()
+    local l = dfhack.persistent.getSiteData(LEARNED_KEY, nil)
+    local log = type(l) == 'table' and type(l.log) == 'table' and table.concat(l.log, '\n') or ''
+    return log, log:find('you wiped what the AI had learned', 1, true) ~= nil
+end
+
+-- (0.118) the line "Wipe asked for" goes when the wipe is done: it stood as long as the window did
+function CulturePage:onRenderBody()
+    if self.wipe_asked then keep_fresh(self, learned_log) end
+end
+
 function CulturePage:confirm_wipe()
     local choices = {
         {text = 'This fort only (lessons from your other forts are kept for them)', all = false},
@@ -226,7 +239,8 @@ function CulturePage:confirm_wipe()
             local p = self.panel
             p.settings[key] = (math.tointeger(tonumber(p.settings[key])) or 0) + 1
             p:persist()
-            self.wipe_asked = choice.all and 'all' or 'fort'
+            self.wipe_asked, self.wipe_from = choice.all and 'all' or 'fort', learned_log()
+            self.shown_stamp = nil
             self:refresh()
             self:updateLayout()
         end)
@@ -234,11 +248,12 @@ end
 
 -- What the AI has learned: written into the save by the overseer (read only
 -- here, apart from the wipe).
-local LEARNED_KEY = 'ai-overseer/learned'
 
 function CulturePage:learned_lines()
     local l = dfhack.persistent.getSiteData(LEARNED_KEY, nil)
     local lines = {}
+    local log, wiped = learned_log()
+    if self.wipe_asked and wiped and log ~= self.wipe_from then self.wipe_asked = nil end
     if self.wipe_asked then
         table.insert(lines, ('Wipe asked for (%s): the overseer clears it at its next check.'):format(
             self.wipe_asked == 'all' and 'this fort and all your forts\' lessons' or 'this fort'))

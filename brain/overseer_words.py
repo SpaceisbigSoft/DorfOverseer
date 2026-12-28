@@ -37,7 +37,8 @@ def is_big(action: dict) -> bool:
             or (action["type"] == "dig_way_in" and action.get("second") is True))
 
 
-ID_KEYS = ("type", "kind", "name", "size", "project_id", "order_id", "recipe", "squad_id")
+ID_KEYS = ("type", "kind", "name", "size", "project_id", "order_id", "recipe", "squad_id",
+           "unit_id", "entrance_id", "target_id")      # (0.118) whom, which way in, which gate: a No to one held for all
 
 
 def proposal_id(p) -> str:
@@ -45,6 +46,8 @@ def proposal_id(p) -> str:
     Sizes and counts are left out: a new bedroom level for 30 or for 32 rooms
     is the same question."""
     a = {k: p.action.get(k) for k in ID_KEYS if k in p.action}
+    if p.action.get("type") == "build_gate_doors" and "entrance_id" not in a:      # (0.118) a cavern's, told by its place
+        a.update({k: p.action.get(k) for k in ("x", "y", "z")})
     return hashlib.sha1((p.rule + json.dumps(a, sort_keys=True)).encode()).hexdigest()[:8]
 
 
@@ -63,6 +66,7 @@ CAMERA_QUIET = {"census", "join_levels", "dismiss_alerts", "sand_zone", "report_
 
 
 _CAMERA_LEVELS: list = []   # (0.104.91) the newest "dig a new ... level" lines, while the keeper runs
+_CAMERA_FORT = ""           # (0.118) the fort they are of (memory.fort_run)
 
 
 FAILED_MOOD_WORDS = {"berserk": "berserk"}      # melancholy and raving read plainly already ("in a melancholy mood")
@@ -128,7 +132,11 @@ def camera_feed(memory) -> dict:
     routine ones are left out, and each "dig a new ... level" line is kept
     here (4 at most) and put first, so a finished level's caption carries why
     it was dug too."""
-    other = []
+    global _CAMERA_FORT
+    if _CAMERA_FORT != getattr(memory, "fort_run", ""):      # (0.118) a new fort's first levels were given the last fort's reasons
+        _CAMERA_FORT = getattr(memory, "fort_run", "")
+        _CAMERA_LEVELS.clear()
+    other, levels = [], []
     for a in reversed(memory.recent_actions):
         act = a.get("action") if isinstance(a, dict) else None
         if not isinstance(act, dict) or act.get("type") in CAMERA_QUIET:
@@ -139,11 +147,13 @@ def camera_feed(memory) -> dict:
         from thinking import plain
         line = plain(f"{short(act)}: {why}".rstrip(": "), 97).replace("\u2026", "...")      # (0.112) ends after a word; (0.118) none of the AI's own numbers, no letter the screen lacks
         if act.get("type") == "start_project":
-            if line not in _CAMERA_LEVELS:
-                _CAMERA_LEVELS.insert(0, line)
-                del _CAMERA_LEVELS[4:]
+            levels.append(line)
         elif line and line not in other:
             other.append(line)
+    for line in reversed(levels):                            # (0.118) the newest first: two in one cycle came the other way round
+        if line not in _CAMERA_LEVELS:
+            _CAMERA_LEVELS.insert(0, line)
+    del _CAMERA_LEVELS[4:]
     feed = {"districts": masterplan.camera_districts(memory), "news": (list(_CAMERA_LEVELS) + other)[:6]}
     try:
         from features.f_artifacts import camera_extra      # (0.106) the director's switch, the cast, the shots read
@@ -373,6 +383,9 @@ def short(a: dict) -> str:
                 else "set the paused fruit-gathering zones going again")
     if t == "dig_crew" and (a.get("mend") is not None or a.get("mend_end") is not None):     # (0.118) minds_pick
         return "one of the unhappiest digs with the crew" if a.get("mend") is not None else "back from the digging crew to their own work"
+    if t == "relieve_haulers" and a.get("cooks") is not None:     # (0.105.119 item33)
+        return ("give the kept cooks their hauling back" if a.get("back") else
+                "keep the best cooks at the kitchen (the cooking labour on, hauling off)")
     words = SHORT_WORDS.get(t)
     if words is not None:
         return words
@@ -490,9 +503,6 @@ def short(a: dict) -> str:
         return "trade with the caravan" + (" (and press Trade)" if a.get("press") else "")
     if t == "bring_goods":
         return f"take {a.get('count')} crafts to the trade depot"
-    if t == "relieve_haulers" and a.get("cooks") is not None:     # (0.105.119 item33)
-        return ("give the kept cooks their hauling back" if a.get("back") else
-                "keep the best cooks at the kitchen (the cooking labour on, hauling off)")
     if t == "kitchen_skill":
         return (f"let only cooks of skill {a.get('min_level')}+ work the kitchens" if a.get("min_level") else
                 "let any cook work the kitchens again")

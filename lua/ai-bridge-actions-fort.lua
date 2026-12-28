@@ -137,6 +137,7 @@ function act_unpause(a)
         end)
     end
     df.global.pause_state = false
+    if was == true then pcall(function() reqscript('ai-camera').ai_unpaused() end) end      -- (0.118) no player's pause: the camera goes on
     return {ok = true, was_paused = was == true, popups_cleared = cleared}
 end
 

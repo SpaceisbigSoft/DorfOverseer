@@ -767,13 +767,13 @@ function MilitaryPage:init()
     table.insert(views, widgets.ToggleHotkeyLabel{
         view_id = 'invite_siege',
         frame = {t = t + 2, l = 0, w = 44},
-        label = 'Invite a siege (test, once):',
+        label = 'Invite a siege (test):',
         label_width = 32,
         initial_option = p.settings.invite_siege == true,
         on_change = function(v) p:set_field('invite_siege', v) end,
     })
     table.insert(views, widgets.Label{frame = {t = t + 2, l = 46}, text = {
-        {text = "DFHack's force calls one army of an enemy civ; then off for good", pen = COLOR_GREY}}})
+        {text = "DFHack's force calls one army of an enemy civ; then the switch goes off", pen = COLOR_GREY}}})
     table.insert(views, widgets.WrappedLabel{
         frame = {t = t + 3, l = 0, r = 2},
         text_to_wrap = 'Bedrooms, the dining hall, basic workshops and stockpiles are always built when '
@@ -972,8 +972,8 @@ SWITCH_HELP = {
     killzones = 'The way in is made narrow and lined with traps, with a drawbridge over a drop.',
     send_missions = 'The AI opens the World screen for a moment and sends the squad itself. Off: it says whom to send where.',
     hunt = 'Squads go after a danger that has not reached the fort yet, when they are clearly stronger. Never in a siege.',
-    invite_siege = 'For a test of the defences: one enemy army is called to this fort. The switch then turns itself off, and it '
-        .. 'works once in a fort\'s life.',
+    invite_siege = 'For a test of the defences: one enemy army is called to this fort. The switch then turns itself off; turned '
+        .. 'on again, it calls another once the last siege is over.',
 }
 
 local FOOT_W = 114

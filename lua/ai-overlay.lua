@@ -13,6 +13,7 @@ local overlay = require('plugins.overlay')
 
 local WIDTH = 58
 local BODY = 11               -- the rows between the head and the questions
+local QUIET_S = 120           -- as the Needs you tab: no word for this long, and what stands below is an old report
 local STALE_SECONDS = 30      -- no check-in for this long: the overseer isn't running
 
 -- Looked up once (not every frame); reqscript keeps the same module table
@@ -136,7 +137,8 @@ end
 function AIStatusOverlay:decide(i, yes)
     local p = self:pending(i)
     local st = status_module()
-    if p and st then st.decide(p.id, yes) end
+    -- (0.118) only the question that stands there: a new report may have put another in its row since it was drawn
+    if p and st and p.id == (self.asked or {})[i] then st.decide(p.id, yes) end
     self:refresh()
 end
 
@@ -180,6 +182,9 @@ function AIStatusOverlay:refresh()
     local lines = {}
     local function line(t, pen) table.insert(lines, {text = fit(t, WIDTH - 4), pen = pen}); table.insert(lines, NEWLINE) end
     if s then
+        if s.date and (not st.LAST_SEEN or os.time() - st.LAST_SEEN > QUIET_S) then
+            line('As it was on ' .. s.date .. ':', COLOR_GREY)      -- (0.118) a matter settled since still stands here
+        end
         if s.ai then line(s.ai, COLOR_GREY) end
         local todo = s.todo or {}
         if #todo > 0 then
@@ -206,8 +211,10 @@ function AIStatusOverlay:refresh()
         line('Waiting for the overseer to report.', COLOR_GREY)
     end
     self.subviews.body:setText(lines)
+    self.asked = {}
     for i = 1, 3 do
         local p = self:pending(i)
+        self.asked[i] = p and p.id or nil
         self.subviews['ask' .. i]:setText(p and {{text = fit('Ask: ' .. p.text, WIDTH - 16), pen = COLOR_WHITE}} or '')
     end
     if self.frame_parent_rect then self:updateLayout() end
