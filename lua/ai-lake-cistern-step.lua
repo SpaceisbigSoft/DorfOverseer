@@ -411,7 +411,7 @@ function report()
     local d = load_state()
     local out = {stage = d.stage, none = d.none, none_at = d.none_at}
     local p = d.plan
-    if not p then out.searching = SEARCH ~= nil or nil; return out end
+    if not p then out.searching = searching(); return out end
     out.well = {x = p.x, y = p.y, z = p.zw}
     out.off, out.lake_z = d.off, p.zr
     if p.seal then out.sealed, out.seal = S().walled(_ENV, p), true; out.wet = S().STAGES[d.stage] and S().wet(_ENV, p) or nil end

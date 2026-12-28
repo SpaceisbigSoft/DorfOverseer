@@ -408,6 +408,7 @@ local function look_at(d)
         why = why or not e and 'its hatch is no way in any more' or #bridged(G, e) < 2 and 'one of the two other gates is shut or gone' or nil
         if not why and not late and t - (tonumber(p.walked) or since) >= DAY // 2 then      -- (the whole walk, now and then)
             p.walked = t
+            GAME.save(d)                         -- (kept: else walked anew at every look)
             why = whole(G, e, {x = p.x, y = p.y, z = p.fz + 1}, p, GAME.folk())
         end
         if why or late then return give_up(d, f, not why, ('%s stays as it was, under its hatch: %s'):format(where, why or 'nobody built it within three days')) end
@@ -447,6 +448,7 @@ local function look_at(d)
         if GAME.halted() then return wait(d, 'the AI is halted') end
         local why = unsafe()
         if why or late then return give_up(d, f, false, ('%s stays closed for now: %s'):format(where, why or 'no mason came')) end
+        p.giving = nil
         tend(f, p.form)
         return wait(d, nil)
     end

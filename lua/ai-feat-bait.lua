@@ -1,7 +1,7 @@
 --@module = true
 PART_VERSION = '0.110.0'
--- ai-feat-bait: the bait room's action and section (all the work: ai-bait.lua). Its brain is off
--- by default (bait_on, brain/planner_bait.py).
+-- ai-feat-bait: the bait room's action and section (all the work: ai-bait.lua). Its brain:
+-- brain/planner_bait.py (bait_on, on since 28 Dec 2026).
 
 local function A() return reqscript('ai-bait') end
 
