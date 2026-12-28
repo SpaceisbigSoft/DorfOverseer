@@ -222,7 +222,10 @@ function stalled_walls(fix)
             n = n + 1
             if fix then
                 clear_smooth(w.x, w.y, w.z)
-                pcall(function() for _, j in ipairs(w.b.jobs) do j.flags.suspend = false end end)
+                -- (0.118v) one buildingplan still seeks the parts of stays suspended: let go, DF takes the plan away
+                if not reqscript('ai-builder').is_planned(w.b) then
+                    pcall(function() for _, j in ipairs(w.b.jobs) do j.flags.suspend = false end end)
+                end
             end
         end
     end

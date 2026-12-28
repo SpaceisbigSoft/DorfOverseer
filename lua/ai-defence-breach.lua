@@ -177,7 +177,10 @@ function GAME.first(tiles)
         elseif b and not j then why = 'no job'
         elseif j then
             local by = try(dfhack.job.getWorker, j)
-            if j.flags.suspend and not by then j.flags.suspend = false; why = why or 'suspended' end
+            -- (0.118v) held till buildingplan finds its stone: let go without, DF takes the wall's plan away
+            if j.flags.suspend and not by and try(function() return reqscript('ai-builder').is_planned(b) end) == true then
+                why = why or 'no stone yet'
+            elseif j.flags.suspend and not by then j.flags.suspend = false; why = why or 'suspended' end
             why = why or by and 'building' or 'nobody has come'
             table.insert(jobs, j)
         end

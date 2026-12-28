@@ -873,6 +873,11 @@ function free_gate_jobs(id, dry_run, ai_plan, opts)
     end
     local n, seen, theirs, works = 0, 0, 0, 0
     local jobless, standing, cancelled, theirs_dead = 0, 0, 0, 0     -- (G2)
+    local unparted = 0
+    local function parts_wait(b)
+        local okp, p = pcall(function() return reqscript('ai-builder').is_planned(b) end)
+        return okp and p == true
+    end
     for _, bid in ipairs(e.pending_ids or {}) do
         local okb, b = pcall(df.building.find, bid)
         if okb and b then
@@ -897,7 +902,11 @@ function free_gate_jobs(id, dry_run, ai_plan, opts)
             else
                 for _, j in ipairs(b.jobs or {}) do
                     if j.flags and j.flags.suspend then
-                        if mine then
+                        -- (0.118v) one buildingplan still seeks the parts of is held for them: let go, its builder finds
+                        -- none and DF takes the gate's plan away
+                        if mine and parts_wait(b) then
+                            unparted = unparted + 1
+                        elseif mine then
                             n = n + 1
                             if not dry_run then j.flags.suspend = false end
                         elseif ai_work(b) then
@@ -929,6 +938,7 @@ function free_gate_jobs(id, dry_run, ai_plan, opts)
         if jobless > 0 then table.insert(how, ('%d with no building job at all (a dead plan%s)'):format(jobless,
             theirs_dead > 0 and ', the player\'s: theirs to cancel' or '')) end
         if standing > 0 then table.insert(how, ('%d whose job stands unsuspended (no builder has come)'):format(standing)) end
+        if unparted > 0 then table.insert(how, ('%d held till its parts are found'):format(unparted)) end
         return {ok = false, rejected = true, players = theirs > 0 or nil, ai_works = works > 0 and works or nil,
                 jobless = jobless > 0 and jobless or nil, standing = standing > 0 and standing or nil,
                 error = #words > 0 and ('the suspended job(s) there: ' .. table.concat(words, '; '))

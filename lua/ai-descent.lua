@@ -293,6 +293,9 @@ end
 
 local function read(x, y, z)
     local ok, t = pcall(function() return B().tile_info(x, y, z) end)
+    -- (0.118v) a tile whose dig job is on the list carries no mark: it read as not begun and was marked anew at every
+    -- look (merchant city, 27 Dec: the first step 15 times in 37 days)
+    pcall(function() reqscript('ai-cavern-dig').jobbed(t, x, y, z) end)
     if ok and t and t.building then t.construction = construction_at(x, y, z) end
     return ok and t or nil
 end
