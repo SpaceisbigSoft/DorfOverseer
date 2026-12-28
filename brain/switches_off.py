@@ -45,8 +45,9 @@ def config(tries: int = 5, sleep=None) -> dict | None:
         if cfg:
             return cfg
         try:
-            if isinstance(json.loads(dfhack.CONFIG_PATH.read_text(encoding="utf-8")), dict):
-                return {}
+            cfg = json.loads(dfhack.CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(cfg, dict):
+                return cfg                    # (0.118p: it was read whole here and an empty one given back)
         except FileNotFoundError:
             return {}
         except (OSError, ValueError):
