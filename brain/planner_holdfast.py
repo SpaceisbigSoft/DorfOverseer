@@ -384,6 +384,9 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
     # (0.109.4) called off this same cycle (the losses guard): their order still stands in the report, but
     # they hold nobody any more. Counted, they sent the one squad kept home out alone after them
     fled = _fell_back([p for p in proposals if p.priority == 0])
+    # (0.119) nor those another rule takes off their order now: called off a thief given up, they "cleared" the next one
+    fled |= {p.action.get("squad_id") for p in proposals if isinstance(p.action, dict) and p.action.get("type") == "squad_orders"
+             and p.action.get("clear")}
     drop, add, met = set(), [], False
     for key, ps in groups.items():
         if drop:                         # (0.118w) the squads of an order just dropped are free for the next enemy

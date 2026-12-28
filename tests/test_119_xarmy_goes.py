@@ -111,6 +111,42 @@ def _():
     assert f.kills == {203: {800}}, (f.kills, f.notes)
 
 
+def lone(kind):
+    row = {"thief": {"name": "Kobold Thief", "race": "KOBOLD", "thief": "thief"}, "snatcher": {"name": "Goblin Snatcher", "thief": "snatcher"},
+           "beast": {"name": "Black Bear", "race": "BEAR_BLACK", "invader": False, "animal": True}}[kind]
+    return dict(N.foes(1, 700, at=(140, 60, 165), size=6000)[0], distance_to_nearest_dwarf=2, **row)
+
+
+@test("one kobold, snatcher or wild beast at a civilian outside is met: alone, beside another whose squads are just called off, while an army is on its way")
+def _():
+    from planner_core import Proposal
+    for kind in ("thief", "snatcher", "beast"):
+        him = lone(kind)
+        assert N.Fight().look([him], sent=[214]).kills == {214: {700}}, kind
+        f = N.Fight().look([him], sent=[214], prep=N.named(140))
+        assert f.kills == {214: {700}}, (kind, "no vanguard", f.notes)
+        others = [dict(lone("thief"), id=701 + i, pos={"x": 142 + i, "y": 60, "z": 165}) for i in range(3)]
+        for n in (1, 3):                       # (two in all, and more than lone_intruder_max)
+            f = N.Fight()
+            s = N.X.F.scene([him] + others[:n])
+            for q in s["military"]["squads"]:
+                if q["id"] in (203, 206):
+                    q.update(ai_orders=1, orders=1, kill_ids=[t["id"] for t in others[:n]])
+            props = [Proposal("squad_recall", {"type": "squad_orders", "squad_id": i, "clear": True}, "given up", 1) for i in (203, 206)]
+            props.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": 214, "kill": [700]}, "x", 0))
+            notes = []
+            got = H._squad_matchup_filter(s, f.m, N.X.CFG, props, notes)
+            assert any(700 in (p.action.get("kill") or ()) for p in got), (kind, n, notes)
+
+
+@test("one of an army beside the lone target is weighed once, not twice")
+def _():
+    from planner_army_round import met_by
+    a, b, c = N.foes(3, 700)
+    got = met_by(N.X.F.scene([a, b, c]), Memory(), N.X.CFG, [a, b], [b, c], [])
+    assert [t["id"] for t in got] == [700, 701, 702], [t["id"] for t in got]
+
+
 @test("beginners are led by a seasoned melee squad, never by the archers alone")
 def _():
     def free(*ids):
