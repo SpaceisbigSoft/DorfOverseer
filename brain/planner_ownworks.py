@@ -32,7 +32,7 @@ CONFIG = {
     "ownworks_each": 3,                 # of a kind, in the fort's life
     "ownworks_pieces": 16,              # pieces waiting in the open levels, or the furniture comes first
     "ownworks_stone": 60,               # boulders the masons may use
-    "ownworks_graves": 0.12,            # free graves a dwarf in a crypt's fort (the need's own line: 0.02)
+    "ownworks_graves": 0.12,            # free graves a dwarf once a crypt is dug; the next at half of it (the need's own line: 0.02)
     "ownworks_tunnel_days": 14,         # search tunnels this seldom (planner_prospect.stores_full)...
     "ownworks_tunnel_stone": 100,       # ...with ore and gems over their lines and this many boulders for the masons
     "ownworks_seats": 0.6,              # tables a dwarf in the halls of a Garden fort (the need's own line: a half)
@@ -93,8 +93,8 @@ def waits(s: dict, cfg: dict, memory, book: dict, proposals: list) -> str | None
 def _crypt(s, traits, cfg, memory, cit):
     d = _d(s.get("dead"))
     free, want = d.get("free_tombs"), math.ceil(cit * cfg["ownworks_graves"])
-    if "dead" in _d(s.get("_errors")) or not isinstance(free, int) or free >= want:
-        return None
+    if "dead" in _d(s.get("_errors")) or not isinstance(free, int) or free * 2 >= want:
+        return None                                         # (half full again before the next: not one for each birth)
     n = max(6, min(16, want - free))
     whose = "a devout fort keeps a crypt" if leading(traits) == "piety" else "a fort of soldiers keeps a hall for its fallen"
     return {"coffins": n}, f"{whose}: {free} free graves for {cit} dwarves, {n} more"

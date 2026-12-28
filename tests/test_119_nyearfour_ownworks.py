@@ -105,6 +105,7 @@ def _():
     what, a, _ = ask(s, m)
     assert what == "hall" and a["tables"] == 10, a
     assert ask(fort("War-hold", soldiers=51, barracks=5), Memory())[0] == "crypt"
+    assert ask(fort("War-hold", soldiers=51, barracks=5, free_tombs=6), Memory())[0] is None, "a second crypt for a few graves"
 
 
 @test("it waits: pieces to come, no stone (both said), digging, a level needed, no slot, the alarm, no room for all, a growing fort")
