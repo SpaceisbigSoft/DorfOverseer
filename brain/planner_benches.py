@@ -24,7 +24,7 @@ skill ratings of the citizens holding the kind's labour, best first.
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import AGENDA_THEMES, Proposal, TICKS_PER_DAY, abs_tick
+from planner_core import AGENDA_THEMES, Proposal, TICKS_PER_DAY, stamp_tick
 
 __all__ = ["_bench_caps_rule", "BENCH_SKILL_WORDS"]
 
@@ -44,7 +44,9 @@ STOOD_DAYS, REST_DAYS = 14, 112
 
 def _stood(s: dict, memory, ids: set) -> tuple | None:
     """(0.119) (recipe, days) of the AI's order that has waited longest at one of these benches, STOOD_DAYS at least."""
-    watch, now, out = _d(getattr(memory, "order_watch", None)), abs_tick(s), []
+    watch, now, out = _d(getattr(memory, "order_watch", None)), stamp_tick(s.get("date")), []
+    if now is None:
+        return None
     for o in _l(s.get("orders")):
         j, w = _d(_d(o).get("jobs")), _d(watch.get(str(_d(o).get("id"))))
         if not _d(o).get("by_ai") or j.get("at_id") not in ids or not j.get("max_skill") or j.get("working"):
@@ -59,7 +61,7 @@ def _bench_caps_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
     b = _d(s.get("benches"))
     if not b or "error" in b:
         return
-    now = abs_tick(s)
+    now = stamp_tick(s.get("date"))                  # (None: a report without a date, no bench judged by days)
     ext = getattr(memory, "ext", None)
     opened = ext.setdefault("bench_opened", {}) if isinstance(ext, dict) else {}
     level = int(cfg["bench_training_max_level"])
@@ -82,7 +84,7 @@ def _bench_caps_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                 proposals.append(Proposal("bench_caps", {"type": "bench_caps", "kind": kind, "release": True},
                                           f"the {kind} training bench ({word} and under): {why}: lift the cap", 4))
             continue
-        if isinstance(opened.get(kind), int) and 0 <= now - opened[kind] < REST_DAYS * TICKS_PER_DAY:
+        if isinstance(opened.get(kind), int) and now is not None and 0 <= now - opened[kind] < REST_DAYS * TICKS_PER_DAY:
             continue
         if len(shops) < 2 or not any(_untouched(x) for x in shops[1:]):
             continue

@@ -16,7 +16,7 @@ Kept in memory.ext["pieces_wait"]: {"since": tick} while it is on.
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core_base import TICKS_PER_DAY, abs_tick
+from planner_core_base import TICKS_PER_DAY, stamp_tick
 from util import int_or_none as _int
 
 __all__ = ["owed", "held", "hold_pass"]
@@ -42,9 +42,10 @@ def owed(s: dict) -> dict | None:
 
 def _on(s: dict, memory, pieces: dict | None) -> bool:
     ext = getattr(memory, "ext", None)
-    if not isinstance(ext, dict):
+    now = stamp_tick(s.get("date"))
+    if not isinstance(ext, dict) or now is None:
         return False
-    b, now = ext.setdefault(BOOK, {}), abs_tick(s)
+    b = ext.setdefault(BOOK, {})
     since = _int(b.get("since"))
     if pieces is not None:
         n = sum(pieces.values())

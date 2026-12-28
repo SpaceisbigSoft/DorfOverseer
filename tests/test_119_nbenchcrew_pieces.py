@@ -168,5 +168,16 @@ def _():
     assert bench(190, m, capped=False) == [{"type": "bench_caps", "kind": "Masons", "level": 5}]
 
 
+@test("a report without a date: nothing is held, the benches are judged without days")
+def _():
+    s = built(1, WINTER)
+    del s["date"]
+    assert left(s, Memory(), *ASKED) == [a[1] for a in ASKED]
+    k = {"skills": [9, 6, 2], "shops": [{"id": 13}, {"id": 408, "capped": True, "max_level": 5}]}
+    out = []
+    B._bench_caps_rule({"orders": [], "benches": {"kinds": {"Masons": k}}}, CFG, out, [], NS(ext={"bench_opened": {"Masons": 5}}, order_watch={}))
+    assert out == []
+
+
 if __name__ == "__main__":
     finish()
