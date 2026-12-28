@@ -87,7 +87,7 @@ def _():
     s = fort()
     s["moods"] = {"list": [mood([copy.deepcopy(CLOTH)])]}
     props, notes = rule(s)
-    assert [p.action for p in props] == [{"type": "hospital_release", "thread": 1, "kind": "plant"}], \
+    assert [p.action for p in props] == [{"type": "hospital_release", "thread": 1, "kind": "plant", "weave": True}], \
         [p.action for p in props]
     p = props[0]
     assert p.rule == "mood_hospital" and p.priority == 1, (p.rule, p.priority)
@@ -104,7 +104,7 @@ def _():
     s = fort()
     s["supplies"]["thread_kinds"]["yarn"] = 6
     s["moods"] = {"list": [mood([copy.deepcopy(CLOTH)])]}
-    assert [p.action for p in rule(s)[0]] == [{"type": "hospital_release", "thread": 1, "kind": "plant"}]
+    assert [p.action for p in rule(s)[0]] == [{"type": "hospital_release", "thread": 1, "kind": "plant", "weave": True}]
 
 
 @test("the hospital holds cloth the mood can use: the cloth itself, as many as it lacks (at most what it holds)")
@@ -181,7 +181,7 @@ def _():
     # thirsty: urgent
     s["moods"] = {"list": [mood([copy.deepcopy(CLOTH)], thirst=30000)]}
     props, _ = rule(s)
-    assert [p.action for p in props] == [{"type": "hospital_release", "thread": 1, "kind": "plant"}]
+    assert [p.action for p in props] == [{"type": "hospital_release", "thread": 1, "kind": "plant", "weave": True}]
     assert props[0].priority == 0 and "patient(s)" in props[0].reason and "thirsty" in props[0].reason, \
         props[0].reason
     # stalled 20+ days: urgent
@@ -220,7 +220,7 @@ def _():
     s["moods"] = {"list": [mood([copy.deepcopy(CLOTH)])]}
     props, _ = plan(s, fresh_memory(s))
     got = [p.action for p in props if p.rule == "mood_hospital"]
-    assert got == [{"type": "hospital_release", "thread": 1, "kind": "plant"}], got
+    assert got == [{"type": "hospital_release", "thread": 1, "kind": "plant", "weave": True}], got
     s["_errors"] = dict(s.get("_errors") or {}, moods="boom")
     props, _ = plan(s, fresh_memory(s))
     assert not [p for p in props if p.rule == "mood_hospital"]

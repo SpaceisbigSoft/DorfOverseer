@@ -2367,11 +2367,13 @@ def mood_hospital_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
         a = {"type": "hospital_release", give: n, "kind": fibre}
         if give == "thread" and what == "thread" and mood_want(x)["part_ok"]:
             a["part_ok"] = True       # (0.105.112 item3) a thread mood takes a 90%-full thread; the loom doesn't
+        if give == "thread" and what == "cloth":
+            a["weave"] = True         # (0.118v) its cloth quota at 0 too: else the hospital fetches the cloth the loom weaves
         proposals.append(Proposal(
             "mood_hospital", a,
             f"{why}: {n} {give} set out of its chests for it"
             + (" (the loom weaves it)" if what == "cloth" and give == "thread" else "")
-            + f", and the hospital's thread{' and cloth' if give == 'cloth' else ''} quota set to 0 while it waits "
+            + f", and the hospital's thread{' and cloth' if what == 'cloth' else ''} quota set to 0 while it waits "
               "(put back after)"
             + (f"; {stitch} patient(s) wait for sutures or dressings, but the mood is urgent ("
                + ("the dwarf is thirsty" if thirsty else f"stalled {stalled} days") + ")" if stitch else ""),
