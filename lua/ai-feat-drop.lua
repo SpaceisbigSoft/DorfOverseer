@@ -125,6 +125,7 @@ function bench(units)
             if u and at[u.pos.x .. ',' .. u.pos.y .. ',' .. u.pos.z] then table.insert(r.inside, id) end
         end
         r.near = try(function() return reqscript('ai-beast-stay').approach(units, D().parts(d.site).kill[1], D().parts(d.site).bait) end)      -- (0.118)
+        for _, row in ipairs(r.near or {}) do row.saw = try(function() return reqscript('ai-scenario-prey').saw(row.id) end) end      -- (0.119)
         if d.armed and d.armed.door then r.door_shut = try(function() return df.building.find(d.armed.door).door_flags.closed end) end
         r.bait_id = d.armed and type(d.armed.bait) == 'table' and d.armed.bait.id or nil
     end

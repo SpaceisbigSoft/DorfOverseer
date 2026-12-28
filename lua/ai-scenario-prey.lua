@@ -8,6 +8,7 @@
 --   in_sight(near)  near = 'drop': a test of a cavern tile, does it see the Drop's bait (its door as if open); nil: not known
 --   lead(id)        (0.119) for the gallery (ai-choke): the beast set before its openings once shooters stand behind them
 --   alone(T, place)  every surface gate shut and everybody of ours outside fetched in, then place() in the very tick they all stand shut
+--   wait_armed(id, pos)  (0.119) the Drop's beast is kept on its tile till the Drop is armed; saw(id): the animal was in its sight then
 --@ module = true
 
 PREY_NEAR, PREY_FAR = 9, 14
@@ -103,7 +104,7 @@ function alone(T, place)
         local got = place()
         got.fetched_in = n
         return got
-    end)
+    end, true)                 -- (0.119) no gate is judged here: one that only waits to be opened is taken as shut
     return r or reject((tostring(no):gsub(': nobody was put out$', '')))
 end
 
@@ -170,3 +171,28 @@ function lead(id)
     end
     LG.later(beat)
 end
+-- (0.119) The Drop is armed, its animal set and its door opened only once a beast is below: some 30 ticks after this one is set down
+-- (28 Dec). By then it had gone one and two tiles, and the line of sight through the tunnel is one to three wide. So it stands on its tile until
+-- the Drop is armed, WAIT_MAX ticks at most; from then on it does as it likes. An asking runs no part anew: WAITS is kept
+WAIT_BEAT, WAIT_MAX = 5, 2400
+WAITS = WAITS or {}
+function wait_armed(id, pos)
+    local r = {left = WAIT_MAX}
+    WAITS[id] = r
+    local function beat()
+        if WAITS[id] ~= r or dfhack.isMapLoaded() ~= true then return end
+        local u = df.unit.find(id)
+        if not u or dfhack.units.isDead(u) or u.flags1.caged then return end
+        local D, BS = reqscript('ai-drop'), reqscript('ai-beast-stay')
+        local d = D.GAME.load()
+        if u.pos.x ~= pos.x or u.pos.y ~= pos.y or u.pos.z ~= pos.z then BS.move(u, pos) end
+        if d.armed then
+            r.saw = try(BS.sees, u.pos, D.parts(d.site).bait)
+            return
+        end
+        r.left = r.left - WAIT_BEAT
+        if r.left > 0 then dfhack.timeout(WAIT_BEAT, 'ticks', beat) end
+    end
+    beat()
+end
+function saw(id) return WAITS[id] and WAITS[id].saw end

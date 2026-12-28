@@ -30,6 +30,12 @@ Marks: [seen] in the logs; [thought] our reading of it.
 - So (0.118d) the scenes `beast_bait` and `beast_prey` fetch everybody of ours in and shut every surface gate, and only then set the beast down, where the animal is the nearest living thing to it if there is such a place.
 - **The fort's rule** (`brain/planner_bait_leave.py`, `bait_leave_on`; idle while `bait_on` and `drop_on` are off): no squad goes at a beast that is on its way to the ready room, or is the armed Drop's. It ends when one of ours it can walk to is within 14 tiles, when it has killed a citizen, or after three days. A soldier who meets it outside still fights: that is DF's.
 
+### What the games of 28 Dec showed (0.118 at 6de5493b), and the scenes since (0.119)
+
+- **The bait room caught a Cyclops** [seen, not judged]: set down 9 tiles from the animal, in a cage by day 1.2, on the room's own ground. At that look 2 of the room's 3 traps were loaded and none read as full (25 Galena). The bench said "caged, but not in the bait room": void. The full cage is not among the trap's own items any more; a catch is now read by where the caged one is.
+- **The second try was never staged**: gate 3 stood booked as being opened, its bridge up, from 11 Limestone on, and the bench refused for six days. A scene that judges no gate now takes such a gate as shut.
+- **The Drop: not tested, twice** [seen]: the beast was set down at 120,149, seven tiles beside the line of the one-wide tunnel. No look of 10 and 13 had the animal in sight. Now the bench looks for a tile in the line nearer than 8 tiles too, and the beast stands there until the Drop is armed. In play the narrow sight stays: a beast that comes by itself is seldom in that line [thought].
+
 All three stay off.
 
 ### The crossbows' gallery (`caverns_choke_on`), 27 Dec
