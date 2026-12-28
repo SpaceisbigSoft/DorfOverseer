@@ -137,7 +137,7 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # disposal_field_max, disposal_field_cooldown_ticks, industry_farmless_on, shops_early_on, magma_orders_on,
 # burial_lying_slab_on, farm_sky_last_on, farm_first_on, gather_wild_brew_on; changed: g9_all_closed_hold_s
 # (0.118y) re-pinned, new: dining_short_min, dining_first_tables
-DUMP_6298B4A = "7ac26bd33d94a971c9918a4ebd0d4007e1cc32233feb14efb51b55352b5994cd"
+DUMP_6298B4A = "e910d6b6205a05deda759c54fdef7c7e79d5bc98b05dbf4110ddca897355d6f8"
 KEYS_6298B4A = "095507485c7ea45e1c58d79706ecabfd6a88d636ab56fadd751ce1c84aef787e"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
 COUNT_6298B4A = 1487
