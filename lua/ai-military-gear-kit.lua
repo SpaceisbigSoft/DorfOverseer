@@ -49,15 +49,26 @@ local function kit_sig()
     return n .. ':' .. e .. ':' .. t
 end
 
+-- (0.118v) how many pieces lie on DF's free lists: with places still empty, a helm made or let go is seen after a quarter of a
+-- day and not at the day's end (the hand-out waits a day more; in a danger it waits for nothing but this count)
+local function free_count()
+    local n, eq = 0, equipment_lists()
+    for _, l in ipairs({'ARMOR', 'HELM', 'PANTS', 'GLOVES', 'SHOES', 'SHIELD'}) do
+        pcall(function() n = n + #eq.items_unassigned[l] end)
+    end
+    return n
+end
+
 function kit_report()
-    local sig = kit_sig()
+    local sig, free = kit_sig(), free_count()
     local now = df.global.cur_year_tick or 0
     local year = df.global.cur_year or 0
     if KIT_CACHE.out and KIT_CACHE.sig == sig and KIT_CACHE.year == year and now - (KIT_CACHE.tick or -1e9) >= 0
-            and now - KIT_CACHE.tick < 1200 then
+            and now - KIT_CACHE.tick < 1200
+            and not (KIT_CACHE.gaps and KIT_CACHE.free ~= free and now - KIT_CACHE.tick >= 300) then
         return KIT_CACHE.out
     end
-    local out = {}
+    local out, gaps = {}, false
     for _, slot in ipairs(KIT_SLOTS) do
         local key, cat, list = slot[1], slot[2], slot[3]
         local ok, g = pcall(gaps_why, cat, list)
@@ -104,13 +115,14 @@ function kit_report()
                 end
             end
             out[key] = r
+            gaps = gaps or g.given < g.entries
         else
             out[key] = {error = tostring(g):sub(1, 120)}
         end
     end
     local okd, dr = pcall(assign_kit, true, 50)
     out.fillable = okd and type(dr) == 'table' and (dr.would_assign or 0) or nil
-    KIT_CACHE = {out = out, tick = now, year = year, sig = sig}
+    KIT_CACHE = {out = out, tick = now, year = year, sig = sig, free = free, gaps = gaps}
     return out
 end
 

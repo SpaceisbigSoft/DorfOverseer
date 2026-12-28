@@ -29,6 +29,14 @@ GAP_STAGES = {'none of its kind', 'wrong material', 'held, owned or a tool', "an
               "stale on a soldier's list", 'not on the free list', 'forbidden, dumped or to melt', 'in a job',
               'unreachable', 'fillable'}
 
+-- (0.118v) what a leather uniform's entry is worth filling with: leather, metal (the forge's first shirts and helms go to men
+-- still in leather), any shield. Cloth clothes "fitted" too: a cap given there filled the entry, and no helm came after it.
+local function for_leather(it)
+    if it:getType() == df.item_type.SHIELD or metal_token(it) ~= nil then return true end
+    local ok, no = pcall(function() return not dfhack.matinfo.decode(it).material.flags.LEATHER end)
+    return not (ok and no)                       -- (a material not read: as before)
+end
+
 -- an entry of any other kind (a shield): its kind and material
 local function item_fits(spec, it, is_weapon)
     if is_weapon then return weapon_fits(spec, it) end
@@ -39,6 +47,7 @@ local function item_fits(spec, it, is_weapon)
     end
     local okk, cls = pcall(function() return df.entity_material_category[spec.material_class] end)
     if okk and cls == 'Armor' and metal_token(it) == nil then return false, 'material' end
+    if okk and cls == 'Leather' and not for_leather(it) then return false, 'material' end
     return true
 end
 
