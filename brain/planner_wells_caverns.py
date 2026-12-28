@@ -74,6 +74,8 @@ def _frost_wells(s: dict) -> list:
         if (w.get("water") == "water" and isinstance(d, int) and not isinstance(d, bool)
                 and d < WELL_MIN_DEPTH):
             w = dict(w, water="dry", shallow=True)
+        elif w.get("water") == "water" and w.get("shut") is True:
+            w = dict(w, water="dry")            # (buckets) a tank's well, shut while it is filled past 3/7
         out.append(w)
     return out
 
