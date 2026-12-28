@@ -26,12 +26,16 @@ from planner_core import PLANNER_CONFIG as C, TICKS_PER_DAY, young_fort  # noqa:
 
 PLAYS = TY.play(1, list(TY.PR.presets()), 2)
 ENDS = {k: d for k, d in TY.SEASONS.items() if k != "spring"}      # (in spring all six dig benches and beds, and shall)
-APART = {"summer": 2, "autumn": 3, "winter": 6}                    # things a player could check; 0.115: 1, 2 and 2; before `type_first_rooms` 2, 3 and 5
+# (0.118y: winter 6 -> 5. With no second dining hall dug in the first year the War-hold's stores stand ten days before its end, as the
+# Monastery's do; what is each type's own is still its own, checked by name below)
+APART = {"summer": 2, "autumn": 3, "winter": 5}                    # things a player could check; 0.115: 1, 2 and 2; before `type_first_rooms` 2, 3 and 5
 # 0.115's days on the same model (tools/type_years.py --seasons --tree <0.115>): no later than these. The model's pace is that of the
 # five first years really played (26 Dec 2026); before, everything stood in a third of the time
 LIVES = {"still and kitchen": 57, "farms": 19, "brewing": 57, "meals": 57, "a bed for each": 263, "hall": 173, "gate and traps": 21, "first guard": 111,
          "guard of 3": 195, "hospital": 229}
-OF_TYPE = {"Monastery": {"a bed for each": 245, "hall": 155, "hospital": 211}, "Merchant city": {"a bed for each": 261, "hall": 199, "hospital": 223}}      # (small rooms, large rooms)
+OF_TYPE = {"Monastery": {"a bed for each": 245, "hall": 155, "hospital": 211,
+                         "guard of 3": 197}, "Merchant city": {"a bed for each": 261, "hall": 199, "hospital": 223}}      # (small rooms, large rooms; 0.118y: its
+# hospital opens 16 days sooner, the day the migrants come, and its first bucket takes that cycle's step: the third soldier one step later, two days)
 LEAST = {"War-hold": (5.3, 7.4), "Monastery": (5.3, 7.4), "Merchant city": (5.3, 11.3), "Hermit hold": (5.3, 13.5), "Deep mine": (5.3, 6.4),
          "Garden fort": (5.3, 18.8)}      # (0.116c: fewer meals cooked than rot would take, and what is over is sold: 9.9, 9.2, 11.3, 13.6, 8.5, 21.4 before)
 # (0.116c: the model counts what the goods are worth, so three more types make 44 to sell; "many" is 60 since, was 40)
@@ -53,8 +57,11 @@ def _():
     assert len(PLAYS) == 6 and not alike(PLAYS), alike(PLAYS)
     winter = {n: TY.season(o, TY.SEASONS["winter"]) for n, o in PLAYS.items()}
     for name, thing in (("War-hold", "barracks"), ("Merchant city", "a jeweller's"), ("Hermit hold", "stores with rooms to spare"),
-                        ("Deep mine", "a second smelter"), ("Garden fort", "a loom"), ("Monastery", "nave hall")):
+                        ("Deep mine", "a second smelter"), ("Monastery", "nave hall")):
         assert [n for n, q in winter.items() if thing in q["stands"]] == [name], (thing, winter)
+    # (0.118y: the Hermit hold's own loom, which 0.117 gave it after its stores, is there on day 331 now; the Garden fort's by autumn, alone)
+    assert {n for n, q in winter.items() if "a loom" in q["stands"]} == {"Garden fort", "Hermit hold"}, winter
+    assert [n for n, o in PLAYS.items() if "a loom" in TY.season(o, TY.SEASONS["autumn"])["stands"]] == ["Garden fort"]
     assert [n for n, q in winter.items() if "war animals" in q["does"]] == ["War-hold"] and [n for n, q in winter.items() if "many goods to sell" in q["does"]] == ["Merchant city"]
 
 
@@ -158,6 +165,15 @@ def _():
     assert not wait(healed) and not F.tombs_wait(s, t, C, m, {"hospital": False})
     m.ext["type_first"]["tombs"] -= C["type_first_tombs_days"] * TICKS_PER_DAY
     assert not wait(s) and not wait(s)                       # (and it does not begin again)
+
+
+@test("(0.118y) a closed fort's stores wait for the first hospital: 300 tiles held the beds up a month beside it")
+def _():
+    s = fort("Hermit hold")
+    assert level(s) is None
+    s["locations"]["count"]["HOSPITAL"] = 1
+    got = level(s)
+    assert got and got["kind"] == "storage", got
 
 
 if __name__ == "__main__":

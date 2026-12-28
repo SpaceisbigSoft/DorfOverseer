@@ -98,6 +98,9 @@ def level(s: dict, traits: dict, cfg: dict, memory, allow: dict, open_: list) ->
             return None
         a["beds"] = 4
     elif kind == "storage":
+        # (0.118y) 300 tiles and more: beside the first hospital they held every new level up, the beds too, for 30 days of digging
+        if allow.get("hospital", True) and not _d(_d(s.get("locations")).get("count")).get("HOSPITAL"):
+            return None
         # (any pile at all counted as the stores: the first new fort played had two by summer, both for food by the kitchen)
         from planner_building_stores import BASIC_STOCKPILES
         from planner_stores import storage_gap, storage_rows
