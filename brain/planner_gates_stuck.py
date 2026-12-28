@@ -172,7 +172,7 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
                 step = last_step                 # refused (a reason given): the same step again
             elif still and since >= step_ticks:
                 step = last_step + 1
-            if last_step < 3 and cure_failed(pc, cfg):
+            if last_step < 3 and cure_failed(pc, cfg) and not cavern:      # (0.118: a cavern's is never taken down, and step 2 was lost)
                 step = 3                         # (0.105.153) pulled shut and open for nothing already: taken down now
             why = (f"{len(rows)} citizen(s) can't get back in ({', '.join(str(r.get('name') or 'a dwarf') for r in rows[:3])}"
                    + (f" and {len(rows) - 3} more" if len(rows) > 3 else "")

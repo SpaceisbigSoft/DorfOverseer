@@ -569,14 +569,14 @@ end
 -- queued pull taken off first; not again within OPEN_PULL_WAIT ticks (the bridge
 -- may read raised a while yet, and a second pull would send it back up)
 OPEN_PULL_WAIT = 200
-function just_pulled(id)
-    local t, now = GATES.open_pulled and GATES.open_pulled[id], now_tick_abs()
+function just_pulled(id, shut)
+    local by = GATES[shut and 'shut_pulled' or 'open_pulled']
+    local t, now = by and by[id], now_tick_abs()
     return t ~= nil and now ~= nil and now >= t and now - t < OPEN_PULL_WAIT
 end
 
 local function set_bridge(g, b, close, pulled, at_once)
-    pulled = pulled or {}
-    if at_once and just_pulled(g.id) then return false end
+    if at_once and just_pulled(g.id, close) then return false end   -- (0.118) the same way only
     local ok, c = pcall(function() return b.gate_flags.raised end)   -- (13c) not `closed`
     -- (0.105.33) nor while it moves (a pull now would send it back)
     local okm, moving = pcall(function() return b.gate_flags.raising or b.gate_flags.lowering end)
@@ -593,10 +593,11 @@ local function set_bridge(g, b, close, pulled, at_once)
         return false
     end
     pulled[g.lever_id] = true
-    -- (0.105.153) a gate opened briefly and shut again: at once, no dwarf sent to the lever
+    -- (0.105.153) a gate opened briefly and shut again: at once
     local done = ((GATES.pull_now or at_once) and pull_instant or pull)(g.lever_id) or false
-    GATES.open_pulled = GATES.open_pulled or {}
-    GATES.open_pulled[g.id] = done and at_once and now_tick_abs() or nil
+    GATES.open_pulled, GATES.shut_pulled = GATES.open_pulled or {}, GATES.shut_pulled or {}
+    local t = done and at_once and now_tick_abs() or nil
+    GATES.open_pulled[g.id], GATES.shut_pulled[g.id] = not close and t or nil, close and t or nil
     -- (0.105.48, K2) a close pull is a dwarf's job: the bridge reads down until
     -- it is done, which is not "found open" (the watcher's own pull on its way)
     if done and close then

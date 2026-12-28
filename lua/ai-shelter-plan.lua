@@ -44,6 +44,7 @@ end
 WALK, UP, DOWN, RAMP, INSIDE = 1, 2, 4, 8, 16
 
 SHELTER_PLAN_MAX_BFS = 6          -- candidate levels walked at most
+SHELTER_PLAN_STOCKED = 3          -- (0.118) and this many more with drink for everyone (the farthest are dry)
 SHELTER_PLAN_CAP = 150000         -- tiles one walk reaches at most
 SHELTER_PLAN_LEVEL_MIN = 20       -- inside tiles a level needs to be a candidate
 SHELTER_PLAN_NEAR = 4             -- outside/cavern tiles kept this close to a way in (to join it to the inside)
@@ -199,6 +200,21 @@ end
 -- the next (opts.levels) within opts.stair of it. inside: {{key, z}, ...}.
 -- A set of keys, and how many tiles in it.
 function danger_zone(grid, inside, opts)
+    -- (0.118) those on another level are walked for apart: the nearest to a stair, two levels off it, hid the one beside it
+    local by, zs = {}, {}
+    for _, t in ipairs(inside or {}) do
+        if not by[t.z] then by[t.z] = {}; table.insert(zs, t.z) end
+        table.insert(by[t.z], t)
+    end
+    if #zs > 1 then
+        local all, n = {}, 0
+        for _, z in ipairs(zs) do
+            for k in pairs((danger_zone(grid, by[z], opts))) do
+                if not all[k] then all[k] = true; n = n + 1 end
+            end
+        end
+        return all, n
+    end
     opts = opts or {}
     local near = opts.near or SHELTER_DANGER_NEAR
     local stair = opts.stair or SHELTER_DANGER_STAIR
@@ -936,7 +952,8 @@ local function walk_items(base, info)
     if not same_set(whole.zone, zone) then whole.zone, whole.walks = zone, {} end
     -- the civilians: citizens not in a squad
     local civs, civ_out = {}, 0
-    for _, u in ipairs(U.citizens and U.citizens(true) or dfhack.units.getCitizens(true)) do
+    local people = U.citizens and U.citizens(true) or dfhack.units.getCitizens(true)
+    for _, u in ipairs(people) do
         if #civs >= SHELTER_PLAN_CIVS then break end
         pcall(function()
             if u.military.squad_id ~= -1 then return end
@@ -972,11 +989,17 @@ local function walk_items(base, info)
         return wa > wb
     end)
     local by_z, ngrid = whole.by_z, whole.n
-    local walk = {}
+    -- (0.118) the farthest levels are the dry ones: in 18 of 21 plans in the logs no level with drink for all was
+    -- walked, and "no levels away from it can hold the civilians" was the answer to every siege
+    local walk, taken, more = {}, {}, 0
     for i, c in ipairs(all) do
-        if i > SHELTER_PLAN_MAX_BFS then break end
-        c.seeds = by_z[c.z] or {}
-        table.insert(walk, c)
+        local stocked = i > SHELTER_PLAN_MAX_BFS and more < SHELTER_PLAN_STOCKED and c.drink >= math.max(1, 2 * #people)
+        if stocked then more = more + 1 end
+        if i <= SHELTER_PLAN_MAX_BFS or stocked then
+            taken[c] = true
+            c.seeds = by_z[c.z] or {}
+            table.insert(walk, c)
+        end
     end
     -- the shelter now (the AI's pick) as one candidate of its own: the
     -- dangers inside are measured against its walk (kept)
@@ -990,8 +1013,8 @@ local function walk_items(base, info)
         table.insert(walk, {key = 'pick', levels = cur.levels, pick = true, seeds = seeds})
     end
     local rest = {}
-    for i, c in ipairs(all) do
-        if i > SHELTER_PLAN_MAX_BFS then
+    for _, c in ipairs(all) do
+        if not taken[c] then
             table.insert(rest, {z = c.z, tiles = c.tiles, drink = c.drink, wells = c.wells, food = c.food})
         end
     end
@@ -1207,7 +1230,6 @@ function report(txt, tier)
         return out
     end
     local stale = m.sig ~= signature
-    out.stale = stale or nil
     -- the dangers inside the fort, and their walk to the shelter now
     local any_inside = false
     for _, t in ipairs(list) do
@@ -1219,6 +1241,8 @@ function report(txt, tier)
             if m.keep and not stale then t.to_shelter = m.keep[k] end
         end
     end
+    -- (0.118) walked while nobody was inside: whose way passes him isn't in it, so nobody is moved by it
+    out.stale = stale or (any_inside and m.intruders == 0) or nil
     out.dangers = list
     out.any_inside = any_inside or nil
     out.ways_in = stale and ways or m.ways
@@ -1291,7 +1315,7 @@ if dfhack and dfhack.onStateChange then
     pcall(function()
         dfhack.onStateChange['ai-shelter-plan'] = function(sc)
             if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then
-                MEMO, WALK_CTX, CALM_SINCE, FAKE_BLOCKS, KEPT = nil, nil, nil, nil, nil
+                MEMO, WALK_CTX, CALM_SINCE, FAKE_BLOCKS, KEPT, RANGE = nil, nil, nil, nil, nil, nil
             end
         end
     end)
