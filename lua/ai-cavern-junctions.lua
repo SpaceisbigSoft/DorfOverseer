@@ -855,6 +855,7 @@ function find(row, groups, cits, key, now, opts)
         local r0 = p.reads
         if step(p, read, groups or {}, opts.budget) then
             local lo, hi = math.min(row.z_bottom, row.z_top), math.max(row.z_bottom, row.z_top)
+            keep_walls(st)
             st.found = finish(group(p.raw), read, bldg, st.fz, {lo, hi}, {refused = st.refused, now = now})
             st.tick, st.at, st.cut, st.pass = now, st.pass_at, p.cut, nil
         end
@@ -977,13 +978,16 @@ function build_gate(a, place, now)
                 error = 'this wall was removed once to let a walled-out dwarf back: not built again'}
     end
     local b = building_at(x, y, z)
+    local function book()       -- (0.118w) refused again and again: longer each time, to 32 days, and the next spot has its turn
+        local k, t = okey(x, y, z), now or (df.global.cur_year * 403200 + df.global.cur_year_tick)
+        st.refused, st.tries = st.refused or {}, st.tries or {}
+        st.tries[k] = (st.tries[k] or 0) + 1
+        st.refused[k] = t + REFUSED_TICKS * (2 ^ math.min(st.tries[k] - 1, 5) - 1)
+    end
+    if b and not GATE_TYPES[b.type] and b.type ~= 'Construction' then book() end
     if b then return {ok = false, rejected = true, nothing_to_do = true, error = 'a ' .. tostring(b.type) .. ' stands there already'} end
     if a.build and a.build ~= g.build then
         return {ok = false, rejected = true, error = 'that spot takes a ' .. g.build}
-    end
-    local function book()
-        st.refused = st.refused or {}
-        st.refused[okey(x, y, z)] = now or (df.global.cur_year * 403200 + df.global.cur_year_tick)
     end
     local ss = spot_state(x, y, z) or {}
     if ss.liquid or ss.unit or ss.tree then
