@@ -212,12 +212,13 @@ end
 -- 'left' (asked for POLISH_TRIES times; it rests). m: its last reading; pol: what was asked of it.
 function hall_step(m, pol, now)
     pol = type(pol) == 'table' and pol or {}
-    local at = tonumber(pol.at) or 0
-    local function worn(k) return (math.tointeger(pol[k]) or 0) >= POLISH_TRIES and now - at < POLISH_REST end
-    local late = pol.at ~= nil and now - at >= POLISH_LATE
+    -- (0.118v) each step by its own day: engraving a hall smoothed late made its smoothing new again, and all others waited 56 days more
+    local function day(k) return tonumber(pol[k .. '_at']) or tonumber(pol.at) end
+    local function worn(k) return (math.tointeger(pol[k .. '_n']) or 0) >= POLISH_TRIES and now - (day(k) or 0) < POLISH_REST end
+    local late = day('smooth') ~= nil and now - day('smooth') >= POLISH_LATE
     if m.waiting > 0 and not late then return 'wait' end
-    if m.rough > 0 and m.waiting == 0 and not worn('smooth_n') then return 'smooth' end
-    if m.plain > 0 and not worn('engrave_n') and m.engraving == 0 then return 'engrave' end
+    if m.rough > 0 and m.waiting == 0 and not worn('smooth') then return 'smooth' end
+    if m.plain > 0 and not worn('engrave') and m.engraving == 0 then return 'engrave' end
     if m.engraving > 0 then return 'engraving' end
     return m.rough + m.waiting + m.plain + m.marked == 0 and 'finished' or 'left'
 end
@@ -343,7 +344,9 @@ function polish_next(dry_run)
     local old, k = type(p.polish) == 'table' and p.polish or {}, what .. '_n'
     local tried = math.tointeger(old[k]) or 0
     if tried >= POLISH_TRIES then tried = 0 end          -- (it has rested)
-    p.polish = {step = what == 'smooth' and 'smooth' or 'engraved', at = now, smooth_n = old.smooth_n, engrave_n = old.engrave_n}
+    p.polish = {step = what == 'smooth' and 'smooth' or 'engraved', at = now, smooth_n = old.smooth_n, engrave_n = old.engrave_n,
+                smooth_at = old.smooth_at or old.step == 'smooth' and old.at or nil, engrave_at = old.engrave_at}
+    p.polish[what .. '_at'] = now
     p.polish[k] = n > 0 and tried + 1 or POLISH_TRIES
     save_projects(data, true)
     HALLS[p.id] = nil
