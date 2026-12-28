@@ -689,9 +689,7 @@ function step(kind, opts)
             save()
             return wait(('pumping: the reservoir %d/7 (from %d/7)'):format(d, wk.start_depth or 0))
         elseif t.mode == 'wet' then
-            local r = p.room
-            local wet = 0
-            for x = r.x1, r.x2 do for y = r.y1, r.y2 do if depth_at({x = x, y = y, z = r.z}) > 0 then wet = wet + 1 end end end
+            local wet = dry_look(p, wk, st).wet
             if wet == 0 then
                 if now() - (wk.test_from or now()) > FILL_STALL_DAYS * DAY then
                     return stalled(g, ('no water reached the farm room in %d days: the source may be frozen or dry, '
@@ -703,24 +701,29 @@ function step(kind, opts)
             -- enough: a little water muddies the floor. (0.105.33) Shut, not
             -- toggled: the lever pulled only while the floodgate is open
             shut_now(g)
+            wk.dry_low, wk.dry_low_at = nil, nil
             return advance('drying', {wet = wet})
         end
     end
     if wk.stage == 'drying' then
-        local r = p.room
-        local wet = 0
-        for x = r.x1, r.x2 do for y = r.y1, r.y2 do if depth_at({x = x, y = y, z = r.z}) > 0 then wet = wet + 1 end end end
+        local r, wet = p.room, dry_look(p, wk, st).wet
         wk.wet = wet
         if wet > 0 then
             -- (0.106 built) the days count from the last drop in the wet tiles: a floor
             -- still drying is no leak (F: 4 tiles wet at 28 days, dry soon after)
-            if opts.fixes ~= false and (not wk.dry_low or wet < wk.dry_low) then
-                if wk.dry_low then wk.dry_low_at = now() end
-                wk.dry_low = wet
-            end
+            if opts.fixes ~= false then dry_clock(wk, now()) end
             -- (0.118e) what is dry is planted while the rest dries
             local d = opts.fixes ~= false and dry_look(p, wk, st)
             if d and d.over then return advance('finishing', {wet = wet}) end
+            if d and d.ready then
+                if dry then return {ok = true, dry_run = true, stage = 'drying', planted = d.planted + #d.bare, wet = wet} end
+                local n = designate(d.bare, r.z, 'build', true) and dry_look(p, wk, st).planted or 0
+                if n > d.planted then
+                    wk.planted = n
+                    save()
+                    return {ok = true, stage = 'drying', planted = n, wet = wet}
+                end
+            end
             -- (0.105.0 review) not waited on for ever: held, with why
             if now() - math.max(wk.dry_low_at or 0, wk.since or now()) > IRR_DRY_DAYS * DAY then
                 wk.slow = true
@@ -728,14 +731,6 @@ function step(kind, opts)
                 return hold(('the farm room is still wet after %d days (%d tile(s)): water is still getting in '
                              .. '(the floodgate leaks, or a second way in); the AI keeps it watched, its floodgate shut, '
                              .. 'and looks again every few days'):format(IRR_DRY_DAYS, wet))
-            end
-            if d and d.ready then
-                if dry then return {ok = true, dry_run = true, stage = 'drying', planted = d.planted + #d.bare, wet = wet} end
-                if designate(d.bare, r.z, 'build', true) then
-                    wk.planted = dry_look(p, wk, st).planted
-                    save()
-                    return {ok = true, stage = 'drying', planted = wk.planted, wet = wet}
-                end
             end
             save()
             return wait(('the farm room is drying: %d tile(s) still wet'):format(wet))
@@ -769,7 +764,7 @@ function step(kind, opts)
                 -- one, or the game takes no more
                 local function bare()
                     local out = {}
-                    for _, c in ipairs(cells) do if not building(c.x, c.y, c.z, 'FarmPlot') then table.insert(out, c) end end
+                    for _, c in ipairs(cells) do if depth_at(c) == 0 and not building(c.x, c.y, c.z, 'FarmPlot') then table.insert(out, c) end end
                     return out
                 end
                 local left = bare()
