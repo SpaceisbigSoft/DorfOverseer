@@ -392,6 +392,8 @@ WAITS = {
     "potash_fed": ("gated", "a field that got its potash: the rule tells of it, potash_feed did the work under its own name", "118_crafts_shown"),
     "saga_barrows": ("character", "Engineering -50 or less in a grown, calm fort with fewer than a wheelbarrow for ten dwarves", "118_sliders_ends"),
     "saga_cell_parts": ("character", "Justice -50 or less and a cell without its bed or chair, none lying ready", "118_sliders_ends"),
+    "stair_wall": ("occasion", "seven calm days, an old stair under a hatch alone and two other gates with working drawbridges; the owner's yes of 28 Dec, never played", "119_stairwall"),
+    "stair_open": ("occasion", "an old stair closed for good and, for seven calm days, fewer than two bridged gates left; never played", "119_stairwall"),
     "free_squad": ("occasion", "a calm fort with a whole squad of three to ten off duty and another of three or more on it; made from the War-hold of 28 Dec, never played", "119_nresting_week"),
     "ownworks": ("occasion", "a fort at its cap with a free slot, stone in store and few pieces waiting; made from the Monastery of 28 Dec, never played", "119_nyearfour_ownworks"),
     "zoo_trained": ("gated", "an animal trained by an order of zoo_training's: told when the order is tidied away", "118_crafts_shown"),

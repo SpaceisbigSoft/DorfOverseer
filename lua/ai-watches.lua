@@ -33,6 +33,7 @@ LIST = {
     {file = 'ai-feat-gates', timers = 2, name = {'gates_wait'}, every = '5 to 100', reads = 'units', acts = 'gates', away = 'on', ends = 'the wait or pulse over'},
     {file = 'ai-gate-race', timers = 5, name = {'gate_race'}, every = '10 or 50, one for each open gate', reads = 'units, citizens', acts = 'gates', away = 'on', ends = 'the gate shut'},
     {file = 'ai-span-safe', timers = 2, name = {'span_safe'}, every = 5, reads = 'its bridges, units', acts = 'a dwarf\'s pull taken off; a gate kept down for one of ours asked again', away = 'on', ends = 'the bridge has moved, no pull waiting; nobody wants it shut'},
+    {file = 'ai-stair-wall', timers = 1, name = {'stair_wall'}, every = 50, reads = 'the old stair, its plan, enemies', acts = 'a plan put down or taken off; its hatch shut', away = 'on', ends = 'the stair closed or given up'},
     {file = 'ai-threats-seal', timers = 2, name = {'cavern_seal'}, every = 50, reads = 'the caverns\' great beasts', acts = 'cavern doors', away = 'on', ends = 'the plan stale or gone'},
     {file = 'ai-cavern-way', timers = 2, name = {'cavern_way'}, every = 100, reads = 'units', acts = 'its hatch and bridge', away = 'on', ends = 'the way shut'},
     {file = 'ai-choke', timers = 2, name = {'cavern_gallery'}, every = 100, reads = 'units near the way', acts = 'its hatch', away = 'on', ends = 'its hatch shut'},
