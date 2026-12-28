@@ -6,6 +6,7 @@
 --   spot(b, g)      for the bait room (b its facts, g the mouth's walk area): PREY_NEAR..PREY_FAR tiles from the animal, in
 --                   its sight, away from the gates if it can be; nil: none (the old ring is taken then)
 --   in_sight(near)  near = 'drop': a test of a cavern tile, does it see the Drop's bait (its door as if open); nil: not known
+--   lead(id)        (0.119) for the gallery (ai-choke): the beast set before its openings once shooters stand behind them
 --   alone(T, place)  every surface gate shut and everybody of ours outside fetched in, then place() in the very tick they all stand shut
 --@ module = true
 
@@ -118,4 +119,54 @@ function in_sight(near)
             return along > s.length and try(BS.sees, p, bait, true) == true
         end
     end)
+end
+
+-- (0.119) The gallery's beast. 28 Dec, both runs: 7 and 8 shooters stood there for 14 days and the beast was never in the tunnel. It
+-- wanders with nothing in its sight, and no tile of a cavern sees into the gallery, the way's door open or not: whether bolts kill it
+-- was never asked. So the scene sets it on the tunnel's tile before the middle opening, once shooters have stood there LEAD_LOOKS looks
+-- in a row, the drawbridge up; again after LEAD_REST looks if it is out of the tunnel, LEAD_MAX times. A marked copy only.
+LEAD_BEAT, LEAD_LOOKS, LEAD_REST, LEAD_MAX = 100, 3, 24, 4
+LED = LED or {}            -- {id, n = times set there, men = looks in a row with shooters, rest}
+LG = {}                    -- (tests replace these)
+function LG.halted() return reqscript('ai-status').is_halted() end
+function LG.beast(id)
+    local u = df.unit.find(id)
+    if u and dfhack.units.isActive(u) and not dfhack.units.isDead(u) and not u.flags1.caged then return u end
+end
+function LG.group(p) return dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z)) end
+function LG.inside() return reqscript('ai-feat-scenario').TOOLS.interior_group() end
+function LG.move(u, p) return reqscript('ai-beast-stay').lead(u, p) end
+function LG.later(f) dfhack.timeout(LEAD_BEAT, 'ticks', f) end
+
+-- one look: true while it goes on
+function lead_look()
+    local C, u = reqscript('ai-choke'), LG.beast(LED.id)
+    if not u or LED.n >= LEAD_MAX then return false end
+    LED.rest = LED.rest - 1
+    if LG.halted() ~= false or not C.holds() then LED.men = 0 return true end
+    local s, way = C.GAME.load().site, C.GAME.way()
+    local gallery, tunnel = {}, {}
+    local function add(t, c) t[('%d,%d,%d'):format(c.x, c.y, c.z)] = true end
+    for _, c in ipairs(C.parts(s).gallery) do add(gallery, c) end
+    for i = 1, #way.plan.tunnel do add(tunnel, C.cell(s, i, 0)) end
+    LED.men = C.GAME.gunners(gallery) > 0 and LED.men + 1 or 0
+    if LED.men < LEAD_LOOKS or LED.rest > 0 or tunnel[('%d,%d,%d'):format(u.pos.x, u.pos.y, u.pos.z)] then return true end
+    local at, ig = C.cell(s, 3, 0), LG.inside()
+    local g = LG.group(at)
+    -- (never on the fort's own walk ground, nor beside one of ours in the tunnel)
+    if not ig or ig <= 0 or not g or g == 0 or g == ig or C.GAME.folk(tunnel) ~= 0 then return true end
+    if LG.move(u, at) then LED.n, LED.rest = LED.n + 1, LEAD_REST end
+    return true
+end
+
+function lead(id)
+    local mine = {id = id, n = 0, men = 0, rest = 0}
+    LED = mine
+    local function beat()
+        if LED ~= mine then return end
+        local ok, more = pcall(lead_look)
+        if not ok then LED.error = tostring(more):sub(1, 200) end
+        if not ok or more then LG.later(beat) end
+    end
+    LG.later(beat)
 end

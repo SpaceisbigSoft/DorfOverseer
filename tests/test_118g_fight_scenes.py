@@ -41,7 +41,7 @@ return env""", (ROOT / "lua" / "ai-beast-invite.lua").read_text(encoding="utf-8"
     src = (ROOT / "lua" / "ai-feat-scenario.lua").read_text(encoding="utf-8")
     way = (ROOT / "lua" / "ai-cavern-way.lua").read_text(encoding="utf-8")
     assert "FAR_MIN, FAR_MAX = 26, 60" in src and "a.far and FAR_MIN" in src and "WATCH_NEAR = 20" in way
-    assert SD.SCENARIOS["cavern_open"]["stage"][1] == {"far": True} and SD.SCENARIOS["beast_choke"]["stage"][1] == {"quiet": True}
+    assert SD.SCENARIOS["cavern_open"]["stage"][1] == {"far": True} and SD.SCENARIOS["beast_choke"]["stage"][1] == {"quiet": True, "lead": True}
 
 
 @test("beast_choke plays without the lure, by the Rules tab's own name")

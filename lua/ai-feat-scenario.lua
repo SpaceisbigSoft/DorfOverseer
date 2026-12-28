@@ -343,6 +343,10 @@ function watch(units)
     out.defence_works = try(function() return reqscript('ai-defence-works').bench() end)       -- (0.111)
     out.drop = try(function() return reqscript('ai-feat-drop').bench(units) end)               -- (0.110)
     out.choke = try(function() return reqscript('ai-choke').report() end)
+    try(function()
+        local L = reqscript('ai-scenario-prey').LED
+        if L.id then out.choke.led, out.choke.lead_error = L.n, L.error end
+    end)
     for k, v in pairs(try(function() return reqscript('ai-scenario-scenes').bench() end) or {}) do out[k] = v end      -- (0.111)
     out.cavern_way = try(function() return reqscript('ai-cavern-open').bench() end)
     out.hunt = try(function()                                        -- (0.109) ai-berserk's own log and rows
@@ -661,7 +665,9 @@ local function beast_cavern(a, dry)
     end
     names = #names > 0 and names or nil
     if dry then return {ok = true, dry_run = true, race = race.id, spot = pos, flier = race.flier, beside = names} end
-    return put_beast(race.id, pos, {flier = race.flier, beside = names})
+    local r = put_beast(race.id, pos, {flier = race.flier, beside = names})
+    if r.ok and a.lead then reqscript('ai-scenario-prey').lead(r.units[1]) end      -- (0.119) before the gallery's openings, once it is manned
+    return r
 end
 
 -- open ground under the sky, far from the depot and from the map's edge, with a way to it

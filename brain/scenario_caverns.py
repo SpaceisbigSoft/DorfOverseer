@@ -4,7 +4,10 @@
                  then a forgotten beast is set down 26-60 tiles beyond its door (0.118g; 8-20 before: nearer than any gate can shut). Pass: the way's gate shut within
                  a day of it and still shut at the end, nobody beyond it, nobody dead
     beast_choke  the way built, then the gallery beside it (its switch on for this copy alone), then a forgotten beast.
-                 Pass: it dies with the squad at the openings; a beast that breathes or webs is void (nobody is let down)
+                 (0.119) Nothing draws a beast into that tunnel: once shooters stand in the gallery the scene sets it before their
+                 openings itself, up to four times. It asks whether bolts kill, not whether a beast comes.
+                 Pass: it dies with the squad at the openings; a beast that breathes or webs is void (nobody is let down), and so is
+                 one that never stood before an opening
     beast_drop   the way built, then the Drop over its tunnel (its switch on for this copy alone), then a
                  forgotten beast beyond the door, in sight of the Drop's animal if a tile is (0.118: the door is kept
                  open while it is armed; a beast that never had the animal in sight: void). Pass: that beast killed by the FALL, by the Drop's own record
@@ -46,7 +49,7 @@ SCENARIOS: dict[str, dict] = {
     "beast_choke": {
         "about": "the AI digs a gallery beside its cavern way, then a forgotten beast beyond the door: shot dead from behind the "
                  "openings within 14 days, nobody lost",
-        "stage": ("beast_cavern", {"quiet": True}), "when": {"ready": "choke", "days": 30, "hurry": "choke"}, "days": 14,
+        "stage": ("beast_cavern", {"quiet": True, "lead": True}), "when": {"ready": "choke", "days": 30, "hurry": "choke"}, "days": 14,
         "config": {"caverns_lids_on": False, "caverns_choke_on": True, "caverns_choke_min_citizens": 7, "drop_on": False,
                    # (0.118g) the lure's pocket opens the way for days from the seventh on, its drawbridge down: no gallery then
                    "rules.lure_beasts": False},
@@ -156,6 +159,10 @@ def _note_choke(tr, f: dict) -> None:
         tr.note("the squad is at the gallery again" if there else "nobody shoots from the gallery any more", target=bool(c.get("target")))
     if got["manned"] is not None:
         got["down"] = there
+    if is_int(c.get("led")) and c["led"] > got.get("led", 0):
+        got["led"] = c["led"]
+        tr.note("the scene set the beast before the gallery's openings", times=c["led"], manned=c.get("manned"))
+    got["lead_error"] = c.get("lead_error") or got.get("lead_error")
     w = c.get("fight")
     if isinstance(w, dict) and w.get("id") in tr.staged:
         if w.get("tunnel") and not (got["fight"] or {}).get("tunnel"):
@@ -171,7 +178,12 @@ def _gallery_said(got: dict) -> str:
         return f"the squad was first there on day {got['manned']}" + ("" if got.get("there") else ", and not at the last look")
     return (f"the squad was there from day {got['manned']}, at {w.get('manned')} of {w.get('looks')} looks ({w.get('most')} shooters at most); the beast stood in "
             f"the tunnel at {w.get('tunnel')}, before an opening at {w.get('front')}, with shooters there at {w.get('both')}; "
-            f"{w.get('wounds', 'unread')} wounds, {w.get('ours', 'unread')} of them by the fort's own")
+            f"{w.get('wounds', 'unread')} wounds, {w.get('ours', 'unread')} of them by the fort's own{_led_said(got)}")
+
+
+def _led_said(got: dict) -> str:
+    return (f"; the scene set it before the openings {got['led']} time(s)" if got.get("led") else "") + (
+        f"; the scene could not: {got['lead_error']}" if got.get("lead_error") else "")
 
 
 def _chokekill(tr, rule: dict, final: bool):
@@ -191,13 +203,17 @@ def _chokekill(tr, rule: dict, final: bool):
         by, of = {x.get("ended_by") for x in rows}, ", ".join(sorted({str(x.get("ended_of")) for x in rows}))
         if by != {"archer"}:                     # (0.117) not the archers' unless the game names one of them, or a bolt
             return "void", [f"the beast died with the squad at the openings, but not known to be shot: {of}, by {', '.join(sorted(map(str, by)))}"]
-        return "pass", [f"the beast was shot from the openings, manned since day {got['manned']} ({of})"]
+        return "pass", [f"the beast was shot from the openings, manned since day {got['manned']} ({of}){_led_said(got)}"]
     if not final:
         return None
     if tr.lost():
         return "void", ["the staged beast could no longer be found"]
     if got["manned"] is None and got["unsafe"]:
         return "void", [f"no squad was let down, rightly: {got['unsafe']}"]
+    # (0.119) 28 Dec, twice a fail with no bolt shot: the beast was never before an opening, so nothing was asked of the squad
+    w = got["fight"] or {}
+    if got["manned"] is not None and w.get("looks") and w.get("front") == 0:
+        return "void", ["the beast never stood before an opening, no bolt could be shot at it: not tested; " + _gallery_said(got)]
     return "fail", ["the beast lives; " + (_gallery_said(got) if got["manned"] is not None else
                                            "it was near the way and no squad came" if got["near"] else "it never came near the way")]
 
