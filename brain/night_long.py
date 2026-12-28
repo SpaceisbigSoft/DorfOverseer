@@ -453,7 +453,11 @@ class CopyRun(Common, SB.Slot):
         got = night_saves.put_back(self.game)
         self.info["run_saves"], self.info["put_back"] = got["run"], got["back"]
         self.info["source_untouched"] = json.loads(json.dumps(SB.stamps(self.source))) == json.loads(json.dumps(self.before))
-        if not self.info["source_untouched"]:
+        if not self.info["source_untouched"] and not Path(self.source).resolve().is_relative_to(Path(self.game).resolve()):
+            # (0.118y) another game's save: this run's game can't write there, that fort was played meanwhile. The run holds.
+            self.info["source_note"] = f"the source save was written by its own game meanwhile, not by this run: {self.source}"
+            say(self.info["source_note"])
+        elif not self.info["source_untouched"]:
             raise RuntimeError(f"THE SOURCE SAVE CHANGED DURING THE RUN: {self.source}")
 
 

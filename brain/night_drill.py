@@ -10,7 +10,8 @@ one after another, and each time the fort must be back in play within ten minute
                  passed over, an older one loaded
 
 "Back" is the overseer's next full cycle after the fault, with one keeper and one overseer alive. Then the fort
-is left alone for GAP_S, and must not stand shut with no danger there (logs/calm.json). The queue never drills a
+is left alone for GAP_S, and must not stand shut with no danger there (logs/calm.json). (0.118y) What one look finds
+wrong then (gates shut a day after a siege, a planned restart just under way) has LATE_S to pass. The queue never drills a
 real fort: only processes and saves the run itself made are touched. Off: "crash_drill_on".
 """
 
@@ -26,6 +27,7 @@ from util import load_json
 FAULTS = ("second_keeper", "overseer", "keeper", "game", "torn_save")
 BACK_S = 600
 GAP_S = 300                      # played between two faults
+LATE_S = BACK_S                  # what is not in order at the gap's end is looked at for so long before it is a fail
 REFUSE_S = 60
 FRESH_S = 180                    # the last cycle no older than this when the gap is over
 UNREAD_MAX = 60                  # looks in a row
@@ -83,6 +85,12 @@ class Drill:
                 self.done("fail", f"not back in {BACK_S // 60} minutes: {why}")
         elif t - n["at"] - n["back_s"] >= GAP_S:
             still, shut = self.stopped(n, t), self.shut(n)
+            if (still or shut is not False) and t - n["back_at"] < GAP_S + LATE_S:
+                if not n.get("late"):
+                    n["late"] = True
+                    self.log(f"Drill: {n['fault']}: not in order yet ({still or ('the gates are shut' if shut else 'no word of the gates')}): "
+                             f"looked at for {LATE_S // 60} minutes more")
+                return
             if still:
                 self.done("fail", f"back in play after {n['back_s']} s, but it did not go on: {still}")
             elif shut is None:
