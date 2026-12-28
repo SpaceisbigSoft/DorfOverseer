@@ -52,6 +52,7 @@ from dataclasses import replace
 from digest import _d, _l
 from planner_core import (AGENDA_THEMES, LIMIT_EXEMPT, MULTI_PER_CYCLE, NO_COOLDOWN, PLANNER_CONFIG, Proposal, TICKS_PER_DAY,
                           abs_tick, can_fight, can_post, held_weapons, player_rules)
+from planner_military_few import HANDS
 from planner_recall_hold import GO_AGAIN, note_called_back, together_view, whole       # (0.119)
 
 __all__ = ["note_holdfast_cycle", "note_holdfast", "one_enemy_hold", "other_gate", "door_only", "building_destroyers", "note_thief_targets",
@@ -273,7 +274,10 @@ def regrouping(s: dict, memory, cfg: dict) -> set:
     fb = _d(_hf(memory).get("fell_back"))
     span = int(cfg.get("fight_regroup_ticks", TICKS_PER_DAY // 2))
     now = abs_tick(s)
-    return {k for k, t in fb.items() if isinstance(t, int) and 0 <= now - t < span}
+    from planner_led_on import is_out
+    # (0.119) nor before it is home (two days at most: note_kill_orders): called back 114 tiles out, sent on 800 ticks later, eight dead
+    away = {str(q["id"]) for q in _squads(s) if is_out(s, q)}
+    return {k for k, t in fb.items() if isinstance(t, int) and 0 <= now - t < (max(span, 2 * TICKS_PER_DAY) if k in away else span)}
 
 
 NEVER_INSIDE_WHY = " (inside the fort: the Rules tab's never attack means no sorties outside"
@@ -365,7 +369,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
     for p in proposals:
         a = p.action if isinstance(p.action, dict) else {}
         if (a.get("type") != "squad_orders" or not isinstance(a.get("kill"), list) or not a["kill"]
-                or a.get("squad_id") not in squads):
+                or a.get("squad_id") not in squads or HANDS in str(p.reason)):       # (0.119: a hand more, whatever the odds)
             continue
         groups.setdefault(frozenset(i for i in a["kill"] if _int(i) is not None), []).append(p)
     if not groups:
@@ -814,6 +818,9 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
             # (0.118y) one already out whose list names some inside and some outside: at those inside alone
             pool = pool + [q for q in on if _kill_set(q) & inside and _kill_set(q) & away - inside]
             party, r_in = _party(in_rows, [], pool, max(bar_in, breach_odds(cfg, len(in_rows))), memory, inside=True)
+            # (0.119) ...each of them: not needed for the odds, it was called back from the fight inside (0.1x the army), civilians dying
+            party += [q for q in _fit(in_rows, on, inside=True) if q["id"] not in {x["id"] for x in party}
+                      and _kill_set(q) & inside & away and _kill_set(q) & away - inside]
             target_ids = [t["id"] for t in in_rows]
             if r_in >= bar_in:
                 how = f"the {len(in_rows)} inside only (the squads are too weak for all of them)"
@@ -1019,6 +1026,8 @@ def note_kill_orders(s: dict, memory, cfg: dict | None = None) -> dict:
         del rec[k]
     for k in [k for k, t in fb.items() if not isinstance(t, int) or not 0 <= now - t < 2 * TICKS_PER_DAY]:
         del fb[k]
+    from planner_led_on import note_sortie
+    note_sortie(s, memory)                                 # (0.119) how far out it was sent
     return rec
 
 

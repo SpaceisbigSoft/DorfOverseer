@@ -216,7 +216,8 @@ def trim_far_shooters(s: dict, memory, cfg: dict, proposals: list, notes: list) 
     if off:
         notes.append(f"{len(off)} shooter(s) more than {conf(cfg, 'fight_shooter_far')} tiles from every gate: left to the "
                      "crossbows, no axe runs after them")
-    return out
+    from planner_led_on import keep_near
+    return keep_near(s, memory, cfg, out, notes)
 
 
 def _standing(s, memory, cfg, proposals, out, off, squads, th, inside) -> list:
