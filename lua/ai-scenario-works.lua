@@ -636,6 +636,9 @@ local function look(run)
     if run.kind == 'irrigation' then          -- (0.118e) how much of the floor is wet, and how much stands under farm plots
         local d = W.dry_look(p, wk)
         run.field = {tiles = d.tiles, wet = d.wet, planted = d.built}
+        -- (0.119) ticks its gate took to shut for the dose, and what held a slow one (the night of 28 Dec: 990, told nowhere)
+        local ss = wk.shut_seen
+        run.closing = type(ss) == 'table' and {after = ss.after, held = ss.held, units = ss.units} or run.closing
     end
     if run.quick and wk.stage == 'digging' then
         for _, l in ipairs({p.dig, wk.dig2 and p.dig2 or {}}) do
@@ -798,6 +801,6 @@ function facts()
     local n = 0
     for _ in pairs(S.hurt) do n = n + 1 end
     return {kind = S.kind, id = S.id, stage = S.stage, why = S.why, shut = S.held_shut, stages = S.stages, gate = S.gate, opened_at = S.opened_at,
-            shut_at = S.shut_at, dose = S.dose, leak = S.leak, power = S.power, job = S.job, goods = S.goods, field = S.field, flowing = S.flowing, no_leak = S.no_leak, hurt = n, error = S.error,
+            shut_at = S.shut_at, dose = S.dose, leak = S.leak, power = S.power, job = S.job, goods = S.goods, field = S.field, closing = S.closing, flowing = S.flowing, no_leak = S.no_leak, hurt = n, error = S.error,
             broken = S.broken or now() - (S.looked or S.start) > (FAILS + 1) * BEAT or nil}
 end
