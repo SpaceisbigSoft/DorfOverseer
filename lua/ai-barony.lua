@@ -155,6 +155,8 @@ local function clicked(D, d, i, c, cands)
     for _, x in ipairs(ok and cands or {}) do
         if x.hf == hf and not x.child and not x.cursed then return x end
     end
+    -- (0.118u) a child of the same name stayed picked: the next answer found the post filled and confirmed it
+    pcall(function() d.land_holder_assigned_hfid[i] = -1 end)
     return nil
 end
 

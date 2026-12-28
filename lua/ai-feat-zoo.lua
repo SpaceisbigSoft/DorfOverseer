@@ -114,7 +114,9 @@ local function shown()
     local out = {}                             -- (0.118s) one dead, gone or out of its cage gives its place to the next
     for _, id in ipairs(type(d) == 'table' and d or {}) do
         local u = df.unit.find(id)
-        if u and not dfhack.units.isDead(u) and u.flags1.caged then table.insert(out, id) end
+        local cage = u and not dfhack.units.isDead(u) and u.flags1.caged and dfhack.units.getContainer(u)
+        -- (0.118u) nor one whose cage lies in the store again, its building called off: three of those and nothing was shown any more
+        if cage and (cage.flags.in_building or cage.flags.in_job) then table.insert(out, id) end
     end
     return out
 end
@@ -202,7 +204,7 @@ function report()
         local u = df.unit.find(id)
         local cage = u and not dfhack.units.isDead(u) and u.flags1.caged and dfhack.units.getContainer(u)
         if cage and cage.flags.in_building then out.shown = out.shown + 1 end
-        if u and not dfhack.units.isDead(u) and dfhack.units.isTame(u) then out.shown_tame = out.shown_tame + 1 end   -- (0.118q)
+        if cage and cage.flags.in_building and dfhack.units.isTame(u) then out.shown_tame = out.shown_tame + 1 end   -- (0.118q)
     end
     out.asked = #shown()
     local okw, who = pcall(waiting)

@@ -236,7 +236,7 @@ function classify(f)
     -- save's snapshot) or lying in bed resting still is one
     -- (item1) only while they can't walk to drink themselves: DF brings no
     -- water to a patient who is up (B 24 Nov: Zutthan at his crafts)
-    if f.resting or f.can_stand == false or f.unconscious or why:find('injur', 1, true) then return 'injured' end
+    if f.resting or f.can_stand == false or f.unconscious or why:find('injur', 1, true) and not is_up(f) then return 'injured' end
     if (f.patient or f.was_patient) and not is_up(f) then return 'injured' end
     if why:find('path', 1, true) or why:find('reach', 1, true) then return 'no_path' end
     if why ~= '' then return 'cancelled' end
@@ -348,29 +348,49 @@ local function drinkable(x, y, z)
     return nil
 end
 
+-- No floor nor rock on this tile: what lies below it is reached from its edge (unread: yes)
+local function open_over(x, y, z)
+    local ok, v = pcall(function()
+        local shape = df.tiletype_shape[df.tiletype.attrs[dfhack.maps.getTileType(xyz2pos(x, y, z))].shape]
+        return shape == 'EMPTY' or shape == 'RAMP_TOP'
+    end)
+    return not ok or v
+end
+
 -- {by_group = {g = n}, n}: the water source zones that hold water, by the walk groups on and beside them; the bank of a
 -- pool sunk in the ground is a level above it (every zone the AI laid in the logs), and frozen it is no water
 local function water_zones()
     local out = {by_group = {}, n = 0, list = {}}
     pcall(function()
         for _, z in ipairs(df.global.world.buildings.other.ZONE_WATER_SOURCE) do
-            local gs, wet = {}, false
+            local gs, wet, seen = {}, false, {}
+            -- (0.118u) only from a tile beside the water: the rooms behind a wall and over the pool's roof had "water" too,
+            -- and no way was opened for who thirsted there
+            local function beside(x, y, l)
+                wet = true
+                for dx = -1, 1 do for dy = -1, 1 do
+                    local k = key(x + dx, y + dy, l)
+                    if not seen[k] then
+                        seen[k] = true
+                        local g = group_at(x + dx, y + dy, l)
+                        if g and g ~= 0 then gs[g] = true end
+                    end
+                end end
+            end
             local cx, cy = (z.x1 + z.x2) // 2, (z.y1 + z.y2) // 2
             for x = z.x1, math.min(z.x2, z.x1 + 30) do
                 for y = z.y1, math.min(z.y2, z.y1 + 30) do
-                    if not wet then wet = drinkable(x, y, z.z) ~= false or drinkable(x, y, z.z - 1) == true end
+                    if drinkable(x, y, z.z) ~= false then
+                        beside(x, y, z.z)
+                        if open_over(x, y, z.z + 1) then beside(x, y, z.z + 1) end
+                    elseif drinkable(x, y, z.z - 1) == true then
+                        wet = true
+                        if open_over(x, y, z.z) then beside(x, y, z.z) end
+                    end
                 end
             end
             if wet then
                 out.n = out.n + 1
-                for x = z.x1 - 1, math.min(z.x2, z.x1 + 30) + 1 do
-                    for y = z.y1 - 1, math.min(z.y2, z.y1 + 30) + 1 do
-                        for dz = 0, 1 do
-                            local g = group_at(x, y, z.z + dz)
-                            if g and g ~= 0 then gs[g] = true end
-                        end
-                    end
-                end
                 for gg in pairs(gs) do out.by_group[gg] = (out.by_group[gg] or 0) + 1 end
                 table.insert(out.list, {x = cx, y = cy, z = z.z, groups = gs})
             end

@@ -72,8 +72,10 @@ def leave_ids(s: dict, memory, cfg: dict, now: int) -> dict:
     # (0.118q) one the report doesn't tell of for a moment keeps its days: else its three began anew at each gap
     unread = not _part(s, "bait")
     for k, b in book.items():
-        seen = _d(b).get("seen")
-        if k not in new and _int(seen) and now >= seen and (unread or now - seen < AGAIN):
+        seen, at = _d(b).get("seen"), _d(b).get("at")
+        # (0.118u) nor is it left alone again sooner than AGAIN after the squads were let at it, seen last long before that or not
+        told = max(seen, at) if _int(seen) and _int(at) and at <= now else seen
+        if k not in new and _int(seen) and now >= seen and (unread or now - told < AGAIN):
             new[k] = b
             if b.get("on") is not True:
                 continue

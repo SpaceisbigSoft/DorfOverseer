@@ -607,7 +607,7 @@ function tomb_state_of(it)
                         end
                         local x, y, at = dfhack.items.getPosition(it)
                         if x then way = dfhack.maps.canWalkBetween(xyz2pos(x, y, at), xyz2pos(b.centerx, b.centery, b.z)) == true end
-                        if RANK[here] > best then holds, walk, best = here, way, RANK[here] end
+                        if RANK[here] > best or RANK[here] == best and way and not walk then holds, walk, best = here, way, RANK[here] end
                     end
                 end
             end

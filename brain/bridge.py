@@ -332,6 +332,8 @@ class Bridge:
             if got in (None, []) or isinstance(got, dict):
                 again["kinds"] = {**kinds, **{k: v for k, v in (got or {}).items()
                                               if k not in kinds or not (isinstance(v, dict) and v.get("unread"))}}
+            if isinstance(data.get("legacy"), dict) and "legacy" not in again:       # (0.118u) nor is the old single table
+                again["legacy"] = data["legacy"]
             data = again
         return data
 

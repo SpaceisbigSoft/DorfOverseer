@@ -334,7 +334,8 @@ def _propose(s: dict, g: dict, cfg: dict, proposals: list, memory, members: int,
 def _thrifty(s: dict, g: dict, cfg: dict, memory, members: int, cands: list, bars: dict, jobs: int,
              low: bool) -> tuple:
     """(0.110) (the ways to make bolts in the order of the wood they spare, why one is left out, for the range?)."""
-    have, said = int(g.get("bolts") or 0), []
+    from planner_bolt_supply import idle_bolts
+    have, said = max(0, int(g.get("bolts") or 0) - idle_bolts(memory)), []     # (0.118u) as bolts_low counts: what nobody can be given is no fight's
     year = _d(s.get("date")).get("year")
     fight = members * (int(cfg.get("bolts_per_soldier", 50)) - int(_n(cfg, "bolts_practice_per_soldier")))
     practice, lack = have >= fight, -(-(fight - have) // 25)     # (what goes past the fight's share is the range's)

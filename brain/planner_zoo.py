@@ -129,10 +129,10 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 
 def tame_shown(s: dict, ctx, proposals: list) -> None:
-    """(0.118q) A fort of middling Husbandry tames the beast it shows."""
+    """(0.118q) A fort of middling Husbandry tames the beast it shows. (0.118u) All on show tame: no other is."""
     from planner_husbandry import herd_band, herd_cap
     w, herd = _d(s.get("zoo_watch")), _d(s.get("herd"))
-    if ("herd" in _d(s.get("_errors")) or herd.get("error") or not _n(w.get("shown")) or not _n(herd.get("tameable")) or not _n(herd.get("trainers"))
+    if ("herd" in _d(s.get("_errors")) or herd.get("error") or _n(w.get("shown")) <= _n(w.get("shown_tame")) or not _n(herd.get("tameable")) or not _n(herd.get("trainers"))
             or herd_band(ctx.traits, ctx.cfg) != "mid" or _n(herd.get("tame")) >= herd_cap(ctx.traits, ctx.cfg, ctx.citizens)
             or any(p.rule == "tame_wild" for p in proposals)):
         return

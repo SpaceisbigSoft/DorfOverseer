@@ -736,6 +736,9 @@ function forbidden_reason(it, ctx, kind, x, y, z)
     end
     if corpse == 'own' then return 'own_dead', corpse end
     if corpse == 'other' then return 'other_dead', corpse end
+    -- (0.118u) a soldier's own piece that ai-gear-far keeps back out there is no dead enemy's: it could be marked to be melted
+    if ctx.kept_far == nil then ctx.kept_far = site_get('ai-overseer/gear-far', {}).ids or {} end
+    if ctx.kept_far[tostring(it.id)] then return 'ai', nil end
     local ground = x ~= nil and on_ground(it)
     if ground and DEAD_GEAR[kind or ''] and near_other_corpse(ctx, x, y, z) then return 'other_dead', nil end
     if ground and kind == 'AMMO' and not (ctx.in_stockpile and ctx.in_stockpile(x, y, z)) then
