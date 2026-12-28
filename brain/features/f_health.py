@@ -17,7 +17,7 @@ CONFIG = {
     "health_bodies_own_on": True,     # (0.118) the burial jobs of the fort's own dead indoors before other hauling
     "health_bodies_pets_on": True,    # (0.118f) a free tomb opened to each dead pet lying indoors, three left to the dwarves alone
     "health_bodies_fetch_on": True,   # (0.118f) our own dead outside are a reason for the order to gather from outside (planner_industry_disposal)
-    "health_bodies_spoil_on": True,   # (0.118e) meals about to rot in a kitchen, no haul job on them, go before they smell
+    "health_bodies_spoil_on": True,   # (0.118e) meals about to rot in a kitchen, no haul job on them, are set in a food pile (0.119) or, with no room there, go before they smell
     "health_bodies_butcher_corpses": 10,    # another butcher's shop at this many bodies waiting for each that stands
     "health_moods_on": True,          # 1.12
     "health_keep_silk": 3, "health_keep_glass": 2,      # put by (forbidden) until a mood asks
@@ -116,7 +116,7 @@ def bodies_rule(s, ctx, proposals, notes) -> None:
                                ("unmark", f"{n['unmark']} useful bones, shells and wool off the dump list (they never rot; moods want them)"),
                                ("rot", f"{n['rot']} nobody hauled in time crumbled away, as DFHack's deteriorate does it"),
                                ("pets", f"{n['pets']} free tomb(s) opened to the fort's dead pets, who lie indoors"),
-                               ("spoil", f"{n['spoil']} stack(s) of meals left in a kitchen, about to rot and nobody sent for them, taken away before they smell"))
+                               ("spoil", f"{n['spoil']} stack(s) of meals left in a kitchen, about to rot and nobody sent for them: set in a food pile, or taken away before they smell where none has room"))
                 if n[k]]
         a = {"type": "bodies_clear", "max": ctx.cfg.get("health_bodies_max", 100), "days": days, "indoor_days": indoor}
         if alert:

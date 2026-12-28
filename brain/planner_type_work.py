@@ -27,6 +27,7 @@ from digest import _d, _l
 from planner_core import PLANNER_CONFIG, factor
 
 CONFIG = {"type_work_on": True, "type_fuel_on": True,
+          "type_drink_share": 1.5,         # (0.119) the drink a grown farming fort brews for, times everybody's
           "type_beds_spare": 2,            # beds over the dwarves there, with which further bedrooms wait for the type's own level
           "type_metal_fuel_keep": 10,      # fuel the smelter leaves to the forge past the usual line of bars
           "type_charcoal_logs": 2,         # logs in reach that will do for charcoal while coal waits for its first fuel
@@ -71,6 +72,16 @@ def cloth_early(s: dict, cfg, memory=None) -> bool:
     from planner_core import _has_shop
     b = _d(s.get("buildings"))
     return all(_has_shop(b, w) for w in CLOTH_SHOPS) and _early(s, cfg, memory, (("agriculture", 1), ("outsiders", -1)))
+
+
+def drink_share(s: dict, cfg) -> float:
+    """(0.119) A grown farming fort brews for half as much drink again (docs/fort-types.md promised three times as much, and nothing in
+    the code did it: 13.5 a head in the Garden fort of 28 Dec, 12.2 in the War-hold). Its brew orders alone go by it: what counts as
+    short of drink, and all that waits for drink, stays as for the others. Not in a young fort, whose plants are food first."""
+    from planner_core import food_per_dwarf, young_fort
+    if not on(cfg) or not _leans(s, cfg, "agriculture") or young_fort(s, cfg) or food_per_dwarf(s) < _d(cfg).get("trade_food_plenty_per_dwarf", 6):
+        return 1.0
+    return float(_opt(cfg, "type_drink_share"))
 
 
 # --- the type's second level ------------------------------------------------------------

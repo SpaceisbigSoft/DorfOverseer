@@ -264,6 +264,8 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
             per_job = cfg["drinks_per_job"]
             drink, pending = st.get("drink", 0), queued(s, BREW_RECIPES) * per_job
             target = citizens * cfg["drink_per_dwarf"] * buffer * winter
+            from planner_type_work import drink_share
+            target *= _pre(drink_share, 1.0, s, cfg)        # (0.119) a farming fort's own
             # (0.104.169) in a crisis drink is a lever: a higher target, brewed sooner
             crisis_drink = memory is not None and drink_crisis(s, memory, cfg)
             if crisis_drink:

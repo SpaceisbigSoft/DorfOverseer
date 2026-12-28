@@ -38,6 +38,7 @@ DEFAULTS = {
     "trade_margin_cap": 2.0,            # never more than this many times what is bought
     "trade_margin_wins": 3,             # deals in a row closed at the first offer before a civ's margin comes down...
     "trade_margin_down": 0.1,           # ...by this much
+    "trade_food_plenty_per_dwarf": 6,   # (0.119) with this many a dwarf at home no food is bought at all (some nine months' meals)
     "trade_food_short_per_dwarf": 10,   # food is bought only under this many a dwarf (meals and raw food)...
     "trade_drink_short_per_dwarf": 8,   # ...drink under this many
     "trade_sell_meals": True,           # surplus prepared meals are goods to sell
@@ -241,6 +242,8 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
     from planner_barren import barren, lines             # (0.118) where nothing grows: enough until the next caravan, before all else
     food_line, drink_line = lines(s, cfg, memory, citizens, citizens * conf(cfg, "trade_food_short_per_dwarf"),
                                   citizens * conf(cfg, "trade_drink_short_per_dwarf"))
+    if food is not None and food_plenty(s, cfg, memory, citizens):
+        food_line = 0
     first = 1000 if barren(memory, cfg) else 4
     meals = [("DRINK", drink_line, drink), ("FOOD", food_line, food)]
     # hunger or thirst near: what is short, the shorter first, before the mood kit (asked_wants:
@@ -307,10 +310,22 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
     return WIDE.wide_wants(s, cfg, citizens, out, urgent, memory)
 
 
-def fallback_wants(cfg: dict, wants: list) -> list[dict]:
+def food_plenty(s: dict, cfg: dict, memory, citizens: int) -> bool:
+    """(0.119) So much food at home that none is bought: `trade_food_plenty_per_dwarf` a head; under it the fort buys up to its
+    `trade_food_short_per_dwarf`. The Monastery of 28 Dec asked for 376 with 624 in store for 100, had 963 meals a season later, and
+    its piles were full. Never where nothing grows: there the caravans are the food."""
+    from planner_barren import barren
+    st = _d(s.get("stocks"))
+    if "prepared_meals" not in st or barren(memory, cfg):
+        return False
+    food = sum(int(st.get(k) or 0) for k in ("prepared_meals", "meat", "fish", "cheese", "eggs", "plants"))
+    return food >= conf(cfg, "trade_food_plenty_per_dwarf") * max(1, citizens)
+
+
+def fallback_wants(cfg: dict, wants: list, plenty: bool = False) -> list[dict]:
     """What any fort can use, when nothing it lacks is on sale: food and drink
-    last."""
-    have = {w["key"] for w in wants}
+    last; no food with plenty at home (0.119)."""
+    have = {w["key"] for w in wants} | ({"FOOD"} if plenty else set())
     out = [{"key": k, "count": int(n)} for k, n in (_d(cfg.get("h5_trade_fallback_wants"))).items()
            if int(n) > 0 and k not in have]
     return sorted(out, key=lambda w: w["key"] in ("FOOD", "DRINK"))

@@ -399,6 +399,15 @@ end
 -- stacks and more in its kitchen (56 of 108 pile tiles free at the end) with no haul job for most; each smelled for days (a shop's rot is marked only
 -- once it smells, and goes a day after). DF's counter stood at 162 to 199 at the look before, looks 1 to 3 days apart, 12 a
 -- day; so from SPOIL_AT on they go. Not while the other meals are fewer than one a head: they are eaten first.
+-- (0.119) A sound one is set in a food pile with a free tile (ai-meal-stacks set_down), in a hungry fort too; only what finds none goes.
+local function set_down(it, taken, dry)
+    local ok, done = pcall(function() return reqscript('ai-meal-stacks').set_down(it, taken, dry) end)
+    return ok and done == true
+end
+local function booked()
+    local ok, t = pcall(function() return reqscript('ai-meal-stacks').booked() end)
+    return ok and t or {}
+end
 SPOIL_AT = 160
 function spoiling(ctx)
     local rows, sound = {}, 0
@@ -419,8 +428,11 @@ function spoiling(ctx)
         end)
     end
     if sound >= #U.citizens(false, true) then return rows end
-    local out = {}
-    for _, r in ipairs(rows) do if r.rotten then table.insert(out, r) end end
+    local out, taken = {}, #rows > 0 and booked()
+    for _, r in ipairs(rows) do
+        r.keep = not r.rotten                                    -- (never taken away here)
+        if r.rotten or set_down(r.it, taken, true) then table.insert(out, r) end
+    end
     return out
 end
 
@@ -487,7 +499,7 @@ end
 
 -- bodies_clear{max, days, indoor_days, haul, own, dry_run}: see the head. own (0.118): the burials of our own dead indoors first. haul = false: nobody is sent for one now (an alert).
 -- pets (0.118f): free tombs opened to the fort's dead pets that lie indoors, counted in res.pet_tombs.
--- spoil (0.118e): the meals of `spoiling` go too, counted in res.spoiled.
+-- spoil (0.118e): the meals of `spoiling` go too, counted in res.set_down (0.119: into a pile) and res.spoiled (away).
 function clear(a)
     local st, now = state(), U.now_tick(0)
     if st.off then return {ok = false, rejected = true, error = 'the bodies rule is switched off (bodies_mode)'} end
@@ -549,11 +561,15 @@ function clear(a)
     end
     if a.spoil == true then
         local oks, spoil = pcall(spoiling, ctx)
-        res.spoiled = 0
+        res.spoiled, res.set_down = 0, 0
+        local taken = oks and #spoil > 0 and booked()
         for _, r in ipairs(oks and spoil or {}) do
-            local okr, gone = true, true
-            if not try then okr, gone = pcall(dfhack.items.remove, r.it) end
-            if okr and gone ~= false then res.spoiled = res.spoiled + 1 else res.failed = (res.failed or 0) + 1 end
+            if not r.rotten and set_down(r.it, taken, try) then res.set_down = res.set_down + 1
+            elseif not r.keep then
+                local okr, gone = true, true
+                if not try then okr, gone = pcall(dfhack.items.remove, r.it) end
+                if okr and gone ~= false then res.spoiled = res.spoiled + 1 else res.failed = (res.failed or 0) + 1 end
+            end
         end
     end
     local okw, w = pcall(function() return reqscript('ai-feat-donow').want('bodies', push, {whole = true, dry = try or nil}) end)
@@ -564,7 +580,7 @@ function clear(a)
         U.site_put(KEY, st)
         FROM = p.next or 0
     end
-    if res.unmarked + res.marked + res.first + (res.waiting or 0) + res.rotted + (res.spoiled or 0) + (res.pet_tombs or 0) == 0 and not try then
+    if res.unmarked + res.marked + res.first + (res.waiting or 0) + res.rotted + (res.spoiled or 0) + (res.set_down or 0) + (res.pet_tombs or 0) == 0 and not try then
         res.ok, res.rejected, res.error = false, true, 'nothing marked, unmarked, pushed or crumbled now'
     end
     return res

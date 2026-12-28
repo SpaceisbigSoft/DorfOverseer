@@ -7,7 +7,9 @@
 --            {{id, n, days (since first seen), was, now, ago (days since the last look), tick}}; nil: none
 --       was.here   days it had lain there, was.prior: the place before that (nil: it was first seen there)
 --       was, now   {place, x, y, z, rot (DF's rot counter), flags = 'in_job ...', n}; now = nil: the game has no such item any more
--- Reads only. Kept in memory: a reload begins anew (nothing is told of what went meanwhile).
+-- look() reads only. Kept in memory: a reload begins anew (nothing is told of what went meanwhile).
+--   set_down(it, booked, dry)   (0.119) the stack out of its workshop onto the nearest free tile of a food pile; true when it lies there
+--            (dry: when it could). Called by ai-bodies for a stack about to rot that DF gives no haul job; booked: from booked()
 --@ module = true
 
 MIN, STACKS_MAX, TOLD, DAY = 10, 150, 3, 1200
@@ -91,4 +93,53 @@ function look()
     for i = #keep, 9, -1 do keep[i] = nil end
     GONE = keep
     return #keep > 0 and keep or nil
+end
+
+-- == Set down in a pile (0.119) ==
+-- Night of 28 Dec: 36 season reports of three forts with 2 to 56 stacks in the workshops read not one haul job for a stack that had lain two
+-- days, with 10 and more free tiles in the food piles in 32 of them (War-hold, spring 251: the kitchen's own pile, two steps off, 0 of 9
+-- used). Why DF makes none is not known; the kitchens emptied where hands were idle (a guess: it makes them for free haulers). A job
+-- first in line (ai-carry) is no cure for a job that is not there, and hauls ordered by the bridge seldom came (ai-defence-audit).
+-- So the War-hold's 346 meals were taken away by 0.118e at the edge of rotting. Such a stack is now set in the pile instead.
+function booked()
+    local out, link = {}, df.global.world.jobs.list.next
+    while link do
+        local j = link.item
+        if j and try(function() return U.STORE_JOBS[df.job_type[j.job_type]] end) then out[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] = true end
+        link = link.next
+    end
+    return out
+end
+
+local function takes_meals(sp)
+    local v = sp.settings.food.prepared_meals
+    local name = tostring(sp.name or '')
+    return sp.settings.flags.food == true and (v == true or type(v) == 'number' and v ~= 0) and try(function() return sp.stockpile_flag.use_links_only end) ~= true
+        and not name:find('^AI refuge') and not name:find('^AI cell ')
+end
+
+function set_down(it, taken, dry)
+    local x, y, z = dfhack.items.getPosition(it)
+    local g = x and try(dfhack.maps.getWalkableGroup, xyz2pos(x, y, z)) or 0
+    if g == 0 then return false end
+    local best, far
+    for _, sp in ipairs(df.global.world.buildings.other.STOCKPILE) do
+        if try(takes_meals, sp) then
+            for ty = sp.y1, sp.y2 do for tx = sp.x1, sp.x2 do
+                local d = math.max(math.abs(tx - x), math.abs(ty - y)) + 5 * math.abs(sp.z - z)
+                if not far or d < far then
+                    local des, occ = dfhack.maps.getTileFlags(tx, ty, sp.z)
+                    if des and des.pile and not des.outside and occ and not occ.item and not taken[tx .. ',' .. ty .. ',' .. sp.z]
+                            and try(dfhack.maps.getWalkableGroup, xyz2pos(tx, ty, sp.z)) == g then
+                        best, far = xyz2pos(tx, ty, sp.z), d
+                    end
+                end
+            end end
+        end
+    end
+    if not best then return false end
+    if dry then return true end
+    if dfhack.items.moveToGround(it, best) ~= true then return false end
+    taken[best.x .. ',' .. best.y .. ',' .. best.z] = true
+    return true
 end
