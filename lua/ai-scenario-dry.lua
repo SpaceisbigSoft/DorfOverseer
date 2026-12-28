@@ -8,11 +8,12 @@
 --     breaks buildings, a titan of this world first, NEAR_MIN to NEAR_MAX tiles from a gate on open ground outside. For `fed` ticks
 --     the stores stay as they are: nobody may go out. Then all food and drink of the fort is deleted, and what is made or brought in
 --     afterwards too, until a squad is out. (Food and drink both: a fort with a well is dry by its food alone.)
+--     keep = true (the scene gate_beast): the stores are never touched, phase 'kept'; the orders count from the start.
 --     From there on everything is the fort's own: the alarm, the orders, the levers.
--- The record: {phase = 'fed' | 'emptying' | 'dry', placed_at, none_at (no food or no drink left that the AI counts), dry_at (nothing at all), removed, fed_sent, fed_out, in_at (on the fort's own floor before
+-- The record: {phase = 'kept' | 'fed' | 'emptying' | 'dry', placed_at, none_at (no food or no drink left that the AI counts), dry_at (nothing at all), removed, fed_sent, fed_out, in_at (on the fort's own floor before
 --   anybody was sent), alarm, gates, sent_at, sent_alarm, opened_at, out_at, out (soldiers, the most at a time), squads (with an
 --   order on it, the most at a time), ready (squads with READY fit men or more as the first was sent), stayed (their ids never sent),
---   near (tiles from a soldier outside, the least), dead_at}
+--   near (tiles from a soldier outside, the least), dead_at, caged_at, gone_at (off the map)}
 --@ module = true
 
 NEAR_MIN, NEAR_MAX, BESIDE = 15, 25, 8
@@ -60,11 +61,12 @@ end
 function GAME.standable(p) return reqscript('ai-spawn').standable(p.x, p.y, p.z, true) end
 function GAME.edge(p) return reqscript('ai-last-seen').edge_distance(p.x, p.y) or 0 end
 function GAME.alone(T, place) return reqscript('ai-scenario-prey').alone(T, place) end
--- the beast's tile while it is alive and loose; else nil and 'dead' or 'gone'
+-- the beast's tile while it is alive and loose; else nil and 'dead', 'caged' or 'gone'
 function GAME.beast(id)
     local u = df.unit.find(id)
     if u and dfhack.units.isDead(u) then return nil, 'dead' end
-    if not u or not dfhack.units.isActive(u) or u.flags1.caged or u.flags1.chained then return nil, 'gone' end
+    if u and dfhack.units.isActive(u) and (u.flags1.caged or u.flags1.chained) then return nil, 'caged' end
+    if not u or not dfhack.units.isActive(u) then return nil, 'gone' end
     return {x = u.pos.x, y = u.pos.y, z = u.pos.z}
 end
 -- our soldiers: {squad, x, y, z, fit}
@@ -174,7 +176,7 @@ function look(run, s)
     local t, T = GAME.now(), run.T
     s.alarm, s.gates = T.alarm_on(), surface(T)
     local at, gone = GAME.beast(run.id)
-    if gone == 'dead' then s.dead_at = s.dead_at or t end
+    if gone then s[gone .. '_at'] = s[gone .. '_at'] or t end
     local sq, men, n, out, by = GAME.ordered(run.id), GAME.soldiers(), 0, 0, {}
     for id in pairs(sq) do n, run.sent[id] = n + 1, true end
     for _, m in ipairs(men) do
@@ -189,7 +191,7 @@ function look(run, s)
         if out > 0 and not s.fed_out then s.fed_out = t end
         if t - s.placed_at >= run.fed and not s.fed_sent then s.phase = 'emptying' end
     end
-    if s.phase ~= 'fed' and not s.out_at then empty(s, t) end      -- (one crop brought in before they are out would call them back)
+    if s.phase ~= 'fed' and s.phase ~= 'kept' and not s.out_at then empty(s, t) end      -- (one crop brought in before they are out would call them back)
     if at and not s.sent_at and not s.in_at and T.outside(at) == false then
         local ig = T.interior_group()
         if ig and ig > 0 and T.group(at) == ig then s.in_at = t end
@@ -239,7 +241,7 @@ function stage(a, dry, T)
         local r = T.put_beast(kind, p, {near = 'gate'})
         if not r.ok then return r end
         r.what = 'dry_gate'
-        local run = GAME.begin({phase = 'fed', placed_at = GAME.now(), removed = 0, food = food, drink = drink}, look, T)
+        local run = GAME.begin({phase = a.keep == true and 'kept' or 'fed', placed_at = GAME.now(), removed = 0, food = food, drink = drink}, look, T)
         run.id, run.fed, run.sent, run.ready = r.units[1], fed, {}, {}
         return r
     end)

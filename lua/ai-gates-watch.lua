@@ -571,6 +571,7 @@ function lure_holds()
     local ok, r = pcall(function() return reqscript('ai-lure').held_ids() end)
     r = ok and type(r) == 'table' and r or {}
     pcall(function() for id in pairs(reqscript('ai-siege-way').held_ids()) do r[id] = true end end)      -- (0.114) a siege's one open way
+    pcall(function() for id in pairs(reqscript('ai-lure-gate').held_ids()) do r[id] = true end end)      -- (0.119) the gate open to a beast over its traps
     return r
 end
 

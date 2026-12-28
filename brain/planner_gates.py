@@ -131,7 +131,9 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
         proposals.append(Proposal("gates", {"type": "open_gates"}, _reach_lift(s, memory, cfg, traits), 0))
     elif ent.get("armed") and sortie and rules_["gate_lever"]:
         from planner_lastout import mine as lastout            # (0.119) nobody walks to a lever out of the shelter: Lua pulls it
-        proposals.append(Proposal("gates", dict({"type": "open_gates"}, **({"at_once": True} if lastout(memory, sortie) else {})),
+        from planner_beast_gate import mine as beast_gate
+        at_once = lastout(memory, sortie) or beast_gate(memory, sortie)
+        proposals.append(Proposal("gates", dict({"type": "open_gates"}, **({"at_once": True} if at_once else {})),
                                   f"the squads sortie against {len(sortie)} enemy/enemies outside the gates, the "
                                   "civilians in the shelter: open the gates (a gatehouse's drawbridge lowered) to "
                                   "let them out; shut again once they are back", 0))

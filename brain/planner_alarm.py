@@ -186,7 +186,8 @@ def _held_rules(s: dict, memory, cfg: dict, proposals: list) -> None:
     from planner_siegecraft import alarm_up          # (0.112)
     from planner_lastout import alarm_why           # (0.119)
     from planner_alarm_walled import raise_for_squads
-    up = alarm_why(s, memory, cfg) or raise_for_squads(s, memory, cfg) or held_off.sortie_raise(s, memory, cfg) or held_off.out_raise(s, memory, cfg) or alarm_up(s, memory, cfg)
+    from planner_beast_gate import alarm_why as beast_why
+    up = alarm_why(s, memory, cfg) or beast_why(s, memory, cfg) or raise_for_squads(s, memory, cfg) or held_off.sortie_raise(s, memory, cfg) or held_off.out_raise(s, memory, cfg) or alarm_up(s, memory, cfg)
     if down or up:
         proposals.append(Proposal("threat_alert", dict(OFF if down else ON), down or up, 0))
 

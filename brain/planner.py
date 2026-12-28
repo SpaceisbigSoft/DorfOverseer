@@ -1142,6 +1142,10 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         kept = _guard(lastout_rule, s, memory, cfg, proposals, notes)
         if kept is not None:
             proposals = kept
+        from planner_beast_gate import rule as beast_gate_rule   # (0.119) one the squads can beat: out at it
+        kept = _guard(beast_gate_rule, s, memory, cfg, proposals, notes)
+        if kept is not None:
+            proposals = kept
         kept = _guard(_squad_matchup_filter, s, memory, cfg, proposals, notes)
         if kept is not None:
             proposals = kept

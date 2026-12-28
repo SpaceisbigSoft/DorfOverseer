@@ -132,6 +132,8 @@ def zone_reasons(s: dict, memory, cfg: dict, rows: list) -> list:
     threats = [t for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)]
     great_layers = {t.get("layer") for t in threats if t.get("great_danger") and t.get("layer")}
     sg = _siege_gate(s, rows)
+    from planner_beast_gate import wants_traps          # (0.119)
+    beast = wants_traps(memory)
     out = []
     for e in rows:
         rec = entrance_records(memory, e)
@@ -139,6 +141,9 @@ def zone_reasons(s: dict, memory, cfg: dict, rows: list) -> list:
         if sg is not None and sg["id"] == e["id"]:
             why.append("a siege is coming toward it")
             danger += 100
+        if beast and e.get("kind") != "cavern":
+            why.append(beast)
+            danger += 90
         if e.get("kind") == "cavern" and lean >= _c(cfg, "killzone_slider"):
             # (below the slider a beast's cavern is sealed, not trapped: planner_threats)
             layer = _layer_of(s, e)

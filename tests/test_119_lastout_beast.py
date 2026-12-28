@@ -26,6 +26,7 @@ import planner_matchup as PM  # noqa: E402
 from planner_core_fort import ALL_FOOD  # noqa: E402
 
 SC, CFG, DAY = W.SC, W.CFG, W.DAY
+CFG["beastgate_on"] = False      # (a troll they can beat is gone out at at once: planner_beast_gate, tests/test_119_ebeast_gate.py)
 FULL = {"drink": 400, "food": 400}
 DRY = {"drink": 0, "food": 400}
 

@@ -37,7 +37,10 @@ def _():
     assert f.judge() is None, f.judge()
     f.w.bld.gate_flags.raised = False
     f.out()
-    f.w.run(800)
+    for _day in range(3):
+        f.w.run(N.DAY)
+        assert f.judge() is None
+    f.w.run(50)
     assert f.judge()[0] == "pass", f.judge()
 
 

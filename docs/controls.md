@@ -534,7 +534,7 @@ Six ready-made fort characters, in opposite pairs, each with the Rules choices t
 | Preset | Character | Rules it brings |
 | --- | --- | --- |
 | War-hold | Militarism (124: about 52 soldiers in 100 citizens; 150 before 0.109.1) and Fortification at Extreme, Caution, Engineering, Justice harsh, closed to outsiders, plain and cramped | squads attack all, raise, fill and train; close gates, wall entrances; no garden; invaders' gear kept |
-| Monastery | Piety at Extreme, Welfare, Grandeur, open to guests; few soldiers, lenient, generous | squads never attack (but after a week shut in by the same enemy, at 1.25x or better; set by hand on the Rules tab, never); no barracks, archery or jail |
+| Monastery | Piety at Extreme, Welfare, Grandeur, open to guests; few soldiers, lenient, generous | squads never attack (but after a week shut in by the same enemy, or soon at a great beast or door-breaker, at 1.25x or better; set by hand on the Rules tab, never); no barracks, archery or jail |
 | Merchant city | Trade at Extreme, Greed, Outsiders (welcoming), Craft, Growth, Surface; a paid guard (Militarism 25, 0.114) | visitors in; petition halls built |
 | Hermit hold | Outsiders at Extreme closed, no trade, small, careful, underground, nobles ignored | no visitors; petition halls left to you; entrances walled |
 | Deep mine | Mining and Depth at Extreme, all underground, Engineering, Industry, bold; armed for the caverns (Militarism 45, 0.114) | water works; no garden |
