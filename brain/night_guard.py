@@ -35,6 +35,7 @@ CONFIG = {
     "long_awake_on": True,       # (0.118) brain/long_run.py: the PC kept awake while a keeper lives ...
     "long_still_on": True,       # ... a game whose date stands for an hour saved, closed and opened again
     "long_one_game_on": True,    # ... one keeper a game over the whole PC
+    "long_restart_on": True,     # (0.118f) Windows restarting (its updates) is no owner's stop: with the watchdog installed the fort goes on after it
     "crash_drill_on": True,      # 2.11: a "drill" job may kill what it started itself, on a copy
 }
 TRIES_MAX = 3                    # starts in a row without a load; loads of one save without a fort that stands
@@ -203,6 +204,7 @@ def kill(pid: int, tree: bool = False) -> bool:
 # --- the keeper's life ------------------------------------------------------------------
 
 _BEAT = {"at": float("-inf")}
+_WANTED: dict = {}               # the marker as begin() wrote it, while this keeper is wanted
 
 
 def begin(argv, log) -> None:
@@ -214,8 +216,10 @@ def begin(argv, log) -> None:
             return
         end_orphan(log)
         (logs() / GAVE_UP).unlink(missing_ok=True)
-        _write("keeper-wanted.json", {"logs": str(logs().resolve()), "pid": os.getpid(), "born": born(os.getpid()), "argv": list(argv),
-                                      "since": datetime.now().isoformat(timespec="seconds")})
+        _WANTED.clear()
+        _WANTED.update({"logs": str(logs().resolve()), "pid": os.getpid(), "born": born(os.getpid()), "argv": list(argv),
+                        "since": datetime.now().isoformat(timespec="seconds")})
+        _write("keeper-wanted.json", _WANTED)
         _BEAT["at"] = time.time()
     except Exception as e:  # noqa: BLE001
         log(f"Night guard: not begun ({type(e).__name__}: {str(e)[:120]})")
@@ -223,6 +227,7 @@ def begin(argv, log) -> None:
 
 def end() -> None:
     """Stopped in order: nobody is to start it again. Never raises."""
+    _WANTED.clear()
     try:
         (logs() / "keeper-wanted.json").unlink(missing_ok=True)
     except OSError:
@@ -239,6 +244,12 @@ def beat(now: float | None = None) -> None:
         return end()
     try:
         os.utime(logs() / "keeper-wanted.json", None)
+    except FileNotFoundError:                     # (0.118f) one failed write at the start, and no watchdog for three days
+        try:
+            if _WANTED:
+                _write("keeper-wanted.json", _WANTED)
+        except Exception:  # noqa: BLE001
+            pass
     except OSError:
         pass
 
@@ -309,7 +320,7 @@ class Tries:
         if state == "world" and site not in (None, ""):
             self.up_since = now if self.up_since is None else self.up_since
             up = now - self.up_since
-            if (self.starts or self.total) and up >= GOOD_S:
+            if (self.starts or self.total or self.said) and up >= GOOD_S:      # (0.118f: said without a try: no save was left)
                 # (given up, and up again: somebody has seen to it)
                 self.total = 0 if self.said or up >= LONG_GOOD_S else self.total
                 self.starts, self.loads, self.said = 0, {}, False
@@ -381,7 +392,7 @@ class Space:
 
     def look(self, now: float) -> int:
         """0 enough, 1 low, 2 nearly full (the worst disk)."""
-        if now - self.at < SPACE_EVERY_S:
+        if 0 <= now - self.at < SPACE_EVERY_S:          # (0.118f: a clock set back stopped the looking)
             return max(self.level.values(), default=0)
         self.at = now
         for p in self._places():
@@ -407,7 +418,7 @@ def chore(log, now: float | None = None) -> None:
         beat(now)
         if not _SPACE:
             _SPACE.append(Space(log))
-        if now - _SPACE[0].at >= SPACE_EVERY_S and on("night_guard_on"):
+        if not 0 <= now - _SPACE[0].at < SPACE_EVERY_S and on("night_guard_on"):
             _SPACE[0].look(now)
     except Exception:  # noqa: BLE001
         pass

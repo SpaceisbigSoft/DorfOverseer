@@ -355,3 +355,18 @@ def pace_loaded(d) -> None:
     if (_PACE["last"] is None and isinstance(last, (list, tuple)) and len(last) == 3
             and is_num(last[0]) and is_num(last[1])):
         _PACE["last"] = (last[0], last[1], last[2] is True)
+
+
+def rotate(path: Path, names: list[Path]) -> bool:
+    """(0.118f) `path` becomes names[0], that one names[1] ... the last one dropped; True when `path` was moved. Only the ones before
+    the first free name are shifted, from the far end: on Windows a file that someone reads can't be renamed, and a try
+    that fails halfway is made again at the next line, forty of which had dropped all forty old journals. Now a try leaves
+    a free name behind, and the next one goes on from it."""
+    try:
+        free = next((i for i, n in enumerate(names) if not n.exists()), len(names) - 1)
+        for i in range(free, 0, -1):
+            names[i - 1].replace(names[i])
+        path.replace(names[0])
+        return True
+    except OSError:
+        return False

@@ -200,6 +200,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `brain/features/f_zoo.py` | (0.110) A training ground, and beasts on show |
 | (0.110.0) `brain/fort_people.py` | (0.110, 1.13) The fort's people, those out on a mission too |
 | (0.110.0) `brain/night_drill.py` | (0.110, 2.11) Crash drills: in a long run on a copy (brain/night_long.py), five things go wrong on purpose, one after another, and each time the fort must be back in play within ten minutes with nobody's hand on it |
+| (0.118) `brain/scenario_tail.py`; `tests/test_118f_long_bench.py`, `test_118f_long_keeper.py` | a bench run's growing logs read on from the last look, over a renaming to `.old` (cycles, errors); the bench and the keeper over hours, years and 72 hours |
 | (0.118) `brain/long_run.py`; `tests/test_118c_long_run.py` | what only a run of days meets, the keeper's own: the PC kept awake (`long_awake_on`), a game whose date stands for an hour saved, closed and opened again (`long_still_on`), one keeper a game over the whole PC (`long_one_game_on`) |
 | (0.110.0) `brain/night_guard.py` | (0.110, 1.5) Never a lost night: what the keeper itself keeps an eye on |
 | (0.110.0) `brain/night_long.py` | (0.110, 1.3) One long run of the night queue |

@@ -163,8 +163,10 @@ out: `& ".\Install watchdog.bat" -Remove` in that folder. How long a fort is awa
 (Calculated from the keeper's own waits and a fort's measured 2 minutes from start to first cycle.)
 
 **For a run of days**, three things of Windows' own:
-- **Windows Update:** Settings, Windows Update, Pause updates, for longer than the run. A restart by Windows counts as an orderly
-  end: every keeper stops, and nothing starts again by itself.
+- **Windows Update:** Settings, Windows Update, Pause updates, for longer than the run. If Windows restarts all the
+  same: with the watchdog installed the forts that were running go on, once you are signed in again within two hours; without it
+  nothing starts by itself. That holds for a restart of your own too: stop the keepers first (S in their window, or close it) if
+  they are not to come back. Off: `"long_restart_on": false` in `config.json`.
 - **Sleep:** while a keeper runs it keeps the PC awake (the screen may go dark). Closing a laptop's lid, or the power button, still sends it to sleep.
 - **A power cut or a blue screen:** the watchdog goes on only once Windows is signed in again, and only within two hours. With a password asked
   at the start, the fort waits for you.

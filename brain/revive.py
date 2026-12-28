@@ -81,7 +81,8 @@ def write_last_fort(df_path: str | None, save_dir: str | None, fort: str | None,
     if run:
         data["run"] = run
     try:
-        if LAST_FORT.exists() and json.loads(LAST_FORT.read_text(encoding="utf-8")) == data:
+        # (0.118f) load_json, with {} for a torn file: read here it raised, and the torn one was never written over
+        if LAST_FORT.exists() and load_json(LAST_FORT, {}) == data:
             # (0.105.0) touched, not rewritten: the keeper's pin (brain/pin.py)
             # takes the fort the overseer named since the keeper started
             os.utime(LAST_FORT, None)
@@ -216,6 +217,8 @@ def restore_from_backup(log=None) -> str | None:
     root = save_root(p["df_path"], p["save_dir"]) or Path(p["df_path"]) / "save"
     import save_check
     for c in copies:
+        if _COPY_FAILS.get(str(c), 0) >= COPY_TRIES:
+            continue                             # (0.118f) an older one
         name = f"{RESTORE_PREFIX} {c.name}"
         why = save_check.damage(c)
         if why:
@@ -234,15 +237,25 @@ def restore_from_backup(log=None) -> str | None:
         # full disk was skipped as "restored before" and offered as a save
         tmp = root.parent / OLD_FOLDER / f"{name}.partial"
         try:
+            import night_guard
             tmp.parent.mkdir(parents=True, exist_ok=True)
             if tmp.exists():
+                shutil.rmtree(tmp, ignore_errors=True)       # (0.118f: this function's own half copy; each try left one more)
+            if tmp.exists():
                 _move_aside(tmp, tmp.parent, log)
+            size, free = sum(f.stat().st_size for f in c.rglob("*") if f.is_file()) / 1e9, night_guard.free_gb(tmp.parent)
+            if free is not None and free - size < night_guard.BAD_GB:
+                raise OSError(f"{free:.1f} GB free, the copy takes {size:.1f}")
             shutil.copytree(c, tmp)
             tmp.rename(dest)
         except OSError as e:
+            # (0.118f) three tries of a copy, not one a minute for days
+            n = _COPY_FAILS[str(c)] = _COPY_FAILS.get(str(c), 0) + 1
+            shutil.rmtree(tmp, ignore_errors=True)
             if log:
-                log(f"Revive: couldn't copy the backup {c} into the game's saves ({e}).")
-            return None
+                log(f"Revive: couldn't copy the backup {c} into the game's saves ({e})"
+                    + (f"; {n} times: not tried again." if n >= COPY_TRIES else "."))
+            raise CopyFailed(str(e)) from e
         if log:
             log(f"Revive: every save of the pinned fort failed to load; the backup copy {c.name} is now the "
                 f"save '{name}'.")
@@ -252,6 +265,12 @@ def restore_from_backup(log=None) -> str | None:
 
 
 _COPY_SAID: set = set()
+COPY_TRIES = 3
+_COPY_FAILS: dict[str, int] = {}
+
+
+class CopyFailed(OSError):
+    """(0.118f) A copy that could not be made this time: tried again at the next look, and no word yet that nothing is left."""
 
 
 def _move_aside(folder: Path, into: Path, log=None) -> bool:
@@ -306,8 +325,13 @@ def save_written_within(seconds: float, clock=time.time) -> bool:
     """(0.104.138) True when the fort's save or an autosave folder (or a file
     in one) was written in the last `seconds`: DF is saving, not hung."""
     try:
-        d = json.loads(LAST_FORT.read_text(encoding="utf-8"))
-        root = save_root(d["df_path"], d["save_dir"]) or Path(d["df_path"]) / "save"
+        try:
+            d = json.loads(LAST_FORT.read_text(encoding="utf-8"))
+            root = save_root(d["df_path"], d["save_dir"]) or Path(d["df_path"]) / "save"
+        except (OSError, ValueError, KeyError, TypeError):
+            import pin                           # (0.118f) a torn last-fort.json read as "no save under way", and the game was closed in it
+            d = pin.current() or last_fort()
+            root = save_root(d["df_path"], d["save_dir"]) or Path(d["df_path"]) / "save"
         folders = [root / d["save_dir"]] + sorted(root.glob("autosave*"))
     except (OSError, ValueError, KeyError, TypeError):
         return False
@@ -317,7 +341,7 @@ def save_written_within(seconds: float, clock=time.time) -> bool:
             if not f.is_dir():
                 continue
             newest = max([f.stat().st_mtime] + [c.stat().st_mtime for c in f.iterdir()])
-            if now - newest < seconds:
+            if -60 <= now - newest < seconds:        # (0.118f: a clock set back made every save "just written" for hours)
                 return True
         except OSError:
             continue
@@ -512,6 +536,20 @@ def kill_command(port: int | None = None, run=None, exe: str | None = None) -> l
     return ["cmd", "/c", "echo", f"{why}: left alone (never closed by name)"]
 
 
+def _gone(pid: int, wait_s: float = 15) -> bool:
+    """(0.118f) The process ended has left (it takes a moment); can't tell: taken as gone."""
+    import night_guard
+    end = time.monotonic() + wait_s
+    try:
+        while night_guard.pid_alive(pid):
+            if time.monotonic() > end:
+                return False
+            time.sleep(0.2)
+    except Exception:  # noqa: BLE001
+        pass
+    return True
+
+
 def _absolute(p: str) -> bool:
     return bool(re.match(r"^([A-Za-z]:[\\/]|[\\/])", p or ""))
 
@@ -584,6 +622,7 @@ class Reviver:
         self.said: dict[str, float] = {}          # a lasting trouble's line: when last said
         self.stalls: dict[str, int] = {}          # title-screen stalls in a row, per folder (not failed loads)
         self.wrong_load: str | None = None        # a load of ours that brought up another fort
+        self.half_load: tuple | None = None       # (0.118f) a load of ours that brought up a world and no fort: (folder, since)
         self.close_game = self._close_game
         # (r1g9) the session ending (Windows shutting down or logging off, the
         # console's close signal) and any Dwarf Fortress left on the PC
@@ -731,6 +770,12 @@ class Reviver:
                 self._say_hourly("not_closed", now, f"Revive: {why}, but {cmd[-1]}.")
                 return False
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+            if getattr(r, "returncode", 0) or not _gone(int(cmd[-1])):
+                # (0.118f) refused, or still there: until now it counted as closed, and a wrong fort stayed loaded for good
+                self.last_kill = now - HUNG_KILL_EVERY_S + REFUSED_AGAIN_S
+                self._say_hourly("not_closed", now, f"Revive: {why}, but Windows did not end it "
+                                 f"({(r.stderr or r.stdout or '').strip()[:120]}): tried again in {REFUSED_AGAIN_S // 60} minutes.")
+                return False
             self.log(f"Revive: {why}: closed it ({(r.stdout or r.stderr).strip()[:120]}); it's started again "
                      "once it's gone.")
             return True
@@ -866,6 +911,7 @@ class Reviver:
                 # loading): not a success; the timeout still counts
                 if now - since >= LOAD_TIMEOUT_S:
                     self._load_failed(f"no fort {LOAD_TIMEOUT_S // 60} minutes after")
+                    self.half_load = (folder, since)
                 return
             if p and site not in (None, "") and str(site) != str(p.get("site")):
                 self.log(f"Revive: '{folder}' loaded another site ({site}, not the pinned {p.get('site')}): "
@@ -1015,7 +1061,10 @@ class Reviver:
             self.seen_up = True
         self._watch_load(state, now)
         own = state == "world" and self._own_fort()       # (0.110 r3) another fort is no fort that came back
+        if state in ("down", "title") or getattr(self, "site", None) not in (None, ""):
+            self.half_load = None
         if own:
+            self.none_said = False                       # (0.118f: said again the next time)
             self.world_since = self.world_since if self.world_since is not None else now
         elif state in ("down", "title") or state == "world" and getattr(self, "site", None) not in (None, ""):
             self.world_since = None
@@ -1114,7 +1163,11 @@ class Reviver:
                 self._say_damaged(skipped, folders[0] if folders else None)
                 if not folders:
                     # (0.105.0) every save failed: the newest copy in backups/
-                    restored = self.restore(self.log) if self.restore else None
+                    try:
+                        restored = self.restore(self.log) if self.restore else None
+                    except CopyFailed:
+                        self.title_since = now       # (the next try a full wait from now)
+                        return
                     if not restored:
                         if never_ran() and not skipped and not failed:
                             # (0.111) nothing went wrong: it was only never told which fort is its own
@@ -1178,10 +1231,15 @@ class Reviver:
                                              "this copy's own): they are not loaded. Move that folder's saves "
                                              "aside so the newest autosave can load.")
                 except DFHackError as e:
+                    self.tries.refused()          # (0.118f) a script that always fails was asked three times an hour for ever, unsaid
                     self.log(f"Revive: couldn't load '{folder}' ({str(e)[:160]}).")
         elif state == "world":
             self.down_since = self.title_since = None
             self.busy_said = False
+            if self.half_load and now - self.half_load[1] >= HUNG_S:
+                # (0.118f) neither at the title nor hung, so nothing ever ended this. (Only after a load of ours: a player who
+                # chooses where to embark has a world and no fort too)
+                self.close_game(now, f"'{self.half_load[0]}' brought up a world and no fort in {HUNG_S // 60} minutes")
             if self.wrong_load:
                 # (0.105.48, K17) a load of ours brought up another fort: the
                 # overseer refuses it and keeps its heartbeat, so nothing else
@@ -1205,13 +1263,15 @@ class Reviver:
         if state == "unknown":
             # (0.105.48, K17) only a dfhack-run that timed out (NoAnswer) comes here
             self.unknown_since = self.unknown_since or now
-            if (self.seen_up and now - self.unknown_since >= HUNG_S and now - self.last_kill >= HUNG_KILL_EVERY_S
+            # (0.118f) also a game this keeper never heard: it hung while it started, or before the keeper was started anew (every
+            # three hours a fresh one). close_game ends only this folder's own game
+            if (now - self.unknown_since >= HUNG_S and now - self.last_kill >= HUNG_KILL_EVERY_S
                     and os.name == "nt" and save_written_within(SAVE_QUIET_S)):
                 if not getattr(self, "save_said", False):
                     self.log("Revive: Dwarf Fortress hasn't answered for a long while, but it is still writing its "
                              "save: left to finish.")
                     self.save_said = True
-            elif self.seen_up and now - self.unknown_since >= HUNG_S:
+            elif now - self.unknown_since >= HUNG_S:
                 gone = int(now - self.unknown_since)
                 self.close_game(now, f"Dwarf Fortress hasn't answered for {gone} s (hung)", safe_mid_save=True)
         else:

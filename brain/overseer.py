@@ -376,6 +376,8 @@ def save(key: str, memory: Memory, bank: TokenBank, bridge=None, state: dict | N
     out = memstore.save(key, memory, bank, bridge, limit=MEMORY_KINDS_PER_CALL if THROTTLE_MEMORY_SAVE else None)
     if (out or {}).get("error"):
         say(f"Memory: {out['error']}")          # (0.100) said, not raised out of the cycle's cleanup
+    if (out or {}).get("save_failed"):
+        say(f"Memory: {out['save_failed']}")
     if bridge is not None:
         # the kinds left over go one or two a cycle until all are in
         MEMORY_SAVE_LEFT[key] = (out or {}).get("save_left", 0)
