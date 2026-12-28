@@ -389,6 +389,21 @@ function assign_flasks(dry_run, limit)
     return {ok = true, assigned = n, left = #pool}
 end
 
+-- (0.118s) The nearest free quiver this place's soldier can walk to, taken out of the pool; nil for none (then the
+-- first of the list, fetched once the way opens). That was always given, wherever it lay, beside others in reach: one
+-- in a cavern stays on his place for good, and he carries no bolts.
+local function near_quiver(pool, pos)
+    local u = df.unit.find(df.historical_figure.find(pos.occupant).unit_id)
+    local x, y, z = dfhack.units.getPosition(u)
+    local best, bd
+    for i, it in ipairs(x and pool or {}) do
+        local qx, qy, qz = dfhack.items.getPosition(it)
+        local d = qx and math.abs(qx - x) + math.abs(qy - y) + 3 * math.abs(qz - z)
+        if d and (not bd or d < bd) and dfhack.maps.canWalkBetween(xyz2pos(x, y, z), xyz2pos(qx, qy, qz)) then best, bd = i, d end
+    end
+    return best and table.remove(pool, best) or nil
+end
+
 -- Give each crossbow soldier without one a free quiver: the place's quiver
 -- field and (i10) its list of items to carry (`assigned_items`, where DF's
 -- own hand-out puts it and the soldier fetches from), and DF told to look
@@ -423,7 +438,7 @@ function assign_quivers(dry_run, limit)
                     relisted = relisted + 1
                 end
             elseif here and okq and qid == -1 and #pool > 0 then
-                local it = table.remove(pool, 1)
+                local it = near_quiver(pool, pos) or table.remove(pool, 1)
                 if not dry_run then
                     -- (0.105.0 review) the field's name is read from df-structures, not
                     -- seen in 53.16: a wrong one is reported, not raised; the quiver

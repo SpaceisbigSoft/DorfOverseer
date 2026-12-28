@@ -803,6 +803,13 @@ local function weapon_on(item, how, strapped)
     return ok and id ~= nil and id ~= 'ITEM_WEAPON_PICK' and not tostring(id):find('_TRAINING', 1, true)
 end
 
+-- (0.118s) A shirt, tunic, cloak or hood is no armour (DF's armorlevel 0; unread: taken as armour, as before): every
+-- young fort of 26 and 27 Dec read "3 of 3 in body armour" with none given, so none was bought or forged first in a danger
+local function only_clothes(item)
+    local ok, level = pcall(function() return item.subtype.armorlevel end)
+    return ok and level == 0
+end
+
 local gear_report_body
 function gear_report()
     -- (0.105.33 review) the claim sets built once for the whole report
@@ -854,8 +861,8 @@ gear_report_body = function()        -- (the local declared above gear_report)
                             for _, inv in ipairs(u.inventory) do
                                 local t, how = inv.item:getType(), inv_mode_name(inv.mode)
                                 if t == df.item_type.WEAPON and weapon_on(inv.item, how, out.mode) then w = true end
-                                if t == df.item_type.ARMOR and how == 'Worn' then a = true end
-                                if t == df.item_type.HELM and how == 'Worn' then h = true end
+                                if t == df.item_type.ARMOR and how == 'Worn' and not only_clothes(inv.item) then a = true end
+                                if t == df.item_type.HELM and how == 'Worn' and not only_clothes(inv.item) then h = true end
                                 -- the rest of a kit, metal only (cloth and leather are clothes)
                                 local metal = metal_token(inv.item) ~= nil
                                 if metal and how == 'Worn' then
