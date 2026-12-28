@@ -27,6 +27,7 @@ if HERE:
     import after_games_0118 as A
     import night_fakes as NF
     import many_games as M
+    A.pack = lambda: None          # (a code zip beside the launcher is not this test's)
     import scenario_cli
     import scenario_defs
     import scenario_switches
@@ -73,7 +74,7 @@ def _():
         w.save(w.d / "DF-C", "AI Run x autosave 2", 3000)
         before, jobs = files(w.d), w.jobs()
         # (0.119) the scenes of the launcher's own zip; with none beside it, dry_gate and the brook on a block's edge are told and left out
-        assert not A.pack() and {"dry_gate", "without_lastout", "brook_edge", "restart"}.isdisjoint(jobs), sorted(jobs)
+        assert {"dry_gate", "without_lastout", "brook_edge", "restart"}.isdisjoint(jobs), sorted(jobs)
         zip_ = w.t / "code-0.118-new.zip"
         with zipfile.ZipFile(zip_, "w") as z:
             for f in (ROOT / "brain").glob("scenario_*.py"):
