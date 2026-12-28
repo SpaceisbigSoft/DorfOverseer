@@ -191,6 +191,19 @@ def _():
         assert note(out, 0)[:2] == (True, False) and note(out, 2)[:2] == (False, None)
 
 
+@after_test("(0.118y) a counter-run the bench calls void since the thing ended by itself all the same is an answer: settled, no proof for the switch; fort C's moat has time for a winter")
+def _():
+    with World() as w:
+        for name, why, good in (("without_beast_waves", "the beast died, but no squad was ever seen with an order on it: no wave was sent", False),
+                                ("without_tree_stair", "he came down without a stair that was ever finished: 3 levels up", None)):
+            out = w.t / name
+            (out / "batch" / "x-batch").mkdir(parents=True)
+            (out / "batch" / "x-batch" / "batch.json").write_text(json.dumps({"runs": [{"reasons": [why]}]}))
+            assert note(out, 2)[:2] == (True, good) and why in note(out, 2)[2]
+            assert note(out, 2, "stopped by hand")[0] is False and note(out, 1)[:2] == (True, True)
+        assert all(j.limit >= 150 for n, j in w.jobs().items() if "moat" in n)
+
+
 @after_test("a long run cut off by its own time is told and not begun again; one stopped by hand is; what is settled is left out of the next go")
 def _():
     was = A.folders, A.list_all

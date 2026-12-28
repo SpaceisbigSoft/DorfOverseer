@@ -125,6 +125,7 @@ ELSEWHERE_DAYS = 40        # (0.115) what the bench itself ordered at another pl
 PHASE_DAYS = 28            # a moon: the longest wait for its phase
 RUN_CONFIG = "scenario-config.json"
 REFUSED_DAYS = 21              # (0.117) a place looked for in vain is looked for again after 28 days (REFUSED_RETRY, lua): one refused in the last week is given up
+SEASON_DAYS, SPRING_TRIES_DAYS = 200, 14      # (0.118y) the longest wait for a season the scene can be staged in, and for what is in the way after it
 STAGE_TRIES_DAYS = 3       # a refused staging (another danger about) is tried again this long
 
 
@@ -834,6 +835,7 @@ class Play:
                 self.log(f"  without weapons or armour: {r.get('equip_error') or 'none was put on'}")
             return r, "", False
         # a danger half made is no scenario, and trying again would add to it
+        self.wait_days = r.get("wait_days")      # (0.118y) refused for the season: over by then
         self.half = as_list(r.get("units"))      # (0.111: what stands of it, for a long game to take off)
         return None, r.get("error") or r.get("refused") or "no unit was named", bool(r.get("rejected") and not r.get("unmarked"))
 
@@ -863,14 +865,26 @@ class Play:
     def stage(self, f: dict) -> tuple[dict | None, dict]:
         if not self.sc["stage"]:
             return None, f
-        op, start = self.sc["stage"][0], abs_tick(f)
+        op, start, spring = self.sc["stage"][0], abs_tick(f), None
+        most = self.sc.get("tries_days", STAGE_TRIES_DAYS)
         while True:
             r, why, again = self.place(op, self.args)
             if r is not None:
                 return r, f
-            if not again or (abs_tick(f) - start) / DAY > self.sc.get("tries_days", STAGE_TRIES_DAYS):
+            now, wait = abs_tick(f), self.wait_days
+            if again and self.checks and spring is None and isinstance(wait, (int, float)) and 0 < wait <= SEASON_DAYS:
+                # (0.118y) a run of its own waits the winter out (both moats would have been void for a save of the wrong
+                # season); what else is in the way then, a siege say, gets longer. A gauntlet goes on with its other scenes
+                spring = now + int(wait) * DAY
+                most = max(most, SPRING_TRIES_DAYS)
+                self.log(f"Not staged yet: {why}: waited for, {wait} day(s) at most")
+            if spring is not None and again and now <= spring:
+                start = now
+                self.working()
+            elif not again or (now - start) / DAY > most:
                 raise Void(f"the danger was not placed: {why}")
-            self.log(f"Not staged yet: {why}")
+            else:
+                self.log(f"Not staged yet: {why}")
             self.sleep(5)                        # (about half a game day)
             f = self.facts() or f
 
@@ -956,6 +970,7 @@ class Play:
 
     end_state = end_why = None
     half: list = []
+    wait_days = None
 
     def end_report(self) -> None:
         """The fort at the end, for the numbers. No verdict hangs on it: never raises."""
