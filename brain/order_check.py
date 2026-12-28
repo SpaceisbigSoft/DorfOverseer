@@ -459,7 +459,8 @@ def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | Non
     from planner_built import link_order
     link = link_order(p, s, cfg)
     # (0.118) made again (_order_remake_rule): the order taken off for it in this cycle claims nothing. Nine stone orders
-    # whose stone nobody could reach were cancelled to be made again in any stone, and not one was: their own claim held it
+    # whose stone nobody could reach were cancelled to be made again in any stone, and not one was: held as
+    # an order that stood still (planner_select), and with little stone by their own claim here
     gone = {q.action.get("order_id") for q in allowed if q.rule == p.rule == "order_remake"}
     if gone:
         s = dict(s, orders=[o for o in _l(s.get("orders")) if _d(o).get("id") not in gone])

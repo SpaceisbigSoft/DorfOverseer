@@ -426,6 +426,8 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                             f"held {ne} more day(s); {NO_EFFECT_WHY.get(p.rule, 'look in the game')}")
                 continue
             stalled = _stalled_days(memory, str(p.action.get("recipe")), now)
+            if p.rule == "order_remake" and any(q.rule == p.rule for q in allowed):
+                stalled = None          # (0.118) the order that stood still is taken off in this very step: this one takes its place
             if (p.action.get("type") == "work_order" and p.rule not in EMERGENCY
                     and p.rule not in ORDER_HOLD_EXEMPT and stalled is not None and stalled >= cfg["order_hold_days"]):
                 held.append(f"{p.rule}: the AI's {p.action.get('recipe')} order hasn't moved in {stalled} days; "

@@ -260,7 +260,7 @@ def _look(state: dict, e, o=None) -> None:
         if used < e["i"] or isinstance(left, int) and isinstance(total, int) and left < total:
             e["iu"] = 1
     # (0.118) its own count went down: pieces were made, whoever took them before the next report (a lever's mechanisms;
-    # steel forged at once: held 72 days as "no steel came of it")
+    # likely steel forged at once: held up to 72 days as "no steel came of it")
     left, total = _d(o).get("amount_left"), _d(o).get("amount_total")
     if PRODUCT.get(str(e.get("r")), ((), -1))[1] > 0 and isinstance(left, int) and isinstance(total, int) and left < total:
         e["up"] = 1

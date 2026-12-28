@@ -105,6 +105,7 @@ def _():
 def _():
     s = B8.b_orders(recipe="stone_table", amount_left=20, amount_total=20, usable=20)
     m, props = B8.watched(s, 30), []
+    m.order_watch["2498"].update(left=20, what="stone_table")
     PO._order_remake_rule(s, m, CFG, props)
     assert [p.action["type"] for p in props] == ["cancel_work_order", "work_order"], props
     go, held = select(props, s, m, CFG)
