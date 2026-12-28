@@ -398,7 +398,7 @@ function unstick_gate(id, step, dry_run, cavern_ok, rescue)
         return {ok = false, rejected = true, step = step, watcher = true,
                 error = 'the gate watcher holds this entrance shut (danger near): it is not pulled until the watcher opens it'}
     end
-    if step == 1 and GATES.armed and door_shut(b) then
+    if (step == 1 or (step == 2 and rescue ~= true)) and GATES.armed and door_shut(b) then
         return {ok = false, rejected = true, step = step, watcher = true,
                 error = 'the gate watcher is armed and this gate reads shut: it is not opened until the alarm is over'}
     end
@@ -464,11 +464,13 @@ function unstick_gate(id, step, dry_run, cavern_ok, rescue)
         if dry_run then
             table.insert(did, ('would pull its lever %d twice at once (shut, then open)'):format(lever))
         else
-            local n = 0
-            for _ = 1, 2 do if pull_instant(lever) then n = n + 1 end end
+            -- (0.118) shut since the brain read it open (the watcher's): one pull opens it, two left it shut
+            local n, want = 0, door_shut(b) and 1 or 2
+            for _ = 1, want do if pull_instant(lever) then n = n + 1 end end
             out.pulls = n
-            table.insert(did, ('pulled its lever %d %d time(s) at once (shut, then open)'):format(lever, n))
-            if n < 2 then out.ok = false; out.error = 'the lever would not be pulled twice' end
+            table.insert(did, ('pulled its lever %d %d time(s) at once (%s)'):format(lever, n,
+                want == 1 and 'it read shut: open' or 'shut, then open'))
+            if n < want then out.ok = false; out.error = want == 1 and 'the lever would not be pulled' or 'the lever would not be pulled twice' end
         end
         finish_step()
     else
