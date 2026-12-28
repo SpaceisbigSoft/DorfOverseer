@@ -401,7 +401,10 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
             # (0.104.138) three quarters stocked with an order still cooking: no
             # more on top (Teacheroar: 2,481 of 2,739, its kitchens kept to the best
             # cooks, fine meals ordered 6 times and cancelled as stuck 4)
-            cooking = queued(s, MEAL_RECIPES) > 0 and meals >= 0.75 * target
+            # (0.118f) or so many of the AI's meal orders open, and food on the tables: the kitchens work those off first
+            open_ = sum(1 for o in _l(s["orders"]) if isinstance(o, dict) and o.get("by_ai") and o.get("recipe") in MEAL_RECIPES)
+            cooking = (queued(s, MEAL_RECIPES) > 0 and meals >= 0.75 * target
+                       or cfg["meal_orders_open"] and open_ >= cfg["meal_orders_open"] and meals >= citizens * cfg["urgent_meals_per_dwarf"])
             if meals + pending < target and not cooking:
                 # Without readable settings, use the middle grade.
                 welfare = traits.get("welfare", 0) if "settings" not in errors else 0

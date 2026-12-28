@@ -20,6 +20,7 @@ PART = {
     "drinks_per_job": 5,     # one plant -> 5 drinks
     "blocks_per_job": 4,     # one boulder -> 4 blocks
     "meals_per_job": 10,     # (0.100) a job's 2-4 ingredient stacks make some 10-20 servings (DF wiki, Kitchen)
+    "meal_orders_open": 3,   # (0.118f) the food rule asks for no meals beside so many open meal orders, 2 meals a head there (0: off)
     "food_stack_size": 5,    # (0.100) raw food items per ingredient stack, when the bridge sends no stack count
     # Order sizes (jobs)
     "min_order": 10,
