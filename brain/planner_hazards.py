@@ -270,7 +270,9 @@ def _frost(s, cfg, e, memory, proposals, notes):
     # draws no water, though the frost reading looks past its hatch
     from planner_wells import shut_columns
     shut = shut_columns(s)
-    good = [w for w in wells if w.get("water") == "water" and (w.get("x"), w.get("y")) not in shut]
+    # (0.118y) nor one under 3/7: its bucket comes up empty
+    good = [w for w in wells if w.get("water") == "water" and (w.get("x"), w.get("y")) not in shut
+            and not (_int(w.get("depth")) and w["depth"] < 3)]
     frozen = [w for w in wells if w.get("water") == "ice"]
     open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
     if frozen and not good:

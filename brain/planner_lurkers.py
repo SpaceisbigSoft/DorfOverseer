@@ -89,7 +89,9 @@ def far(s: dict, cfg: dict) -> set:
     if not on(cfg, "thief"):
         return set()
     from planner_core import thief_rows
-    return {x["id"] for x in thief_rows(s) if not near(x, cfg, "lurkers_alarm_near")}
+    # (0.118y) one only the pulse knows yet has no civ_near: how near the nearest dwarf is
+    return {x["id"] for x in thief_rows(s) if not near(x if _int(x.get("civ_near")) else dict(x, civ_near=x.get("dwarf_near")),
+                                                       cfg, "lurkers_alarm_near")}
 
 
 def _squads(s: dict) -> list:
