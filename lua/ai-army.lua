@@ -26,11 +26,15 @@ TRADES = {
     -- (round 2) the healers by skill too: where every labour is everybody's, ai-military-draft's count of
     -- hospital hands is never short, and the only surgeon was as free to go as anyone
     {'doctor', 'DIAGNOSE', {'DIAGNOSE'}, 2, heals = true},
-    {'surgeon', 'SURGERY', {'SURGERY'}, 1, heals = true},
+    {'surgeon', 'SURGERY', {'SURGERY'}, 2, heals = true},
     {'bone doctor', 'BONE_SETTING', {'SET_BONE'}, 1, heals = true},
     {'suturer', 'SUTURING', {'SUTURE'}, 1, heals = true},
 }
 ADULTS_EACH = 15          -- so many adults for each one kept of a trade
+
+-- (0.119) A healer of so much skill counts whatever his labours: a surgeon off the road has none switched on yet.
+-- War-hold, 27 Moonstone 251: Lolor, Surgeon, was drafted 173 ticks after the migrants came, and the fort had no other
+HEALER_LEVEL = 3
 
 local function mil() return reqscript('ai-military') end
 
@@ -63,9 +67,9 @@ function trades_read()
     for _, t in ipairs(TRADES) do
         local rows, hands = {}, 0
         for _, u in ipairs(free) do
-            if does(u, t[2]) then
-                local best = 0
-                for _, sk in ipairs(t[3]) do best = math.max(best, level(u, sk)) end
+            local best = 0
+            for _, sk in ipairs(t[3]) do best = math.max(best, level(u, sk)) end
+            if does(u, t[2]) or t.heals and best >= HEALER_LEVEL then
                 hands = hands + 1
                 table.insert(rows, {id = u.id, s = best})
             end

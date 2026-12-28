@@ -462,23 +462,22 @@ def _bowyer_rule(s: dict, cfg: dict, proposals: list, why: str) -> bool:
 
 
 def _crossbow_order(s: dict, g: dict, cfg: dict, proposals: list, members: int, short: int, shop: bool,
-                    wood: int) -> bool:
+                    wood: int, why: str = "") -> bool:
     """(r2h4) Crossbows for the crossbow soldiers short of one: wooden at the
     bowyer's, else metal at the forge while bars are plenty (no bowyer's
     needed). True when ordered."""
     n = min(short, cfg.get("h4_crossbow_order_max", 5))
+    why = why or f"{members} crossbow soldiers and {g.get('ranged_armed') or 0} with a crossbow"
     if shop and wood >= n:
         proposals.append(Proposal("arms", {"type": "work_order", "recipe": "wooden_crossbow", "amount": n},
-                                  f"{members} crossbow soldiers and {g.get('ranged_armed') or 0} with a "
-                                  f"crossbow: make {n} at the bowyer's", 3, True))
+                                  f"{why}: make {n} at the bowyer's", 3, True))
         return True
     bars = _d(g.get("bars"))
     metal = next((m for m in GEAR_METALS if (bars.get(m) or 0) >= n + cfg["bolt_bars_keep"]), None)
     if metal and g.get("forges"):
         proposals.append(Proposal("arms", {"type": "work_order", "recipe": "metal_crossbow", "amount": n,
                                            "material": f"INORGANIC:{metal}"},
-                                  f"{members} crossbow soldiers and {g.get('ranged_armed') or 0} with a "
-                                  f"crossbow" + ("" if shop else " and no bowyer's workshop")
+                                  why + ("" if shop else " and no bowyer's workshop")
                                   + f": forge {n} in {metal.lower().replace('_', ' ')}", 3, True))
         return True
     return False
@@ -486,7 +485,7 @@ def _crossbow_order(s: dict, g: dict, cfg: dict, proposals: list, members: int, 
 
 def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dict, proposals: list,
                        squads_made: list | None = None, peaceful: bool = False, memory=None,
-                       traits: dict | None = None) -> None:
+                       traits: dict | None = None, more: int = 0) -> None:
     """Crossbows: with two squads or more, one (the newest the AI dresses)
     becomes a crossbow squad, in the fort's crossbow uniform with bolts for
     combat and training; then crossbows and bolts for it, wooden at the
@@ -494,19 +493,29 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
     (0.105.54) `peaceful` (Militarism below 0, bolts can be made: see
     planner_defence_floor.peaceful_ranged): every squad the AI made shoots
     (its new squads are marksdwarves), so a peaceful fort fights from behind
-    its gates; the player's own squads keep their arms."""
+    its gates; the player's own squads keep their arms.
+    (0.119) No squad changes in an alarm, nor before its crossbows lie ready
+    (planner_archers); `more`: soldiers the fort still wants."""
+    import planner_archers as AR
     manned = [q for q in squads if (q.get("members") or 0) > 0 and q.get("id") is not None and not q.get("training")]
     if not any("crossbow" in t.lower() for t in templates):
         return
     ranged = [q for q in manned if is_ranged(q)]
+    waits = None                                            # (0.119) the squad that is to shoot once its crossbows lie ready
+
+    def may(q, another=False):
+        nonlocal waits
+        why = AR.hold(s, g, cfg, memory, traits, manned, ranged, q, another)
+        if why == "stock":
+            waits = waits or q
+        return not why
     if peaceful:
         made_ = [q for q in manned if q.get("ai_uniform") and q["id"] in (squads_made or []) and not is_ranged(q)]
         # (0.105.54 merge) one melee squad always stays: crossbows alone can't
         # hold a doorway or close on an enemy inside
-        if len([q for q in manned if not is_ranged(q)]) <= 1:
-            made_ = []
-        if made_:
-            q = min(made_, key=lambda q: q["id"])
+        # (0.119: a real one, not a new squad of one unarmed dwarf)
+        q = min((q for q in made_ if AR.keeps_melee(manned, q)), key=lambda q: q["id"], default=None)
+        if q is not None and may(q, True):
             kind = "metal" if "metal" in str(q.get("ai_uniform") or "").lower() else "leather"
             proposals.append(Proposal("uniform", {"type": "set_uniform", "squad_id": q["id"], "kind": kind,
                                                   "ranged": True},
@@ -526,7 +535,7 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
     def kind_of(q):
         return "metal" if "metal" in str(q.get("ai_uniform") or "").lower() else "leather"
     if len(manned) >= cfg["ranged_from_squads"] and best is not None and not is_ranged(best) and (
-            not ranged or all(q["id"] not in [b["id"] for b in pool] for q in ranged)):
+            not ranged or all(q["id"] not in [b["id"] for b in pool] for q in ranged)) and waits is None and may(best, peaceful):
         proposals.append(Proposal("uniform", {"type": "set_uniform", "squad_id": best["id"], "kind": kind_of(best),
                                               "ranged": True},
                                   (f"{len(manned)} squads and none shoots" if not ranged else
@@ -540,14 +549,14 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
     if ranged and len(ranged) < want_n:
         # (0.109.1) a second one after a killer bird or a flock, never of the melee squads that are good at it
         q = second_squad([q for q in mine if q["id"] != first], cfg)
-        if q is not None:
+        if q is not None and may(q, True):
             note_second(memory, q)
             proposals.append(Proposal("uniform", {"type": "set_uniform", "squad_id": q["id"], "kind": kind_of(q),
                                                   "ranged": True},
                                       f"{birds_why}: make {q.get('name') or 'a newer squad'} a second crossbow squad "
                                       "(for a year after the last such bird)", 4))
             return
-    if len(ranged) > want_n and not peaceful:
+    if len(ranged) > want_n and not peaceful and not AR.alarm(s, cfg, traits):
         # one crossbow squad is enough: the others back to their melee uniform
         keep = best if best is not None and is_ranged(best) else max(ranged, key=lambda q: q["id"])
         # (0.111) one the AI dressed: never the player's own crossbows
@@ -559,6 +568,8 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
                                   f"{len(ranged)} crossbow squads: {q.get('name') or 'an older squad'} goes back "
                                   "to close combat", 4))
         return
+    if waits is not None:
+        AR.stock(s, g, cfg, proposals, memory, ranged, waits)
     # (r2h4) the Bowyer's workshop before the crossbow squad needs it
     try:
         want_why = crossbows_wanted(s, memory, cfg, traits, manned)
@@ -579,7 +590,9 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
     # the crossbows in bins as none)
     if isinstance(g.get("crossbows_total"), int) and not isinstance(g.get("crossbows_total"), bool):
         have = max(have, g["crossbows_total"])
-    short = members - have - queued(s, {"wooden_crossbow", "metal_crossbow"})
+    # (0.119) and one for each empty place the fort wants a man in: the draft goes by the crossbows there are
+    empty = AR.places(ranged, more)
+    short = members + empty - have - queued(s, {"wooden_crossbow", "metal_crossbow"})
     second = gives_back(memory, ranged) if short > 0 and len(ranged) > 1 else None
     if second is not None and short <= int(second.get("members") or 0):
         # (0.109.1) the first squad has its crossbows: its bolts before the second one's crossbows
@@ -590,7 +603,8 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
             return
     if short > 0:
         # (r2h4) wood at the bowyer's, else metal at the forge
-        if _crossbow_order(s, g, cfg, proposals, members, short, shop, wood):
+        if _crossbow_order(s, g, cfg, proposals, members, short, shop, wood,
+                           f"{members} crossbow soldiers, {empty} more wanted and {have} crossbow(s)" if empty else ""):
             return
     want = members * cfg["bolts_per_soldier"]
     # (item2) one open order at a time, sized to the gap; a stalled or held recipe gives way

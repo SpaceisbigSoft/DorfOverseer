@@ -682,6 +682,7 @@ def _():
     def pool(r):
         dp, di = r.pop("draft_pool", None), r.pop("draft_ids", None)
         assert isinstance(dp, int) and (di is None or len(di) == dp), (dp, di)
+        assert r["gear"].pop("bare_heads")["n"] >= 1                       # (0.119) tests/test_119_narchers_squads.py
         return dp
     pool(o)
     snapshot("r40_sections_military", o)                                   # merge39's, then 0.105.47's
