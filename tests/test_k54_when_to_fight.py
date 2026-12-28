@@ -208,7 +208,7 @@ def _():
     m = Memory()
     s = fort([goblin(distance_to_nearest_dwarf=20)], [])
     HF.note_holdfast_cycle(s, m, CFG)
-    s2 = fort([goblin(distance_to_nearest_dwarf=30)], [])
+    s2 = fort([goblin(x=70, distance_to_nearest_dwarf=30)], [])
     s2["date"] = dict(s2["date"], tick=s2["date"]["tick"] + 100)
     s2 = digest.normalize(s2)
     HF.note_holdfast_cycle(s2, m, CFG)
