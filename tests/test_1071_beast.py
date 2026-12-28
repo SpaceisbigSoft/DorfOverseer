@@ -355,8 +355,11 @@ CYCLOPS = {"abilities": 2, "destroyer": True, "facts": 1, "facts_v": 2, "flier":
            "attacks": {"best": "edged", "count": 7, "edge": 3, "latch": 1, "main": 2}}
 
 
-def walk(steps):
-    """The brain's cycles over steps (day, tiles from the gate or None, citizens out); per cycle the actions that went."""
+def walk(steps, cfg=None, opened=None):
+    """The brain's cycles over steps (day, tiles from the gate or None, citizens out); per cycle the actions that went.
+    opened: the day from which the gate stands open whatever the AI asks (a wall gone, a lever pulled)."""
+    from planner_guards import outdoor_danger
+    cfg = dict(planner.PLANNER_CONFIG, **(cfg or {}))
     m, w, out = Memory(), {"alert": False, "armed": False, "closed": False}, []
     for n, (day, d, outside) in enumerate(steps):
         s = copy.deepcopy(FORT)
@@ -365,7 +368,7 @@ def walk(steps):
         when["day"] = when["tick"] // 1200 % 28 + 1
         s["wall_time"] = 1_800_000_000.0 + n * 400
         near = d is not None and (d <= 32 or (not outside and d <= 60))
-        w["closed"] = w["armed"] and (w["closed"] or near)
+        w["closed"] = w["armed"] and (w["closed"] or near) and not (opened is not None and day >= opened)
         e = s["entrances"]
         e["armed"], e["citizens_outside"] = w["armed"], outside
         e["entrances"][0]["closed"] = e["entrances"][0]["equipment"][0]["shut"] = w["closed"]
@@ -375,8 +378,8 @@ def walk(steps):
             s["others_on_map"]["threats"] = [{**CYCLOPS, "pos": {"x": 108, "y": 149 + d, "z": 171}, "can_reach_dwarves": reach,
                                               "distance_to_nearest_dwarf": max(1, d - 2), "depot_distance": d}]
             s["others_on_map"]["threats_that_can_reach_dwarves"] = int(reach)
-        planner.note_cycle(s, m)
-        allowed, _held = planner.select(planner.plan(s, m)[0], s, m)
+        planner.note_cycle(s, m, cfg)
+        allowed, _held = planner.select(planner.plan(s, m, cfg)[0], s, m)
         got = [p.action for p in allowed]
         for a in got:
             if a["type"] == "civ_alert":
@@ -386,27 +389,56 @@ def walk(steps):
             elif a["type"] in ("open_gates", "open_entrance"):
                 w["armed"], w["closed"] = w["armed"] and a["type"] != "open_gates", False
         planner.record([(p, {"ok": True}) for p in allowed], s, m)
+        w["work_out"] = not outdoor_danger(dict(s, civ_alert=w["alert"]), m, s["settings"]["traits"], cfg)
         out.append((d, dict(w), got))
     return out
 
 
-@test("the brain: a Cyclops 60 tiles off: alarm and gates in that cycle; at the gate for a month: shut, no squad sent, kitchens let in")
+MONTH = [(0, None, 2), (0.5, 60, 4), (0.75, 20, 2), (1, 5, 0)] + [(1.5 + i * 2, 1, 0) for i in range(13)]
+
+
+def held(rows):
+    """Gates shut, nobody sent out, to fight or to work, in every one of these cycles."""
+    for d, w, got in rows:
+        kinds = [a["type"] for a in got]
+        assert w["closed"] and not w["work_out"], (d, w)
+        assert not [k for k in kinds if "kill" in k or k in ("open_gates", "open_entrance", "send_squads", "squad_station")], kinds
+        assert not [a for a in got if a.get("kill")], got
+
+
+@test("the brain: a Cyclops 60 tiles off: alarm and gates in that cycle; at the raised bridge for a month: shut, no squad sent, no work "
+      "outside; the alarm till everybody has been in for two days, then down for good")
 def _():
-    rows = walk([(0, None, 2), (0.5, 60, 4), (0.75, 20, 2), (1, 5, 0)] + [(1.5 + i * 2, 1, 0) for i in range(13)])
+    rows = walk(MONTH)
     first = {a["type"] for a in rows[1][2]}
     assert {"civ_alert", "arm_gates"} <= first, first
-    for d, w, got in rows[2:]:
-        kinds = [a["type"] for a in got]
-        assert w["alert"] and w["closed"], (d, w)
-        assert not [k for k in kinds if "kill" in k or k in ("open_gates", "open_entrance", "send_squads", "squad_station")], kinds
+    held(rows[2:])
+    # (0.119: it stood the whole month. The Monastery's ettin, 62 days: a raised bridge keeps it from everybody inside)
+    up = [w["alert"] for _d, w, _got in rows]
+    assert up == [False] + [True] * 4 + [False] * 12, up                 # in since day 1; days 1.5 up, 3.5 down
+
+
+@test("the brain: that alarm down, the way opens: up again in that cycle, and it stays up while it stands open")
+def _():
+    rows = walk(MONTH, opened=11.5)
+    up = {day: w["alert"] for (day, _d, _o), (_t, w, _got) in zip(MONTH, rows)}
+    assert not up[9.5] and all(v for day, v in up.items() if day >= 11.5), up
+
+
+@test("the brain: with the alarm kept for it (the switch off) the month is as it was: up, shut, kitchens let in")
+def _():
+    rows = walk(MONTH, {"alarm_walled_on": False})
+    held(rows[2:])
+    assert all(w["alert"] for _d, w, _got in rows[1:])
     assert any(a["type"] == "alarm_work_in" for _d, _w, got in rows for a in got), "eating and brewing go on"
 
 
-@test("the brain: it ends: the Cyclops gone, the gates open and the alarm comes down within a week")
+@test("the brain: it ends: the Cyclops gone, the gates open and the alarm is down within a week, came it down before or not")
 def _():
-    rows = walk([(0, None, 2), (0.5, 60, 0), (1, 20, 0), (3, 20, 0)] + [(4 + i, None, 0) for i in range(7)])
-    assert rows[3][1]["closed"] and rows[3][1]["alert"]
-    assert not rows[-1][1]["closed"] and not rows[-1][1]["alert"], rows[-1][1]
+    for cfg, up in (({}, False), ({"alarm_walled_on": False}, True)):
+        rows = walk([(0, None, 2), (0.5, 60, 0), (1, 20, 0), (3, 20, 0)] + [(4 + i, None, 0) for i in range(7)], cfg)
+        assert rows[2][1]["alert"] and rows[3][1]["closed"] and rows[3][1]["alert"] is up, rows[3][1]
+        assert not rows[-1][1]["closed"] and not rows[-1][1]["alert"], rows[-1][1]
 
 
 if __name__ == "__main__":
