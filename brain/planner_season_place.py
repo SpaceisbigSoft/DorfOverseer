@@ -227,8 +227,7 @@ def ahead_only(action: dict | None, s: dict) -> bool:
     bed, more storage beside the piles there are."""
     a, b = _d(action), _d(s.get("buildings"))
     if a.get("kind") == "bedrooms":
-        from planner_growth import homeless
-        return not homeless(s) and int(_d(b.get("other")).get("Bed") or 0) >= max(1, int(_d(s.get("dwarves")).get("total") or 0))
+        return int(_d(b.get("other")).get("Bed") or 0) >= max(1, int(_d(s.get("dwarves")).get("total") or 0))
     return a.get("kind") == "storage" and int(b.get("stockpiles") or 0) > 0
 
 

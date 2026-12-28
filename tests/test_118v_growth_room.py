@@ -17,9 +17,10 @@ from harness import finish, need_lua, test  # noqa: E402
 
 import learning  # noqa: E402
 import planner_growth as G  # noqa: E402
-import planner_season_place as P  # noqa: E402
 import planner_table as T  # noqa: E402
+from planner_core import Proposal  # noqa: E402
 from planner import Memory, PLANNER_CONFIG as CFG  # noqa: E402
+import test_109_s1_season as S1  # noqa: E402
 import test_112_table_barrels as TB  # noqa: E402
 import test_learning as TL  # noqa: E402
 import test_paper as TP  # noqa: E402
@@ -47,31 +48,20 @@ def _():
     assert H.run_cap([mine(d, unhappy=10) for d in range(3)] + [mine(3 + d) for d in range(20)], m) == [25]
 
 
-HOMELESS = {"rooms_wanted": 7, "rooms_reachable": 0, "free_bedrooms": 0, "adults_roomless": 7}
-
-
-@test("rooms: with 28 beds for 25 dwarves and 7 without a room, bedrooms are no level ahead of need; nobody roomless: they are")
+@test("rooms: the last building slot is the fort's own, but rooms for dwarves who have none still go; other levels wait")
 def _():
-    s = mine(0, beds=28)
-    level = {"type": "start_project", "kind": "bedrooms"}
-    assert P.ahead_only(level, s)                                  # (an older bridge: by the beds, as before)
-    s["homes"] = dict(HOMELESS)
-    assert not P.ahead_only(level, s)
-    s["homes"] = {**HOMELESS, "rooms_reachable": 7, "free_bedrooms": 9}
-    assert P.ahead_only(level, s)                                  # free rooms for them all
-    s["homes"] = {**HOMELESS, "free_waiting": 7}
-    assert P.ahead_only(level, s)                                  # their beds are on the way
+    s = {"_character_slot": {"kind": "jail"}}
+    props = [Proposal(r, {"type": "start_project", "kind": k}, "", 4)
+             for r, k in (("homes_dig", "bedrooms"), ("build", "jail"), ("build", "bedrooms"), ("kiln", "workshops"))]
+    kept = [(p.rule, p.action["kind"]) for p in G.character_slot_filter(s, props, [])]
+    assert kept == [("homes_dig", "bedrooms"), ("build", "jail")], kept
 
 
-@test("rooms: the last building slot isn't the fort's own while dwarves have no room")
+@test("rooms: four roomless in a real report: homes_dig digs for them first, and the season's hall takes the next place")
 def _():
-    s = mine(0, beds=28)
-    s["buildings"].update(zones={"DiningHall": 1}, workshops={w: 1 for w in G.BASIC_WORKSHOPS})
-    s["projects"] = {"max_open": 2, "open": [{"id": 1, "kind": "storage"}]}
-    ask = lambda: G.character_slot_reserved(s, {}, CFG, Memory(), s["projects"]["open"])      # noqa: E731
-    assert ask()
-    s["homes"] = dict(HOMELESS)
-    assert ask() is None
+    props = S1.planned(S1.report("f-y252-summer", 2), "raise:barracks")[0]
+    got = [(p.rule, p.action["kind"]) for p in props if p.action.get("type") == "start_project"]
+    assert got == [("homes_dig", "bedrooms"), ("build", "barracks")], got
 
 
 @test("barrels: drink short and too few barrels for the double: the plain number is kept for the stills, not none")
