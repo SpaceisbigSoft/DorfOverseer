@@ -197,7 +197,7 @@ function get_buildings()
         being_built = {},     -- building type -> count, not finished yet (a depot waiting for its stone)
         trap_kinds = {}, ai_levers = 0,   -- (0.105.46) Trap buildings by df.trap_type; the AI's levers
     }
-    local tables = {}
+    local tables, unbuilt = {}, {}
     for _, b in ipairs(df.global.world.buildings.all) do
         local t = b:getType()
         if t == df.building_type.Stockpile then
@@ -222,6 +222,7 @@ function get_buildings()
             if b:getBuildStage() < b:getMaxBuildStage() then
                 out.under_construction = out.under_construction + 1
                 inc(out.being_built, df.building_type[t] or tostring(t))
+                if t == df.building_type.Table then table.insert(unbuilt, b) end      -- (0.118y)
             elseif t == df.building_type.Workshop then
                 inc(out.workshops, workshop_name(b))
                 out.workshop_jobs_queued = out.workshop_jobs_queued + #b.jobs
@@ -280,6 +281,18 @@ function get_buildings()
                     d.owned_halls = d.owned_halls + 1
                 end
             end
+        end
+        -- (0.118y) coming: tables placed in a dining hall nobody owns and not built yet
+        d.coming = 0
+        for _, b in ipairs(unbuilt) do
+            pcall(function()
+                local hall = false
+                for _, z in ipairs(dfhack.buildings.findCivzonesAt(xyz2pos(b.x1, b.y1, b.z)) or {}) do
+                    if z.assigned_unit_id ~= -1 then return end
+                    if df.civzone_type[z.type] == 'DiningHall' then hall = true end
+                end
+                if hall then d.coming = d.coming + 1 end
+            end)
         end
         out.dining = d
     end)

@@ -295,18 +295,19 @@ def _keep_rule(s: dict, cfg: dict, citizens: int, traits: dict, proposals: list,
         stage = k.get("stage")
         if stage == "done":
             return
-        if stage == "clearing" and k.get("trees_left"):
+        go = k.get("wait_over") or k.get("untimed")         # (0.118y) ai-builder-keep KEEP_WAIT_DAYS; an older save: once, to be timed
+        if stage == "clearing" and k.get("trees_left") and not go:
             notes.append(f"the keep: the woodcutters fell {k['trees_left']} tree(s) in the way of its walls")
             return
-        if stage == "walls" and k.get("walls_planned"):
+        if stage == "walls" and k.get("walls_planned") and not k.get("untimed"):
             notes.append(f"the keep: {k['walls_planned']} wall tile(s) still to build")
             return
-        if stage == "stair" and (k.get("stair_planned") or k.get("roof_planned")):
+        if stage == "stair" and (k.get("stair_planned") or k.get("roof_planned")) and not go:
             # (0.105.30, construction seams) the stair up to the roof, waiting
             # to be built (keep_status stair_planned; roof_planned counts it too)
             notes.append("the keep: its stair up to the roof is still to build")
             return
-        if stage == "roof" and k.get("roof_planned"):
+        if stage == "roof" and k.get("roof_planned") and not go:
             notes.append(f"the keep: {k['roof_planned']} roof tile(s) still to build")
             return
     if young_fort(s, cfg) or citizens < cfg["keep_min_citizens"]:

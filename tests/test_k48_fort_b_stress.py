@@ -75,7 +75,7 @@ def _():
 @test("dining: LackTables with the public halls seating half: one more until three quarters, then none")
 def _():
     dn = PB.dining_shortfall(fort_b(dict(B_DINING, hall=45), causes=LACK), CFG)
-    assert dn and dn["tables"] == 8, dn                             # 45 < 63 (0.75 of 83)
+    assert dn and dn["tables"] == 18, dn                            # 45 < 63 (0.75 of 83); (0.118y) all of them, was 8
     assert PB.dining_shortfall(fort_b(dict(B_DINING, hall=63), causes=LACK), CFG) is None
 
 
@@ -85,7 +85,7 @@ def _():
     s["projects"] = {"open": [], "max_open": 4}
     props, _notes = plan(s, Memory())
     ps = [p for p in props if p.action.get("type") == "start_project" and p.action.get("kind") == "dining"]
-    assert ps and ps[0].action["tables"] == 36 and ps[0].action.get("urgent"), [p.action for p in ps]
+    assert ps and ps[0].action["tables"] == 40 and ps[0].action.get("urgent"), [p.action for p in ps]
     assert "6 tables in the dining halls for 83" in ps[0].reason and "60 citizens" in ps[0].reason, ps[0].reason
 
 

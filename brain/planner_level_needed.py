@@ -9,7 +9,7 @@ import math
 from digest import _d
 from planner_building_rooms import room_size, tombs_short
 from planner_building_stores import BASIC_STOCKPILES, full_stores
-from planner_core import TICKS_PER_DAY, _office_held, abs_tick, care_waiting, factor
+from planner_core import TICKS_PER_DAY, _office_held, abs_tick, care_waiting, factor, growth_target
 from planner_growth import BASIC_WORKSHOPS
 from quirks import has_rule
 
@@ -52,6 +52,10 @@ def level_needed(s: dict, traits: dict, cfg: dict, memory, proposals: list, allo
     elif (zones.get("DiningHall", 0) == 0 and citizens >= cfg["min_dwarves_for_dining"]
           and "dining" not in kinds_open):
         tables = max(4, min(90, math.ceil(citizens / cfg["dwarves_per_table"])))
+        # (0.118y) for the fort it is in a year: four tables were dug for seven dwarves, and the day after that hall stood
+        # a second one was asked for, urgent, 110 to 180 tiles more (18 of 20 first years, 26 and 27 Dec)
+        ahead = min(growth_target(s, cfg), citizens + cfg["beds_ahead"])
+        tables = max(tables, min(cfg["dining_first_tables"], math.ceil(ahead * cfg["dining_seat_share"])))
         action = {"type": "start_project", "kind": "dining", "tables": tables}
         reason = f"no dining hall for {citizens} dwarves: dig one with {tables} tables"
     elif "workshops" not in kinds_open and [w for w in BASIC_WORKSHOPS if not shops.get(w)]:
