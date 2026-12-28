@@ -42,12 +42,19 @@ def hands(s: dict) -> int | None:
     return n if n is not None else _int(_d(s.get("labor")).get("adults"))
 
 
+def _busy(s: dict) -> set:
+    """The benches where a dwarf is at some job."""
+    out = {w.get("id") for w in _l(_d(s.get("order_desk")).get("workshops"))
+            if any(_d(j).get("worker") is not None for j in _l(_d(w).get("job_list")))}
+    # (0.118) and where the waiting job itself says so: most benches come without a job list, furnaces never come at all
+    return out | {_int(_d(_d(o).get("jobs")).get("at_id")) for o in _l(s.get("orders")) if _d(_d(o).get("jobs")).get("at_busy") is True}
+
+
 def left_alone(s: dict, memory, now: int) -> dict:
     """(0.118) {bench id: recipe} of the benches where a job of ours has stood OLD_DAYS and nobody is at any job there, and
     how many benches hold our jobs. `untaken_pct` counts every job in line: a bench takes one dwarf, so five orders at one
     bench read as four untaken however hard he works (game 7 and 8: 128 of 208 such jobs stood behind another)."""
-    busy = {w.get("id") for w in _l(_d(s.get("order_desk")).get("workshops"))
-            if any(_d(j).get("worker") is not None for j in _l(_d(w).get("job_list")))}
+    busy = _busy(s)
     # (0.118b) counted: those with a waiting job of ours (`at_id` names no other) or a dwarf at one; not another's busy bench
     ours = {str(o.get("id")) for o in _l(s.get("orders")) if _d(o).get("by_ai")}
     all_, left = {w.get("id") for w in _l(_d(s.get("order_desk")).get("workshops")) for j in _l(_d(w).get("job_list"))
@@ -78,7 +85,8 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
         if b:
             s[BOOK] = state[BOOK] = {"young": b.get("young") is True, "luxury_waits": _int(b.get("since")) is not None, "hands": n, "waiting": _int(b.get("wait_n")) or 0}
         return
-    wait, now_, benched, old = 0, abs_tick(s), 0, 0
+    wait, now_, benched, old, behind = 0, abs_tick(s), 0, 0, 0
+    busy = _busy(s)
     for o in _l(s.get("orders")):
         j = _d(_d(o).get("jobs"))
         if _d(o).get("by_ai"):
@@ -88,6 +96,7 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
             at = _int(_d(_d(getattr(memory, "order_watch", None)).get(str(o.get("id")))).get("since"))
             if free and at is not None and now_ - at >= OLD_DAYS * TICKS_PER_DAY:
                 old += free
+                behind += free if _int(j.get("at_id")) in busy else 0      # (0.118) in line behind a dwarf at work
     b, now, share = memory.ext.setdefault(BOOK, {}), abs_tick(s), wait / n
     b["wait_n"], b["n"] = wait, n
     since = _int(b.get("since"))
@@ -102,7 +111,8 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
     alone = left_alone(s, memory, now_)
     s[BOOK] = state[BOOK] = {"benches": alone["benches"], "left": len(alone["left"]), "left_at": sorted(set(alone["left"].values()))[:6],
                                   "young": young,"waiting": wait, "hands": n, "share": round(share, 2), "luxury_waits": since is not None,
-                                  "untaken_pct": round(100 * old / benched, 1) if benched else 0.0}
+                                  "untaken_pct": round(100 * old / benched, 1) if benched else 0.0,
+                                  "behind_pct": round(100 * behind / benched, 1) if benched else 0.0}
 
 
 def luxury(recipe) -> bool:
