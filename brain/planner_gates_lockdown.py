@@ -147,6 +147,10 @@ def sortie_out(s: dict, cfg: dict, memory=None, held_only: bool = True) -> list:
     off count (the opening; a squad sent at enemies that can reach the
     dwarves is the ordinary defence, whose gates the watcher keeps); False:
     any outside (the sortie the AI opened for, still out: _sortie_on)."""
+    from planner_lastout import gates as lastout_gates
+    last = lastout_gates(s, memory, held_only)      # (0.119) no food or drink left: at the beast before the gate, held off or not
+    if last:
+        return last
     if s.get("civ_alert") is not True or not _d(s.get("entrances")).get("scanned"):
         return []
     if held_only:

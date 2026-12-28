@@ -8,7 +8,8 @@ def _filter(s, ctx, proposals, notes):
     from planner_military_weres import yield_clears
     yield_clears(proposals)
     ext = ctx.memory.ext.get("squadown") or {}
-    so.rest_filter(s, ext, ctx.cfg, proposals, notes)
+    from planner_lastout import targets
+    so.rest_filter(s, ext, ctx.cfg, proposals, notes, last=bool(targets(ctx.memory)))
     if ext:
         ctx.memory.ext["squadown"] = ext
 

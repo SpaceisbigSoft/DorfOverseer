@@ -117,7 +117,10 @@ def trim(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     if was and not set(_l(was.get("ids"))) & {_d(t).get("id") for t in _l(_d(s.get("others_on_map")).get("threats"))}:
         own(memory).pop("enough", None)
     thieves = thief_ids(s)
+    from planner_lastout import mine as lastout
     for key, ps in groups.items():
+        if lastout(memory, key):
+            continue                                 # (0.119) out of food or drink: all of them go
         if key <= thieves:
             continue                                 # (the thieves' rule picked them, the muster lets them go at once)
         rows = _target_rows(s, key)

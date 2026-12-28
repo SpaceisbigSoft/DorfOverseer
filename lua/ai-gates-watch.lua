@@ -790,7 +790,7 @@ local function set_entrance(e, close, was_opening)
     local at_once = close and (smasher_at(e) or e.deep_road == true)     -- (0.109: the wagon road, 3 wide, waits for no dwarf)
     if not close then
         local okc, n = pcall(citizens_outside)
-        at_once = okc and type(n) == 'number' and n > 0
+        at_once = GATES.out_now == true or okc and type(n) == 'number' and n > 0      -- (0.119) out_now: open_all's
     end
     local function outer()
         for _, g in ipairs(e.outer or {}) do

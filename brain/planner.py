@@ -1136,6 +1136,10 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         proposals = kept
     # (0.105.47, R2 item 7) never recruits alone at an enemy (the matchup), and no recall flapping
     if "military" not in errors and "others_on_map" not in errors:
+        from planner_lastout import rule as lastout_rule      # (0.119) before the odds are judged: these have no floor
+        kept = _guard(lastout_rule, s, memory, cfg, proposals, notes)
+        if kept is not None:
+            proposals = kept
         kept = _guard(_squad_matchup_filter, s, memory, cfg, proposals, notes)
         if kept is not None:
             proposals = kept

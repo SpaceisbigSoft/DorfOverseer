@@ -519,6 +519,7 @@ end
 -- comes back (unknown, nil, keeps a restored lockdown shut)
 function arm(from_save)
     if not GATES.scanned then return {ok = false, rejected = true, error = 'entrances not scanned yet'} end
+    GATES.out_now = nil                 -- (0.119)
     if not GATES.armed then
         -- (0.100, review) gates still waiting to open: forgotten; the watcher
         -- closes what needs closing from the bridges as they stand.

@@ -374,6 +374,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
     from planner_military_weres import were_ids
     weres = were_ids(s)
     from planner_alarm_held import judged
+    from planner_lastout import mine as lastout
     from planner_core import reachable_threats
     reach = set(reachable_threats(s, _d(_d(s.get("settings")).get("traits")), cfg))
     # (0.109.4) called off this same cycle (the losses guard): their order still stands in the report, but
@@ -386,6 +387,8 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
             busy.update(_asked([p for p in proposals if id(p) not in drop] + add))
         if key & weres:
             continue
+        if lastout(memory, key):
+            continue                     # (0.119) the last way out of a starved fort: whatever the odds
         if judged(memory, key) and not set(key) & reach:
             memory.matchup_judged = abs_tick(s)
             continue                     # (0.109.1) the sortie's party, picked at its own higher bar
@@ -518,7 +521,8 @@ def _standing_lost(s, memory, cfg, squads: dict, proposals: list, notes: list) -
            and q.get("hunting") is None and not _players(q) and q["id"] not in asked and _kill_set(q) & ids
            and not _kill_set(q) & skip and (not _kill_set(q) & led or len(_kill_set(q) & ids) > few) and not judged(memory, _kill_set(q))
            and _num(_d(q.get("power")).get("power")) is not None]
-    if not out or all_out(s, memory, cfg, _ratio(rows, out, memory), ids):
+    from planner_lastout import targets as lastout
+    if not out or lastout(memory) or all_out(s, memory, cfg, _ratio(rows, out, memory), ids):
         return proposals
     add: list = []
     names = f"{len(rows)} enemies (" + ", ".join(sorted({str(t.get("name") or "an enemy") for t in rows}))[:60] + ")"
@@ -560,6 +564,7 @@ def _losses_pass(s: dict, memory, cfg: dict, squads: dict, proposals: list, note
     other orders for it this cycle are dropped."""
     if memory is None:
         return proposals
+    from planner_lastout import mine as lastout
     from planner_matchup import losses_turned
     start = kill_start(memory)
     try:
@@ -576,7 +581,7 @@ def _losses_pass(s: dict, memory, cfg: dict, squads: dict, proposals: list, note
                 or str(q["id"]) not in start):
             continue
         rows = _target_rows(s, kill)
-        if not rows or any(t.get("great_danger") for t in rows):
+        if not rows or any(t.get("great_danger") for t in rows) or lastout(memory, kill):
             continue
         turned = losses_turned([q], start, cfg)
         if turned:

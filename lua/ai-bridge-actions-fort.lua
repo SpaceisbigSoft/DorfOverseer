@@ -322,7 +322,12 @@ function act_unstick_gate(a)
 end
 
 function act_arm_gates(a) return reqscript('ai-gates').arm() end
-function act_open_gates(a) return reqscript('ai-gates').open_all() end
+-- (0.119) at_once: the squads go out under the alarm, and every dwarf who could pull the lever is in the shelter
+function act_open_gates(a)
+    local G = reqscript('ai-gates')
+    G.GATES.out_now = a and a.at_once == true or nil
+    return G.open_all()
+end
 
 -- (0.105.34) One entrance opened for its stranded during a siege elsewhere.
 function act_open_entrance(a)
