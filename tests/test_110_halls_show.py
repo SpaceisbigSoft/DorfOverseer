@@ -106,7 +106,7 @@ def _():
 
 @test("no crew with few workers, short drink or an alarm; a crew there then goes; off: let go")
 def _():
-    for kw in ({"labor": {"adults": 12}}, {"stocks": {"drink": 20, "prepared_meals": 1245}}, {"civ_alert": True}):
+    for kw in ({"labor": {"adults": 11}}, {"stocks": {"drink": 20, "prepared_meals": 1245}}, {"civ_alert": True}):
         m, s = mem(), state(**kw)
         s["show_halls"]["crew"] = [{"id": 1}]
         F.note(state(), m, PLANNER_CONFIG)
@@ -215,7 +215,7 @@ local W = {tick = 1000 * 1200, sites = {}, jobs = {}, later = {}, engr = {}, til
 local E = {}
 for k, v in pairs(_G) do E[k] = v end
 E.df = {civzone_type = {}, building = {find = function(id) return W.zones[id] end},
-  unit_labor = enum({'MINE', 'STONECUTTER', 'ENGRAVER', 'BREWER', 'PLANT', 'COOK', 'HAUL_STONE'}),
+  unit_labor = enum({'MINE', 'STONECUTTER', 'ENGRAVER', 'BREWER', 'PLANT', 'COOK', 'HAUL_STONE', 'CARPENTER'}),
   job_skill = {DETAILSTONE = 1}, job_type = {}, abstract_building_type = enum({'INN_TAVERN', 'TEMPLE'}),
   religious_practice_type = {[-1] = 'NONE', [0] = 'WORSHIP_HFID', [1] = 'RELIGION_ENID', WORSHIP_HFID = 0, RELIGION_ENID = 1},
   historical_figure = {find = function(id) return id == 535 and {} or nil end}, historical_entity = {find = function() end},
@@ -267,7 +267,7 @@ W.unit = function(id, labors, o)
     table.insert(W.units, u)
     return u
 end
-W.on = function(u) local out = {} for l = 0, 6 do if u.status.labors[l] then table.insert(out, E.df.unit_labor[l]) end end table.sort(out) return table.concat(out, ' ') end
+W.on = function(u) local out = {} for l = 0, 7 do if u.status.labors[l] then table.insert(out, E.df.unit_labor[l]) end end table.sort(out) return table.concat(out, ' ') end
 return {W = W, H = H, D = D, S = S, E = E}
 """
 

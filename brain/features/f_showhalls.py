@@ -10,6 +10,10 @@ levels were ever looked at for polish, so no hall of the first three years was; 
                   under `showhalls_min_workers` workers, short food or drink, or an alarm. (0.118) The hall's next tiles go
                   before every other mark, one for each of them (`showhalls_first_on`): DF gives out the nearest, and in
                   game 7 the tavern stood at 67 of 82 for weeks while the mayor's rooms were engraved.
+  a crew of one   (0.118 q1, `showhalls_small_on`) the six types' first two years (27 Dec) had 11 to 19 workers from day 250 to 670, so no
+                  crew: 71 to 160 tiles marked, not one done in 28 days, and the next hall the same (Merchant city: five turns of eight; two dwarves
+                  then did 139 tiles in 8 days). One dwarf, once the hall has not moved for `showhalls_small_days`, from 11 workers in a
+                  Monastery to 15 in a War-hold (`small_line`); more food and drink in hand than for two, and beds for nearly all.
   smoothing          only the hall's and `showhalls_beside` more tiles stay marked; what was set aside is dropped (f_smooth).
   temples            a temple asked for while the building slots are full: one of two or more temples to every god is given to
                      that god, no digging; else after `showhalls_temple_days` the level is urgent (two places past the slots).
@@ -31,6 +35,8 @@ CONFIG = {
     "showhalls_statues": 6,           # in one hall at most
     "showhalls_first_on": True,       # (0.118) the hall's next tiles done before other smoothing
     "showhalls_min_workers": 20,      # grown dwarves outside the squads
+    "showhalls_small_on": True,       # (0.118 q1) one dwarf for the hall in a fort with fewer (`small_line`), once it stands still
+    "showhalls_small_days": 7,
     "showhalls_beside": 40,
     "showhalls_stall_days": 28,
     "showhalls_rest_days": 112,
@@ -128,12 +134,40 @@ def fed(s: dict, cfg: dict, crew: bool = False) -> bool:
         return True
 
 
-def crew_wanted(s: dict, cfg: dict, crew: bool = False) -> int:
-    """crew: one stands already: it stays down to the urgent line itself, as the digging crew's."""
-    w = _n(_d(s.get("labor")).get("adults"))
-    if w < opt(cfg, "showhalls_min_workers") or not quiet(s) or not fed(s, cfg, crew):
+def crew_wanted(s: dict, cfg: dict, crew: int = 0, still: int = 0) -> int:
+    """crew: so many stand already: they stay down to the urgent line itself, as the digging crew's. still: days without a tile done."""
+    w, least = _n(_d(s.get("labor")).get("adults")), opt(cfg, "showhalls_min_workers")
+    if not quiet(s):
         return 0
-    return 3 if w >= 45 else 2
+    if w >= least:
+        return (3 if w >= 45 else 2) if fed(s, cfg, bool(crew)) else 0
+    return 1 if opt(cfg, "showhalls_small_on") and _small(s, cfg, w, crew, still) else 0
+
+
+SMALL_FED, SMALL_KEPT = 2.0, 1.5      # times the urgent line of drink and meals: to begin, to stay (one of twelve is a cook's or a hauler's day)
+
+
+def small_line(s: dict) -> int:
+    """Workers from which one is given to the hall: 11 where leisure and the gods count (Monastery), 12 Merchant city, 13 Garden fort,
+    14 Hermit hold and Deep mine, 15 War-hold."""
+    from planner_fort_type import ease
+    return round(16 - 5 * ease(s))
+
+
+def _small(s: dict, cfg: dict, w: int, crew: int, still: int) -> bool:
+    from dig_keepers import fed as enough
+    if w < small_line(s) - (1 if crew else 0) or not (crew or still >= opt(cfg, "showhalls_small_days")):
+        return False
+    try:
+        if not enough(s, cfg, SMALL_KEPT if crew else SMALL_FED):
+            return False
+    except KeyError:
+        return False
+    x = _d(s.get("homes"))
+    adults, bare = _int(x.get("adults")), _int(x.get("adults_roomless"))
+    if x.get("error") or "homes" in _d(s.get("_errors")) or not adults or bare is None:
+        return bool(crew)                               # (unread: nobody is taken, nobody sent home)
+    return bare * (3 if crew else 5) <= adults          # beds first: a fifth without a room to begin, a third to stay
 
 
 def note(s: dict, memory, cfg) -> list:
@@ -196,7 +230,9 @@ def _read_since(h: dict, tick, now: int) -> bool:
 def work_rule(s, ctx, proposals, notes) -> None:
     x, cfg = _d(s.get("show_halls")), ctx.cfg
     h, crew = in_hand(s, ctx.memory), _l(x.get("crew"))
-    want = crew_wanted(s, cfg, bool(crew)) if h and rock_left(h) > FEW else 0
+    moved = _int(book(ctx.memory).get("moved"))
+    still = (abs_tick(s) - moved) // TICKS_PER_DAY if h and moved is not None else 0
+    want = crew_wanted(s, cfg, len(crew), still) if h and rock_left(h) > FEW else 0
     from dig_keepers import stocks_read
     # (one report without the stocks sends nobody home; nor is the crew asked for again: its week runs out by itself)
     unread = bool(crew) and want == 0 and h is not None and rock_left(h) > FEW and quiet(s) and not stocks_read(s)
@@ -207,7 +243,7 @@ def work_rule(s, ctx, proposals, notes) -> None:
         return
     if want:                                            # (asked every third day: it binds them for a week)
         proposals.append(Proposal("showhalls_crew", {"type": "hall_crew", "want": want, "days": 7, "zone_id": h["zone"], **({"first": True} if opt(cfg, "showhalls_first_on") else {})},
-                                  f"{want} dwarves keep to finishing the {h['kind']} (zone {h['zone']}): {_n(h.get('smooth'))} of "
+                                  f"{want} dwar{'f keeps' if want == 1 else 'ves keep'} to finishing the {h['kind']} (zone {h['zone']}): {_n(h.get('smooth'))} of "
                                   f"{_n(h.get('tiles'))} tiles smooth, {_n(h.get('engraved'))} of {_n(h.get('to_engrave'))} engraved", 5))
     tries = book(ctx.memory).setdefault("tries", {})
     rough, plain, waiting = (_n(h.get(k)) for k in ("rough", "plain", "waiting"))
