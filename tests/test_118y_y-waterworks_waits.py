@@ -212,6 +212,7 @@ def _():
         assert r.waiting and "2/7" in r.error and "dry for 5" in r.error, dict(r)
         r = look("filling", 2, True, day=29, source=gone, dry_since=10 * 403200)
         assert r.retired and pulled() == ["now"], dict(r)
+        assert BW.persist["ai-overseer/cistern/retired"][1].tunnel_path is not None        # (its items stay forbidden)
         plan, zi, _zw = cistern("filling", dry_since=10 * 403200)
         BW.set(plan.water.x, plan.water.y, zi, T(gone))
         gate_open(True)
@@ -265,6 +266,16 @@ def _():
     W.set(src.x, src.y, src.z, TW.T(material="STONE", liquid=True, depth=7))
     W.tick += 29 * 1200
     assert TW.step(env, "irrigation").stage == "held"
+
+
+@test("a work's lever goes where the citizens can walk, not on the nearest floor of a hollow; none known: the nearest")
+def _():
+    env, W = TW.irrigation_world()
+    near = env.lever_spot(60, 60, 95)
+    env.citizen_groups = lambda: TW.LUA.table_from({7: True})
+    env.walk_group = lambda x, y, z: 7 if x >= 65 else 3
+    far = env.lever_spot(60, 60, 95)
+    assert (near.x, near.y) == (60, 60) and far.x == 65, (near.x, far.x)
 
 
 @test("farm room: still water seen under ice is no fact of the map; none at all still is")

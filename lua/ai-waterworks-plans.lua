@@ -36,8 +36,10 @@ local function fort_box()
     return {x = xs // #cs, y = ys // #cs, z_low = band and band.low or zs[1], z_high = band and band.high or zs[#zs], z_busy = busy}
 end
 
--- A free floor inside the fort on level z near (x, y) for a lever.
+-- A free floor inside the fort on level z near (x, y) for a lever. (0.118y) One the citizens can walk to (no walk areas read:
+-- any): in a cavern or a hollow within 20 tiles nobody ever built it.
 function lever_spot(x, y, z, avoid)
+    local groups
     for r = 0, 20 do
         for dx = -r, r do
             for dy = -r, r do
@@ -46,7 +48,8 @@ function lever_spot(x, y, z, avoid)
                     local t = T(tx, ty, z)
                     if t and t.shape == 'FLOOR' and not t.outside and not t.liquid and not t.building
                             and not t.designated and not (avoid and avoid[key(tx, ty, z)]) then
-                        return {x = tx, y = ty, z = z}
+                        groups = groups or citizen_groups()
+                        if next(groups) == nil or groups[walk_group(tx, ty, z)] == true then return {x = tx, y = ty, z = z} end
                     end
                 end
             end

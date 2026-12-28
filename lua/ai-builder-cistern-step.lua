@@ -672,7 +672,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                         if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
                     end
                     local old = site_get(CISTERN_KEY .. '/retired')
-                    table.insert(old, {cistern = p.cistern, source = p.source, why = 'the source dried up', at = now_t})
+                    table.insert(old, {cistern = p.cistern, source = p.source, tunnel_path = p.tunnel_path, intake_z = p.intake_z,
+                                       shaft = p.shaft, why = 'the source dried up', at = now_t})
                     site_put(CISTERN_KEY .. '/retired', old)
                     site_put(CISTERN_KEY, {})
                     return {ok = true, stage = 'retired', retired = true,
