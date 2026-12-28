@@ -292,8 +292,9 @@ function dress(a, count_only)
             if not dry then pos.equipment.flags.replace_clothing = true; over[key] = nil end
         end
         if at then
+            -- (0.118w) nor while he goes bare beside a piece given him: it would take the rest of his clothes too
             -- (0.111) given and not on him: he would stand bare again; a man off duty is not waited for for ever
-            if off or (given and (now < at or now - at >= (unworn and 4 or 1) * OVER_DAYS * DAY)) then
+            if off or (given and not bare and (now < at or now - at >= (unworn and 4 or 1) * OVER_DAYS * DAY)) then
                 out.back = out.back + 1
                 if not dry then pos.equipment.flags.replace_clothing = true; over[key] = nil end
             else

@@ -951,7 +951,9 @@ function empty_dump(opts, dry_run)
     end
     if opts.near == true and res.n < max then
         for _, zn in ipairs(ctx.dumps) do
-            local go = near_items(zn, function(it)
+            -- (0.118w) a ramp's edge alone, as the report counts it: beside a flat dump what lies forbidden may be the player's
+            local oke, edge = pcall(ramp_edge, zn)
+            local go = not (oke and edge > 0) or near_items(zn, function(it)
                 if it.flags.dump then return end
                 if not NEAR_KINDS[U.item_kind(it) or ''] then skip(res, 'kind'); return end
                 return take(it, 'near')

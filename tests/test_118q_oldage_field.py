@@ -105,7 +105,7 @@ def _():
         assert "disposal_field" not in other and "disposal_unforbid" in other, other
     m.last_fired["disposal_field"] = B.abs_tick(s)
     got = B.run(s, m)[0]
-    assert "disposal_field" not in got and "disposal_unforbid" in got, "a batch done: counted again first"
+    assert "disposal_field" not in got and "disposal_unforbid" not in got, "a batch done: counted again first (0.118w: the rest not let go meanwhile)"
 
 
 @test("the census counts them; the flowing blocks are told by level, and how many lie in the fort")
