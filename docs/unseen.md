@@ -302,7 +302,7 @@ No scene of tonight and no proof yet, the scene is in the next table: `gates_cal
 - birds, a squad sent, the leash: g8 window.log 15:36:14 `birds: PASS`.
 - `lurkers_sent_on`: g8 window.log 15:33:37 "the vampire is left on day 2.03; 0 dead".
 - the second weapon, then the squad changed to it: 212008 j:773 (five maces).
-- which building keeps the walls from B's seal hatch: the fort's own **trap** at x131 y129 (134249 states/259-spring `seal_walls.rows`). The hatch is still unwalled: package 2.3.
+- which building keeps the walls from B's seal hatch: the **lever** of that well's own shaft gate at x131 y129 (134249 states/259-spring `seal_walls.rows` says Trap; night DF-AI-B states/253-summer `built_watch` says 849, Lever). It must stay. (0.118 p2, `seal_pocket_on`, on) The walls go round hatch and lever, up to 8 at a hatch. To be seen on any copy of B: `seal_walls.rows` for x131 y128 and x134 y121 `walled`, or the word that refuses it (`parts`, `well`); wells still drunk from; nobody within.
 - `war_drill_on`: 231311 j:646, 134355 j.1:689, both on 22 or 23 Malachite.
 - `farm_first_on`: farm level taken on 18 Granite (231311 j:55, 231413 j:55), 45 tiles or more built by 1 Hematite in seven of eight forts (states/250-summer). The eighth, the first Deep mine, had no soil in reach.
 - the gallery search asked again within a day: 163719 j.1:775 "still being looked for", j.1:778 ok; 134501 j.1:1336, 1343.

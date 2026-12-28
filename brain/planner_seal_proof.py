@@ -24,6 +24,7 @@ CONFIG = {
     "seal_keep_cooldown_ticks": 1200,
     "seal_walls_down_cooldown_ticks": 1200,
     "seal_round_on": False,              # (0.115, on trial) a door that parts nothing (a way of the fort's own leads round it) is let go
+    "seal_pocket_on": True,                 # (0.118) a hatch takes up to 8 walls, set round the lever of a well's shaft gate beside it
     "seal_leak_days": 1,                    # a beast with a way in this long: the entrances mapped again...
     "seal_leak_again_days": 7,              # ...and no sooner again than this
 }
@@ -100,7 +101,10 @@ def keep_rule(s, ctx, proposals, notes) -> None:
     want = ctx.cfg.get("seal_round_on") is True
     if want or v.get("round_on") is True:
         act["round"] = want
-    facts, open_now = _facts_of(act, rows) + ([want] if "round" in act else []), any(r.get("state") == "open" and not r.get("unbuilt") for r in rows)
+    round_pocket = ctx.cfg.get("seal_pocket_on") is not False
+    if not round_pocket or v.get("pocket_off") is True:
+        act["pocket"] = round_pocket
+    facts, open_now = _facts_of(act, rows) + ([want] if "round" in act else []) + ([["pocket", round_pocket]] if "pocket" in act else []), any(r.get("state") == "open" and not r.get("unbuilt") for r in rows)
     if open_now or v.get("kept") is not True or ext.get("kept") != facts:
         ext["keep_try"] = facts                      # (theirs once the game has answered: `record`)
         proposals.append(Proposal("seal_keep", act,
@@ -109,7 +113,7 @@ def keep_rule(s, ctx, proposals, notes) -> None:
     for r in rows:
         if r.get("unbuilt"):                         # (0.112, B 257: a rescue stair's hatch "locked" 68 times in 20 days, never built)
             notes.append(f"the cavern seal's door {r.get('door')} is ordered and not built yet: it holds nothing till then")
-        elif r.get("state") in ("round", "wide", "parts", "built", "stairs", "beyond", "lost", "way_open", "unread", "lever") and r.get("why"):
+        elif r.get("state") in ("round", "wide", "parts", "built", "well", "stairs", "beyond", "lost", "way_open", "unread", "lever") and r.get("why"):
             notes.append(f"the cavern seal's door {r.get('door')} holds by its lock only: {r['why']}")
 
 
