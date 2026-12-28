@@ -51,7 +51,8 @@ local function pens()
     for _, z in ipairs(df.global.world.buildings.all) do
         if z:getType() == df.building_type.Civzone and z.type == df.civzone_type.Pen then
             local area = area_of(z)
-            table.insert(out, {zone = z, area = area, spare = area - pen_load(z)})
+            local dogs = tostring(z.name or '') == GATE_DOGS_NAME        -- (0.118s) a guard post: no room for the herd in it
+            table.insert(out, {zone = z, area = area, spare = dogs and 0 or area - pen_load(z), dogs = dogs or nil})
         end
     end
     table.sort(out, function(a, b) return a.spare > b.spare end)
@@ -181,7 +182,8 @@ end
 
 function nest_boxes(max, dry_run)
     max = max or 3
-    local list = pens()
+    local list = {}
+    for _, p in ipairs(pens()) do if not p.dogs then table.insert(list, p) end end
     if #list == 0 then return {ok = false, rejected = true, error = 'the fort has no pasture zone'} end
     local hens, loose, by_zone = 0, {}, {}
     for _, u in ipairs(report_units()) do
