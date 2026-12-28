@@ -156,6 +156,13 @@ def usable_thread(s: dict, cfg: dict | None = None) -> dict:
     return th
 
 
+def short_thread(s: dict) -> dict:
+    """The part-used thread still in thread_kinds. (0.118) None once planner_stock_word has taken it out (counted_thread):
+    taken off twice, fort B's 1 to 3 whole threads beside 3 short ones read as none (22 saved states)."""
+    su = _d(s.get("supplies"))
+    return {} if "counted_thread" in su else _d(su.get("thread_short"))
+
+
 def released_since(s: dict, fibre: str, recipe: str) -> bool:
     """(item2) The hospital's thread of this fibre was set out for a mood
     (the bridge's `mood_help.hospital_hold.released`, a tick) after the last

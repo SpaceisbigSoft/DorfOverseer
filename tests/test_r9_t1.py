@@ -29,14 +29,14 @@ LUA_DIR = ROOT / "lua"
 HUB_NAME = "ai-society-burrows"
 PARTS = ["ai-society-burrows-hospital", "ai-society-burrows-calm", "ai-society-burrows-weather"]
 # the file-scope locals of the hub and the earlier parts each part takes back
-TAKES = {"ai-society-burrows-hospital": ["U", "report_citizens", "S", "rec_state", "zone_tiles"],
-         "ai-society-burrows-calm": ["U", "report_citizens", "S", "rec_state", "zone_tiles", "HOSP_SCAN_MAX",
+TAKES = {"ai-society-burrows-hospital": ["U", "report_citizens", "S", "rec_state", "zone_tiles", "rec_let_out"],
+         "ai-society-burrows-calm": ["U", "report_citizens", "S", "rec_state", "zone_tiles", "rec_let_out", "HOSP_SCAN_MAX",
                                      "hb_state", "hb_now", "walk_group", "stand_pos", "can_walk", "in_zones",
                                      "pile_holds", "burrow_unit_ids", "in_tantrum", "hb_citizen", "shelter_id",
                                      "wk_take_out"],
          "ai-society-burrows-weather": ["U", "report_citizens", "S", "rec_state", "rec_dry", "hb_state", "hb_now",
                                         "calm_state"]}
-HUB_GIVES = ["U", "report_citizens", "S", "rec_state", "rec_dry", "zone_tiles"]
+HUB_GIVES = ["U", "report_citizens", "S", "rec_state", "rec_dry", "zone_tiles", "rec_let_out"]
 # what a part adds to the hand-over for the parts after it
 GIVES = {"ai-society-burrows-hospital": ["HOSP_SCAN_MAX", "hb_state", "hb_now", "walk_group", "stand_pos",
                                          "can_walk", "in_zones", "pile_holds", "burrow_unit_ids", "in_tantrum",
@@ -52,7 +52,7 @@ OLD_SIZE = 90400
 SPLIT_VERSION = "0.105.64"
 
 HAND_OVER = ("BURROWS_PART_LOCALS = {U = U, report_citizens = report_citizens, S = S, rec_state = rec_state, "
-             "rec_dry = rec_dry, zone_tiles = zone_tiles}")
+             "rec_dry = rec_dry, zone_tiles = zone_tiles, rec_let_out = rec_let_out}")
 TAIL_START = "-- (r9) this file's locals the later parts use, handed on (each takes them"
 PART_TAIL = "-- (r9) this part's locals the parts after it use, handed on\n"
 LOADER = r"""local function part_path(name)

@@ -1107,7 +1107,7 @@ end
 
 -- (r9) this file's locals the later parts use, handed on (each takes them
 -- back as locals of its own; a part adds its own the parts after it use)
-BURROWS_PART_LOCALS = {U = U, report_citizens = report_citizens, S = S, rec_state = rec_state, rec_dry = rec_dry, zone_tiles = zone_tiles}
+BURROWS_PART_LOCALS = {U = U, report_citizens = report_citizens, S = S, rec_state = rec_state, rec_dry = rec_dry, zone_tiles = zone_tiles, rec_let_out = rec_let_out}
 
 ---------------------------------------------------------------------------
 -- (r9) The rest of the burrows lives in parts beside this file

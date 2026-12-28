@@ -9,7 +9,7 @@
 if not BURROWS_PART_LOCALS then qerror('ai-society-burrows-hospital is a part of ai-society-burrows; run ai-society-burrows') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-society-burrows-hospital'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local U, report_citizens, S, rec_state, zone_tiles = BURROWS_PART_LOCALS.U, BURROWS_PART_LOCALS.report_citizens, BURROWS_PART_LOCALS.S, BURROWS_PART_LOCALS.rec_state, BURROWS_PART_LOCALS.zone_tiles   -- (r9) the hub's and earlier parts' locals
+local U, report_citizens, S, rec_state, zone_tiles, rec_let_out = BURROWS_PART_LOCALS.U, BURROWS_PART_LOCALS.report_citizens, BURROWS_PART_LOCALS.S, BURROWS_PART_LOCALS.rec_state, BURROWS_PART_LOCALS.zone_tiles, BURROWS_PART_LOCALS.rec_let_out   -- (r9) the hub's and earlier parts' locals
 
 -- --- (0.104.167) the hospital burrow -------------------------------------------
 --
@@ -694,10 +694,8 @@ function hospital_burrow_tick(max, per, dry_run, txt, days, release)
             if c.rec and rec_b then
                 -- out of the AI's own recreation burrow first (patients never join it: 0.104.78)
                 rec = rec or rec_state()
-                pcall(dfhack.burrows.setAssignedUnit, rec_b, c.u, false)
-                rec.members[key] = nil
-                if type(rec.friends) == 'table' then rec.friends[key] = nil end
-                rec.out[key] = now
+                -- (0.118) by its own way out: his labours, off while he was in, stayed off for good
+                rec_let_out(rec, rec_b, key, c.u, now, false, txt, {}, 'needs care')
                 U.site_put(RECREATION_KEY, rec)
             end
             if c.wk then wk_take_out(c.u, sid) end            -- (r9) out of the weather keep-in
