@@ -12,7 +12,7 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-steps'] = '0.1
 local seg_cells, dug, designate_all, undug, left_to_dig, leak, depth_at = WATERWORKS_PART_LOCALS.seg_cells, WATERWORKS_PART_LOCALS.dug, WATERWORKS_PART_LOCALS.designate_all, WATERWORKS_PART_LOCALS.undug, WATERWORKS_PART_LOCALS.left_to_dig, WATERWORKS_PART_LOCALS.leak, WATERWORKS_PART_LOCALS.depth_at
 
 -- One step of the work of `kind`. opts: {dry_run, shut, retire, shop, plain}
--- (0.110 3.5) DF takes a mark off damp rock as it is found: every work's lost tiles are marked again, not the hall's alone
+-- (0.110 3.5) DF takes a mark off damp rock as it is found: every work's are marked again
 function marks_again()
     local ok, on = pcall(function() return reqscript('ai-feat-works_finish').is_on() end)
     return ok and on == true
@@ -75,7 +75,7 @@ function step(kind, opts)
     -- true: it was open (and so pulled)
     local function shut_now(g)
         if dry or not wk.lever_id then return false end
-        -- (0.111) not pulled again while it is closing (that opened it again), but turned back while it opens
+        -- (0.111) not pulled again while it closes (that opened it), but turned back while it opens
         local was = gate_shut(wk.lever_id, g)
         works_watch_resume(st)                               -- looked at until it is shut
         return was
@@ -515,7 +515,7 @@ function step(kind, opts)
         if p.style == 'hall' and not wk.breached_at and dug(T(p.plug.x, p.plug.y, p.plug.z), p.plug.text) then
             return stalled(g, 'the breach was dug before its time (not by the work)')
         end
-        -- (0.109 u3) the hall's gate proven before anything can flow: opened by its lever, seen open, shut by it, seen shut
+        -- (0.109 u3) the hall's gate proven before anything can flow: seen open and seen shut by its lever
         if p.style == 'hall' and not wk.gate_proven and not wk.breached_at then
             if dry then return {ok = true, dry_run = true, stage = 'filling', proving = true} end
             if not wk.proof_from then wk.proof_from = now() end
@@ -574,7 +574,7 @@ function step(kind, opts)
             end
             if dry then return {ok = true, dry_run = true, stage = 'filling', plug = true} end
             if gate_state(g) ~= 'closed' then
-                -- (0.117) what lies on its tile moved off, and given up in the end: it was waited on for ever
+                -- (0.117) what lies on its tile moved off, and given up in the end
                 wk.jam_from = wk.jam_from or now()
                 if now() - wk.jam_from > PLUG_BLOCK_DAYS * DAY then return hold(('the floodgate did not shut in %d days, its plug undug'):format(PLUG_BLOCK_DAYS)) end
                 gate_shut(wk.lever_id, g)
@@ -592,7 +592,7 @@ function step(kind, opts)
             designate({{x = p.plug.x, y = p.plug.y, text = p.plug.text}}, p.plug.z, 'dig')
             dig_now(p.plug.x, p.plug.y, p.plug.z)
             if not dug(T(p.plug.x, p.plug.y, p.plug.z), p.plug.text) then
-                -- (0.109 u3) never left for a miner, who would stand on the magma's side; (0.111) nor on the water's
+                -- (0.109 u3) never left for a miner: he would stand on the magma's (0.111: or water's) side
                 undesignate({p.plug})
                 cancel_dig_jobs({p.plug})
                 wk.breach_tries = (wk.breach_tries or 0) + 1
@@ -613,7 +613,7 @@ function step(kind, opts)
             works_watch_resume(st)
             return {ok = true, stage = 'filling', plug_dug = true, opening = true}
         end
-        -- (0.109 u3) the magma stands at the shut gate, nothing past it, for a day: only then is it opened
+        -- (0.109 u3) opened only when the magma has stood at the shut gate for a day, nothing past it
         if p.style == 'hall' and g.closed and not wk.opened_once and not wk.opened_at then
             local at_gate = depth_at(p.plug)
             if not dry and now() - (wk.breached_at or now()) > FORGE_PROOF_DAYS * DAY then
@@ -709,7 +709,7 @@ function step(kind, opts)
         local r, wet = p.room, dry_look(p, wk, st).wet
         wk.wet = wet
         if wet > 0 then
-            -- (0.106 built) the days count from the last drop in the wet tiles: a floor still drying is no leak
+            -- (0.106 built) counted from the last drop in the wet tiles: drying is no leak
             if opts.fixes ~= false then dry_clock(wk, now()) end
             -- (0.118e) what is dry is planted while the rest dries
             local d = opts.fixes ~= false and dry_look(p, wk, st)
@@ -727,7 +727,7 @@ function step(kind, opts)
             if now() - math.max(wk.dry_low_at or 0, wk.since or now()) > IRR_DRY_DAYS * DAY then
                 wk.slow = true
                 shut_now(gate_of(p))
-                -- (0.118e) how much lies there, and how much did when the gate was seen shut: no more now is no leak
+                -- (0.118e) how much lies there: no more than when the gate was seen shut is no leak
                 local units, was = d and d.units, wk.shut_seen and wk.shut_seen.units
                 return hold(('the farm room is still wet after %d days (%d tile(s)): water is still getting in '
                              .. '(the floodgate leaks, or a second way in)%s; the AI keeps it watched, its floodgate shut, '
@@ -749,7 +749,7 @@ function step(kind, opts)
                     table.insert(cells, {x = x, y = y, z = r.z, text = 'p'})
                 end
             end end
-            -- (0.111) the watcher shut the gate at the first wet tile: a room not wet all over is watered once more
+            -- (0.111) shut at the first wet tile: a room not wet all over is watered once more
             local tiles = (r.x2 - r.x1 + 1) * (r.y2 - r.y1 + 1) - 1
             if wk.doses and wk.doses < DOSES_MAX and muddy * 2 < tiles and not st.watch_off and not wk.planted then
                 if dry then return {ok = true, dry_run = true, stage = 'filling', muddy = muddy} end
@@ -834,7 +834,7 @@ function step(kind, opts)
                 save()
                 return {ok = true, stage = 'done', gate_shut = true}
             end
-            -- kept shut; opened again only when a hole has run low (a breach of the basin would show as a leak)
+            -- kept shut; opened again only when a hole has run low
             for _, c in ipairs(p.holes) do
                 if depth_at(c) < FORGE_WANT then
                     if dry then return {ok = true, dry_run = true, stage = 'filling'} end

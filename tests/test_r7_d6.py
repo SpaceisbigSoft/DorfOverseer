@@ -129,10 +129,12 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # (0.110.0, merge_up) added: farm_sky_last_on, farm_first_on, gather_wild_brew_on; changed: g9_all_closed_hold_s
 # (0.110.0, merge_up) added: magma_orders_on, farm_sky_last_on, farm_first_on, gather_wild_brew_on; changed:
 # g9_all_closed_hold_s
-DUMP_6298B4A = "c294e444f64101cbccc95030a785d4c52cd8c20c7052f25e5aded644be2fd959"   # (0.106: animal sizes on the game's scale)
-KEYS_6298B4A = "901ce9475ceabfd93ad44efcf76877d4243b34268a98a9232b6532138e50fd3f"
+# (0.110.0, merge_up) added: meal_orders_open, idle_blocks_once, magma_orders_on, farm_sky_last_on, farm_first_on,
+# gather_wild_brew_on; changed: g9_all_closed_hold_s
+DUMP_6298B4A = "b36c305f5a9015dcf6edc60e4b3080a8a7ce37d24cf0a02c9448e9a9ea390fe8"   # (0.106: animal sizes on the game's scale)
+KEYS_6298B4A = "5ed23b900bcbf72aea5ef472c4023d41b458922a064064a8f1ef75e85079a843"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
-COUNT_6298B4A = 1476
+COUNT_6298B4A = 1478
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 
