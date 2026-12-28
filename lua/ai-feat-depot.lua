@@ -561,6 +561,10 @@ function guard()
         local e = seen_gate(d)
         local shutting = e and G().GATES.closed and G().GATES.closed[e.id] and not up
         if shutting then lock = not own_in(d) or G().bridge_watch(br.b).enemy ~= false end
+        -- (0.119) the gates not mapped (just loaded, or one of them broken down): what was locked in a danger stays so till they are
+        if not G().GATES.scanned and d.door_locked and not up and danger(d) then
+            lock = not own_in(d) or G().bridge_watch(br.b).enemy ~= false
+        end
     end
     if door and door.kind == 'Door' and door.built and (lock or d.door_locked) then
         local _, ok = G().lock_gate(door.b, lock)

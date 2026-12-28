@@ -20,7 +20,7 @@ gather before it has drunk (planner_squad_owner.rest_filter), which in a dry for
          nobody is called back for losses
   back   stores back (`lastout_back_per_dwarf` of food and of drink for each, or water) and out for `lastout_hold_ticks`: called
          back, but only with each of them known to be `lastout_safe_tiles` from every dwarf (a flier twice that). Else they fight on:
-         turning round under it, with the gate open, is worse. Not out again within `lastout_hold_ticks`
+         turning round under it, with the gate open, is worse; but no longer than a week (STUCK_TICKS). Not out again within `lastout_hold_ticks`
 
 "Never attack" on the Rules tab holds here too. An army is planner_siege_hold's as before, trolls, fliers or a great beast in it or
 not: a short shelter, thirst or the mood still ends the wait. This rule takes one with such in it only when the fort is dry and that
@@ -34,6 +34,7 @@ from planner_core import abs_tick
 from util import conf_get as _c, is_int as _int, is_num as _num
 
 KEY = "lastout"
+STUCK_TICKS = 7 * 1200      # out this long with the stores back: no fight comes of it (one that hovers over their heads), and the gate stands open
 SENT = ("squad_orders", "squad_station", "archer_post", "guard_gate", "shelter_squads", "hospital_guard", "hunt_send")
 
 
@@ -96,7 +97,24 @@ def only_dry(s: dict, memory, cfg: dict, ids) -> bool:
     from planner_gates_lockdown import ai_gates_shut
     from planner_holdfast import _inside_ids
     th, inside = _threats(s), _inside_ids(s)
-    return ai_gates_shut(s, memory) and any(i in th and i not in inside and hard(th[i]) for i in ids)
+    # (cross-check) the gate still open behind squads called back is no open gate: a short shelter sent them out again at once
+    return (ai_gates_shut(s, memory) or _rests(s, memory, cfg)) and any(i in th and i not in inside and hard(th[i]) for i in ids)
+
+
+def _rests(s: dict, memory, cfg: dict) -> bool:
+    """Home from such a fight less than `lastout_hold_ticks` ago."""
+    off, now = _rec(memory).get("off"), abs_tick(s)
+    return _int(off) and _int(now) and 0 <= now - off < _c(cfg, "lastout_hold_ticks")
+
+
+def dry_long(s: dict, memory, cfg: dict) -> str:
+    """fort_dry for the older rules (planner_matchup.all_out), by this rule's own times: half a day of it, and a day at home
+    between. By the first dry report they went at 0.25x and the next drink brewed called them back, and so on."""
+    from planner_siege_hold import fort_dry
+    dry, now = _rec(memory).get("dry"), abs_tick(s)
+    if not _int(dry) or not _int(now) or now - dry < _c(cfg, "lastout_dry_ticks") or _rests(s, memory, cfg):
+        return ""
+    return fort_dry(s, cfg)
 
 
 def fit(s: dict, cfg: dict, ids) -> list:
@@ -177,10 +195,11 @@ def note(s: dict, memory, cfg: dict) -> None:
         if gone:
             rec.setdefault("out", now)
         over = never or not any(hard(th[i]) for i in ids) or not gone and not fit(s, cfg, ids)
-        rec["ids"] = ids[:80]
+        rec["ids"] = sorted(ids, key=lambda i: not hard(th[i]))[:80]        # (of a great army: the beast never cut off)
         if "out" not in rec and _read(s) and not why:
             over = True                         # nobody had left yet, and it is not completely gone any more
-        elif "out" in rec and not over and now - rec["out"] >= hold and stores_back(s, cfg) and safe_back(s, cfg, ids):
+        elif "out" in rec and not over and now - rec["out"] >= hold and stores_back(s, cfg) and (
+                safe_back(s, cfg, ids) or now - rec["out"] >= STUCK_TICKS):
             rec["back"], over = now, True
         if over:
             if "out" in rec:
@@ -190,7 +209,7 @@ def note(s: dict, memory, cfg: dict) -> None:
     elif (foes and why and not never and now - rec["dry"] >= _c(cfg, "lastout_dry_ticks") and s.get("civ_alert_ready") is True
           and now - rec.get("off", now - hold) >= hold and ai_gates_shut(s, memory) and fit(s, cfg, [t["id"] for t in foes])
           and not (army(s, cfg) and _taken(s, memory, [t["id"] for t in foes]))):
-        rec["on"], rec["ids"] = now, [t["id"] for t in foes][:80]
+        rec["on"], rec["ids"] = now, [t["id"] for t in sorted(foes, key=lambda t: not hard(t))][:80]
         rec.pop("back", None)
     if "back" in rec and not out_on(s, _l(rec.get("ids"))):
         rec.pop("back")
