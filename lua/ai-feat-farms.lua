@@ -891,6 +891,7 @@ local function look(gen)
     S.error = not ok and tostring(err):sub(1, 160) or nil
     local okb, errb = (dfhack.ai_watched or pcall)(function() return watch_brews() end, 'brews')               -- (0.113) reads only
     S.brews_error = not okb and tostring(errb):sub(1, 160) or nil
+    if not halted() then (dfhack.ai_watched or pcall)(function() return reqscript('ai-magma-orders').daily() end, 'magma_orders') end
     S.timer = dfhack.timeout(LOOK_TICKS, 'ticks', function() look(gen) end)
 end
 

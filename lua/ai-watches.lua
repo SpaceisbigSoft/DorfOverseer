@@ -51,7 +51,7 @@ LIST = {
     {file = 'ai-feat-lone_builder', timers = 1, name = {'lone_builder'}, every = 50, reads = 'units', acts = 'one dwarf\'s burrow', away = 'ends', ends = 'built; a danger; 2 days'},
     {file = 'ai-lurkers', timers = 1, name = {'sent_away'}, every = 10, reads = 'those sent away, by id', acts = 'them', away = 'ends', ends = 'gone; 1 to 3 days'},
     {file = 'ai-feat-weres', timers = 2, name = {'moon_cells'}, every = 100, reads = 'citizens; units near the full moon', acts = 'the cursed and their cells', away = 'on', ends = 'never'},
-    {file = 'ai-feat-farms', timers = 1, name = {'full_hands', 'full_hands_told', 'brews'}, every = 50, reads = 'citizens; workshops, piles while a brew waits', acts = 'a job that cannot end', away = 'on', ends = 'never'},
+    {file = 'ai-feat-farms', timers = 1, name = {'full_hands', 'full_hands_told', 'brews', 'magma_orders'}, every = 50, reads = 'citizens; workshops, piles while a brew waits', acts = 'a job that cannot end', away = 'on', ends = 'never'},
     {file = 'ai-last-seen', timers = 1, name = {'last_seen'}, every = 10, reads = 'those followed, by id', acts = 'nothing', away = 'on', ends = 'each dead or gone'},
     -- water
     {file = 'ai-well-safety', timers = 3, name = {'well_digs'}, every = 50, reads = 'citizens', acts = 'digs under somebody\'s feet', away = 'on', ends = 'no cavern well'},
