@@ -16,7 +16,7 @@ PART_VERSION = '0.110.0'
 --   action hall_work      {zone_id, step = smooth | engrave}: that hall's rock marked; it is the hall in hand from now on
 --   action hall_crew      {want, days, first} | {want = 0}: first (0.118): the hall's next tiles, one for each of them, before
 --                         every other mark ("do now", ai-feat-donow class halls). So many kept to smoothing and engraving (and the sick) for `days`,
---                         then let go by themselves; no soldier, noble, doctor, miner, nor the last who brews, plants, cooks, smelts or forges.
+--                         then let go by themselves; no soldier, noble, doctor, miner, nor the last who brews, plants, cooks, smelts, forges or makes beds.
 --                         want = 0 with done = true: no hall in hand any more
 --   action dedicate_spare {deity_hf | religion}: one of two or more temples to every god given to this one: no digging
 
@@ -276,7 +276,7 @@ end
 CREW_LABORS = {'STONECUTTER', 'ENGRAVER'}            -- DF 53: the first smooths, the second engraves
 CREW_KEEPS = {STONECUTTER = true, ENGRAVER = true, DIAGNOSE = true, SURGERY = true, BONE_SETTING = true, SUTURING = true,
               DRESSING_WOUNDS = true, FEED_WATER_CIVILIANS = true, RECOVER_WOUNDED = true}
-CREW_VITAL = {'BREWER', 'PLANT', 'COOK', 'SMELT', 'FORGE_WEAPON', 'FORGE_ARMOR', 'FORGE_FURNITURE', 'METAL_CRAFT'}
+CREW_VITAL = {'BREWER', 'PLANT', 'COOK', 'SMELT', 'FORGE_WEAPON', 'FORGE_ARMOR', 'FORGE_FURNITURE', 'METAL_CRAFT', 'CARPENTER'}   -- (0.118 q1: CARPENTER, who makes the beds)
 CREW_DAYS, CREW_REST, CREW_MOST = 28, 28, 3
 CREW_SKILLS = {'DETAILSTONE', 'CUT_STONE', 'STONECUTTER', 'ENGRAVER'}
 
