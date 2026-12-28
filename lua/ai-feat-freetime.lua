@@ -232,31 +232,6 @@ local function stale(d, now)
     return not t or now < t or now - t >= STALE_DAYS * DAY
 end
 
--- (0.114) would a burrow without a temple keep him from the prayer he badly misses? (ai-society-burrows; only while the
--- brain asks for it)
-function prays_first(u)
-    local d = state()
-    return d.pray == true and not stale(d, GAME.tick()) and (missed(u)).PrayOrMeditate ~= nil
-end
-
--- is he on leave now? (ai-society-burrows: the recreation burrow takes nobody out of his free days)
-function on_leave(u) return state().list[tostring(u.id)] ~= nil end
-
-LOOKED = LOOKED or nil
-function ensure()
-    local now = GAME.tick()
-    local halted = GAME.halted()
-    if not halted and LOOKED and now >= LOOKED and now - LOOKED < 100 then return end
-    LOOKED = now
-    local d = state()
-    local anew, from = false, tonumber(d.from)
-    if (d.tally.n or d.others.n or d.squads.n) and (not from or now < from or now - from >= TERM_DAYS * DAY) then
-        if from then d.tally, d.others, d.squads = {}, {}, {} end
-        d.from, anew = now, true
-    end
-    guard_saved(d, now, halted and 'halted' or stale(d, now) and 'nobody asks' or nil, anew)
-end
-
 -- (0.119) A whole squad off duty, together for `days`: everyone fit for it, whatever he misses: friends are made among those who are
 -- free at the same time. Single leaves of the night of 28 Dec: merriment met 1 in 23, rest 1 in 26, and the tables of the burrow no friends.
 local function squad_days(a, most, days)
@@ -282,6 +257,31 @@ local function squad_days(a, most, days)
     end
     if not guard_saved(d, now, nil, true) then return {ok = false, error = 'could not save it with the fort'} end
     return {ok = true, added = names, members = #men}
+end
+
+-- (0.114) would a burrow without a temple keep him from the prayer he badly misses? (ai-society-burrows; only while the
+-- brain asks for it)
+function prays_first(u)
+    local d = state()
+    return d.pray == true and not stale(d, GAME.tick()) and (missed(u)).PrayOrMeditate ~= nil
+end
+
+-- is he on leave now? (ai-society-burrows: the recreation burrow takes nobody out of his free days)
+function on_leave(u) return state().list[tostring(u.id)] ~= nil end
+
+LOOKED = LOOKED or nil
+function ensure()
+    local now = GAME.tick()
+    local halted = GAME.halted()
+    if not halted and LOOKED and now >= LOOKED and now - LOOKED < 100 then return end
+    LOOKED = now
+    local d = state()
+    local anew, from = false, tonumber(d.from)
+    if (d.tally.n or d.others.n or d.squads.n) and (not from or now < from or now - from >= TERM_DAYS * DAY) then
+        if from then d.tally, d.others, d.squads = {}, {}, {} end
+        d.from, anew = now, true
+    end
+    guard_saved(d, now, halted and 'halted' or stale(d, now) and 'nobody asks' or nil, anew)
 end
 
 function free_days(a)
@@ -480,13 +480,13 @@ function section()
     local d, now = state(), GAME.tick()
     pcall(look, d, now)
     local out = {out = {}, week = TOLD, tally = d.tally.n and d.tally or nil, others = d.others.n and d.others or nil, why = next(d.why) ~= nil and d.why or nil}
-    out.squads, out.jobs_off = d.squads.n and d.squads or nil, JOBS_OFF
-    for k, t in pairs(d.weeks) do out.weeks = out.weeks or {}; out.weeks[k] = math.max(0, now - (tonumber(t) or now)) // DAY end
     for id, e in pairs(d.list) do
         local u = GAME.unit(tonumber(id))
         table.insert(out.out, {id = tonumber(id), name = u and dfhack.df2utf(dfhack.units.getReadableName(u)) or nil,
                                days = (now - (tonumber(e.since) or now)) // DAY, bad = e.bad, squad = e.week and e.squad or nil})
     end
+    out.squads, out.jobs_off = d.squads.n and d.squads or nil, JOBS_OFF
+    for k, t in pairs(d.weeks) do out.weeks = out.weeks or {}; out.weeks[k] = math.max(0, now - (tonumber(t) or now)) // DAY end
     table.sort(out.out, function(a, b) return a.id < b.id end)
     return out
 end
