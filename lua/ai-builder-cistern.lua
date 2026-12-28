@@ -918,6 +918,11 @@ function cistern_plan_valid(p)
             return false, ('the tunnel\'s rock is no longer solid at x%d y%d'):format(q.x, q.y)
         end
     end
+    -- (0.118y) a survey's plan of before 0.118w, its tunnel turning at the corner behind the gate: looked for anew
+    local foot, second = type(p.shaft) == 'table' and p.shaft or nil, p.tunnel_path[2]
+    if second and round_gate(foot and {x1 = foot.x, y1 = foot.y, x2 = foot.x, y2 = foot.y} or c, second.x, second.y) then
+        return false, 'its tunnel turns at the corner behind the floodgate: the gate would not hold'
+    end
     -- (a shaft's water stands higher and presses on it; a level one's roof may be open: the search and cistern_sealed say the same)
     if type(p.shaft) == 'table' and not (tunnel_closed(p.tunnel_path, zi) and capped(tile_info(p.shaft.x, p.shaft.y, zi + 1))) then return false, 'the tunnel is no longer capped' end
     -- (0.117) and the rock round both, as the search asks: it reads a tile once a day, and a survey's plan is older still.

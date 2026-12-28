@@ -106,6 +106,7 @@ function report()
                      manual = wk.manual, manual_since = wk.manual_since,
                      gate = g and (g.built and (g.closed and 'shut' or 'open') or 'planned') or nil,
                      linked = wk.lever_id and is_linked(wk.lever_id, wk.gate_id, links) or nil,
+                     link_pending = wk.stage == 'linking' and link_pending(wk.lever_id) or nil,      -- (0.118y) its 2 mechanisms are at the job
                      path_tiles = wk.path and wk.path.tiles, lift = p.lift, power = p.power, wheel = p.wheel,
                      shop = p.shop, bridge = p.bridge and (p.bridge.drawbridge and 'drawbridge' or 'bridge') or nil,
                      lever_at = p.lever and {x = p.lever.x, y = p.lever.y, e = ez(p.lever.z)} or nil,
