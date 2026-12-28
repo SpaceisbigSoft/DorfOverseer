@@ -4,7 +4,8 @@
 -- there, rotting, on 1 Granite 256, 44 and 27 days on: 114 tiles of miasma, 3 tombs free, 7 of the 10 unburied on a job.
 -- ai-bodies let the own dead be ("own_dead") and counted them nowhere, `entomb_dead` takes none that is on a job, and
 -- nothing ever put DF's burial job (PlaceItemInTomb, labour HAUL_BODY) before the haulers' other work. So here:
---   push      the untaken burial jobs of those indoors, the longest dead first (class bodies, with the dump jobs)
+--   push      the untaken burial jobs of those indoors, the fort's dwarves before pets and strangers, then the longest dead
+--             first (class bodies, with the dump jobs)
 --   summary   section bodies.own: {n, indoors, indoors3, oldest_days, on_job, taken, first, tomb_no_job, list}
 --             (tomb_no_job: a tomb is theirs, but no job stands; B had two outside like that for a year, why isn't known)
 -- (0.118f) Who each one is: the "own dead" of 710 days in B's hospital was Kogan, a cavy sow (a pet, dead of hunger in 255), and in
@@ -49,21 +50,6 @@ local function pushed(r, j, safe)
     return r.place == 'indoors' and j ~= nil and not j.taken and not flag(j.job.flags, 'suspend') and safe(r)
 end
 
--- rows: {it, kind, x, y, z, place, days} (ai-bodies' pass). The jobs to go first, the longest dead first.
-function push(rows, safe)
-    local by, l, out = burial_jobs(), {}, {}
-    for _, r in ipairs(rows) do
-        local j = by[r.it.id]
-        if pushed(r, j, safe) then table.insert(l, {job = j.job, days = r.days or 0}) end
-    end
-    table.sort(l, function(a, b)
-        if a.days ~= b.days then return a.days > b.days end
-        return a.job.id < b.job.id
-    end)
-    for _, e in ipairs(l) do table.insert(out, e.job) end
-    return out
-end
-
 -- 'own' (a dwarf of the fort), 'pet' or 'other'; what can't be read is taken for our own
 local function who(it, kind, ctx)
     local U = reqscript('ai-util')
@@ -71,6 +57,22 @@ local function who(it, kind, ctx)
     if not ok or side ~= 'other' then return 'own' end
     local okp, pet = pcall(U.corpse_was_pet, it)
     return okp and pet == true and 'pet' or 'other'
+end
+
+-- rows: {it, kind, x, y, z, place, days} (ai-bodies' pass). The jobs to go first: ours, then the longest dead.
+function push(rows, safe, ctx)
+    local by, l, out = burial_jobs(), {}, {}
+    for _, r in ipairs(rows) do
+        local j = by[r.it.id]
+        if pushed(r, j, safe) then table.insert(l, {job = j.job, days = r.days or 0, own = who(r.it, r.kind, ctx) == 'own'}) end
+    end
+    table.sort(l, function(a, b)
+        if a.own ~= b.own then return a.own end
+        if a.days ~= b.days then return a.days > b.days end
+        return a.job.id < b.job.id
+    end)
+    for _, e in ipairs(l) do table.insert(out, e.job) end
+    return out
 end
 
 local function W() return reqscript('ai-welfare') end

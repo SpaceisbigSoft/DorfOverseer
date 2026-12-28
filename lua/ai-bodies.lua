@@ -512,7 +512,7 @@ function clear(a)
     end
     local jobs, push = dump_jobs(), {}
     if a.own == true and a.haul ~= false then
-        push = own_part(function(O) return O.push(p.own, function(r) return safe(ctx, r) end) end) or {}
+        push = own_part(function(O) return O.push(p.own, function(r) return safe(ctx, r) end, ctx) end) or {}
         res.own = #push
     end
     if a.pets == true and a.haul ~= false then

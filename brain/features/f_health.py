@@ -110,7 +110,7 @@ def bodies_rule(s, ctx, proposals, notes) -> None:
         notes.append(f"{pets['indoors3']} dead pet(s) have lain indoors for 3 days and more (the longest {pets.get('oldest_days')} days): "
                      f"DF buries them only in a tomb that takes pets, {pets.get('open')} of the free ones do")
     if n["mark"] or n["unmark"] or n["first"] or n["rot"] or n["own"] or n["spoil"] or n["pets"]:
-        what = [w for k, w in (("own", f"{n['own']} burial(s) of the fort's own dead indoors before other work"),
+        what = [w for k, w in (("own", f"{n['own']} burial(s) indoors before other work, the fort's own dead first"),
                                ("mark", f"{n['mark']} bodies or rotten things indoors marked for the dump before they smell"),
                                ("first", f"{n['first']} of their dump jobs before other work"),
                                ("unmark", f"{n['unmark']} useful bones, shells and wool off the dump list (they never rot; moods want them)"),
