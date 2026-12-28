@@ -20,6 +20,7 @@ PART = {
     "drinks_per_job": 5,     # one plant -> 5 drinks
     "blocks_per_job": 4,     # one boulder -> 4 blocks
     "meals_per_job": 10,     # (0.100) a job's 2-4 ingredient stacks make some 10-20 servings (DF wiki, Kitchen)
+    "meal_orders_open": 3,   # (0.118f) the food rule asks for no meals beside so many open meal orders, 2 meals a head there (0: off)
     "food_stack_size": 5,    # (0.100) raw food items per ingredient stack, when the bridge sends no stack count
     # Order sizes (jobs)
     "min_order": 10,
@@ -37,6 +38,7 @@ PART = {
     "min_boulders_for_blocks": 100,
     "idle_crafts_per_dwarf": 4,        # (0.105.51) blocks at the cap: idle hands make rock crafts while fewer goods a dwarf than this
     "idle_furniture_stock": 20,        # (0.105.51) ...else stone doors, cabinets, tables, chairs up to this many free of each
+    "idle_blocks_once": True,          # (0.118f) no second order of blocks for idle hands while one is open: they share the masons' benches
     "blocks_cap": 500,                 # (0.104.110) idle hands never make blocks past this many
     "alert_quiet_cycles": 3,       # quiet cycles before the AI lowers its own alert
     # (0.104.100) ...and game days since a threat last could reach the dwarves, and

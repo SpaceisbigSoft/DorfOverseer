@@ -776,7 +776,10 @@ function plan_cistern(first, last, opts)
                                 if not w then
                                     -- (gone)
                                 elseif ext < CISTERN_MIN_WATER then
-                                    why = 'the still water reachable is only a puddle'
+                                    -- (0.118f) no word over a larger pool's: it hid why the pond was refused (Merchant city, 27 Dec)
+                                    if not pool_words then
+                                        why = ('the still water reachable is only a puddle: %d tile(s) at elevation %d'):format(ext, ez(zs))
+                                    end
                                 elseif w.outside and not o.river and ext < CISTERN_MIN_SURFACE_WATER and not pool_fills(tun, zs, o.rise) then
                                     why = 'the surface water reachable is too small (it dries up and freezes)' .. (pool_words and ': ' .. pool_words or '')
                                 elseif not o.river and G.once('river', tun.water.x, tun.water.y, zs, body_has_river) then

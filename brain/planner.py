@@ -401,7 +401,10 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
             # (0.104.138) three quarters stocked with an order still cooking: no
             # more on top (Teacheroar: 2,481 of 2,739, its kitchens kept to the best
             # cooks, fine meals ordered 6 times and cancelled as stuck 4)
-            cooking = queued(s, MEAL_RECIPES) > 0 and meals >= 0.75 * target
+            # (0.118f) or so many of the AI's meal orders open, and food on the tables: the kitchens work those off first
+            open_ = sum(1 for o in _l(s["orders"]) if isinstance(o, dict) and o.get("by_ai") and o.get("recipe") in MEAL_RECIPES)
+            cooking = (queued(s, MEAL_RECIPES) > 0 and meals >= 0.75 * target
+                       or cfg["meal_orders_open"] and open_ >= cfg["meal_orders_open"] and meals >= citizens * cfg["urgent_meals_per_dwarf"])
             if meals + pending < target and not cooking:
                 # Without readable settings, use the middle grade.
                 welfare = traits.get("welfare", 0) if "settings" not in errors else 0
@@ -750,13 +753,13 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
             usable = _d(s.get("stone_use")).get("usable")
             stone_ok = st.get("boulders", 0) if not isinstance(usable, int) else usable
             if (idle_now > idle_share and stone_ok >= cfg["min_boulders_for_blocks"]
-                    and blocks + pending < blocks_target):
+                    and blocks + pending < blocks_target and not (cfg["idle_blocks_once"] and pending > 0)):
                 jobs = _clamp(math.ceil((blocks_target - blocks - pending) / per_job),
                               cfg["idle_order_min"], cfg["idle_order_max"])
                 proposals.append(Proposal(
                     "idle", {"type": "work_order", "recipe": "stone_blocks", "amount": jobs},
                     f"{idle} of {adults} adults are idle; blocks {blocks} are below {round(blocks_target)}", 5, True))
-            elif idle_now > idle_share and stone_ok >= cfg["min_boulders_for_blocks"]:
+            elif idle_now > idle_share and stone_ok >= cfg["min_boulders_for_blocks"] and blocks + pending >= blocks_target:
                 # (0.105.51) the blocks at their cap: the rule fell silent (R3:
                 # F 535 blocks, C 534, half the adults idle for years)
                 _idle_at_cap(s, cfg, memory, traits, proposals, notes, f"{idle} of {adults} adults are idle; "

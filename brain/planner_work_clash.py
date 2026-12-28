@@ -140,6 +140,8 @@ def sale_yields(proposals: list, s: dict, memory, cfg: dict, held: list) -> list
     without = dict(s, orders=[o for o in s["orders"] if not (isinstance(o, dict) and o.get("id") in ids)])
     for p in sorted(orders, key=lambda q: q.priority):
         a = p.action
+        if p.rule == "idle" and cfg_of(cfg, "upkeep_idle_spares_sale"):
+            continue                    # (0.118f) work made for idle hands is no need: the crafts are work too, and are sold
         need = order_needs(a.get("recipe"), a, cfg)["input"]
         if str(a.get("recipe")) in FINE or not need or not isinstance(a.get("amount"), int) \
                 or not _ready(p, s, memory, cfg, now) or not order_feasible(a.get("recipe"), without, a, cfg)["ok"]:
