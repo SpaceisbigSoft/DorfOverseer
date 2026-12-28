@@ -116,7 +116,7 @@ def squad_kinds(s, ctx, proposals, notes) -> None:
     # a squad that has its own: the weapons its men lack, whatever else holds (the fort's own rule counts them out)
     for q in squads:
         k = kinds.get(q["id"])
-        if k and _order(s, cfg, gear, k, _bare(q) - _or0(spare.get(_ids()[k])), q, "some of its men have none", proposals):
+        if k and _order(s, cfg, gear, k, _bare(q) - _or0(spare.get(_ids()[k])), q, "some of its men have none", proposals, bare=True):
             return
     if s.get("civ_alert") is True or not rules_.get("fill_squads", True):
         return
@@ -149,13 +149,17 @@ def squad_kinds(s, ctx, proposals, notes) -> None:
         gear_mem(memory)["kind_begun"] = k
 
 
-def _order(s: dict, cfg: dict, gear: dict, k: str, n: int, q: dict, why: str, proposals: list, part: int = 0) -> bool:
+def _order(s: dict, cfg: dict, gear: dict, k: str, n: int, q: dict, why: str, proposals: list, part: int = 0,
+           bare: bool = False) -> bool:
     n -= queued(s, {GEAR_WEAPONS[k]})
     if n <= 0 or not gear.get("forges"):
         return False
     # the soldiers' own needs come first at the forge; a growing fort always has some: then only from plenty
     busy = any(p.rule in ("arms", "arms_kit") for p in proposals)
     bars, keep = _d(gear.get("bars")), int(cfg.get("gear_kinds_bars_busy" if busy else "gear_kinds_bars", 10))
+    if bare:
+        # (0.118v) men with empty hands leave no bars lying (five maces waited for 15 bars, 35 with armour on order), one at a time if need be
+        keep, part = 0, 1
     metal = next((m for m in GEAR_METALS if _or0(bars.get(m)) >= n + keep), None)
     if not metal and 0 < part < n:
         # (0.118) 16 of 20 reports with four melee squads held no 20 bars of one metal, a squad of ten's: a few at a time
@@ -165,7 +169,7 @@ def _order(s: dict, cfg: dict, gear: dict, k: str, n: int, q: dict, why: str, pr
         return False
     proposals.append(Proposal("arms_kinds", {"type": "work_order", "recipe": GEAR_WEAPONS[k], "amount": n,
                                              "material": f"INORGANIC:{metal}"},
-                              f"{n} {k}(s) in {metal.lower()} for {q.get('name') or 'squad ' + str(q['id'])}: {why}", 5, True))
+                              f"{n} {k}(s) in {metal.lower()} for {q.get('name') or 'squad ' + str(q['id'])}: {why}", 3 if bare else 5, True))
     return True
 
 

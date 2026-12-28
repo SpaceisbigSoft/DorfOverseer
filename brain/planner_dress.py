@@ -31,6 +31,7 @@ CONFIG = {
     "gear_bolts_after_armour_on": True,     # no metal bolts while soldiers lack armour, but when nearly out
     "gear_ore_days": 14,           # days between two veins mined for bare soldiers
     "gear_ore_most": 30,           # tiles of ore at a time
+    "gear_wood_shield_on": True,   # (0.118v) wooden shields for men in leather while no forge stands (planner_leather)
     "gear_iron_gone": 2,           # so much iron ore and bars, or less, is none
 }
 KINDS = ("body", "helms", "shields", "boots", "gloves", "pants")
