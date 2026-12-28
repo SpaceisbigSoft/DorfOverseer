@@ -20,8 +20,9 @@ local function living(prey)
     local out = {}
     for _, u in ipairs(try(function() return df.global.world.units.active end) or {}) do
         local p = u.pos
-        if (p.x ~= prey.x or p.y ~= prey.y or p.z ~= prey.z) and try(dfhack.units.isAlive, u) and not u.flags1.chained and not u.flags1.caged
-                and (try(dfhack.units.isCitizen, u, true) or try(dfhack.units.isTame, u)) and try(dfhack.maps.getTileFlags, p.x, p.y, p.z).outside then
+        local f = try(dfhack.maps.getTileFlags, p.x, p.y, p.z)      -- (0.118q) nil off the map: he is left out, not all of them
+        if f and f.outside and (p.x ~= prey.x or p.y ~= prey.y or p.z ~= prey.z) and try(dfhack.units.isAlive, u) and not u.flags1.chained and not u.flags1.caged
+                and (try(dfhack.units.isCitizen, u, true) or try(dfhack.units.isTame, u)) then
             table.insert(out, {x = p.x, y = p.y, z = p.z})
         end
     end
