@@ -229,7 +229,7 @@ def record(action, reply, memory, now) -> None:
     a, r, st = _d(action), _d(reply), ext(memory)
     kind = a.get("type")
     if kind == "place_display" and not a.get("dry_run") and r.get("ok") is False:
-        # (0.118v) the room is full: it waits and the next one is tried (28 of 30 refusals were one room asked for again)
+        # (0.118v) the room is full: it waits and the next one is tried (21 of 30 refusals, in two forts, were full rooms asked for again)
         if re.search(r"no free floor|at none of the spots|^no zone|is no location or hall", str(r.get("error") or "")):
             _keep_no(st, "room", a.get("zone_id"), now)
         return

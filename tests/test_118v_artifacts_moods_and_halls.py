@@ -102,7 +102,7 @@ def _():
     assert not lm["drawn"] and lm["list"][0]["status"] == "drawing" and lm["list"][0]["by"] == "ai", lm
 
 
-@test("a room with no floor left for a pedestal waits a week, the next room gets it (28 of 30 refusals were the same room again)")
+@test("a room with no floor left for a pedestal waits a week, the next room gets it (21 of 30 refusals, in two forts, were full rooms asked for again)")
 def _():
     a = {"artifacts": [], "displays": [], "free": {"pedestal": 1}}
     m = types.SimpleNamespace(ext={})
