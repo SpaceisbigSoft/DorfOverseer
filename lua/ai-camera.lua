@@ -98,7 +98,7 @@ local function fresh()
             history = {}, last_cat = {}, last_seen = {}, caption = nil, pinned = false, skip = false,
             scene_at = 0, slow_at = 0, art_n = nil, proj = nil, spouse = nil, legend = nil, nobles = nil,
             bad = {}, seen_act = {}, brain = {districts = {}, news = {}},
-            run = os.time(), seq = 0, log = {}, moved_at = 0, fight_from = 0, rest_at = 0, blood_at = 0,
+            run = os.time(), seq = 0, log = {}, moved_at = 0, hands_until = 0, fight_from = 0, rest_at = 0, blood_at = 0,
             taste = {}, known = nil, folk = {}, legend_at = -math.huge, legends_more = 0, slew = {}, made = {}, restored = false}
 end
 CAM = CAM or fresh()
@@ -364,8 +364,9 @@ local function home_again(u)
     return ok and ps ~= nil and #ps > 0
 end
 
+local hooked_here = false      -- (0.119) this file's own hooks: after a reload the old file's stayed, with the old code
 local function hook_events()
-    if CAM.hooked then return end
+    if CAM.hooked and hooked_here then return end
     -- (0.118) each on its own, and asked again at the next look when one failed
     local okD = pcall(function() eventful.enableEvent(eventful.eventType.UNIT_DEATH, 10) end)
     local okA = pcall(function() eventful.enableEvent(eventful.eventType.UNIT_NEW_ACTIVE, 50) end)
@@ -393,7 +394,8 @@ local function hook_events()
                     if k and dfhack.units.isCitizen(k, true) then remember('slew', k.id, short_name(u)) end
                 end)
             end
-            add_event({x = p.x, y = p.y, z = p.z, prio = 70, kind = 'event', key = 'death' .. id, about = id,
+            -- (0.119) 71: of a full queue the slain of a long siege go first, not the fort's own dead
+            add_event({x = p.x, y = p.y, z = p.z, prio = cit and 71 or 70, kind = 'event', key = 'death' .. id, about = id,
                        ttl = cit and DEATH_TTL_S or nil,
                        cat = cit and 'death' or 'slain', great = not cit and is_beast(u) ~= nil, label = cit and ('A death: ' .. who) or ('Slain: ' .. who),
                        sub = sub})
@@ -437,7 +439,7 @@ local function hook_events()
                        unit = id, label = 'Migrants arrive'})
         end
     end
-    CAM.hooked = okD and okA
+    CAM.hooked, hooked_here = okD and okA, true
 end
 
 -- Dangers near citizens: the fight with the most citizens about it.
@@ -771,12 +773,36 @@ local function own_screen()
     return CAM.own_at ~= nil and now() - CAM.own_at <= 5
 end
 
+local function view_now() return {x = df.global.window_x, y = df.global.window_y, z = df.global.window_z} end
+local function same_view(v) return v.x == df.global.window_x and v.y == df.global.window_y and v.z == df.global.window_z end
+
+-- (0.119) A unit or a building picked while the game is paused: somebody is there (player_busy says 'paused' first).
+local function picked()
+    for _, f in ipairs({'getSelectedUnit', 'getSelectedBuilding'}) do
+        local ok, x = pcall(function() return dfhack.gui[f](true) end)
+        if ok and x then return true end
+    end
+    return false
+end
+
+-- (0.119) The view moved again while the camera waits: the player is still at it. Not when DF follows somebody by itself
+-- (a follow left on overnight would keep the camera away for ever).
+local function still_moving()
+    local v = CAM.hold_view
+    CAM.hold_view = view_now()
+    if not v or same_view(v) then return false end
+    local ok, on = pcall(function() return df.global.plotinfo.follow_unit >= 0 or df.global.plotinfo.follow_item >= 0 end)
+    return not (ok and on)
+end
+
 -- (0.118) The keeper has lifted a pause of the game's own. DF pauses when a siege comes; the minute's rest after it kept
 -- the view away from the first 90 seconds of all 20 sieges that paused. Kept when the view was moved in the pause.
 function ai_unpaused()
     local v = CAM.pause_view
     CAM.pause_view = nil
-    if v and v.x == df.global.window_x and v.y == df.global.window_y and v.z == df.global.window_z then CAM.hold_until = 0 end
+    if not v then return end
+    -- (0.119) hands seen just before or during the pause keep their minute
+    if same_view(v) then CAM.hold_until = CAM.hands_until else CAM.hands_until = CAM.hold_until end
 end
 
 -- One step: what to show now, if anything.
@@ -797,18 +823,25 @@ function step()
         if ours then busy = 'the AI sends a mission' end
         close_shot(ours and busy or 'the player: ' .. busy)
         if busy == 'paused' then
-            CAM.pause_view = CAM.pause_view or {x = df.global.window_x, y = df.global.window_y, z = df.global.window_z}
+            CAM.pause_view = CAM.pause_view or view_now()
         end
-        CAM.hold_until, CAM.set, CAM.why, CAM.was_busy = ours and 0 or now() + HOLD_S, nil, busy, true
+        -- (0.119) hands_until: the minute owed to the player's own hands. Neither the AI's World screen nor its unpausing
+        -- ends that one: the view was taken from somebody who had moved it seconds before
+        if not ours and (busy ~= 'paused' or picked()) then CAM.hands_until = now() + HOLD_S end
+        CAM.hold_until, CAM.set, CAM.why, CAM.was_busy = ours and CAM.hands_until or now() + HOLD_S, nil, busy, true
+        CAM.hold_view = nil
         return 'held'
     end
-    CAM.pause_view = nil
+    if CAM.pause_view then CAM.pause_view, CAM.hands_until = nil, CAM.hold_until end      -- (0.119) not the keeper: lifted by hand
     if CAM.skip then
-        CAM.skip, CAM.hold_until = false, 0
+        CAM.skip, CAM.hold_until, CAM.hands_until = false, 0, 0
         if CAM.cur then CAM.since = -math.huge end
     end
-    if now() < CAM.hold_until then return 'held' end
-    CAM.why = nil
+    if now() < CAM.hold_until then
+        if still_moving() then CAM.hold_until, CAM.hands_until = now() + HOLD_S, now() + HOLD_S end
+        return 'held'
+    end
+    CAM.why, CAM.hold_view = nil, nil
     -- (0.118) the view may stand elsewhere now: what was shown before is not on screen any more
     if CAM.was_busy then CAM.was_busy, CAM.cur = false, nil end
     if mode == 'on' then
@@ -930,7 +963,7 @@ end
 
 -- The player's controls (the keys, the panel's buttons, the Camera tab).
 function skip()
-    CAM.pinned, CAM.skip, CAM.hold_until, CAM.set = false, true, 0, nil
+    CAM.pinned, CAM.skip, CAM.hold_until, CAM.hands_until, CAM.set = false, true, 0, 0, nil
     CAM.cut = 'the player: next'                             -- (0.106) said in the log: what was skipped...
     return 'next'
 end
@@ -939,7 +972,7 @@ function stay(on)
     if on == nil then on = not CAM.pinned end
     CAM.pinned = on and true or false
     if CAM.pinned and CAM.shot then CAM.shot.stayed = true end   -- ...and what was stayed on
-    if not CAM.pinned then CAM.since = now(); CAM.set = nil; CAM.hold_until = 0 end
+    if not CAM.pinned then CAM.since = now(); CAM.set = nil; CAM.hold_until, CAM.hands_until = 0, 0 end
     return CAM.pinned and 'staying' or 'moving on'
 end
 

@@ -48,6 +48,8 @@ def proposal_id(p) -> str:
     a = {k: p.action.get(k) for k in ID_KEYS if k in p.action}
     if p.action.get("type") == "build_gate_doors" and "entrance_id" not in a:      # (0.118) a cavern's, told by its place
         a.update({k: p.action.get(k) for k in ("x", "y", "z")})
+    if p.action.get("type") == "fortify_entrance" and p.action.get("style") == "sealed":      # (0.119) a wall for good is not a gate
+        a["sealed"] = True
     return hashlib.sha1((p.rule + json.dumps(a, sort_keys=True)).encode()).hexdigest()[:8]
 
 

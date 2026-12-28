@@ -79,7 +79,7 @@ end
 -- every slab of the fort counted as shut in the rock and was moved to their feet, and none of its dead as in reach.
 function citizen_anchor()
     local from, first
-    local main = main_walk_groups()
+    local _, main = main_walk_groups()      -- (0.119) the one most stand in: a gate shut on a tenth of the fort made that tenth's ground count too
     pcall(function()
         for _, u in ipairs(report_citizens(true)) do
             local x, y, z = dfhack.units.getPosition(u)
@@ -88,7 +88,7 @@ function citizen_anchor()
                 first = first or pos
                 if not main then break end
                 local okg, g = pcall(dfhack.maps.getWalkableGroup, pos)
-                if okg and main[g] then from = pos break end
+                if okg and g == main then from = pos break end
             end
         end
     end)
@@ -132,7 +132,7 @@ function main_walk_groups()
         if not most or k > n[most] or k == n[most] and g < most then most = g end
         if k >= math.max(2, total // 10) then out = out or {}; out[g] = true end
     end
-    return out or most and {[most] = true} or nil
+    return out or most and {[most] = true} or nil, most
 end
 
 local function is_empty(item)
