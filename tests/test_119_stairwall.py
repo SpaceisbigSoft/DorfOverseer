@@ -111,7 +111,7 @@ function W.scan()
         e.outer = e.outer or {}
         if e.x == 133 then e.gatehouse = 'none' end                 -- (no room: the wagon road)
         if e.x == 108 and W.bld[88] and #e.outer == 0 then e.outer = {{id = 88, kind = 'bridge', lever_id = 105}} end      -- (is_gatehouse asks the wing book)
-        for _, g in ipairs(e.equipment) do if g.kind == 'hatch' then g.drive_lever = g.lever_id end end
+        for _, g in ipairs(e.equipment) do if g.kind == 'hatch' then g.drive_lever, g.drive_ai = g.lever_id, true end end
     end
     G.GATES = {scanned = true, entrances = es, inside = inside, closed = {}, opening = {}, armed = false, mine = nil}
     return es
@@ -126,33 +126,33 @@ GM.group = function(p) local t = W.raw(p.x, p.y, p.z) return p.apart and 9 or t 
 GM.dangers = function() return W.unread ~= true and W.foes or nil end
 GM.alarm = function() return W.alarm == true end
 GM.halted = function() return W.halt == true end
-GM.stones, GM.miners, GM.folk = function() return W.stones end, function() return W.miners end, function() return W.folk end
-GM.jobs = function(p) local out = {} for _, o in ipairs(W.orders) do if o.p.x == p.x and o.p.y == p.y and o.p.z == p.z then out[#out + 1] = o end end return out end
-GM.worked = function(j) return W.worked[j.what] == true end
+GM.stones, GM.folk = function() return W.stones end, function() return W.folk end
 GM.first = function() end
-GM.marked = function() return false end
-local function order(what, p) table.insert(W.orders, {what = what, p = {x = p.x, y = p.y, z = p.z}, flags = {suspend = false}}) return true end
-GM.cut = function(p) if W.refuse == 'cut' then return false end return order('cut', p) end
-GM.unmark = function() for i = #W.orders, 1, -1 do if W.orders[i].what == 'cut' then table.remove(W.orders, i) end end end
-GM.build = function(p, text)
-    if W.refuse == text then return false end
+GM.site = function() end
+W.pulls = 0
+G.door_shut = function(b) return b.door_flags.closed end
+G.pull_instant = function(l) for _, b in pairs(W.bld) do if b.lever == l then b.door_flags.closed = not b.door_flags.closed W.pulls = W.pulls + 1 end end return true end
+local function forget(id) for i = #W.orders, 1, -1 do if W.orders[i].id == id then table.remove(W.orders, i) end end end
+GM.build = function(p, form)
+    if W.refuse then return false end
+    assert(not here(p), 'the hatch is touched')
     local id = 2000 + W.t % 100000
-    W.bld[id] = {id = id, kind = text == 'H' and 'hatch' or 'construction', x1 = p.x, x2 = p.x, y1 = p.y, y2 = p.y, z = p.z, built = false, name = 'AI gate'}
-    return order(text, p)
+    local job = {what = form, p = {x = p.x, y = p.y, z = p.z}, id = id, flags = {suspend = false}}
+    W.bld[id] = {id = id, kind = 'construction', x1 = p.x, x2 = p.x, y1 = p.y, y2 = p.y, z = p.z, built = false, name = '', jobs = {job}}
+    table.insert(W.orders, job)
+    return true
 end
-GM.down = function(p) local b = here(p) if not b then return false end if not b.built then W.bld[b.id] = nil W.orders = {} return true end return order('down', p) end
-GM.keep = function() for i = #W.orders, 1, -1 do if W.orders[i].what == 'down' then table.remove(W.orders, i) end end end
+GM.down = function(b) assert(b.kind == 'construction', 'the hatch is touched') W.bld[b.id] = nil forget(b.id) return true end
 GM.after = function(n, f) W.timers[#W.timers + 1] = {at = W.t + n, f = f} return #W.timers end
 GM.told = function(text) table.insert(W.told, text) end
--- a dwarf does the oldest order
+-- a dwarf does the oldest order (W.makes: what the game makes of it)
+local MADE = {DownStair = 'STAIR_DOWN', UpDownStair = 'STAIR_UPDOWN', Floor = 'FLOOR', UpStair = 'STAIR_UP'}
 function W.work()
-    local o = table.remove(W.orders, 1)
-    if not o or o.flags.suspend then if o then table.insert(W.orders, 1, o) end return nil end
-    local p, b = o.p, here(o.p)
-    if o.what == 'down' then W.bld[b.id] = nil
-    elseif o.what == 'cut' then W.set(p.x, p.x, p.y, p.y, p.z, 'EMPTY')
-    elseif o.what == 'H' then b.built, b.lever = true, nil
-    else W.bld[b.id] = nil W.set(p.x, p.x, p.y, p.y, p.z, o.what == 'Cf' and 'FLOOR' or 'STAIR_DOWN', {material = 'CONSTRUCTION'}) end
+    local o = W.orders[1]
+    if not o or o.flags.suspend then return nil end
+    table.remove(W.orders, 1)
+    W.bld[o.id] = nil
+    W.set(o.p.x, o.p.x, o.p.y, o.p.y, o.p.z, W.makes or MADE[o.what], {material = 'CONSTRUCTION'})
     return o.what
 end
 function W.go(n)
@@ -193,30 +193,49 @@ def foe(W, x):
     return W.lua.eval("function(x) return {id = 1, pos = {x = x, y = 127, z = 166}} end")(x)
 
 
-def shape(W, z=166):
+def finished(W):
+    """the stair built, the ways in mapped anew, the hatch shut"""
+    ask(W)
+    W.go(60)
+    W.work()
+    W.go(60)
+    W.scan()
+    W.go(60)
+    assert op(W) is None, op(W)
+
+
+def hub(W):
+    """a level at z165 beside the stair, inside, that reaches the fort by that stair alone (the wagon road of fort B)"""
+    W.set(131, 135, 128, 129, 165, "FLOOR")
+
+
+def shape(W, z=161):
     return W.raw(133, 127, z).shape
 
 
-@test("fort B: the hatch off, the step cut, a floor over it; the fort walks out by both gates and the way in is no more")
+@test("fort B: built from the inside under the hatch, which stays on all the while; the ways in are two; the hatch shut")
 def _():
-    W = fort()
-    assert sorted((e.x, e.y) for e in W.G.GATES.entrances.values()) == [(108, 149), (133, 127), (137, 123)]
-    assert ask(W, dry_run=True)["ok"] is True and len(W.orders) == 0, "a dry run touches nothing"
-    r = ask(W)
-    assert r["ok"] is True and len(r["gates"]) == 2, r
-    done = []
-    for _i in range(8):
+    for lay, z, want in ((hub, 165, "STAIR_DOWN"), (lambda W: None, 161, "FLOOR")):
+        W = fort()
+        lay(W)
+        W.scan()
+        assert sorted((e.x, e.y) for e in W.G.GATES.entrances.values()) == [(108, 149), (133, 127), (137, 123)]
+        r = ask(W, dry_run=True)
+        assert r["ok"] is True and r["fz"] == z and len(W.orders) == 0, r
+        r = ask(W)
+        assert r["ok"] is True and len(r["gates"]) == 2, r
+        W.go(300)
+        assert W.bld[511].built and not W.bld[511].door_flags.closed and shape(W, z).startswith("STAIR"), "all as it was till it is built"
+        W.work()
         W.go(60)
-        done.append(W.work())
-    assert [d for d in done if d] == ["down", "cut", "Cf"], done
-    W.go(60)
-    assert op(W) is None and shape(W) == "FLOOR" and W.raw(133, 127, 166).material == "CONSTRUCTION"
-    assert "closed for good" in list(W.told.values())[-1], list(W.told.values())
-    assert W.G.GATES.rescan is True
-    W.scan()
-    assert sorted((e.x, e.y) for e in W.G.GATES.entrances.values()) == [(108, 149), (137, 123)]
-    w, = W.S.report().walled.values()
-    assert (w.x, w.y, w.z) == (133, 127, 166) and w.opened is None
+        assert op(W) == "shut" and shape(W, z) == want and "closed for good" in list(W.told.values())[-1]
+        assert W.G.GATES.rescan is True and W.pulls == 0, "not before the ways in are mapped anew"
+        W.scan()
+        assert sorted((e.x, e.y) for e in W.G.GATES.entrances.values()) == [(108, 149), (137, 123)]
+        W.go(60)
+        assert op(W) is None and W.bld[511].door_flags.closed and W.pulls == 1
+        w, = W.S.report().walled.values()
+        assert (w.x, w.y, w.z) == (133, 127, 166) and w.opened is None
 
 
 @test("refused, nothing touched: one other gate; a gate that does not reach the edge; a caravan, an enemy, the alarm, somebody on the stair or cut off outside")
@@ -239,6 +258,12 @@ def _():
     r = why(island)
     assert "x108 y149 alone" in r["error"], r
 
+    def ice(W):             # ...and over the ice of a pond: no way in spring
+        island(W)
+        W.set(118, 118, 149, 149, 166, "FLOOR", W.lua.table_from({"material": "FROZEN_LIQUID"}))
+    r = why(ice)
+    assert "x108 y149 alone" in r["error"], r
+
     def up(W):
         W.bld[1154].gate_flags.raised = True
     assert why(up).get("waiting") is True
@@ -253,7 +278,6 @@ def _():
                     (lambda W: setattr(W, "alarm", True), "alarm"),
                     (lambda W: setattr(W, "unread", True), "could not be read"),
                     (lambda W: setattr(W, "stones", 0), "stone"),
-                    (lambda W: setattr(W, "miners", 0), "miner"),
                     (lambda W: W.foes.__setitem__(1, foe(W, 20)), "enemy")):
         r = why(f)
         assert word in r["error"] and r["waiting"] is True, (word, r)
@@ -263,7 +287,7 @@ def _():
     assert why(players).get("waiting") is None
 
 
-@test("what only the stair leads to keeps it open: a walled yard round its top, a room below that hangs on it alone")
+@test("what only the stair leads to keeps it open: a walled yard round its top; no level inside beside it, or one before a gate: no")
 def _():
     W = fort()
     for x1, x2, y1, y2 in ((130, 136, 126, 126), (130, 136, 130, 130), (130, 130, 126, 130), (136, 136, 126, 130)):
@@ -271,90 +295,99 @@ def _():
     r = ask(W)
     assert r["ok"] is False and "this stair alone" in r["error"], r
     W = fort()
-    W.set(133, 133, 127, 127, 164, "STAIR_UP")            # the column broken below: what hangs under the top is a pocket
     W.set(133, 133, 127, 127, 163, "WALL")
     r = ask(W)
-    assert r["ok"] is False and "this stair alone" in r["error"], r
+    assert r["ok"] is False and len(W.orders) == 0, r
+    W = fort()
+    hub(W)
+    W.scan()
+    e = W.old()
+    e.porch = W.lua.table_from({W.G.key(132, 128, 165): True})
+    r = ask(W)
+    assert r["ok"] is False and "before a gate" in r["error"], r
 
 
-@test("a siege half way: with the hatch on it stays on; with it off and nobody at the step, a hatch goes on again; the step gone, the floor waits")
+@test("half way: an enemy, the alarm, a gate raised or gone, nobody in three days: the plan comes off, the hatch and the stair as they were")
 def _():
-    W = fort()
-    ask(W)
-    W.go(60)
-    W.foes[1] = foe(W, 20)
-    W.go(60)
-    assert op(W) is None and W.bld[511] is not None and len(W.orders) == 0 and shape(W) == "STAIR_DOWN"
-    # the hatch just off
-    W = fort()
-    ask(W)
-    W.work()
-    W.go(60)
-    assert op(W) == "cut" and [o.what for o in W.orders.values()] == ["cut"]
-    W.foes[1] = foe(W, 20)
-    W.go(60)
-    assert op(W) == "back" and [o.what for o in W.orders.values()] == ["H"], [o.what for o in W.orders.values()]
-    W.work()
-    W.go(60)
-    assert op(W) is None and shape(W) == "STAIR_DOWN" and "hatch again" in list(W.told.values())[-1]
-    # the miner is at it and the enemy far off: the quickest way shut is to go on; near: not
-    for x, stage in ((20, "cut"), (100, "back")):
+    def gone(W):
+        W.bld[1154] = None
+
+    def up(W):
+        W.bld[1154].gate_flags.raised = True
+    for change, word in ((lambda W: W.foes.__setitem__(1, foe(W, 20)), "enemy"), (lambda W: setattr(W, "alarm", True), "alarm"),
+                         (gone, "gates"), (up, "gates"), (lambda W: W.go(3700), "three days")):
         W = fort()
         ask(W)
-        W.work()
         W.go(60)
-        W.worked["cut"] = True
-        W.foes[1] = foe(W, x)
+        assert op(W) == "down" and len(W.orders) == 1
+        change(W)
         W.go(60)
-        assert op(W) == stage, (x, op(W))
-    # the step gone: no way in is left, no mason is sent out
+        assert op(W) is None and len(W.orders) == 0 and W.bld[511].built and shape(W) == "STAIR_UP" and W.pulls == 0, word
+        assert word in list(W.told.values())[-1], list(W.told.values())
+    r = ask(W)
+    assert r["ok"] is False and r.get("waiting") is None, "tried in vain: not again for weeks"
+    W.t += 28 * DAY
+    assert ask(W)["ok"] is True
+
+
+@test("a load, a halt, a dead or suspended plan: it goes on; the game that makes a floor of it has the way down mended, siege or not")
+def _():
     W = fort()
     ask(W)
-    W.work()
+    W.S.TIMER, W.timers = W.lua.table_from({}), W.lua.table_from({})
+    W.S.watch()
+    W.halt = True
+    W.go(60)
+    assert op(W) == "down"
+    W.halt = False
+    W.orders[1].flags.suspend = True
+    W.go(60)
+    assert W.orders[1].flags.suspend is False
+    for b in list(W.bld.values()):
+        if b.kind == "construction":
+            b.jobs = W.lua.table_from([])
+    W.go(120)
+    assert len(W.orders) == 1 and W.work() == "Floor"
+    W = fort()
+    hub(W)
+    W.scan()
+    ask(W)
+    W.makes = "FLOOR"
     W.go(60)
     W.work()
-    W.go(110)
-    assert op(W) == "floor" and [o.what for o in W.orders.values()] == ["Cf"]
+    W.makes = None
     W.foes[1] = foe(W, 20)
     W.go(60)
-    assert W.work() is None and shape(W) == "EMPTY", "held"
-    W.foes[1] = None
+    assert op(W) == "down" and W.work() == "DownStair"
     W.go(60)
-    assert W.work() == "Cf"
-    W.go(60)
-    assert op(W) is None and shape(W) == "FLOOR"
+    assert op(W) == "shut" and shape(W, 165) == "STAIR_DOWN"
+    W.site["ai-overseer/stair-wall"] = W.lua.eval("{op = {x = 1, y = 2, z = 3, stage = 'cut'}}")
+    assert W.S.report().op is None, "a record that can't be read is none"
 
 
-@test("looked at again before the step goes: a gate lost since the hatch came off, and the hatch goes on again")
+@test("opened again, from the inside: an up/down stair over it, then its hatch; not with an enemy about; over a load")
 def _():
     W = fort()
-    ask(W)
-    W.bld[1154] = None
-    W.work()
-    W.go(60)
-    assert op(W) == "back" and "cut" not in [o.what for o in W.orders.values()]
-
-
-@test("opened again: a stair on the floor; the save's record survives a load, and an old save has none")
-def _():
-    W = fort()
-    ask(W)
-    for _i in range(6):
-        W.go(60)
-        W.work()
-    W.go(60)
+    hub(W)
+    W.scan()
+    finished(W)
     p = {"open": True, "x": 133, "y": 127, "z": 166, "why": "1 of its two gates with a drawbridge left"}
     W.foes[1] = foe(W, 20)
     assert ask(W, **p)["ok"] is False
     W.foes[1] = None
     r = ask(W, **p)
-    assert r["ok"] is True and op(W) == "stair", r
-    W.S.TIMER = W.lua.table_from({})       # (a load: the timers are gone, the record is not)
-    W.timers = W.lua.table_from({})
+    assert r["ok"] is True and op(W) == "up", r
+    W.S.TIMER, W.timers = W.lua.table_from({}), W.lua.table_from({})
     W.S.watch()
-    W.work()
+    assert W.work() == "UpDownStair"
+    W.foes[1] = foe(W, 20)
     W.go(60)
-    assert op(W) is None and shape(W) == "STAIR_DOWN" and "open again" in list(W.told.values())[-1]
+    assert op(W) == "open" and W.bld[511].door_flags.closed, "the hatch waits for a quiet hour"
+    W.foes[1] = None
+    W.go(60)
+    assert op(W) is None and shape(W, 165) == "STAIR_UPDOWN" and not W.bld[511].door_flags.closed
+    W.scan()
+    assert (133, 127) in [(e.x, e.y) for e in W.G.GATES.entrances.values()]
     assert ask(W, **p)["ok"] is False, "open already"
     W = fort()
     W.site["ai-overseer/stair-wall"] = None
@@ -428,6 +461,10 @@ def _():
     assert p.rule == "stair_open", "switched off: one closed can still be opened"
     p, = plan(Memory(), 0, state(0, walled=w, sealed=True))[0]
     assert p.rule == "stair_open"
+    m = Memory()
+    plan(m, 0, state(0, gates=1, walled=w))
+    plan(m, 3, state(3, civ_alert=True))
+    assert plan(m, 9, state(9, gates=1, walled=w))[0] == [], "a siege's days are no calm ones"
     m, s = Memory(), None
     for day in range(9):                    # a gate that stands shut in calm times, and nothing opens it
         s = state(day, walled=w)
@@ -445,8 +482,8 @@ def _():
 @test("while it is being closed no other rule puts a hatch or a wall there; the other gates' work goes on")
 def _():
     import planner_stair_wall as SW
-    s = state(1, op={"x": 133, "y": 127, "z": 166, "stage": "cut"})
-    props = [SimpleNamespace(action=a) for a in ({"type": "cut_entrance", "entrance_id": 2}, {"type": "open_entrance", "id": 2}, {"type": "fortify_entrance", "entrance_id": 1},
+    s = state(1, op={"x": 133, "y": 127, "z": 166, "stage": "down"})
+    props = [SimpleNamespace(action=a) for a in ({"type": "cut_entrance", "entrance_id": 2}, {"type": "unstick_gate", "id": 2}, {"type": "fortify_entrance", "entrance_id": 1},
                                                   {"type": "brew"})]
     SW.stair_wall_filter(s, None, props, [])
     assert [p.action.get("entrance_id") or p.action["type"] for p in props] == [1, "brew"]
