@@ -408,9 +408,18 @@ local function booked()
     local ok, t = pcall(function() return reqscript('ai-meal-stacks').booked() end)
     return ok and t or {}
 end
+-- (0.119 f) Taken out of the depot after a caravan (ai-trade-unload), a stack lies on the depot's floor with no haul job either: old fort A
+-- lost 9 there in half a year (rot 161 to 192, 27 to 115 days on it, the fort's own). Set in a pile, never taken away.
+local function in_depot(x, y, z)
+    local ok, b = pcall(function()
+        local d = dfhack.buildings.findAtTile(xyz2pos(x, y, z))
+        return d ~= nil and d:getType() == df.building_type.TradeDepot
+    end)
+    return ok and b == true
+end
 SPOIL_AT = 160
 function spoiling(ctx)
-    local rows, sound = {}, 0
+    local rows, sound, depot = {}, 0, {}
     for i, it in ipairs(items_of('FOOD')) do
         if i > READ_MAX then break end
         pcall(function()
@@ -423,10 +432,15 @@ function spoiling(ctx)
                     table.insert(rows, {it = it, kind = 'FOOD', rotten = f.rotten == true})
                     return
                 end
+            elseif rot >= SPOIL_AT and not (f.rotten or f.in_job or f.trader) and U.on_ground(it) then
+                local x, y, z = U.item_pos(it)
+                if x and in_depot(x, y, z) and may_crumble(it, 'FOOD', ctx) then table.insert(depot, {it = it, kind = 'FOOD', keep = true}) end
             end
             if not (f.rotten or f.forbid or f.dump or f.trader) then sound = sound + it:getStackSize() end
         end)
     end
+    local free = #depot > 0 and booked()
+    for _, r in ipairs(depot) do if set_down(r.it, free, true) then table.insert(rows, r) end end
     if sound >= #U.citizens(false, true) then return rows end
     local out, taken = {}, #rows > 0 and booked()
     for _, r in ipairs(rows) do

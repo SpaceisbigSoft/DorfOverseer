@@ -61,6 +61,18 @@ def pieces_waiting(s: dict) -> int:
     return sum(_n(n) for p in _open(s) for n in _d(_d(p.get("furnish")).get("waiting")).values())
 
 
+def search_tiles(s: dict, cfg: dict) -> int:
+    """(0.119 f) What of the digging is the program's own search tunnels, dug because hands are free: no digging to wait for. Old fort A,
+    258: 12 miners never under 24 tiles to dig, the tunnels asked for 51 times, and no room of its own begun."""
+    from planner_prospect import _mf, explore_size
+    lb = _d(s.get("labor"))
+    still = _n(lb.get("explore_open"))
+    if still <= 0:
+        return 0
+    tiles, tunnels = explore_size(_n(lb.get("miners")), _mf(s), cfg)
+    return still * math.ceil(tiles / tunnels)
+
+
 def waits(s: dict, cfg: dict, memory, book: dict, proposals: list) -> str | None:
     """Why no room of its own begins now: None: one may; "": not worth a word (the fort isn't there yet, or is busy)."""
     from planner_season_place import free_places, rests
@@ -79,7 +91,7 @@ def waits(s: dict, cfg: dict, memory, book: dict, proposals: list) -> str | None
     if any(_d(p.action).get("type") == "start_project" and _refused_wait(memory, p, now, s.get("bridge_version"), s) is None for p in proposals):
         return ""
     lb = _d(s.get("labor"))
-    if not _n(lb.get("miners")) or _n(lb.get("dig")) >= 2 * _n(lb.get("miners")):
+    if not _n(lb.get("miners")) or _n(lb.get("dig")) - search_tiles(s, cfg) >= 2 * _n(lb.get("miners")):
         return ""
     if pieces_waiting(s) >= cfg["ownworks_pieces"]:
         return f"{pieces_waiting(s)} pieces of furniture are still to come for the levels under way"

@@ -128,7 +128,7 @@ def waiting_for(state: dict, rule, recipe) -> dict | None:
         return None
     from planner_building_stores import planned_wants
     kind, word = _things(recipe)
-    if kind is None:
+    if kind is None and word != "bin":      # (0.119 f: a bin is asked for by a bolt thrower alone; three that never reach it are enough)
         return None                     # mechanisms, blocks, buckets, hatches: the gates and wells ask the same order
     out = {}
     for p in _l(_d(state.get("projects")).get("open")):

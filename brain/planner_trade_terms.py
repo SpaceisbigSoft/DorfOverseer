@@ -456,9 +456,11 @@ def trade_terms_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 def dealt(tr: dict, cs: list, cfg: dict) -> bool:
     """The caravan at the depot has been dealt with and no other is about: what
     goes out to the depot now only comes back (5 Dec: 380 hauls after the
-    deal in the six forts, some 1700 goods out and in again)."""
-    return (enabled(cfg) and bool(conf(cfg, "trade_stop_after_deal")) and len(cs) == 1
-            and str(cs[0].get("state")) == "AtDepot" and _d(tr.get("trader")).get("fresh") is False)
+    deal in the six forts, some 1700 goods out and in again). (0.119 f) Two at
+    the depot, both dealt with, too: `fresh` is true while any there is not
+    (old fort A 258: 249 loads after both deals, in two visits)"""
+    return (enabled(cfg) and bool(conf(cfg, "trade_stop_after_deal")) and len(cs) > 0
+            and all(str(c.get("state")) == "AtDepot" for c in cs) and _d(tr.get("trader")).get("fresh") is False)
 
 
 def goods_wait(s: dict, tr: dict, cfg: dict, memory) -> str:
