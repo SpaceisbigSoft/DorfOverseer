@@ -43,6 +43,7 @@ METAL = {"Smelter", "MetalsmithsForge", "MagmaSmelter", "MagmaForge"}
 AUTUMN = 168                             # day of the year
 
 
+# kept local: this module's own CONFIG is the default
 def _c(cfg, k: str):
     v = _d(cfg).get(k)
     return CONFIG[k] if v is None else v
