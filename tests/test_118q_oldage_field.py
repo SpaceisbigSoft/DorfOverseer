@@ -39,6 +39,8 @@ def world():
 
 def gear(lua, w, kind="SHOES", pos=FIELD, race=2, forbid=True, **kw):
     flags = {"forbid": forbid, "on_ground": True, **kw.pop("flags", {})}
+    if kind != "WEAPON":
+        kw.setdefault("subtype", lua.table_from({"armorlevel": 0}))      # (0.118u) clothing, by DF's own word
     return A.mk(lua, w, kind=kind, pos=pos, maker_race=race, flags=flags, **kw)
 
 

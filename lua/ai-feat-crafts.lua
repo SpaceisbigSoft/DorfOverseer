@@ -86,7 +86,7 @@ local function is_dyed(it)
     return false
 end
 
--- (0.118) What of the new crafts is in use: porcelain that stands somewhere or holds something, toys in a hand, dyed
+-- (0.118) What of the new crafts is in use: porcelain that stands somewhere or holds something, toys in a child's hand, dyed
 -- clothes on a back (bought ones too: read it against the first report).
 function used(fired)
     local out, other = {porcelain_used = 0, toys_used = 0, dyed_worn = 0}, df.global.world.items.other
@@ -98,7 +98,10 @@ function used(fired)
             end
         end
     end
-    for _, it in ipairs(other.TOY) do if counts(it) and it.flags.in_inventory and dfhack.items.getHolderUnit(it) then out.toys_used = out.toys_used + 1 end end
+    for _, it in ipairs(other.TOY) do
+        local who = counts(it) and it.flags.in_inventory and dfhack.items.getHolderUnit(it)
+        if who and dfhack.units.isChild(who) then out.toys_used = out.toys_used + 1 end      -- (0.118u) a child's: not the hauler's
+    end
     for _, list in ipairs({'ARMOR', 'HELM', 'PANTS', 'GLOVES', 'SHOES'}) do
         for _, it in ipairs(other[list]) do
             if counts(it) and it.flags.in_inventory and is_dyed(it) and dfhack.items.getHolderUnit(it) then out.dyed_worn = out.dyed_worn + 1 end

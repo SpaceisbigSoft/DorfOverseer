@@ -4,7 +4,7 @@
 -- all the map's items 22,000 -> 32,000. The dump took 16 things in that time (20 to 29 DumpItem jobs stood at every look, one or
 -- two taken), and what isn't worn through is no junk for it. An army a season adds 600 to 1,900 more.
 --
--- Taken (dfhack.items.remove, as empty_dump and clear-webs do): non-metal clothes of another race's make, lying loose
+-- Taken (dfhack.items.remove, as empty_dump and clear-webs do): non-metal clothes (never armour) of another race's make, lying loose
 -- outside every stockpile. Kept: the first KEEP of each kind and race (the fort's own goblins and humans, the trade), what is
 -- fine (quality 3 and up), a squad's, an artifact or a named one, an owned one (its owner dead or alive), the fort's own dead's,
 -- a trader's, one a job holds, one made here (somebody ordered it for another race), one lying at the depot or in a workshop,
@@ -23,10 +23,10 @@ local function made_by(it)
     return ok and type(r) == 'number' and r >= 0 and r or nil
 end
 
-local function plain(it)       -- no metal, not fine; what can't be read is kept
+local function plain(it)       -- clothing (0.118u: a leather or bone breastplate is armour, any race's), no metal, not fine; what can't be read is kept
     local ok, yes = pcall(function()
         local mi = dfhack.matinfo.decode(it)
-        return mi.material.flags.IS_METAL ~= true and it:getQuality() < 3
+        return it.subtype.armorlevel == 0 and mi.material.flags.IS_METAL ~= true and it:getQuality() < 3
     end)
     return ok and yes == true
 end
@@ -60,11 +60,11 @@ local function each(D, ctx, fn)
             if race and race ~= ctx.race and U.on_ground(it) and not it.flags.removed and plain(it) then
                 local x, y, z = U.item_pos(it)
                 if x and not D.in_stockpile(ctx, x, y, z) then
-                    kept[race] = (kept[race] or 0) + 1
-                    local why = kept[race] > KEEP and U.forbidden_reason(it, ctx, kind, x, y, z)
+                    local why = U.forbidden_reason(it, ctx, kind, x, y, z)
                     if (why == 'free' or why == 'other_dead') and not D.blocked(it, x, y, z, why, ctx) and not squads(it)
                             and not wanted(ctx, it, x, y, z) then
-                        if fn(it, kind) == false then return end
+                        kept[race] = (kept[race] or 0) + 1      -- (0.118u) of those that may go: what stays anyway is none of the KEEP
+                        if kept[race] > KEEP and fn(it, kind) == false then return end
                     end
                 end
             end
