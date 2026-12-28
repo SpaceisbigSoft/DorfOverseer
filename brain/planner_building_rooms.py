@@ -449,6 +449,10 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
                      or finish
                      or (dug == 0 and days >= cfg["dig_raise_days"]))):
             pri = 1 if raised and (again or finish) and int(rec.get("raised_pri") or 0) == 2 and not first else 2
+            # (0.118t) the wounded wait for it: first of all at once (27 Dec: 12 to 14 of 112 tiles in 21 days at 2, behind
+            # a dining level at 1; then 92 in 11 days at 1)
+            if p.get("kind") == "hospital" and p.get("urgent") and not vaults:
+                pri = 1
             keep = dig_keepers.keep_miners(s, cfg, dig) if fin_days > 0 and days >= fin_days else 0
             spare = p.get("ruler") is True and p.get("hurry") != ruler_hurry.URGENT      # (0.109.4) the ruler's: only miners the fort's own digging can spare
             if keep and spare and not dig_keepers.ruler_may_keep(s, memory, cfg, report_row, open_, seen, fin_days * TICKS_PER_DAY):

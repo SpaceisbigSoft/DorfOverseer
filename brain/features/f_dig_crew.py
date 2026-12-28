@@ -14,6 +14,8 @@ miners were planters, haulers and brewers as well (kept ones seen digging in 7% 
            (0.118h) two, not one, of 7 to 11 grown hands while a bedrooms level is being dug and somebody has no room.
            The Merchant city of 27 Dec: two dug about 660 tiles from day 20 to 83; one from day 70 to 222, about 4 a day:
            8 rooms asked on day 92, 4 of them dug on day 183, their beds from day 199, storage and tables behind them.
+           (0.118t) and while the first forge's level is: in 20 of 22 new forts the second went home about the day it was
+           asked for, and it took 32 to 211 days; in first years two dug 260 tiles in 28 days, one 175.
   starts   (0.118c) in a young fort no ordinary new level while as many are being dug as it has diggers, two at least.
            Eight first years of 26 Dec: 4 to 5 tiles a digger's day with two levels open or with four, so each more made
            the others later: with two or fewer in spring the bedrooms were dug by day 49 to 52, with nearly three by day 73
@@ -37,7 +39,7 @@ CONFIG = {
     "dig_crew_few_tiles": 20,      # (0.117) ...and he is for so many tiles or more; he stays till they are dug
     "dig_crew_share": 6,           # one of so many of them at most
     "dig_crew_share_first": 3,     # (0.115) ...while a young fort has neither still nor kitchen
-    "dig_crew_beds": 2,            # (0.118h) at least so many while a bedrooms level is dug for dwarves without a room
+    "dig_crew_beds": 2,            # (0.118h) at least so many while a bedrooms level is dug for dwarves without a room, (0.118t) or the first forge's
     "dig_crew_adults_first": 4,    # ...and grown hands wanted then, and for the first staircase
     "dig_crew_lower_days": 7,      # a smaller one is wanted so long before it shrinks
     "dig_crew_cooldown_ticks": 1200,
@@ -77,6 +79,14 @@ def beds_wait(s: dict) -> bool:
         p.get("kind") == "bedrooms" for p in being_dug(s))
 
 
+def forge_waits(s: dict) -> bool:
+    """(0.118t) No forge stands, and the level with the first one is still being dug."""
+    from dig_keepers import _workshops
+    shops = _workshops(s)
+    return shops is not None and not shops.get("MetalsmithsForge") and not shops.get("MagmaForge") and any(
+        p.get("kind") == "workshops" and _d(p.get("furniture")).get("MetalsmithsForge") for p in being_dug(s))
+
+
 def size(s: dict, cfg: dict, was: int) -> int | None:
     """How many the digging wants and the fort can spare; None: can't be told (as it is)."""
     from dig_keepers import FED, dig_fed, founding, nothing_to_make_with, stocks_read
@@ -99,7 +109,7 @@ def size(s: dict, cfg: dict, was: int) -> int | None:
         first = food_per_dwarf(s) >= cfg["urgent_meals_per_dwarf"]
     by = next((k for most, k in STEPS if n <= most), 6)
     spared = adults // _c(cfg, "dig_crew_share_first" if first else "dig_crew_share")
-    if adults >= _c(cfg, "dig_crew_adults_min") and beds_wait(s):      # (0.118o) not of four to six, a young fort's either
+    if adults >= _c(cfg, "dig_crew_adults_min") and (beds_wait(s) or forge_waits(s)):      # (0.118o) not of four to six, a young fort's either
         spared = max(spared, _c(cfg, "dig_crew_beds"))
     want = max(0, min(by, max(1, spared), _c(cfg, "dig_crew_max"), 6 if picks is None else picks))
     # (0.117) from one to more only with half as much again in store: he may be the one who dug on while meals were few
