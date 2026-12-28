@@ -681,7 +681,7 @@ def _needs_notes(s: dict, cfg: dict, notes: list, proposals: list | None = None,
     from planner_leisure import war_leisure_rule   # (0.105.119 item35) a militant fort's squads rest by turns too
     war_leisure_rule(s, cfg, proposals, memory)
     from planner_social_places import _social_places_rule   # (0.105.113 item9) the taverns and temples drawn together
-    _social_places_rule(s, cfg, proposals)
+    _social_places_rule(s, cfg, proposals, memory)
     # (0.104.133) the full counts (the list keeps the worst 8: "8 miserable" was
     # said with 94 miserable and 48 very unhappy)
     stress = _d(_d(s.get("dwarves")).get("stress"))

@@ -26,7 +26,9 @@ hospitals are never touched.
 (0.119 night) A pious fort (Piety `temple_more_piety`, 50, and up) keeps as
 many temples open as its Piety raises (1 + Piety // 50, as next_temple), once
 it has ten citizens for each beyond the first: the Monastery (Piety +150,
-night of 28 Dec) shut its best one, worth 15,894, for a year.
+night of 28 Dec) shut its best one, worth 15,894, for a year. The temples it
+digs for its gods once it is at its cap (planner_ownworks) stay open beside
+these, up to `social_halls_max` in all.
 
 Config keys read with defaults (PLANNER_CONFIG is pinned by r7 d6):
 `social_places_per` 40, `social_places_on` True.
@@ -59,12 +61,20 @@ def pious_temples(citizens: int, piety: float, cfg: dict) -> int:
     return min(int(cfg.get("social_halls_max", 6)), 1 + int(piety // 50), 1 + max(0, citizens) // 10)
 
 
-def _target(active: int, retired: int, citizens: int, cfg: dict, piety: float = 0) -> int:
+def own_temples(memory) -> int:
+    """(0.119 rooms) The temples a fort at its cap dug for the gods of its own (planner_ownworks)."""
+    n = _d(_d(_d(getattr(memory, "ext", None)).get("ownworks")).get("n")).get("god")
+    return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else 0
+
+
+def _target(active: int, retired: int, citizens: int, cfg: dict, piety: float = 0, own: int = 0) -> int:
     """The open count wanted of one kind: down to the keep when more are
     open; up (from the AI's retired) when the fort has grown past the open
     ones by a quarter of `per`; else as it is."""
     per = max(1, int(cfg.get("social_places_per", 40)))
     keep = max(social_places_keep(citizens, cfg), pious_temples(citizens, piety, cfg))
+    if own:                                                  # (dug beside those: no other is shut for them, none opened)
+        keep = max(keep, min(active, keep + own, int(cfg.get("social_halls_max", 6))))
     if active > keep:
         return keep
     pious = pious_temples(citizens - 3, piety, cfg)          # (three citizens past the line: no flapping at it)
@@ -75,7 +85,7 @@ def _target(active: int, retired: int, citizens: int, cfg: dict, piety: float = 
     return active
 
 
-def social_places_plan(s: dict, cfg: dict) -> dict | None:
+def social_places_plan(s: dict, cfg: dict, memory=None) -> dict | None:
     """{taverns, temples, open_taverns, open_temples, retired_taverns,
     retired_temples, citizens} when the open taverns or temples should
     change, else None."""
@@ -110,7 +120,7 @@ def social_places_plan(s: dict, cfg: dict) -> dict | None:
             change = change or bool(back)
             continue
         piety = _piety(s) if kind == "temples" else 0
-        t = _target(len(open_), len(back), citizens, cfg, piety)
+        t = _target(len(open_), len(back), citizens, cfg, piety, own_temples(memory) if kind == "temples" else 0)
         # a temple to one god retired leaves its worshippers none: only while an
         # open temple serves all gods (one the bridge keeps first)
         if kind == "temples" and t < len(open_) and not any(e.get("any_deity") for e in open_):
@@ -120,10 +130,10 @@ def social_places_plan(s: dict, cfg: dict) -> dict | None:
     return out if change else None
 
 
-def _social_places_rule(s: dict, cfg: dict, proposals: list | None) -> None:
+def _social_places_rule(s: dict, cfg: dict, proposals: list | None, memory=None) -> None:
     if proposals is None or not cfg.get("social_places_on", True):
         return
-    p = social_places_plan(s, cfg)
+    p = social_places_plan(s, cfg, memory)
     if p is None:
         return
     bwf = _d(_d(_d(s.get("needs")).get("needs")).get("BeWithFriends"))

@@ -93,6 +93,9 @@ def _():
             s["homes"]["upgrades_plain"] = 6
     assert [g[0] for g in got] == ["crypt", "god", "cells", "god"], got
     assert {got[1][2], got[3][2]} == {535, 538}, got           # (Stodir and útost, eight each; Deg has his)
+    # (cross-check rooms) Rîsen, seven, is next, but four of its Piety's and these two are the six temples that stay open
+    assert ask(s, m)[0] is None, "a temple more would be shut the day it stands"
+    m.ext["ownworks"]["n"]["god"] = 1
     assert ask(s, m)[1]["deity_hf"] == 539, "Rîsen, seven; the cells once only, the crypt has graves enough"
 
 

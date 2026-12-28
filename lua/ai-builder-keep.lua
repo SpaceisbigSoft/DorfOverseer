@@ -355,10 +355,13 @@ function find_keep_court(anchors)
         table.insert(areas, {x = f.x, y = f.y, z = f.z, z1 = f.z - 1, z2 = f.z + 1, reach = KEEP_COURT_FARM_REACH})
     end
     -- (0.119) the garden court's ground (its site is kept from the founding on) is not the keep's
+    -- (nor the strip round it: the court takes no ground so near the keep, find_garden_court_site)
     local okr, rects = pcall(court_rects)
     for _, b in ipairs(okr and rects or {}) do
-        for y = b.y1, b.y2 do
-            for x = b.x1, b.x2 do cache[(b.z * 4096 + y) * 4096 + x] = false end
+        for z = b.z - 1, b.z + 1 do
+            for y = b.y1 - KEEP_COURT_CLEAR, b.y2 + KEEP_COURT_CLEAR do
+                for x = b.x1 - KEEP_COURT_CLEAR, b.x2 + KEEP_COURT_CLEAR do cache[(z * 4096 + y) * 4096 + x] = false end
+            end
         end
     end
     local cands, seen = {}, {}

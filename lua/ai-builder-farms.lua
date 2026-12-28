@@ -756,8 +756,7 @@ function make_pasture(params, dry_run)
         for _, r in ipairs(reserved) do table.insert(taken, r) end
         while got < want and #spots < PASTURE_MAX_ZONES do
             if os.clock() > stop then cut = true break end
-            local r, why_r, cut_r = find_pasture_rect(need, taken, stop)
-            if not r and #spots == 0 then r, why_r, cut_r = find_pasture_rect(need, taken, nil, true) end
+            local r, why_r, cut_r = find_pasture_rect(need, taken, stop, #spots == 0)      -- (one search, within `stop`)
             if cut_r then cut = true end
             why_big = why_r or why_big              -- (0.119) the refusal names the smallest size looked for
             if not r then break end

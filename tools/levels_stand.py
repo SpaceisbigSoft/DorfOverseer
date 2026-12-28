@@ -129,6 +129,9 @@ def dress(w: dict) -> None:
 
 def _above(where: str):
     def do(w, a, r):
+        if a.get("reserve"):                 # (0.119: the court's ground alone)
+            w[where] = {"reserved": True}
+            return
         done = {"stage": "done", "done": True, "kind": a.get("kind"), "standing": True, "door_built": True, "secured": True, "meeting_on": True}
         if where == "garden_court":
             w[where] = done

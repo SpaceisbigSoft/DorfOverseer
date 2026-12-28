@@ -10,7 +10,7 @@ gardens, libraries and landmarks; the first of its kind; bedrooms while a househ
 hall while under TABLES of the pieces owed are tables and chairs. Garden fort and Monastery of the same night never came to
 HOLD_AT at a season's end.
 
-Kept in memory.ext["pieces_wait"]: {"since": tick} while it is on.
+Kept in memory.ext["pieces_wait"]: {"since": tick while it is on, "old": pieces it was let go with after MOST_DAYS, not counted since}.
 """
 
 from __future__ import annotations
@@ -46,13 +46,17 @@ def _on(s: dict, memory, pieces: dict | None) -> bool:
     if not isinstance(ext, dict) or now is None:
         return False
     b = ext.setdefault(BOOK, {})
-    since = _int(b.get("since"))
+    since, old = _int(b.get("since")), _int(b.get("old")) or 0
     if pieces is not None:
         n = sum(pieces.values())
-        if since is None and n >= HOLD_AT or since is not None and since > now:
-            since = b["since"] = now
-        elif since is not None and n < FREE_AT:
-            since = b["since"] = None
+        old = 0 if n < FREE_AT else min(old, n)
+        if since is not None and 0 <= now - since and now - since >= MOST_DAYS * TICKS_PER_DAY:
+            since, old = None, n                    # these may never come: only new debt beside them holds again
+        elif since is None and n - old >= HOLD_AT or since is not None and since > now:
+            since = now
+        elif since is not None and n - old < FREE_AT:
+            since = None
+        b.update(since=since, old=old)
     return since is not None and now - since < MOST_DAYS * TICKS_PER_DAY
 
 

@@ -103,6 +103,11 @@ def _crypt(s, traits, cfg, memory, cit):
 def _god(s, traits, cfg, memory, cit):
     from planner_building_rooms import more_temple
     from planner_building import temple_size
+    from planner_social_places import pious_temples, social_places_keep
+    most = int(cfg.get("social_halls_max", 6))              # (as many as stay open: one more would be shut the day it stands)
+    if max(social_places_keep(cit, cfg), pious_temples(cit, traits.get("piety", 0) or 0, cfg)) \
+            + _n(_d(_d(_d(memory.ext).get("ownworks")).get("n")).get("god")) >= most:
+        return None
     got = more_temple(s, traits, cfg, most=99)              # (ownworks_each is the line here)
     if not got:
         return None
