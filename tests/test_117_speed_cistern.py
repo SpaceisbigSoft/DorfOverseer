@@ -20,6 +20,7 @@ import test_109_pauses as P  # noqa: E402
 
 harness.RESULTS.clear()
 RH = P.RH
+RH.B.CISTERN_GATE_HOLDS = False      # (0.118w) the 0.116 search let a tunnel turn at the room's corner
 OLD = gzip.decompress((ROOT / "tests" / "fixtures" / "f117" / "cistern-0116.lua.gz").read_bytes()).decode()
 
 # the search of 0.116 beside today's: its own local walks, all else shared; tile_info counted

@@ -188,6 +188,13 @@ local function way_out_of(prev, x, y, z, in_room, G)
     end
 end
 
+-- (0.118w) Not the four tiles off the room's (or shaft's) corners: water flows diagonally, and a tunnel that turned
+-- there on its second tile let it in past the shut floodgate, which stands on the first. As short a way goes round.
+CISTERN_GATE_HOLDS = true
+local function round_gate(c, x, y)
+    return CISTERN_GATE_HOLDS and (x == c.x1 - 1 or x == c.x2 + 1) and (y == c.y1 - 1 or y == c.y2 + 1)
+end
+
 -- The tunnel: from the cistern's wall outwards through solid rock (each
 -- tile's 8 neighbours rock, the cistern, the tunnel or, for the plug, the
 -- water) to a tile beside still water. {path = {{x, y}...}, water = {x, y}}.
@@ -224,7 +231,7 @@ local function tunnel_to_water(c, z, maxlen, pause, G)
                 for _, d in ipairs(DIR4) do
                     local nx, ny = x + d[1], y + d[2]
                     local k = ny * 4096 + nx
-                    if prev[k] == nil and not in_room(nx, ny) then
+                    if prev[k] == nil and not in_room(nx, ny) and not round_gate(c, nx, ny) then
                         prev[k] = q
                         queue[#queue + 1] = {nx, ny, n + 1}
                     end
@@ -379,7 +386,7 @@ local function tunnel_to_goal(c, z, maxlen, goal, late, need_cap, G)
                 for _, d in ipairs(DIR4) do
                     local nx, ny = x + d[1], y + d[2]
                     local k = ny * 4096 + nx
-                    if prev[k] == nil and not in_room(nx, ny) then
+                    if prev[k] == nil and not in_room(nx, ny) and not round_gate(c, nx, ny) then
                         prev[k] = from
                         push({x = nx, y = ny, n = n + 1, f = n + 1 + h(nx, ny)})
                     end
@@ -505,7 +512,9 @@ function cistern_far_len(maxlen)
     local okw, w = pcall(function() return reqscript('ai-water').last() end)
     if not okw or type(w) ~= 'table' or type(w.waters) ~= 'table' then return nil end
     for _, b in ipairs(type(w.bodies) == 'table' and w.bodies or {}) do
+        -- (0.118w) a puddle or salt water, which the plan refuses anyway, is no water near enough
         if b.kind ~= 'river' and b.kind ~= 'cavern' and type(b.nearest) == 'table'
+                and (tonumber(b.tiles) or CISTERN_MIN_WATER) >= CISTERN_MIN_WATER and (tonumber(b.salt_share) or 0) < 100
                 and (tonumber(b.nearest.d) or math.huge) <= maxlen + CISTERN_HALF + 2 then return nil end
     end
     local m = type(w.map) == 'table' and math.tointeger(tonumber(w.map.w)) or 192

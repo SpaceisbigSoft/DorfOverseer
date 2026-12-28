@@ -35,6 +35,13 @@ end
 -- hatch_id, link_fails, impossible}). The review's points are marked "rv".
 local STAIR_DOWN_SHAPE = {STAIR_DOWN = true, STAIR_UPDOWN = true}
 SHAFT_LINK_FAILS_MAX = 3
+-- (0.118w) A link lost so often is asked for again: with other mechanisms (key: their ids), or after this long with the
+-- same. The brain asks by it (gate_link_again): it never called for such a gate, and its shut hatch kept the well dry.
+function shaft_link_again(sg, key)
+    if (tonumber(sg.link_lost) or 0) < SHAFT_LINK_FAILS_MAX then return false end
+    local at, t = tonumber(sg.link_lost_at), now_tick()
+    return key ~= (sg.link_mechs or '') or not at or t < at or t - at >= 28 * 1200
+end
 
 local function shaft_bottom(p)
     local low
@@ -358,6 +365,7 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
                 local G = reqscript('ai-gates')
                 if sg.link_asked and not dry_run then
                     sg.link_lost, sg.link_asked, changed = (sg.link_lost or 0) + 1, nil, true
+                    sg.link_lost_at = now_tick()
                 end
                 local lp = sg.lever or {}
                 local okf, cand = pcall(G.free_mechanisms, 2, {x = lp.x or a.x, y = lp.y or a.y, z = lp.z or p.z})
@@ -368,7 +376,7 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
                 local near = own_hit(p)                                 -- (K48-K4b)
                 if near then
                     r.stage, r.danger = 'waiting_danger', danger_name(near)
-                elseif lost >= SHAFT_LINK_FAILS_MAX and key == (sg.link_mechs or '') then
+                elseif lost >= SHAFT_LINK_FAILS_MAX and not shaft_link_again(sg, key) then
                     r.error = ('the link job was lost %d times (DF cancels it; mechanisms %s): waits for others')
                         :format(lost, key ~= '' and key or 'none')
                     r.link_lost = lost
@@ -435,7 +443,7 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
                 end
                 if not r.error then r.stage = want_closed and 'closed' or 'opened' end
             elseif g.state == 'open' or g.state == 'closed' then
-                if sg.link_lost or sg.link_asked then sg.link_lost, sg.link_asked, changed = nil, nil, true end
+                if sg.link_lost or sg.link_asked then sg.link_lost, sg.link_lost_at, sg.link_asked, changed = nil, nil, nil, true end
                 if sg.lever_id ~= g.lever.id or sg.hatch_id ~= g.hatch.id then
                     sg.lever_id, sg.hatch_id, changed = g.lever.id, g.hatch.id, true   -- rv 13
                 end

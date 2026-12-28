@@ -859,7 +859,7 @@ def _():
     env.CISTERN_FAR_REACH = 100                       # the brain's water_far_reach
     assert env.cistern_far_len(70) is None
     env.CISTERN_FAR_REACH = None
-    near = lua.table_from({"kind": "pool", "tiles": 9, "nearest": lua.table_from({"x": 1, "y": 2, "z": 3, "d": 40})})
+    near = lua.table_from({"kind": "pool", "tiles": 40, "nearest": lua.table_from({"x": 1, "y": 2, "z": 3, "d": 40})})
     env.SURVEY.bodies = lua.table_from([near])         # still water near enough: the asked reach stands
     assert env.cistern_far_len(70) is None
     env.SURVEY = lua.table_from({"bodies": lua.table_from([])})     # an older survey: nothing changes

@@ -105,7 +105,7 @@ def _well_lid_rule(s: dict, proposals: list, notes: list, memory=None, cfg=None)
                 continue
             ok_gates.append(x)
         elif g == "unlinked":
-            if (x.get("gate_link_lost") or 0) >= SHAFT_LINK_LOST_MAX:
+            if (x.get("gate_link_lost") or 0) >= SHAFT_LINK_LOST_MAX and x.get("gate_link_again") is not True:
                 notes.append(f"the cavern well's shaft gate at {where(x)}: DF cancelled its lever link "
                              f"{x['gate_link_lost']} times (the mechanisms out of reach?): it waits for others")
                 pool -= 2

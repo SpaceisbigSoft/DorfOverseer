@@ -1958,7 +1958,9 @@ def _():
         lids = B.well_lids(False)
         assert lids[1].gate_link_lost == 3, dict(lids[1])
         assert not B.well_shaft_step(False, False).ok and LUA.eval("LINK_CALLS") == 3   # same ones: waits
+        assert lids[1].gate_link_again is None
         LUA.execute("FREE_IDS = {11, 14}")                  # another mechanism free: a fresh try
+        assert B.well_lids(False)[1].gate_link_again is True            # (0.118w) the brain asks by this
         s = B.well_shaft_step(False, False)
         assert s.ok and s.wells[1].stage == "linking" and LUA.eval("LINK_CALLS") == 4, dict(s.wells[1])
         LUA.execute("local lv; for _, b in pairs(SB) do if b.t == 8 then lv = b.id end end; "
