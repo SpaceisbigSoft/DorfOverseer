@@ -280,7 +280,7 @@ function protected_pieces()
             end
             each(p.shaft_stairs, function(v) tile(v, 'a well\'s shaft stair') end)
             tile(p.fort_door, 'a well\'s door')
-            if type(p.rescue) == 'table' then tile(p.rescue.hatch, 'a well\'s hatch') end
+            if type(p.rescue) == 'table' then tile(p.rescue.hatch, 'a well\'s hatch') tile(p.rescue.deep, 'a well\'s hatch') end
         end)
     end)
     return out

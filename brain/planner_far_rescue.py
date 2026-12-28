@@ -39,7 +39,11 @@ def far_rescue(s: dict, cfg: dict, rows: list, proposals: list, notes: list, whe
     if cfg.get("caverns_on", True) is False or cfg.get("caverns_far_rescue_on") is not True:
         return rows
     run = _d(_d(s.get("well_safety")).get("far"))
-    if run.get("stage") and run["stage"] != "over":
+    for d in _l(run.get("damaged")):                         # (0.118) guarded for good; another well may fetch them
+        d = _d(d)
+        notes.append(f"the lock beside cavern well {d.get('project_id')} lost both its hatches: the well's own door stays locked"
+                     + (f", {d['inside']} citizen(s) behind it" if d.get("inside") else ""))
+    if run.get("stage") and run["stage"] not in ("over", "damaged"):
         notes.append(f"{len(rows)} citizen(s) lost in the caverns: the way up by cavern well {run.get('project_id')} behind two "
                      f"barriers is at its step '{run['stage']}'" + (f" ({run['wait']})" if run.get("wait") else ""))
         return []

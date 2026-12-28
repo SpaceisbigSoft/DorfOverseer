@@ -23,6 +23,7 @@
 --   find(pid, cells)         the source whose stair these cells are, or nil
 --   built(src)               its wall stands
 --   step(data, dry)  watch(data)  active()  report(data)  open_for(p, target, dry)   as ai-cavern-feet, which calls them
+--                            (0.118: a wall the game won't take down is a refusal with `refused`, nil only when none is in their way)
 --@ module = true
 
 SITE_KEY = 'ai-overseer/stair-plug'
@@ -268,7 +269,10 @@ function open_for(p, target, dry)
             if theirs then
                 if dry then return {ok = true, dry_run = true, unwall = {x = src.x, y = src.y, z = src.z}} end
                 local again = d.down[src.key] ~= nil
-                if not take_down(src, d, t) then return nil end
+                if not take_down(src, d, t) then
+                    return {ok = false, rejected = true, refused = true, waiting = true,
+                            error = ('the game would not take down the wall at x%d y%d z%d on their way up'):format(src.x, src.y, src.z)}
+                end
                 save(d)
                 if again then return {ok = false, rejected = true, digging = true, error = 'the wall on their way up is already coming down'} end
                 return {ok = true, unwall = {x = src.x, y = src.y, z = src.z}, project_id = p.id}

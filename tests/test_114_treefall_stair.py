@@ -92,6 +92,10 @@ def _():
     assert S.report().n == 1 and len(laid) == 3
     G.groups["60,60,172"] = home
     G.advance(200)
+    assert S.report().n == 1 and S.report().done == 0             # (0.118: a way down is not down yet)
+    u.pos.z, u.pos.x = 170, 63
+    G.shapes["63,60,170"], G.groups["63,60,170"] = "FLOOR", home
+    G.advance(200)
     assert S.report().n == 0 and S.report().done == 1 and len(laid) == 3
     assert "tree_stair_over" in [x.kind for x in F.section().log.values()] and F.section().tree_stair.done == 1
 
