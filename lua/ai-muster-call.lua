@@ -242,6 +242,17 @@ function let_go(sid)
     return n
 end
 
+-- (0.118, ai-gate-soldier) this one alone let go: he is called to a gate
+function leave(id)
+    local marks = U.site_get(KEY, {})
+    local r = marks[tostring(id)]
+    if r then lift(r, tostring(id), marks); marks[tostring(id)] = nil; U.site_put(KEY, marks) end
+end
+local function at_gate(id)
+    local ok, yes = pcall(function() return reqscript('ai-gate-soldier').has(id) end)
+    return ok and yes == true
+end
+
 -- the mark is saved first: an order without one would never come off
 local function give(marks, m, sid, t)
     local r = {sid = sid, x = t.x, y = t.y, z = t.z, year = df.global.cur_year, tick = df.global.cur_year_tick, at = U.abs_tick()}
@@ -356,7 +367,7 @@ function look()
             if r then WATCH.joined = WATCH.joined + 1 end
             WATCH.seen[m.id] = nil
         elseif m.kind ~= 'in' and WATCH.seen[m.id] and ok and not mad and not Mu.needy(m.u) and nearest(m, foes) <= FAR
-                and not Mu.has_own_order(m.sq, m.pos) then
+                and not Mu.has_own_order(m.sq, m.pos) and not at_gate(m.u.id) then
             if r and not stands(m, r) then r = nil end
             -- (0.118) one told to stand on his own tile doesn't stand out the HOLD with an enemy at him; let go, he stands again
             -- only once it is twice as far

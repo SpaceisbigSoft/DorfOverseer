@@ -640,6 +640,7 @@ wait_look = function()
     end
     if left then timer('wait', WAIT_LOOK, function() wait_look() end) end
     pcall(function() reqscript('ai-gate-call').sweep(ST.wait) end)
+    pcall(function() reqscript('ai-gate-soldier').start() end)      -- (0.118, on trial) the soldiers among them
 end
 
 ---------------------------------------------------------------------------
@@ -1048,11 +1049,12 @@ end
 
 local function try_stair() local ok, r = pcall(function() return reqscript('ai-tree-stair').report() end); return ok and type(r) == 'table' and (r.n > 0 or r.done > 0 or r.given_up > 0) and r or nil end
 local function try_race() local ok, r = pcall(function() return reqscript('ai-gate-race').report() end); return ok and r or nil end
+local function try_soldier() local ok, r = pcall(function() return reqscript('ai-gate-soldier').report() end); return ok and r or nil end
 
 -- What the report shows (the entrances report's `gates_watch`).
 function section()
     local out = {on = SWITCH.on, pulse_on = SWITCH.pulse, split_on = SWITCH.split, let_in_on = SWITCH.let_in ~= false,
-                 lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, second_way_on = SWITCH.second_way ~= false, past_on = SWITCH.past ~= false, sealed_on = SWITCH.sealed ~= false, race_on = SWITCH.race ~= false, sortie_on = SWITCH.sortie ~= false, perch_on = SWITCH.perch ~= false, call_back_on = SWITCH.call_back == true, lying_on = SWITCH.lying ~= false, race = try_race(), tree_stair = try_stair(), n = {}, log = {}, error = ST.error}
+                 lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, second_way_on = SWITCH.second_way ~= false, past_on = SWITCH.past ~= false, sealed_on = SWITCH.sealed ~= false, race_on = SWITCH.race ~= false, sortie_on = SWITCH.sortie ~= false, perch_on = SWITCH.perch ~= false, call_back_on = SWITCH.call_back == true, call_soldier_on = SWITCH.call_soldier == true, call_soldier = try_soldier(), lying_on = SWITCH.lying ~= false, race = try_race(), tree_stair = try_stair(), n = {}, log = {}, error = ST.error}
     for k, v in pairs(ST.n) do out.n[k] = v end
     for i, r in ipairs(ST.log) do out.log[i] = r end
     for _, it in pairs(ST.split) do
@@ -1073,7 +1075,7 @@ end
 
 function switch(a)
     if a.dry_run ~= true then
-        for _, k in ipairs({'on', 'pulse', 'split', 'let_in', 'lost_close', 'canopy', 'call', 'second_way', 'past', 'sealed', 'race', 'sortie', 'perch', 'call_back', 'lying'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
+        for _, k in ipairs({'on', 'pulse', 'split', 'let_in', 'lost_close', 'canopy', 'call', 'second_way', 'past', 'sealed', 'race', 'sortie', 'perch', 'call_back', 'call_soldier', 'lying'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
         if not SWITCH.on then ST.wait = {} end          -- (a pulse or a pull under way is still seen through)
         if not SWITCH.on or SWITCH.call == false then      -- (0.109) those called to a gate: their ground back at once
             pcall(function() reqscript('ai-gate-call').sweep({}) end)

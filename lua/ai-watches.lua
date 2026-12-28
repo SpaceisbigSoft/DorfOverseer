@@ -46,6 +46,7 @@ LIST = {
     {file = 'ai-feat-muster', timers = 2, name = {'muster_stay'}, every = 100, reads = 'the soldiers told to stay', acts = 'their own stay orders', away = 'ends', ends = 'no stay left; 7 days'},
     {file = 'ai-muster-call', timers = 1, name = {'muster_call'}, every = 50, reads = 'units; soldiers', acts = 'its own orders to those outside', away = 'ends', ends = 'no danger; 3 days'},
     {file = 'ai-muster-march', timers = 1, name = {'muster_march'}, every = 25, reads = 'its soldiers and their enemies', acts = 'its own orders', away = 'ends', ends = 'no party; 3 days; an error'},
+    {file = 'ai-gate-soldier', timers = 1, name = {'gate_soldier'}, every = 50, reads = 'the soldiers called to a gate; units', acts = 'its own orders to them', away = 'ends', ends = 'nobody called'},
     {file = 'ai-past-beast', timers = 1, name = {'past_beast'}, every = 100, reads = 'the squads called in; units', acts = 'its own orders to the unarmed', away = 'on', ends = 'no squad called in'},
     {file = 'ai-gear-far', timers = 1, name = {'gear_far', 'rescue_out'}, every = 200, reads = 'units twice; the gear of the soldiers', acts = 'gear forbidden and let go; the wounded outside', away = 'on', ends = 'calm for a day'},
     {file = 'ai-feat-lone_builder', timers = 1, name = {'lone_builder'}, every = 50, reads = 'units', acts = 'one dwarf\'s burrow', away = 'ends', ends = 'built; a danger; 2 days'},
