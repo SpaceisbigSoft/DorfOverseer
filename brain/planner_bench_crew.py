@@ -21,12 +21,17 @@ days while the smith waited three days for his and wooden bolts, milking and she
              is free for `orders_crew_days`; let go when under HAUL_FEW wait for `orders_crew_idle_days`.
   carpenter  (0.118) of 973 untaken jobs on orders five days old and more (26 and 27 Dec) 111 were carpentry (beds, barrels, chests, doors), and no trade
              of the crew did it. Behind the cook and with `orders_crew_more_on`, as the crafter.
+  the many   (0.119) War-hold, night of 28 Dec: 14 mason jobs waited beside 1 or 2 of a crafter's and a farmhand's, and each
+             trade had its one hand; 130 pieces of furniture stood unbuilt. From CREW_CROWD waiting jobs (until under CREW_MANY)
+             a trade's second hand, and its third with CREW_THIRD hands and three benches, come before the first of a trade
+             with CREW_FEW or less (until CREW_MANY). Never at the cost of the cook's first, nor the smith's while arms are short.
   work       `orders_turns_work_on` (OFF: no game has shown it): a squad on its month of work has no room to drill in.
 """
 
 from __future__ import annotations
 
 from digest import _d, _l
+from planner_capacity import standing
 from planner_core_base import TICKS_PER_DAY, abs_tick
 from planner_order_hands import BOOK, hands, on
 from util import int_or_none as _int
@@ -56,6 +61,10 @@ MORE = ("carpenter", "crafter", "farmhand")
 HAULER = "hauler"
 HAUL_MANY, HAUL_FEW, HAUL_SHOPS = 40, 15, 10
 CREW_BIG = 30                       # grown hands from which a trade may have a second
+CREW_CROWD, CREW_FEW = 8, 2         # (0.119) waiting jobs that make a trade the one to help first, and the one to wait
+CREW_THIRD = 40                     # grown hands from which a crowded trade may have a third
+BENCHES = {"cook": ("Kitchen", "Still"), "smith": ("MetalsmithsForge", "Smelter"), "mason": ("Masons",), "weaver": ("Loom", "Clothiers"),
+           "carpenter": ("Carpenters",), "crafter": ("Craftsdwarfs",), "farmhand": ("Farmers",)}
 
 
 def _trade_jobs(s: dict) -> dict:
@@ -82,6 +91,38 @@ def _first(s: dict, cfg: dict) -> list:
     return ["cook", "smith", "mason", "weaver"] if arms or metal_short(s, cfg) else ["cook", "mason", "weaver", "smith"]
 
 
+def _marks(b: dict, jobs: dict) -> tuple:
+    """(0.119) ({trades with a crowd of jobs}, {trades with next to none}): each on at one number, off at another."""
+    many, few = _d(b.get("many")), _d(b.get("few"))
+    b["many"] = {t: 1 for t, (_a, w) in jobs.items() if w >= CREW_CROWD or t in many and w >= CREW_MANY}
+    b["few"] = {t: 1 for t, (_a, w) in jobs.items() if w <= CREW_FEW or t in few and w < CREW_MANY}
+    return b["many"], b["few"]
+
+
+def _shared(want: dict, was: dict, order: list, room: int, jobs: dict, many: dict, few: dict, safe: list) -> dict:
+    """{trade: hands} of the places there are."""
+    one = {t: 0 for t in TRADES}
+
+    def firsts(line, room, step=1):
+        for t in line:
+            if want[t] >= step > one[t] and room > 0:
+                one[t], room = step, room - 1
+        return room
+    crowded = [t for t in order if t in many and want[t] > 1]
+    if crowded:                                         # (0.119)
+        room = firsts([t for t in order if t in safe], room)
+        room = firsts([t for t in order if t not in few], room)
+        while room > 0:
+            line = [t for t in crowded if 0 < one[t] < want[t]]
+            if not line:
+                break                                   # who has the hands keeps them, then the most jobs a hand
+            t = min(line, key=lambda t: (one[t] >= (_int(was.get(t)) or 0), -jobs[t][1] / (one[t] + 1), order.index(t)))
+            one[t], room = one[t] + 1, room - 1
+    for step in (1, 2, 3):                              # each its first before any its second (a third: heirs, a crowd)
+        room = firsts(order, room, step)
+    return one
+
+
 def crew_wanted(s: dict, memory, cfg: dict) -> dict | None:
     """{trade: how many}; None: can't be told, or nothing to change."""
     sec = _d(s.get("bench_crew"))
@@ -93,7 +134,9 @@ def crew_wanted(s: dict, memory, cfg: dict) -> dict | None:
     since, gone = b.setdefault("wait", {}), b.setdefault("quiet", {})
     want = {}
     more = cfg.get("orders_crew_more_on", True)
-    for t, (there, waiting) in _trade_jobs(s).items():
+    jobs = _trade_jobs(s)
+    many, few = _marks(b, jobs)
+    for t, (there, waiting) in jobs.items():
         cur = _int(was.get(t)) or 0
         if t in MORE and not (more and t in was):       # switched off, or an older bridge
             want[t] = 0
@@ -104,24 +147,23 @@ def crew_wanted(s: dict, memory, cfg: dict) -> dict | None:
                 book.pop(t, None)
             elif at is None or at > now:
                 book[t] = now
+        third = t in many and n >= CREW_THIRD and sum(standing(_d(s.get("buildings")), x) for x in BENCHES[t]) > CREW_MOST
+        cur = min(cur, CREW_MOST + third)
         ask = cur
         if t in since and now - since[t] >= int(cfg.get("orders_crew_days", 2)) * TICKS_PER_DAY:
-            ask = max(cur, 2 if waiting >= CREW_MANY and n >= CREW_BIG else 1)
+            ask = max(cur, 3 if third else 2 if waiting >= CREW_MANY and n >= CREW_BIG else 1)
         elif cur and t in gone and now - gone[t] >= int(cfg.get("orders_crew_idle_days", 14)) * TICKS_PER_DAY:
             ask = cur - 1
             gone[t] = now
         from planner_heirs import crew as heirs          # (0.111) a pupil beside the last master of a trade
-        want[t] = max(min(CREW_MOST, ask), heirs(s, memory, cfg, t, there))
+        want[t] = max(min(CREW_MOST + third, ask), heirs(s, memory, cfg, t, there))
     room = 0 if n < CREW_HANDS - (2 if any(was.values()) else 0) else max(1, n // CREW_SHARE)
     line = _first(s, cfg)
     if more:                                            # the cook first, then who waited longest
         line = [line[0]] + sorted(line[1:] + list(MORE), key=lambda t: since.get(t, now))
     order = sorted(line, key=lambda t: not _int(was.get(t)))      # (who stands at a bench stays: no swaps at 20 bars)
-    one = {t: 0 for t in TRADES}
-    for step in (1, 2, 3):                              # each its first before any its second (a third: heirs alone)
-        for t in order:
-            if want[t] >= step and room > 0:
-                one[t], room = step, room - 1
+    first = _first(s, cfg)
+    one = _shared(want, was, order, room, jobs, many, few, first[:1] + [t for t in first[1:2] if t == "smith"])
     if HAULER in was:
         one[HAULER] = _haulers(s, cfg, n, _int(was.get(HAULER)) or 0, since, gone, now)
     return {t: k for t, k in one.items() if t in was or t not in MORE}

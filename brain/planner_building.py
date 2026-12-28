@@ -649,6 +649,8 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     if len(open_) >= (pr.get("max_open") or 2) or not can_use("stocks") or "buildings" in s["_errors"]:
         return
     kinds_open = {p.get("kind") for p in open_}
+    from planner_pieces_wait import held as pieces_held      # (0.119) no new hall while a month's furniture is owed
+    kinds_open |= pieces_held(s, memory)
     if backlog:
         notes.append(f"no new level yet: {lb['dig']} tile(s) wait to be dug by {lb.get('miners') or 0} miner(s)")
         return
