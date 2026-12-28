@@ -39,7 +39,7 @@ function revive_cavern_well(data, pri, dry_run)
                     landing, lwhy = well_landing(a.x, a.y, p.z, st, floors)
                     if not landing then
                         p.revive_why = lwhy
-                        if not dry_run then save_projects(data) end
+                        if not dry_run then save_projects(data, true) end
                         goto next_well          -- (0.118w) the next one may be fit: this one hid all after it
                     end
                 end
@@ -54,7 +54,7 @@ function revive_cavern_well(data, pri, dry_run)
                         -- (0.118y) nor does this one hide the next, or a new well
                         p.revive_why = ('the game would not dig a floor beside the old well shaft at x%d y%d elevation %d')
                             :format(landing.x, landing.y, ez(p.z))
-                        save_projects(data)
+                        save_projects(data, true)
                         goto next_well
                     end
                     p.gallery = type(p.gallery) == 'table' and p.gallery or {}
