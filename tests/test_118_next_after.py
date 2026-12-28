@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,6 +26,8 @@ if HERE:
     sys.path[:0] = [str(REP), str(REP.parent / "rep117"), str(REP.parent / "plan")]
     import after_games_0118 as A
     import night_fakes as NF
+    import many_games as M
+    import scenario_cli
     import scenario_defs
     import scenario_switches
 
@@ -69,12 +72,28 @@ def _():
         w.save(w.d / "DF-C", "autosave 2", 2000)
         w.save(w.d / "DF-C", "AI Run x autosave 2", 3000)
         before, jobs = files(w.d), w.jobs()
-        assert len(jobs) == 12, sorted(jobs)
+        # (0.119) the scenes of the launcher's own zip; with none beside it, dry_gate and the brook on a block's edge are told and left out
+        assert not A.pack() and {"dry_gate", "without_lastout", "brook_edge", "restart"}.isdisjoint(jobs), sorted(jobs)
+        zip_ = w.t / "code-0.118-new.zip"
+        with zipfile.ZipFile(zip_, "w") as z:
+            for f in (ROOT / "brain").glob("scenario_*.py"):
+                z.write(f, f"brain/{f.name}")
+        jobs = {j.name: j for j in A.list_all(w.docs, w.d, w.said.append, zip_)}
+        batch = {n for n, j in jobs.items() if "works" in n or n in ("dry_gate", "brook_edge", "reserve_beasts") or n.startswith("without")}
+        assert batch == {"dry_gate", "brook_edge", "reserve_beasts", "works_forge_leak", "works_moat", *(f"works_{k}-{i}" for k in ("irrigation", "step") for i in (1, 2)),
+                         *(f"without_{k}" for k in ("lastout", "seal_round", "cavern_lost", "beast_waves"))}, sorted(jobs)
+        assert set(jobs) - batch == {"long-A", "long-C", "long-B-40-days", "drill", "bait", "drop", "choke", *A.MINES} | ({"trade-probe"} & set(jobs)), sorted(jobs)
+        assert M.hours(list(jobs.values()), 4) < A.HOURS and sum(M.hours(list(jobs.values()), 4, h) for h in (False, True)) / 2 < A.HOURS
         for name, j in jobs.items():
             out = w.t / "out" / name
             out.mkdir(parents=True)
             cmd, env = j.command(w.place(), out)
+            if name in A.MINES or name == "trade-probe":
+                continue                         # (new forts, and a question of its own: no scene of the bench's battery)
             assert not env
+            if cmd[3] == "gauntlet":
+                assert all(x in scenario_defs.SCENARIOS for x in cmd[cmd.index("--dangers") + 1:]), cmd
+                continue
             if cmd[3] == "run":
                 job = json.loads((Path(cmd[4]) / "job.json").read_text())
                 assert Path(cmd[4]) == out / "batch" and night_long.bad_job(job) is None, job
@@ -83,6 +102,8 @@ def _():
                 continue
             scenario = cmd[cmd.index("--scenarios") + 1]
             assert scenario in scenario_defs.SCENARIOS
+            if name == "brook_edge":
+                assert scenario_cli.parse_args(cmd[cmd.index("--args") + 1]) == {"edge": True, "x": 63, "y": 127, "z": 167}
             assert cmd[cmd.index("--save") + 1] == str(w.d / "DF-C" / "save" / "autosave 2" if "moat" in name else w.place()["save"])
             if name.startswith("without_"):
                 off = cmd[cmd.index("--switches-off") + 1]
@@ -234,6 +255,27 @@ def _():
         assert settled is False and good is None and "the drill is not over" in words and "game pass (170 s)" in words, words
         much = {n: m for n, _f, _d, m, *_r in A.LONG}["restart"]["config"]
         assert much["fresh_start_hours"] + much["fresh_start_max_wait_hours"] <= 1, much
+
+
+@after_test("(0.119) eight hours: what would end later is not begun and told; planned restarts are played when named")
+def _():
+    from types import SimpleNamespace as N
+    was, said, begun = (M.say, A.bench_begin), [], []
+    try:
+        M.say, A.bench_begin = said.append, lambda self: begun.append([j.name for j in self.todo])
+        many = N(todo=[N(name="long", mins=(270, 380)), N(name="short", mins=(5, 15))])
+        A.begin(many)
+        assert begun == [["long", "short"]] and not said
+        many.since -= (A.HOURS - 1) * 3600
+        A.begin(many)
+        assert begun[-1] == ["short"] and len(said) == 1 and "long" in said[0], (begun, said)
+        with World() as w:
+            assert "restart" not in w.jobs() and any("--jobs restart" in x for x in w.said)
+            A.NAMED.add("restart")
+            assert "restart" in w.jobs()
+    finally:
+        M.say, A.bench_begin = was
+        A.NAMED.discard("restart")
 
 
 if __name__ == "__main__":

@@ -9,7 +9,11 @@
 --     water survey, which finds it or does not, its cistern plan, the cistern's first step. From there on the overseer
 --     builds, links, opens and fills it. quick: what is marked for it is dug by DFHack, as in the works' scenes.
 --     What it can't show: the push of a river that falls from higher up (nothing runs into this bed but the bench's own water).
--- The record: {x, y, z, dir, phase = 'survey' | 'step' | 'build', source, why, none, rise, tunnel, stage, stages = {stage = tick},
+--   brook {edge = true, x, y, z, dir = 'y'}
+--     (0.119) The bed on the last tiles of a map block (16 x 16), the fort across the edge, so that the plug lies in the next block: DF
+--     moves still water only in a block that is awake, and digging the plug wakes the plug's block alone (28 Dec: 0/7 for 68 days with the
+--     water on x63, the plug on x64). x, y, z: that very bed first, if it is whole rock; else, and with edge alone, the nearest such one.
+-- The record: {x, y, z, dir, edge (asked for), plug, water = {x, y, z} (the plan's), across (these two lie in two blocks), phase = 'survey' | 'step' | 'build', source, why, none, rise, tunnel, stage, stages = {stage = tick},
 --   depth, most, gate, leak, high_at (water on the well's level), hurt, begun_at, done_at, gone_at (the AI gave it up), topped}
 --@ module = true
 
@@ -71,7 +75,8 @@ local function whole(t)
 end
 
 -- the bed's tiles {{x, y, z}}, whole rock all round it; or nil and why
-function bed()
+function bed(a)
+    a = a or {}
     local folk, sx, sy, on = GAME.folk(), 0, 0, {}
     if #folk == 0 then return nil, 'no citizens' end
     for _, c in ipairs(folk) do sx, sy, on[c.z] = sx + c.x, sy + c.y, (on[c.z] or 0) + 1 end
@@ -96,11 +101,24 @@ function bed()
         end
         return true
     end
+    local function laid(x, y, z, dx, dy)
+        local out = {}
+        for i = 0, LONG - 1 do out[#out + 1] = {x = x + i * dx, y = y + i * dy, z = z} end
+        return out
+    end
+    local ax, ay, az = math.tointeger(a.x), math.tointeger(a.y), math.tointeger(a.z)
+    if ax and ay and az then
+        local dx = a.dir == 'x' and 1 or 0
+        if fits(ax, ay, az, dx, 1 - dx) then return laid(ax, ay, az, dx, 1 - dx) end
+        if a.edge ~= true then return nil, ('no whole rock for a brook\'s bed at x%d y%d z%d'):format(ax, ay, az) end
+    end
+    -- the bed's own row (its x, or its y where it runs along x), and which side of the fort it lies on: the last tile before a block's edge?
+    local function edged(v, off) return a.edge ~= true or v % 16 == (off > 0 and 0 or 15) end
     -- (0.118) every level the AI looks for a cistern on, not the busiest alone: over fort B's the halls and the open sky leave no
     -- such run of rock, ten levels further down there is more of it
     for n = 1, #levels do
         local zw = levels[(TURN + n - 1) % #levels + 1]
-        for r = FROM and FROM.z == zw and FROM.r or NEAR, FAR, 2 do
+        for r = FROM and FROM.z == zw and FROM.r or NEAR, FAR, a.edge == true and 1 or 2 do
             for up = 0, UP do
                 for off = -LONG, 0, 5 do
                     for _, d in ipairs({{r, off, 0, 1}, {-r, off, 0, 1}, {off, r, 1, 0}, {off, -r, 1, 0}}) do
@@ -110,10 +128,8 @@ function bed()
                             return nil, ('no whole rock for a brook\'s bed among %d places looked at, down to level %d of %d: the time ran out'):format(looks, n, #levels)
                         end
                         local x, y, z = mx + d[1], my + d[2], zw + up
-                        if x > 1 and y > 1 and fits(x, y, z, d[3], d[4]) then
-                            local out = {}
-                            for i = 0, LONG - 1 do out[#out + 1] = {x = x + i * d[3], y = y + i * d[4], z = z} end
-                            return out
+                        if x > 1 and y > 1 and edged(d[3] == 0 and x or y, d[3] == 0 and d[1] or d[2]) and fits(x, y, z, d[3], d[4]) then
+                            return laid(x, y, z, d[3], d[4])
                         end
                     end
                 end
@@ -160,9 +176,23 @@ local function ask(run, s, t)
         s.source, s.rise, s.tunnel = d.plan.source, d.plan.rise, d.plan.tunnel
         if s.source ~= 'brook' then s.none = 'the cistern was begun from another water: ' .. tostring(s.source) return end
         s.phase, s.begun_at, run.plan = 'build', t, same(d.plan)
+        note_plug(run, s, d.plan)
     elseif not r.ok then
         s.why = tostring(r.error):sub(1, 200)
         if not (r.waiting or r.searching) then s.none = 'its first step was refused: ' .. s.why end
+    end
+end
+
+-- (0.119) the plan's plug and the brook's tile it takes, and whether a block's edge lies between
+function note_plug(run, s, p)
+    local z = p.intake_z or p.cistern.z
+    if not p.plug then return end
+    s.plug = {x = p.plug.x, y = p.plug.y, z = z}
+    for _, c in ipairs(run.bed) do
+        if c.z == z and math.abs(c.x - p.plug.x) + math.abs(c.y - p.plug.y) == 1 then
+            s.water = {x = c.x, y = c.y, z = c.z}
+            s.across = c.x // 16 ~= p.plug.x // 16 or c.y // 16 ~= p.plug.y // 16
+        end
     end
 end
 
@@ -214,7 +244,7 @@ function stage(a, dry, T)
     -- began one from the caverns' lake while the scenes before this one waited, and the second go found it there
     local own = GAME.data()
     if own and not EARLY[own.stage] then return reject(('this fort has a cistern under way already (%s)'):format(tostring(own.stage))) end
-    local tiles, why = bed()
+    local tiles, why = bed(a)
     if not tiles then return reject(why) end
     if dry then return {ok = true, dry_run = true, spot = tiles[1]} end
     if own then
@@ -228,7 +258,7 @@ function stage(a, dry, T)
     local mid = tiles[#tiles // 2]
     local w = GAME.tile(mid.x, mid.y, mid.z)
     if not w or w.material ~= 'BROOK' or not w.liquid then return {ok = false, error = 'the brook does not read back as one'} end
-    local run = GAME.begin({x = tiles[1].x, y = tiles[1].y, z = tiles[1].z, dir = tiles[1].x == tiles[2].x and 'y' or 'x', phase = 'survey', stages = {}, hurt = 0, topped = 0}, look, T)
+    local run = GAME.begin({x = tiles[1].x, y = tiles[1].y, z = tiles[1].z, dir = tiles[1].x == tiles[2].x and 'y' or 'x', edge = a.edge == true or nil, phase = 'survey', stages = {}, hurt = 0, topped = 0}, look, T)
     run.bed, run.quick = tiles, a.quick ~= false
     local n = try(GAME.parts)
     return {ok = true, what = 'brook', units = {}, parts = n, spot = tiles[1], name = ('a brook %d tiles long in the rock'):format(#tiles)}

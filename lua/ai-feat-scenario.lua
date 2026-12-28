@@ -904,7 +904,7 @@ TOOLS = {danger_about = danger_about, plain_name = plain_name, interior_group = 
 for _, op in ipairs({'vampire', 'walking_dead', 'surface_fire', 'thief', 'patient', 'bodies', 'tidy', 'save', 'gates'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-dangers').stage(op, a, dry, TOOLS) end
 end
-TOOLS.shut_below = shut_below
+TOOLS.shut_below, TOOLS.untrappable = shut_below, untrappable
 STAGE.hurry = function(a, dry) return reqscript('ai-scenario-hurry').stage(a, dry, TOOLS) end      -- (0.111) the caverns' works finished at once
 -- (0.111) lua/ai-scenario-scenes.lua
 for _, op in ipairs({'shut_out', 'breach', 'refuge', 'line', 'held', 'reserve', 'reserve_after', 'sites'}) do
@@ -914,7 +914,7 @@ STAGE.hatch = function(a, dry) return reqscript('ai-scenario-hatch').stage(a, dr
 for _, op in ipairs({'tree_up', 'seal_door', 'lost_below'}) do      -- (0.118) switches that waited for luck
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-waited').stage(op, a, dry, TOOLS) end
 end
-for op, m in pairs({thrower = 'ai-scenario-thrower', archers = 'ai-archers', brook = 'ai-scenario-brook', works = 'ai-scenario-works', fetch = 'ai-scenario-fetch'}) do
+for op, m in pairs({thrower = 'ai-scenario-thrower', archers = 'ai-archers', brook = 'ai-scenario-brook', works = 'ai-scenario-works', fetch = 'ai-scenario-fetch', dry_gate = 'ai-scenario-dry'}) do
     STAGE[op] = function(a, dry) return reqscript(m).stage(a, dry, TOOLS) end
 end
 STAGE.siege_resume = function(a)

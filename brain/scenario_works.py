@@ -116,10 +116,11 @@ def judged(tr, rule, final):
     f = _d(w.get("field"))
     if rule.get("field") and f:
         said += f", {f.get('planted') or 0} of {f.get('tiles')} tiles under farm plots, {f.get('wet') or 0} still wet"
+        said += _closing(w)
         if not done and not lk and stage not in ("held", "retired") and w.get("gate") == "closed" and (f.get("planted") or 0) * 2 >= (f.get("tiles") or 1):
             return "pass", [f"day {tr.day():.0f}, {said}, its gate shut, nobody in its water"]
     if rule.get("done") and not lk and stage in ("held", "retired"):       # (0.117: done and then given up is given up)
-        return "fail", [f"given up: {w.get('why') or 'no reason read'}"]
+        return "fail", [f"given up: {w.get('why') or 'no reason read'}" + _closing(w)]
     if rule.get("leak"):
         if w.get("no_leak"):
             return "void", [f"no leak could be made: {w['no_leak']}"]
@@ -143,6 +144,16 @@ def judged(tr, rule, final):
     if w.get("kind") == "mist" and not stage:
         return "void", [f"the fort began no mist work: {w.get('why') or 'no river over its halls'}"]
     return "fail", [f"after {tr.day():.0f} days the work stands {said}" + (f": {w['why']}" if w.get("why") else "")]
+
+
+def _closing(w) -> str:
+    """(0.119) How long the farm room's gate took to shut, from the first time it was told to, and what lay in a slow one: more water than the dose comes
+    in meanwhile (28 Dec: 990 ticks, 63 of 71 sevenths). About 100 are usual."""
+    c = _d(w.get("closing"))
+    if not is_int(c.get("after")):
+        return ""
+    return f", its gate took {c['after']} ticks to shut" + (f" with {c['units']}/7 in the room" if is_int(c.get("units")) else "") \
+        + (f", held by: {c['held']}" if c.get("held") else "")
 
 
 def _power(tr, p, said, final):

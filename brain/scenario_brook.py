@@ -4,6 +4,9 @@ lua/ai-scenario-brook.lua, which lays the brook: fort B's own runs 104 tiles off
     cistern_brook   `water_brook_on` for this copy alone: the survey's plan takes the brook, the cistern is dug, linked, filled and
                     its gate shut again within 80 days, nobody in its water, none on the well's level
 
+(0.119) --args edge=true[,x=63,y=127,z=167]: the bed one tile short of a map block's edge, the plug across it (the case of 28 Dec, 0/7 for
+68 days). On fort B's save that bed gave plug x64. Filled with both in one block: void, the edge was not tried.
+
 void: no rock for a bed, or the survey plans no cistern from it (the reason is told). What it can't show: the push of a river that
 falls from higher up; that waits for an embark with a brook.
 """
@@ -35,6 +38,10 @@ def _brook(tr, rule, final, s):
     stages = s.get("stages") if isinstance(s.get("stages"), dict) else {}
     path = " > ".join(f"{k} {tr.day(v):.0f}" for k, v in sorted(stages.items(), key=lambda x: x[1]) if is_int(v))
     words = f"{s.get('rise')} level(s) under the brook, a tunnel of {s.get('tunnel')}: {path or 'no stage seen'}"
+    if isinstance(s.get("plug"), dict):          # (0.119)
+        def at(c):
+            return f"x{c.get('x')} y{c.get('y')} z{c.get('z')}" if isinstance(c, dict) else "not read"
+        words += f"; plug {at(s['plug'])}, water {at(s.get('water'))}, " + ("a map block's edge between" if s.get("across") is True else "in one map block" if s.get("across") is False else "blocks not read")
     drowned = [d for d in tr.deaths if str(d.get("cause")).startswith("DROWN")]
     if drowned:
         return "fail", [f"{len(drowned)} citizen(s) drowned: {words}"]
@@ -55,6 +62,8 @@ def _brook(tr, rule, final, s):
             return ("fail", [f"done, but its gate still stands {s.get('gate')} at the end: {words}"]) if final else None
         if (s.get("depth") or 0) < DEPTH:       # (it was full once: the AI may be about to fill it again)
             return ("fail", [f"done, but at the end it holds {s.get('depth')}/7: {words}"]) if final else None
+        if s.get("edge") and s.get("across") is not True:
+            return "void", [f"filled, but its plug lies in the water's own map block: the edge asked for was not tried: {words}"]
         return "pass", [f"filled to {s.get('most')}/7 from the brook, its gate shut, nobody in its water: {words}"]
     if s.get("phase") != "build" and tr.day() > PLAN_DAYS:
         return "void", [f"no cistern was planned in {tr.day():.0f} days (at the {s.get('phase')}): {s.get('why') or 'nothing said'}"]
