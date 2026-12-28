@@ -192,6 +192,7 @@ WAITS = {
     "deep_descent": ("off", "deep_descent switch False in settings and config", "r47_descent_reserves"),
     "disposal_dump": ("occasion", "30+ worn or enemy junk items free; miasma_clear marks the rot instead", "disposal_remains"),
     "disposal_empty": ("gated", "150 items lying dumped in the zone: 0 ever arrive, though up to 403 are marked", "item8_dump_near"),
+    "disposal_field": ("occasion", "200 clothes of other races' make loose where armies fell, with the Rules at \"destroy\"; made after fort B's games of 27 Dec", "118q_oldage_field"),
     "disposal_melt": ("character", "keep_enemy_gear True (War-hold) leaves no gear counted as meltable, while soldiers lack greaves for want of bars (278 notes)", "disposal_remains"),
     "disposal_melt_order": ("gated", "follows disposal_melt: 0 marked", "k48_a2_orders"),
     "disposal_orders": ("settled", "standing orders already as wanted from an earlier act", "disposal_remains"),

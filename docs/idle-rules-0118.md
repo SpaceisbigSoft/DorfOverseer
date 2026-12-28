@@ -6,7 +6,7 @@ Written by `tools/idle_rules.py --md` from 662 rules, the journals of four forts
 
 | Why | Rules |
 | --- | --- |
-| Its danger or lack did not come (`occasion`) | 70 |
+| Its danger or lack did not come (`occasion`) | 71 |
 | Its switch is off (`off`) | 43 |
 | Another step must come first (`gated`) | 42 |
 | All is as it wants already (`settled`) | 39 |
@@ -16,7 +16,6 @@ Written by `tools/idle_rules.py --md` from 662 rules, the journals of four forts
 | Proposed, and held by the cycle's limits (`held`) | 2 |
 | Can't come true in an unattended fort (`dead`) | 1 |
 | Asked, and refused every time | 16 |
-| **On no list** | 1 |
 
 ## Proposed for deletion (a list only: nothing goes without the owner)
 
@@ -55,6 +54,7 @@ Written by `tools/idle_rules.py --md` from 662 rules, the journals of four forts
 | `defence_breach` | a hole in the wall with enemies near it (the scene `breach` alone) | `test_110_defence_brain` |
 | `defence_trapmove` | a siege that sprang traps and got away: sprung 0 in every report | `test_114_siegeway_moves` |
 | `disposal_dump` | 30+ worn or enemy junk items free; miasma_clear marks the rot instead | `test_disposal_remains` |
+| `disposal_field` | 200 clothes of other races' make loose where armies fell, with the Rules at "destroy"; made after fort B's games of 27 Dec | `test_118q_oldage_field` |
 | `doctor_post` | more waiting patients a doctor than allowed; 0-1 waiting | `test_r4_k1` |
 | `dump` | only while the overseer calls the game slow; and "destroy" makes disposal place the dump | `test_disposal_fixes` |
 | `excess_shops` | only over 2 soap makers or 2 screw presses | `test_planner` |
