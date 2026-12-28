@@ -36,6 +36,22 @@ SCENARIOS = {"found": {
              "nobody hungry or thirsty, nobody sent away by the first hands, one dead at most",
     "stage": None, "when": {"day": 0}, "days": 340 + 336 * (_years() - 1), "save": "early",
     "rule": {"kind": "first", "feature": "found", "deaths_max": 1 if _years() == 1 else 4 * _years()}}}
+
+
+def for_days(sc: dict, days: float) -> dict:
+    """(0.118f) The scene for --days as DFAI_BENCH_YEARS would make it: 1,348 days asked for so were judged as one year's (one dead
+    at most, and nothing said of the three years nobody saw)."""
+    years = max(1, 1 + round((days - 340) / 336))
+    out = {**sc, "days": days, "rule": {**sc["rule"], "days": days, "deaths_max": 1 if years == 1 else 4 * years}}
+    if years > 1:
+        out["rule"]["to_end"] = ("fail",)
+        out["stand_s"] = 900
+    else:
+        out["rule"].pop("to_end", None)
+        out.pop("stand_s", None)
+    return out
+
+
 FIELD = "founding.stairs, buildings.workshops, buildings.other.Bed and TradeDepot, trade.goods, stocks, missions.controllers"
 # (key, days after the first look, in words, what the four forts did: day of the year)
 GOALS = (
@@ -66,12 +82,14 @@ def read(s: dict, memory=None) -> dict:
         raise ValueError("the report's drink or food was not read")
     food = sum(_n(st.get(k)) for k in EATEN)
     goods = _n(tr.get("goods")) + _n(tr.get("at_depot"))
+    # (0.118f) a section that failed is not "none": its goals were missed, or a messenger's going hidden, by one slow report
+    bad = {k for k in ("trade", "founding", "missions") if not isinstance(s.get(k), dict) or "error" in s[k] or k in _d(s.get("_errors"))}
     away = [c.get("site") for c in _l(_d(s.get("missions")).get("controllers"))
             if _d(c).get("goal") == "DIPLOMACY" and (_n(c.get("away")) or c.get("departed") is True)]
-    return {"stairs": _d(s.get("founding")).get("stairs") is True, "shops": all(_n(shops.get(k)) for k in SHOPS),
+    return {"stairs": None if "founding" in bad else _d(s.get("founding")).get("stairs") is True, "shops": all(_n(shops.get(k)) for k in SHOPS),
             "beds": 5 * _n(other.get("Bed")) >= 4 * n, "bed_n": _n(other.get("Bed")), "depot": bool(_n(other.get("TradeDepot"))),
-            "goods": goods > 0, "goods_n": goods, "drink": _tenth(_n(st.get("drink")) / n), "food": _tenth(food / n),
-            "away": away[:2], "out": _n(_d(s.get("dwarves")).get("away")), "well": _n(other.get("Well")), "soldiers": _n(_d(s.get("dwarves")).get("in_squads")),
+            "goods": None if "trade" in bad else goods > 0, "goods_n": goods, "drink": _tenth(_n(st.get("drink")) / n), "food": _tenth(food / n),
+            "away": away[:2], **({"unread": sorted(bad)} if bad else {}), "out": _n(_d(s.get("dwarves")).get("away")), "well": _n(other.get("Well")), "soldiers": _n(_d(s.get("dwarves")).get("in_squads")),
             "levels": [[_d(p).get("kind"), _d(p).get("phase")] for p in _l(_d(s.get("projects")).get("open"))][:20]}       # (6 until 0.117: the War-hold had 6 open a third of the year)
 
 
@@ -94,7 +112,9 @@ def told(good: list[dict]) -> tuple[list, list, list]:
     start, missed, reached, unseen = good[0]["tick"], [], [], []
     for key, within, words, forts in GOALS:
         i = next((i for i, r in enumerate(good) if r["f"].get(key) is True), None)
-        at, before = None if i is None else good[i]["tick"], good[-1 if i is None else max(i - 1, 0)]["tick"]
+        # (0.118f) the last row before it that READ this one: a section that failed for weeks saw nothing missed
+        at = None if i is None else good[i]["tick"]
+        before = next((r["tick"] for r in reversed(good[:i]) if r["f"].get(key) is not None), start)
         due = start + within * DAY
         # (0.113) not there at the last row before it was due, and no row soon after: it may have come in time
         blind = before < due and (at is None or at > due and at - before > GAP_MAX * DAY)
@@ -108,7 +128,12 @@ def told(good: list[dict]) -> tuple[list, list, list]:
             (missed if low["f"][key] < 1 else reached).append(words)
     # (0.116) with him who is away: a fort of ten that sent one read as "one of 9" (26 Dec, the Garden fort)
     # (0.117) counted when he leaves: one of ten who dies while he is out makes no nine who sent him
-    sent = next((r for was, r in zip([None, *good], good) if len(r["f"]["away"]) > (len(was["f"]["away"]) if was else 0) and people(r) < HANDS), None)
+    # (0.118f) the rows that read the missions: one unread between two made the messenger underway leave a second time
+    saw = [r for r in good if "missions" not in _l(r["f"].get("unread"))]
+    ticks = [start, *(r["tick"] for r in saw), good[-1]["tick"]]
+    if max(b - a for a, b in zip(ticks, ticks[1:])) > GAP_MAX * DAY:
+        unseen.append("who was sent away: the missions were not read for weeks")
+    sent = next((r for was, r in zip([None, *saw], saw) if len(r["f"]["away"]) > (len(was["f"]["away"]) if was else 0) and people(r) < HANDS), None)
     if sent:
         missed.append(f"one of {people(sent)} dwarves sent away on day {round((sent['tick'] - start) / DAY)}")
     last = good[-1]
@@ -117,7 +142,8 @@ def told(good: list[dict]) -> tuple[list, list, list]:
     return missed, reached, unseen
 
 
-def verdict(good: list[dict], final: bool):
+def verdict(good: list[dict], final: bool, days: float | None = None):
+    days = days or SCENARIOS["found"]["days"]
     if not final:
         return None
     if len(good) < 2:
@@ -125,8 +151,8 @@ def verdict(good: list[dict], final: bool):
     missed, reached, unseen = told(good)
     gap = max(b["tick"] - a["tick"] for a, b in zip(good, good[1:]))
     end = good[-1]["tick"] - good[0]["tick"]
-    if not missed and (unseen or gap > GAP_MAX * DAY or end < (SCENARIOS["found"]["days"] - GAP_MAX) * DAY):      # (what nobody saw is no pass)
-        return "void", [f"the report was read for {end / DAY:.0f} of {SCENARIOS['found']['days']} days, at most {gap / DAY:.0f} days without a row", *unseen]
+    if not missed and (unseen or gap > GAP_MAX * DAY or end < (days - GAP_MAX) * DAY):      # (what nobody saw is no pass)
+        return "void", [f"the report was read for {end / DAY:.0f} of {days:g} days, at most {gap / DAY:.0f} days without a row", *unseen]
     return ("fail", missed + ["reached: " + "; ".join(reached)]) if missed else ("pass", reached)
 
 

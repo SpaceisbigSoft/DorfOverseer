@@ -529,7 +529,7 @@ def _first(tr, rule, final):
     if why:
         return "void", [f"this save will not do: {why}"]
     if what == "found":                           # (its year whole, then its goals one by one)
-        got = FO.verdict(good, final)
+        got = FO.verdict(good, final, rule.get("days"))
         # (0.117) what was missed was seen to be missed; but no pass on an end nobody read: rows unread, or none written at all
         if got and got[0] == "pass" and (_n(ev.get("blind")) > BLIND_DAYS * DAY or tr.now - good[-1]["tick"] > SILENT_DAYS * DAY):
             return "void", ["the report's fields were not read at the end"]
