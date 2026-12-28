@@ -564,6 +564,7 @@ def _speed(rows: list, out: dict) -> None:
 
 PACE_SLOW, PACE_ALIKE, PACE_CLOCKS, PACE_ROWS = 1.4, 0.7, 4, 3      # times slower; share of the timers that must be; timers and rows needed
 BY_DESIGN = {"arrivals_leash", "scan_entrances", "dismiss_alerts"}     # (0.119) drawn anew every few days, done each time: no word on the page
+PACE_NEAR, PACE_YARD = 12, 1.2                                      # the fort's own rows before and after a slow stretch; the yardstick's least rise
 FPS_LOW = 0.6                                                       # of the cap
 
 
@@ -612,7 +613,7 @@ def paces(runs: dict) -> dict:
 
 
 def _pace(i: str, rows: list, timed: list, mids: dict) -> dict:
-    marks, extra, yard, usual_ms = [], Counter(), [], 0.0
+    looks = []
     for r, c in zip(rows, timed):
         base = {k: sorted(v for j, v in mids.get((_band(r.get("pop")), k), {}).items() if j != i) for k in c}
         base = {k: v[(len(v) - 1) // 4] for k, v in base.items() if v}
@@ -620,24 +621,60 @@ def _pace(i: str, rows: list, timed: list, mids: dict) -> dict:
         y = ratio.pop("yardstick", None)
         pace = _middle(ratio.values()) if len(ratio) >= PACE_CLOCKS else None
         alike = pace is not None and pace >= PACE_SLOW and sum(v >= PACE_SLOW for v in ratio.values()) >= PACE_ALIKE * len(ratio)
+        looks.append({"r": r, "c": c, "base": base, "ratio": ratio, "y": y, "pace": pace, "alike": alike})
+    grown = _grown(looks)
+    marks, extra, yard, usual_ms = [], Counter(), [], 0.0
+    for n, q in enumerate(looks):
+        r, c, base, ratio, y, pace, alike = (q[k] for k in ("r", "c", "base", "ratio", "y", "pace", "alike"))
+        dear, alike = alike, alike and n not in grown               # (`dear`: alike in every timer, whoever is to blame: no section alone)
         cap, fps = _n(r.get("cap")), r.get("fps")
         low = isinstance(fps, (int, float)) and cap > 0 and fps < FPS_LOW * cap
-        marks.append({"time": str(r.get("time") or "")[11:16], "pace": pace, "machine": alike, "game": low and pace is not None and not alike})
+        marks.append({"time": str(r.get("time") or "")[11:16], "pace": pace, "machine": alike, "game": low and pace is not None and not alike, "grown": n in grown})
         if alike and y is not None:
             yard.append(y)
         usual_ms += r["ai_ms"] / (pace if alike else 1)
         reports = sum(_n(r.get(k)) for k in ("full", "day", "pulse"))
         for k in ratio:                                             # what is left when the machine's part is taken off
             if not k.startswith("watch "):
-                extra[k] += (c[k] / (pace if alike else 1) - base[k]) * reports
+                extra[k] += (c[k] / (pace if dear else 1) - base[k]) * reports
     known = [m for m in marks if m["pace"] is not None]
     slow = [m for m in known if m["machine"]]
     days = sum(r["days"] for r in rows)
     return {"compared": len(known), "rows": len(marks), "pace": round(_middle(m["pace"] for m in known), 2) if known else None,
             "machine": _stretches(marks, "machine"), "machine_rows": len(slow), "machine_pace": round(_middle(m["pace"] for m in slow), 2) if slow else None,
             "yardstick": round(_middle(yard), 2) if yard else None,
-            "game": _stretches(marks, "game"), "s_a_year_usual": round(usual_ms / days * YEAR_DAYS / 1000) if days else None,
+            "game": _stretches(marks, "game"), "grown": _stretches(marks, "grown"), "s_a_year_usual": round(usual_ms / days * YEAR_DAYS / 1000) if days else None,
             "alone": [[k, round(v / days)] for k, v in extra.most_common(3) if days and v / days >= 50]}
+
+
+def _grown(looks: list) -> set:
+    """(0.119) The rows as dear as a slow machine's beside the other runs, but not beside the fort's own rows just before and after: it
+    grew (the Monastery of 28 Dec, 58 to 68 people at 03:14, came into the group of 64 to 127, whose quicker runs are smaller forts),
+    or the group's others are cheap ones. Slow from first to last, with no such rows to set it beside: the yardstick's word, where it has one."""
+    out, n = set(), 0
+    while n < len(looks):
+        if not looks[n]["alike"]:
+            n += 1
+            continue
+        end = n                                                     # (one row between two doesn't part them, as in _stretches)
+        while end + 1 < len(looks) and any(q["alike"] for q in looks[end + 1:end + 3]):
+            end += 1
+        inside = [q for q in looks[n:end + 1] if q["alike"]]
+        near = [q for q in looks[max(0, n - PACE_NEAR):n] + looks[end + 1:end + 1 + PACE_NEAR] if not q["alike"] and q["c"]]
+        yard = [q["y"] for q in inside if q["y"] is not None]
+        if len(near) >= PACE_ROWS:
+            def step(k):
+                a, b = [q["c"][k] for q in inside if k in q["c"]], [q["c"][k] for q in near if k in q["c"]]
+                return _middle(a) / _middle(b) if a and b and _middle(b) > 0 else None
+            steps = [x for x in (step(k) for k in {k for q in inside for k in q["ratio"]}) if x is not None]
+            y = step("yardstick")
+            own = bool(steps) and _middle(steps) >= PACE_SLOW and (y is None or y >= PACE_YARD)
+        else:
+            own = not yard or _middle(yard) >= PACE_YARD
+        if not own:
+            out.update(range(n, end + 1))
+        n = end + 1
+    return out
 
 
 def _stretches(marks: list, key: str) -> list:
@@ -663,6 +700,8 @@ def pace_words(p: dict) -> str:
         out.append(f"THE MACHINE was slow {at(p['machine'])}: every timer alike, {p['machine_pace']} times the usual"
                    + (f" (the overseer's own yardstick {p['yardstick']} times)" if p["yardstick"] else "")
                    + f"; at the usual pace about {p['s_a_year_usual']} s a game year")
+    if p.get("grown"):
+        out.append(f"dearer than the other forts of its size in every timer alike, with no jump of its own: the fort, not the machine: {at(p['grown'])}")
     if p["alone"]:
         out.append("slower alone, ms a day over the usual: " + ", ".join(f"{k} {v}" for k, v in p["alone"]))
     if p["game"]:

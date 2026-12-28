@@ -3,8 +3,8 @@
     python tools/type_played.py <run folder> [<run folder> ...]                 the scene `found`, one folder a type (scn-<day><time>-<id>)
     python tools/type_played.py --model <run folder> [...]                      and what tools/type_years.py plays for the same types
 
-Read from the run's own files: states/<year>-<season>.json (the report at a season's first day), journal.jsonl (what the AI asked and the
-game took) and firsts-watch.jsonl (beds, stores, soldiers and open levels, looked at once a day). Same words as type_years.season, so the
+Read from the run's own files: states/<year>-<season>.json (the report at a season's first day), journal.jsonl and the older journal.N.jsonl
+(what the AI asked and the game took) and firsts-watch.jsonl (beds, stores, soldiers and open levels, looked at once a day). Same words as type_years.season, so the
 two can be compared. `ready` is the day planner_growth.first_basics would first have said yes (the hall counts from its furnishing on).
 What it can't show: a change of plan that nobody noted, and anything between two looks."""
 
@@ -50,7 +50,9 @@ def read(folder) -> dict:
     fort = next((p for p in sorted((folder / "forts").glob("*")) if (p / "journal.jsonl").is_file()), None)
     if fort is None:
         raise ValueError("no fort's journal in it")
-    journal = _rows(fort / "journal.jsonl")
+    # (0.119) a long game turns its journal over: journal.3.jsonl is older than journal.2.jsonl. The newest alone showed year 4 as year 1
+    old = sorted((p for p in fort.glob("journal.*.jsonl") if p.name.split(".")[1].isdigit()), key=lambda p: -int(p.name.split(".")[1]))
+    journal = [x for p in (*old, fort / "journal.old.jsonl", fort / "journal.jsonl") for x in _rows(p) if isinstance(x, dict)]
     asked = [x for x in journal if x.get("kind") == "decision" and isinstance(x.get("date"), dict)]
     if not asked:
         raise ValueError("its journal holds no decision")

@@ -15,7 +15,7 @@ every order works. It can't show fights, moods, refusals or walking. (`python to
 | Merchant city | pillared halls, large bedrooms; a market hall above ground, more storage | a paid guard | visitors welcome | 9 | 24 |
 | Hermit hold | round, bare halls; most storage of all | a small guard, weapon traps | no visitors | 5 | 13 |
 | Deep mine | eight-sided halls; a depot under the ground, ore dug all year | axes; the second largest army | little leisure | 10 | 33 |
-| Garden fort | round halls; a garden court and a keep above ground | a small guard that stays in | herds, pastures, about three times the drink | 6 | 10 |
+| Garden fort | round halls; a garden court and a keep above ground | a small guard that stays in | herds, pastures, most field tiles; brews for half as much drink again once it is grown and well fed (0.119) | 6 | 10 |
 
 - **Year 6** began as an old War-hold whose type was changed: its soldiers went home by six a week, and its old halls stay.
 - **Which look alike:** in the first **spring** all of them, and they should: seven dwarves need the same benches and beds. From the
