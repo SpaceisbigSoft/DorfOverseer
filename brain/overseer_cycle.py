@@ -176,6 +176,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
     # (0.105.48, K9) nobody at the game (--unattended, or the keeper's DFAI_PIN):
     # the planner answers DF's meeting screen only then (planner_world)
     state["unattended"] = bool(controls.get("unattended") or os.environ.get("DFAI_PIN"))
+    state["meeting_cant"] = controls.get("meeting_cant") is True      # (0.119) planner_locations._meeting_notes
     key = fort_key(state)
     if key is None:
         say("Couldn't tell which fort is loaded (report section 'fort' failed); skipping this cycle.")

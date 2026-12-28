@@ -378,6 +378,7 @@ def _run(args) -> int:
             controls["fps_seen"] = ({"median": int(vals[len(vals) // 2]), "samples": len(vals), "low": fps_low}
                                     if vals else None)
             controls["unattended"] = args.unattended
+            controls["meeting_cant"] = bool(st.get("meeting")) and answer_cant is not None and answer_cant == held_since     # (0.119) tried, and it can't
             controls["save_seasons"] = args.save_seasons
             if (args.unattended and args.autopilot and st.get("in_fort") and st.get("paused")
                     and not controls["halted"] and not held_pin and not _ov.STOP_FILE.exists() and not fallen_idle):
