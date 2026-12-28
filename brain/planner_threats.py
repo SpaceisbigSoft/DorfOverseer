@@ -1646,7 +1646,11 @@ def beast_tactic(s: dict, memory, cfg: dict, beast: dict) -> dict:
     from planner_military import _players, called_off_ids
     from planner_beast_factor import learned_factor
     row = dict(_d(beast))
-    row.update({k: v for k, v in _threat_row(s, row.get("id")).items() if v is not None})
+    # (0.119) one the fort hasn't seen stands in no threat list, but its body and attacks are in the hunt's: 28 Dec, all 9 unseen ones
+    # read as 18 to beat, 66 to 446 by their facts ("the squads could take it once the fort sees it")
+    for r in (next((x for x in _l(_d(s.get("hunt")).get("targets")) if isinstance(x, dict) and x.get("id") == row.get("id") is not None), {}),
+              _threat_row(s, row.get("id"))):
+        row.update({k: v for k, v in r.items() if v is not None})
     lure_b = next((b for b in _l(_d(s.get("lures")).get("beasts")) if isinstance(b, dict)
                    and b.get("id") == row.get("id")), {})
     avoid = lure_b.get("immune") if isinstance(lure_b.get("immune"), bool) else None

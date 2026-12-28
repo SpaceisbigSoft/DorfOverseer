@@ -133,3 +133,13 @@ Marks: [B] seen in fort B, 28 Slate 258 (33 of 99 dead). [Nov] the 38 bursts of 
 - `beast_short_shelter_on`, ON: no level holds the civilians for a siege, so the farthest one they reach before the beast, two days at most, by a burrow. Nobody is sent past it. A barracks' level is taken last.
 - `beast_waves_on`, OFF: the squads one at a time, the best armed first; not on a stair while it can wait; never the crossbows. OFF for it spends soldiers and no game has shown it. The bench's `beast_inside` is its test.
 - One whose breath is fire goes by `planner_firebreath`, titans by the squads' own rules: neither is changed.
+
+## Behind the seal (0.119)
+
+A great beast in the caverns, held for a season or longer: `brain/planner_beast_below.py`.
+
+- **Judged unseen** [seen, 28 Dec]: the hunt report has the body and attacks of one nobody has seen. The kill plan read the thin list and took every one of nine for 18 to beat; by their facts it was 66 to 446. Now it reads the facts.
+- **Fort B's Alu**: a flier, 162 to beat, the one crossbow squad worth 0.2 to 0.35 of that (1.25 needed). It lives in Cavern2, the fort's way leads to Cavern1. So it is left, archers are asked for, and the reason is told once a season.
+- **Gened, a walker in Cavern1, is the other case**: held 525 days, the squads at 3.4 to 4.7 times its strength, and the way not dug through because a great beast lives there.
+- **The sally is not built.** Neither the seal's opening (it unlocks every door, wells' too) nor the way's gate as it is will do: its watcher raises the drawbridge once a danger is within 12 tiles of the door, with the squads outside. It needs: the last tile dug (or the way ready) with the beast 25 tiles off; every other way shut; only the way's own door unlocked; the drawbridge down for the squads alone and up behind them; down again only for them, with no beast near; a squad always left at home. For walkers without webs, dust or fire.
+- **The scene that would prove it** (`beast_sally`, to be written with it): B's copy with the way ready, a walking forgotten beast of 60 to 130 set down 30 tiles from the way's door. Pass: dead below, nothing of it inside the drawbridge, the bridge up at the end, the squads in. Fail: it is inside, or a squad stays shut out for a day.
