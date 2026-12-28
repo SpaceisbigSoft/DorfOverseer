@@ -11,7 +11,7 @@ levels were ever looked at for polish, so no hall of the first three years was; 
                   before every other mark, one for each of them (`showhalls_first_on`): DF gives out the nearest, and in
                   game 7 the tavern stood at 67 of 82 for weeks while the mayor's rooms were engraved.
   a crew of one   (0.118 q1, `showhalls_small_on`) the six types' first two years (27 Dec) had 11 to 19 workers from day 250 to 670, so no
-                  crew: 71 to 160 tiles marked, not one done in 28 days, and the next hall the same (Merchant city: seven of eight; two dwarves
+                  crew: 71 to 160 tiles marked, not one done in 28 days, and the next hall the same (Merchant city: five turns of eight; two dwarves
                   then did 139 tiles in 8 days). One dwarf, once the hall has not moved for `showhalls_small_days`, from 11 workers in a
                   Monastery to 15 in a War-hold (`small_line`); more food and drink in hand than for two, and beds for nearly all.
   smoothing          only the hall's and `showhalls_beside` more tiles stay marked; what was set aside is dropped (f_smooth).

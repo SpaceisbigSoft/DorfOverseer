@@ -1,7 +1,7 @@
 """(0.118 q1, 6.3) A hall in a fort of 11 to 19 workers gets one dwarf (brain/features/f_showhalls.py crew_wanted).
 
 The day games of 27 Dec, two years each: under 20 workers there was no finishing crew at all. The Merchant city (163825) had its
-tavern in hand on day 302 with 71 tiles marked, jobs 71, taken 0, and let it rest on day 330 with none done; seven halls more the same.
+tavern in hand on day 302 with 71 tiles marked, jobs 71, taken 0, and let it rest on day 330 with none done; four turns more went the same way.
 
     python tests/test_118q_halls_small.py
 """
