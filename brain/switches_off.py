@@ -12,6 +12,9 @@ fort alone. Only the names in TRIAL; a name in both lists is off."""
 
 from __future__ import annotations
 
+import json
+import time
+
 KEY = "switches_off"
 # switches read with their module's own default, not in PLANNER_CONFIG (the module is imported late)
 ELSEWHERE = {"wild_fliers_on": "planner_fliers", "wild_fliers_gates_on": "planner_fliers", "wild_fliers_watch_on": "planner_fliers", "urgent_pace_on": "urgent_pace",
@@ -33,10 +36,29 @@ TRIED: list[str] = []
 _ASKED: list | None = None
 
 
+def config(tries: int = 5, sleep=None) -> dict | None:
+    """(0.118) config.json, asked a few times: caught while a program replaces it, it read as {} and every switch the
+    player had set off was on until the next start. None: it is there and can't be read."""
+    import dfhack
+    for i in range(tries):
+        cfg = dfhack.read_config()
+        if cfg:
+            return cfg
+        try:
+            if isinstance(json.loads(dfhack.CONFIG_PATH.read_text(encoding="utf-8")), dict):
+                return {}
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError):
+            pass
+        if i + 1 < tries:
+            (sleep or time.sleep)(0.2)
+    return None
+
+
 def _read(cfg: dict | None = None, key: str = KEY):
     if cfg is None:
-        from dfhack import read_config
-        cfg = read_config()
+        cfg = config()
     return cfg.get(key) if isinstance(cfg, dict) else None
 
 
@@ -45,9 +67,12 @@ def asked(name: str) -> bool:
     global _ASKED
     if _ASKED is None:
         try:
-            v = _read()
+            cfg = config(tries=2)
         except Exception:  # noqa: BLE001
-            v = None
+            cfg = None
+        if cfg is None:
+            return False                  # (0.118) not known: asked again the next time, never kept as "none"
+        v = cfg.get(KEY)
         _ASKED = v if isinstance(v, list) else []
     return name in _ASKED
 
@@ -58,6 +83,11 @@ def apply(cfg: dict | None = None) -> list[str]:
     from planner_core import PLANNER_CONFIG
     APPLIED.clear()
     TRIED.clear()
+    if cfg is None:
+        cfg = config()
+        if cfg is None:
+            return [f"Warning: config.json can't be read: which switches the player set off ({KEY}) is not known, and all stand as shipped. "
+                    "Mend the file, then start again."]
     want, trial = _read(cfg), _read(cfg, KEY_ON)
     if want is None and trial is None:
         return []
