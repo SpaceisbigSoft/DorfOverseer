@@ -49,7 +49,7 @@ Of 26 and 27 Dec the run's time alone is given (`231208 j.2:869`: line 869 of `j
 | --- | --- | --- | --- | --- |
 | 2.1 | Water that stays | off | hatch by reach: seen, 040509 e14. The sealed reserve: `reserve: PASS` 21:44:26 (106 days), `reserve_destroyer` 21:52:09, `reserve_low` 21:59:55 | `water_reserve_on` off till `reserve_beasts` passes: failed twice (22:43:24, 18:06:15, the rooms' repair walled up its gallery, mended): tonight. B's well gave water in 29% of looks (134249) |
 | 2.2 | One were system | built, unseen | vaults: 062648 e506, 211 stays in the night's forts, no breakout. Four visits of a wild were since: nobody dead (215530 j:759, 004531 j:797, 134249 j.1:304, 163930 j:984) | four visits more |
-| 2.3 | The seal and the gates | open | a beast in the caverns 12.1 days before the seal: g8 window.log 15:42:35; `seal_round: PASS` three times (01:38:16, 16:07:23, 16:42:29) | B's seal hatch at x131 y128 stands unwalled still: the fort's own trap beside it at x131 y129 is what stops the walls (134249 states/259-spring `seal_walls.rows`). The mend is small and not built |
+| 2.3 | The seal and the gates | open | a beast in the caverns 12.1 days before the seal: g8 window.log 15:42:35; `seal_round: PASS` three times (01:38:16, 16:07:23, 16:42:29) | B's seal hatch at x131 y128 stands unwalled still: the lever of its well's shaft gate at x131 y129 stopped the walls (134249 states/259-spring `seal_walls.rows`), and "3 at most" those of x134 y121. Built, not played (`seal_pocket_on`): walls round hatch and lever, up to 8 |
 | 2.4 | Bodies and rot gone | open | no marked body over 3 days: 051522 e166. **The fort's own dead are another matter**, counted since 0.118 (`bodies.own`) | one of ours lies indoors in B for 710 days (231208 states/259-autumn), 100 in the Deep mine (163719), 34 in the Monastery (004531), nobody on a job for it; `tomb_no_job` 1 to 7 in B: DF gave a tomb and no job, why is not known |
 | 2.5 | Gauntlet | seen | g8 window.log 15:44:29 `6 valid verdicts of 6`; more dangers in one game on 25 Dec (docs/unseen.md) | twelve valid ones in a single game: still none; the most was six |
 | 2.6 | A replay that answers back | seen | no game needed: `tests/test_110_replay_answers.py` finds the barracks and the wall tiles by itself | - |
@@ -184,7 +184,7 @@ The third: thirteen long runs of the night and the day, 23.5 fort-years.
 1. **2.4** The fort's own dead lie indoors for months with a tomb free. The next step is reading why DF makes no burial job.
 2. **3.6** B's shops: 479 goods, three haul jobs. The bins and the room are ruled out; what DF asks of an item before it makes a job is next.
 3. **4.2** Why B's own people feel "terrible": read what DF counts against it.
-4. **2.3** The trap beside B's seal hatch: a few lines (take it away, or wall round it).
+4. **2.3** The walls round B's seal hatches: built (`seal_pocket_on`), a game on a copy of B shows them.
 5. **1.7** A peaceful fort's squad never trains; archers in play lose what they learned.
 6. **3.11, 10.1** Old forts for years without armies.
 7. **7.5** Pictures of the running window: ten minutes at his PC with a fort open.

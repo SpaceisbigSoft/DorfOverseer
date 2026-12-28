@@ -250,7 +250,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `lua/ai-feat-defence.lua` | ai-feat-defence (0.110): the defence's own works, as the brain asks for them (brain/planner_defence.py) |
 | (0.110.0) `lua/ai-feat-health.lua` | ai-feat-health (0.110): the bodies about the fort (ai-bodies), the wounded's wait for a bed (ai-wounded) and what is put by for a strange mood (ai-mood-keep), plugged into the bridge |
 | (0.110.0) `lua/ai-feat-ruler-stance.lua` | ai-feat-ruler-stance (0.110 7.4): the benches of the ruler's season |
-| (0.110.0) `lua/ai-feat-seal.lua` | ai-feat-seal (0.110, 2.3): what the cavern seal holds by, and whether it holds |
+| (0.110.0) `lua/ai-feat-seal.lua` | ai-feat-seal (0.110, 2.3): what the cavern seal holds by, and whether it holds. (0.118) Walls round a hatch and the lever of its well's shaft gate (`pocket_of`, `last_well`, `let_go`, `seal_pocket_on`); tests/test_118p2_seal_pocket.py |
 | (0.110.0) `lua/ai-feat-showhalls.lua` | ai-feat-showhalls (0.110 6.3, brain/features/f_showhalls.py) |
 | (0.110.0) `lua/ai-feat-showpieces.lua` | ai-feat-showpieces (0.110 9.1, brain/features/f_showpieces.py) |
 | (0.110.0) `lua/ai-feat-stores.lua` | ai-feat-stores (0.110): the season's fields, clothes under the armour, a pile for the bins, and the grazers no grass was found for |
