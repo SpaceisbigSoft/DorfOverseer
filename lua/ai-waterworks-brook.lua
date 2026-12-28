@@ -286,13 +286,8 @@ end
 -- and the last film lies on (0.118q: 1/7, no more: deeper is water coming in)
 function dry_look(p, wk, st)
     local r, d = p.room, {bare = {}, planted = 0, built = 0, tiles = 0}
-<<<<<<< HEAD
-    local watered, left = 0, 0
-    d.units, d.wet = room_water(p)
-=======
     local watered, left, deep = 0, 0, 0
-    d.wet = select(2, room_water(p))
->>>>>>> q118-a
+    d.units, d.wet = room_water(p)
     for x = r.x1, r.x2 do for y = r.y1, r.y2 do
         if not (x == r.x1 and y == r.y1) then            -- (the stair)
             d.tiles = d.tiles + 1
@@ -448,16 +443,10 @@ function brook_row(row, wk, st)
     if wk.kind == 'irrigation' and wk.stage == 'held' and wk.dose then row.units, row.wet = room_water(wk.plan) end
     if wk.kind == 'irrigation' and wk.stage == 'drying' then
         -- (0.118e) read now, not at the last step; `dry_wait`: a step would only say "still wet"
-<<<<<<< HEAD
-        local d = dry_look(wk.plan, wk)
-        row.wet, row.units, row.planted = d.wet, d.units, d.planted
-        row.dry_wait = d.wet > 0 and not d.ready and not d.over and not d.late or nil
-=======
         -- (0.118q: with no watcher the step itself keeps the clock)
         local d = dry_look(wk.plan, wk, st)
-        row.wet, row.planted = d.wet, d.planted
+        row.wet, row.units, row.planted = d.wet, d.units, d.planted
         row.dry_wait = d.wet > 0 and not d.ready and not d.over and not d.late and not (st and st.watch_off) or nil
->>>>>>> q118-a
     end
     local S = dfhack[WATCH_KEY]
     if type(S) == 'table' then row.watch_error = S.error end
