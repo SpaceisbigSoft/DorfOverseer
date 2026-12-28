@@ -222,10 +222,12 @@ function rescue(x, y, z, pid, dry_run)
     if okt and top then return top end
     -- 0. (0.112) a wall of ours on their way up: down with it, the stair's hatch opened too
     local okw, down = pcall(function() return reqscript('ai-stair-plug').open_for(p, target, dry_run) end)
-    if okw and down then
-        local h = type(p.rescue) == 'table' and type(p.rescue.hatch) == 'table' and p.rescue.hatch or nil
-        local hb = h and building_on(h.x, h.y, h.z) or nil
-        if not dry_run and hb and hb.type == 'Hatch' and hb.locked then unlock(hb) end
+    if okw and down and not down.refused then              -- (refused: another way is looked for below)
+        for _, n in ipairs({'hatch', 'deep'}) do            -- (0.118) a far rescue's stair has two
+            local h = type(p.rescue) == 'table' and type(p.rescue[n]) == 'table' and p.rescue[n] or nil
+            local hb = h and building_on(h.x, h.y, h.z) or nil
+            if not dry_run and hb and hb.type == 'Hatch' and hb.locked then unlock(hb) end
+        end
         return down
     end
     -- 1. the way back is only held shut: the well's door or lid unlocked
@@ -246,13 +248,16 @@ function rescue(x, y, z, pid, dry_run)
         local rh = type(p.rescue) == 'table' and type(p.rescue.hatch) == 'table' and p.rescue.hatch or nil
         local rb = rh and building_on(rh.x, rh.y, rh.z) or nil
         if rb and rb.type == 'Hatch' and rb.locked then table.insert(held, rb) end
+        local deep = type(p.rescue) == 'table' and type(p.rescue.deep) == 'table' and p.rescue.deep or nil
+        local db = deep and building_on(deep.x, deep.y, deep.z) or nil
+        if db and db.type == 'Hatch' and db.locked then table.insert(held, db) end
         if #held == 0 then
             return refuse('their way up by the well is open (the same walk group): they can walk up', {joined = true})
         end
         if not dry_run then
             for _, b in ipairs(held) do unlock(b) end
             -- (0.118) read again: a barrier that stays locked is no way opened
-            local spots, stuck = {g.lid, rh}, 0
+            local spots, stuck = {lid = g.lid, top = rh, deep = deep}, 0
             local _, _, d2 = door_state(p)
             if d2 and d2.locked then stuck = 1 end
             for _, c in pairs(spots) do
@@ -301,7 +306,7 @@ function rescue(x, y, z, pid, dry_run)
     local top = plan.cells[1]
     if type(p.rescue) == 'table' and type(p.rescue.cells) == 'table' then   -- (0.106) the first stair is still there
         p.rescue_old = type(p.rescue_old) == 'table' and p.rescue_old or {}
-        table.insert(p.rescue_old, {cells = p.rescue.cells, hatch = p.rescue.hatch, plug = p.rescue.plug})
+        table.insert(p.rescue_old, {cells = p.rescue.cells, hatch = p.rescue.hatch, deep = p.rescue.deep, plug = p.rescue.plug})
     end
     p.rescue = {cells = plan.cells, plug = plan.plug, x = x, y = y, z = z, tick = now_tick(),
                 tries = (type(p.rescue) == 'table' and tonumber(p.rescue.tries) or 0) + 1,

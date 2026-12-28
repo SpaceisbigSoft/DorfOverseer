@@ -488,7 +488,11 @@ function stranded_citizens()
                     local t = off or now - STRANDED_SINCE[u.id]       -- (0.109.1) off the ground: since then, not since they went out
                     local row = {id = u.id, name = readable(u), x = p.x, y = p.y, z = p.z, cause = cause,
                                  out_ticks = t, out_days = t // DAY_TICKS, group = g}
-                    if on_cavern_tile(p) then row.in_cavern = true end
+                    if on_cavern_tile(p) then row.in_cavern = true
+                    elseif cause == 'no_path' then     -- (0.118) in the far rescue's lock: no way in is dug to them, it would open the cavern
+                        local okl, lock = pcall(function() return reqscript('ai-far-rescue').in_lock(p.x, p.y, p.z) end)
+                        if okl and lock then row.in_cavern, row.far_lock = true, true end
+                    end
                     if traveller then row.mission = true end              -- (0.115) on a mission, at one spot for a day or out for ten
                     if stuck then row.stuck_gate = stuck.id end           -- (0.105.32)
                     if F and cause == 'no_path' then

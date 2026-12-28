@@ -89,10 +89,10 @@ def _():
     f.beat()
     f.dig_new()
     f.beat()
-    h.closed = False
+    h.closed = f.low.closed = False                         # (0.118: one that shuts is enough)
     f.at(("Fikod", 134, 131, 143), ("Momuz", 134, 131, 150))
     r = f.beat()
-    assert r.stage == "closing" and f.door.locked, dict(r)
+    assert r.stage == "damaged" and f.door.locked, dict(r)
     h.closed = True
     assert f.beat().stage == "over" and h.locked and not f.door.locked
 
