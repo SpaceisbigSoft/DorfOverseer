@@ -131,6 +131,11 @@ def fight_lack(s: dict, cfg: dict) -> str | None:
     return f"{kept} bolts kept for a fight, {men} crossbow soldiers carry {want}"
 
 
+def _listed(mil: dict) -> int:
+    """Bolts on any squad's list, an empty squad's too."""
+    return sum(_int(_d(q.get("ammo")).get("units")) or 0 for q in _l(mil.get("squads")) if isinstance(q, dict))
+
+
 def note_idle(s: dict, memory) -> None:
     """(0.118t) Each cycle: the fewest bolts, of those on no squad's list, that the bridge could not hand out either (`bolts_free`), in
     this spell of IDLE_DAYS and the one before. A stack a hauler carries is back in a day; one that stays so for a whole spell
@@ -140,7 +145,7 @@ def note_idle(s: dict, memory) -> None:
     have, free = _int(g.get("bolts")), _int(g.get("bolts_free"))
     if not isinstance(ext, dict) or have is None or free is None or "military" in _d(s.get("_errors")):
         return
-    left = max(0, have - free - sum(_int(_d(q.get("ammo")).get("units")) or 0 for q in _l(mil.get("squads")) if isinstance(q, dict)))
+    left = max(0, have - free - _listed(mil))
     b = _d(ext.get("bolt_idle"))
     if _int(b.get("from")) is None or not 0 <= now - b["from"] < 2 * IDLE_DAYS * TICKS_PER_DAY:      # (none yet, or an older save)
         b = {"from": now, "low": left, "was": 0}
@@ -181,7 +186,7 @@ def candidates(s: dict, g: dict, cfg: dict, memory, members: int, shop: bool, wo
         k = min(k, f)
         lent = max(0, min(rest, f // 2 - k))                       # (what gear_bolts_sort fills up to the half with)
         kept, steel, soft = kept + k + lent, steel + min(m, f - k - lent), soft + rest - lent      # steel: sorted onto the reserve next
-    new = max(0, (_int(g.get("bolts")) or 0) - sum(q["ammo"]["units"] for q in rows) - idle_bolts(memory))     # made, not handed out yet
+    new = max(0, (_int(g.get("bolts")) or 0) - _listed(_d(s.get("military"))) - idle_bolts(memory))     # made, not handed out yet
     short, said, bars = fight - kept - steel - new, [], _d(g.get("bars"))
     can_carve = _has_shop(_d(s.get("buildings")), "Craftsdwarfs")
     bones = _bones(s, cfg) if can_carve else 0
