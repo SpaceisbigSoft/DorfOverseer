@@ -33,7 +33,10 @@ def _sec(s: dict, k: str) -> dict:
 
 def late(s: dict, memory, cfg: dict, ending: set) -> list:
     """[(project id, whole rooms, all rooms, why)] of the bedrooms levels to end where they are."""
-    wanted = _int(_sec(s, "homes").get("rooms_wanted"))
+    homes = _sec(s, "homes")
+    wanted = _int(homes.get("rooms_wanted"))
+    if wanted is not None:             # (0.118y) less the rooms that only wait for their bed to be built
+        wanted -= _int(homes.get("free_waiting")) or 0
     if wanted is None and not ending or wanted is not None and wanted <= 0:
         return []                      # (homes not read this cycle: only a level about to be given up is judged)
     open_, now, out = {p.get("id"): p for p in _l(_sec(s, "projects").get("open")) if isinstance(p, dict)}, abs_tick(s), []

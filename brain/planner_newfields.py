@@ -217,7 +217,7 @@ def many_bedless(s: dict) -> bool:
             return False                   # (its rooms are being given out: the count of the roomless follows)
     # (households, and the grown without a room: the lower, a couple needs one room and an old count of one is no need)
     lack = [_n(h[k]) for k in ("rooms_wanted", "adults_roomless") if k in h]
-    return bool(lack) and min(lack) - _n(h.get("free_bedrooms")) >= max(3, pop / 4)
+    return bool(lack) and min(lack) - _n(h.get("free_bedrooms")) - _n(h.get("free_waiting")) >= max(3, pop / 4)
 
 
 def farm_first(s: dict, cfg: dict, proposals: list) -> None:

@@ -217,16 +217,20 @@ end
 
 function report(txt)
     local out = {caged = 0, list = {}, pits = {}, player_pits = 0}
+    local wild = {}                    -- (0.118y) the invaders and thieves first: thirty caged beasts hid them from the pit's rule
+    local function add(u)
+        if #out.list >= MAX_ROWS then return end
+        local okr, row = pcall(prisoner_row, u, txt)
+        if okr then table.insert(out.list, row) end
+    end
     for _, u in ipairs(report_units()) do
         local okp, yes = pcall(is_prisoner, u)
         if okp and yes then
             out.caged = out.caged + 1
-            if #out.list < MAX_ROWS then
-                local okr, row = pcall(prisoner_row, u, txt)
-                if okr then table.insert(out.list, row) end
-            end
+            if is(dfhack.units.isInvader, u) or thief_of(u) or intelligent(u) then add(u) else table.insert(wild, u) end
         end
     end
+    for _, u in ipairs(wild) do add(u) end
     for _, z in ipairs(pit_zones()) do
         if is_ai_pit(z) then
             local row = {id = z.id, x = z.x1, y = z.y1, z = z.z, assigned = 0}
