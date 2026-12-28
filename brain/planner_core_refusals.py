@@ -136,6 +136,8 @@ def cooldown_key(p: Proposal) -> str:
         return f"office_swap:{a['office']}"
     if p.rule == "law_swap" and a.get("office"):         # (0.105.99) one law office's swap, not the other's
         return f"law_swap:{a['office']}"
+    if p.rule == "syndrome_clean" and a.get("dry_run"):   # (0.118y) its trial, which cleans nothing, held the first true clean a day
+        return "syndrome_clean:trial"
     return p.rule
 
 

@@ -125,4 +125,22 @@ def _():
     assert py(env.report()).get("gear") is None
 
 
+@test("the first clean's trial is no clean: the true one comes at the next cycle, the one after that a day later")
+def _():
+    import json
+    sys.path.insert(0, str(ROOT / "brain"))
+    from digest import normalize
+    from planner import Memory, record
+    from planner_core import Proposal
+    from planner_core_base import abs_tick
+    from planner_core_refusals import cooldown_key
+    s = normalize(json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8")))
+    m = Memory()
+    true = Proposal("syndrome_clean", {"type": "clean_contaminants"}, "", 3)
+    record([(Proposal("syndrome_clean", {"type": "clean_contaminants", "dry_run": True}, "", 3), {"ok": True})], s, m)
+    assert m.syndromes_seen.get("dry") is not None and m.last_fired.get(cooldown_key(true)) is None, m.last_fired
+    record([(true, {"ok": True})], s, m)
+    assert m.last_fired.get(cooldown_key(true)) == abs_tick(s)
+
+
 finish()
