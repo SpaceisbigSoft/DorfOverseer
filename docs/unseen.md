@@ -110,10 +110,10 @@ Tonight's list: `evening_games_0118.py` (armies; `bait`, `drop`, `choke`, `brook
 | --- | --- | --- |
 | `pump_stack_on` | **there: it may go on** | `works_pump` 17:49:27, `works_power` 18:12:11 (a windmill, 40 power for 35 needed); once each |
 | `magma_pit_on` | **there: it may go on** | `works_magma` 18:43:09: the gate shut 110 ticks after the leak (400 allowed), nobody in it; once. Of use only when `works_job` shows a magma forge at work |
-| `seal_round_on` | passed 3 of 3; the run with it off is wanted | `seal_round --switches-off seal_round_on` has to fail; not on tonight's list |
-| `gates_tree_stair_on` | passed 2 of 2; the same is wanted | `tree_stair --switches-off gates_tree_stair_on`; not tonight |
-| `caverns_lost_on` | passed 2 of 2; the same is wanted | `cavern_lost --switches-off caverns_lost_on --args off=true`; not tonight |
-| `beast_waves_on` | passed once (dead on day 0.46, one lost); the same is wanted | `beast_inside --switches-off beast_waves_on`; not tonight |
+| `seal_round_on` | passed 3 of 3; the run with it off is wanted | `seal_round --switches-off seal_round_on` has to fail; the night after, `without_seal_round` |
+| `gates_tree_stair_on` | passed 2 of 2; the same is wanted | `tree_stair --switches-off gates_tree_stair_on`; the night after, `without_tree_stair` |
+| `caverns_lost_on` | passed 2 of 2; the same is wanted | `cavern_lost --switches-off caverns_lost_on --args off=true`; the night after, `without_cavern_lost` |
+| `beast_waves_on` | passed once (dead on day 0.46, one lost); the same is wanted | `beast_inside --switches-off beast_waves_on`; the night after, `without_beast_waves`, twice |
 | `water_reserve_on` | three of four | tonight `reserve_beasts` |
 | `magma_forge_on` | the forge stands, 18:18:57; nothing made at it | tonight `works_job`, `works_forge_leak` |
 | `works_step_on` | no: 25 tiles wet after 28 days | tonight `works_step` |
