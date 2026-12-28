@@ -455,6 +455,7 @@ class FortReader:
     def _clear(self, fort: Path | None) -> None:
         self.fort = fort
         self.events: list[dict] = []
+        self.dead: list[dict] = []           # (0.118v) the deaths older than the events kept: still counted
         self.did: list[dict] = []
         self.choice: dict | None = None
         self.saga: list[dict] = []
@@ -496,7 +497,7 @@ class FortReader:
     def _journal(self) -> None:
         fresh, rows = self.journal.new()
         if fresh:
-            self.events, self.did, self.choice, self.date = [], [], None, None
+            self.events, self.dead, self.did, self.choice, self.date = [], [], [], None, None
         # the newest moment known, an event's too: a date well before it is an older save loaded
         last = max([game_tick(self.date) or 0] + [e.get("tick") or 0 for e in self.events])
         for d in rows:
@@ -506,6 +507,7 @@ class FortReader:
                 if t is not None:
                     if t < last - 2 * DAY_TICKS:       # an older save was loaded: later things never were
                         self.events = [e for e in self.events if (e.get("tick") or 0) <= t]
+                        self.dead = [e for e in self.dead if (e.get("tick") or 0) <= t]
                         self.did = [e for e in self.did if (e.get("tick") or 0) <= t]
                     last, self.date = t, d["date"]
             if d.get("kind") == "event" and isinstance(d.get("event"), dict):
@@ -524,6 +526,7 @@ class FortReader:
                                  "ok": (d.get("result") or {}).get("ok") if isinstance(d.get("result"), dict) else None,
                                  "error": (d.get("result") or {}).get("error") if isinstance(d.get("result"), dict) else None,
                                  "tick": game_tick(d.get("date"))})
+        self.dead += [e for e in self.events[:-KEEP_EVENTS] if e["kind"] == "death"]
         self.events = self.events[-KEEP_EVENTS:]
         self.did = self.did[-80:]
 
@@ -717,7 +720,7 @@ class FortReader:
                 season = {"goal": "", "why": T.plain(self.choice.get("why"), 170), "line": self.choice.get("line")}
         state, why = self._state(logs, old, word, calm, now, v.get("people"))
         did = [d for d in (th or {}).get("did") or [] if isinstance(d, dict)] or self._did(T)
-        deaths = [e for e in self.events if e["kind"] == "death"]
+        deaths = self.dead + [e for e in self.events if e["kind"] == "death"]
         out.update(state=state, state_why=why, old=old, word=word, fort=(th or self.seasonal or {}).get("fort"),
                    vitals=v, vitals_from=source, danger=danger, moods=moods, season=season, did=did[:4],
                    goals=(th or {}).get("goals") or [], holds=(th or {}).get("holds") or [], next=(th or {}).get("next") or [],

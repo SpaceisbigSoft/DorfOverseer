@@ -64,22 +64,33 @@ def rows(folder, since: datetime | None = None, until: datetime | None = None):
 
 def quiet_lines(keeper_log, since: datetime | None = None, until: datetime | None = None) -> list:
     """(time, "quiet rule: ...") for each planner_quiet line of the keeper log
-    inside the window, in file order. Shared with suggest_inbox.py."""
+    inside the window, in file order. Shared with suggest_inbox.py.
+    (0.118v) The turned-over logs too (unattended.old3.log ... .old.log), the oldest first: what was said
+    just before a turn-over was lost to the next look."""
     out = []
-    if not keeper_log or not Path(keeper_log).is_file():
+    if not keeper_log:
         return out
-    with open(keeper_log, encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            m = _QUIET.search(line.rstrip("\n"))
-            ts = _TS.match(line)
-            if not m or not ts:
-                continue
-            try:
-                t = datetime.fromisoformat(ts.group(1).replace(" ", "T"))
-            except ValueError:
-                continue
-            if _in(t, since, until):
-                out.append((t, m.group(1)))
+    p = Path(keeper_log)
+    old = sorted(((int(m[1] or 1), f) for f in p.parent.glob(p.stem + ".old*" + p.suffix)
+                  if (m := re.fullmatch(re.escape(p.stem) + r"\.old(\d*)" + re.escape(p.suffix), f.name))), reverse=True)
+    for f in [f for _, f in old] + [p]:
+        try:
+            if since and f is not p and f.stat().st_mtime < since.timestamp():
+                continue                          # (its last line is older than the window)
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    m = _QUIET.search(line.rstrip("\n"))
+                    ts = _TS.match(line)
+                    if not m or not ts:
+                        continue
+                    try:
+                        t = datetime.fromisoformat(ts.group(1).replace(" ", "T"))
+                    except ValueError:
+                        continue
+                    if _in(t, since, until):
+                        out.append((t, m.group(1)))
+        except OSError:                           # (none yet, or turned over while we looked)
+            continue
     return out
 
 
