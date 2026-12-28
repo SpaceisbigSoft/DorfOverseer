@@ -52,3 +52,27 @@ def outside_rescue(s: dict, pc: dict, rows: list, cfg: dict) -> tuple:
     if ds and min(ds) <= gate_tiles:
         return False, f"an enemy is {min(ds)} tiles from the gate"
     return True, f"{len(reaching)} enemy(ies) outside with them, none near the gate"
+
+
+FAR_OUT = 40        # tiles from the gate, as lua/ai-gate-race FAR: nobody farther off is waited for
+
+
+def far_out(s: dict, rows: list, cfg: dict) -> list:
+    """(0.119) Those of `rows` (citizens shut out by a gate of the AI's) no gate is opened for yet: an army is on the map
+    and they are more than FAR_OUT tiles from the gate, which would stand open all their way in. 28 Dec, armies, battle 4:
+    the wagon road opened for one messenger 135 tiles out, the army 60 tiles off; a goblin was in 879 ticks later and 11
+    died. Not one less than half as far from the gate as the nearest enemy: an army camped at the map's edge would keep him
+    out to die of thirst. They wait, or walk nearer; looked at again each cycle."""
+    from planner_siege_watch import invaders
+    if len(invaders(s)) <= int(cfg.get("lone_intruder_max", 2)):
+        return []
+    out = []
+    for r in rows:
+        e = _d(r.get("entrance"))
+        if not all(isinstance(p.get(k), int) for p in (r, e) for k in ("x", "y", "z")):
+            continue
+        d = max(abs(r[k] - e[k]) for k in ("x", "y", "z"))
+        foe = r.get("gate_danger")
+        if d > FAR_OUT and not (isinstance(foe, (int, float)) and 2 * d < foe):
+            out.append(r)
+    return out

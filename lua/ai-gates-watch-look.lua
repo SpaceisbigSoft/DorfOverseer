@@ -181,6 +181,39 @@ function danger_steps(vis, prev, gap)
     return steps, keep
 end
 
+-- Tiles from an entrance's outside, its hatches and its gates; math.huge: more than three levels up or down, and under rock.
+-- (0.119) On open ground the levels count as tiles instead (a surface entrance): the wagon road's mouth of fort B lies at z165
+-- at the foot of a hill, and goblins on it at x136 y136 z171, 13 tiles off, were "nowhere". The gate stayed open until one had
+-- come down the last slope, a look before the bridge (28 Dec, armies, battle 5: this gate and the hatch beside it, both late).
+-- ai-feat-gates reach_distance counts levels as well.
+local function open_ground(pos)
+    local ok, yes = pcall(function() return dfhack.maps.getTileFlags(pos.x, pos.y, pos.z).subterranean == false end)
+    return ok and yes == true
+end
+function distance_to(e, pos)
+    local best, open = math.huge, nil
+    local function near(x, y, z)
+        local dz = math.abs(z - pos.z)
+        local d = math.max(math.abs(x - pos.x), math.abs(y - pos.y))
+        if dz > 3 then
+            d = math.max(d, dz)
+            if d >= best then return end
+            if open == nil then open = e.kind ~= 'cavern' and open_ground(pos) end
+            if not open then return end
+        end
+        if d < best then best = d end
+    end
+    for k in pairs(e.outs) do near(unkey(k)) end
+    -- (0.105.0 review) a cut entrance: its hatches too (a beast deep in a big
+    -- porch is far from the opening but close to the way down)
+    for _, k in ipairs(e.hatch_keys or {}) do near(unkey(k)) end
+    -- (0.118) and its gates: an outer bridge up to 5 tiles before the hatch, one moved in at a long tunnel's end
+    for _, l in ipairs({e.outer or {}, e.equipment or {}}) do for _, b in ipairs(l) do
+        if b.x1 and b.z then near(math.max(b.x1, math.min(pos.x, b.x2 or b.x1)), math.max(b.y1, math.min(pos.y, b.y2 or b.y1)), b.z) end
+    end end
+    return best
+end
+
 -- Pure but for distance_to: the nearest danger to entrance e (as before) and
 -- the nearest counting each approaching one LEAD_LOOKS steps nearer (the
 -- distance the close rules read). steps, prev: danger_steps' and the last look's.
