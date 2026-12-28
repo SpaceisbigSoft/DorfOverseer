@@ -11,7 +11,8 @@
 --                in them), max_bins, only (takes from its links alone), far (true: no citizen's walk leads there), out (tiles outside the
 --                work burrow while that holds anybody), lit (of those, how many are roofed: dug or built, lit all the same)}, ROWS_MAX of them
 --     shops      {n, oldest (days), refused = {kind = n} (no pile with a free tile or a bin takes that kind), jobs (haul jobs on them now), by = {job = n},
---                 unfit = {kind, material, quality = n} (of UNFIT_MAX without a job: what every such pile's settings refuse them for), fit (the rest)}
+--                 unfit = {kind, material, quality = n} (of UNFIT_MAX without a job: what every such pile's settings refuse them for), fit (the rest),
+--                 no_pile (without a job, and no pile at all is open to them)}
 --     filling    (0.118f) what the jobs into the bins are spent on: ai-goods-jobs
 --     bins_out   {n, at = {x, y, z}}: bins in any stockpile that the leashed can't be sent to, and one of them
 --@ module = true
@@ -111,6 +112,7 @@ local function shops(rows)
                             out.by = out.by or {}
                             out.by[t] = (out.by[t] or 0) + 1
                         end)
+                    elseif #open == 0 then out.no_pile = (out.no_pile or 0) + 1
                     elseif looked < UNFIT_MAX then
                         looked = looked + 1
                         local okr, why = pcall(function() return reqscript('ai-goods-jobs').refusal(it, open) end)

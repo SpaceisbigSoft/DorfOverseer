@@ -15,6 +15,12 @@ local GOODS = {FIGURINE = true, AMULET = true, BRACELET = true, EARRING = true, 
                TOY = true, INSTRUMENT = true, TOTEM = true}
 local CLOTHES = {ARMOR = true, PANTS = true, SHOES = true, HELM = true, GLOVES = true}
 
+-- (as ai-goods-piles counts them: a helm of armour in a mixed pile's bin is no clothing)
+local function clothing(it)
+    local ok, level = pcall(function() return it.subtype.armorlevel end)
+    return ok and level == 0
+end
+
 local function kind_of(it) return df.item_type[it:getType()] end
 
 -- the job's bin and the thing for it
@@ -65,7 +71,7 @@ function filling(pile_of, groups)
                     local row = out.from[where] or {n = 0, taken = 0}
                     out.from[where] = row
                     row.n, row.taken = row.n + 1, row.taken + (worker and 1 or 0)
-                    k = GOODS[k] and 'goods' or CLOTHES[k] and 'clothes' or 'other'
+                    k = GOODS[k] and 'goods' or CLOTHES[k] and clothing(thing) and 'clothes' or 'other'
                     out.kinds[k] = (out.kinds[k] or 0) + 1
                 end
             end

@@ -370,6 +370,10 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     # tomb each and no job for a year; in the games of 26 and 27 Dec, the order on, they were buried within 40 days in every run that lasted
     fetch = own_dead_outside(s, cfg)
     marked_n = out_n
+    # (0.118) one question for on and off: is there anything a hauler could bring in? A mark with no dump zone kept the order on for good
+    own_n = _d(_d(s.get("bodies")).get("own")).get("outside")
+    told = marked_n is not None or type(own_n) is int
+    want = bool(fetch or marked_n and any(isinstance(z, dict) for z in _l(dis.get("dump_zones"))))
     if fetch:
         out_n = (out_n or 0) + fetch
     # (0.105.99, merge) only while nothing that can reach the dwarves is about
@@ -411,14 +415,13 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     t_on, t_off = last("disposal_outside"), last("disposal_outside_off")
     ai_on = t_on is not None and (t_off is None or t_off < t_on)
     again_out = okey is not None and refuse_again(s, cfg, memory, now, "gather_refuse_outside", bool(st_.get(okey)), t_on)
-    if okey is not None and st_.get(okey) and ai_on and (reach or out_n == 0):
+    if okey is not None and st_.get(okey) and ai_on and (reach or told and not want):
         proposals.append(Proposal("disposal_outside_off", {"type": "set_standing_orders", "orders": {okey: 0}},
                                   ("a danger can reach the dwarves" if reach else
-                                   "no item marked for the dump lies outside any more")
+                                   "nothing the haulers could bring in lies outside any more")
                                   + ": the game's standing order to gather refuse from outside, which the AI "
                                     "switched on, goes back off (the haulers stay in)", 3))
-    elif (okey is not None and not st_.get(okey) and out_n and out_n > 0 and not reach
-            and (fetch or any(isinstance(z, dict) for z in _l(dis.get("dump_zones"))))):
+    elif okey is not None and not st_.get(okey) and want and not reach:
         # (merge) after the AI's own switch-off, two days clear before on again: a danger
         # seen and gone each cycle doesn't flip the order every cycle
         if t_on is None or again_out and (t_off is None or t_off < t_on) or (t_off is not None and t_off >= t_on
