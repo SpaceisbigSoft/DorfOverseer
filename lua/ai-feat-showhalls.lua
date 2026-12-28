@@ -77,7 +77,7 @@ GAME.areas = function() return ND().ai_areas() end
 GAME.tick = function() return U.abs_tick() end
 GAME.units = function() return U.citizens(false, true) end
 GAME.unit = function(id) return df.unit.find(id) end
--- (0.118) the smoothing and engraving jobs in a hall and its walls: {{id, job, smooth, worked, held}}
+-- (0.118) the smoothing and engraving jobs in a hall and its walls: {{id, job, smooth, worked, by = whose, held}}
 local ROCK_JOB = {SmoothWall = 's', SmoothFloor = 's', DetailWall = 'e', DetailFloor = 'e'}
 GAME.hall_jobs = function(at)
     local z, out = df.building.find(at), {}
@@ -87,7 +87,8 @@ GAME.hall_jobs = function(at)
         link = link.next
         local k = j and ROCK_JOB[df.job_type[j.job_type]]
         if k and j.pos.z == z.z and j.pos.x >= z.x1 - 1 and j.pos.x <= z.x2 + 1 and j.pos.y >= z.y1 - 1 and j.pos.y <= z.y2 + 1 then
-            table.insert(out, {id = j.id, job = j, smooth = k == 's', worked = dfhack.job.getWorker(j) ~= nil, held = j.flags.suspend})
+            local w = dfhack.job.getWorker(j)
+            table.insert(out, {id = j.id, job = j, smooth = k == 's', worked = w ~= nil, by = w and w.id, held = j.flags.suspend})
         end
     end
     return out
@@ -462,9 +463,10 @@ function hall_first(d)
         if FIRST then FIRST = false; ASKED = {}; GAME.first({}) end
         return 0
     end
-    local now, n, open, seen = GAME.tick(), #c.ids, {}, {}
+    local now, n, open, seen, ours = GAME.tick(), #c.ids, {}, {}, {}
+    for _, id in ipairs(c.ids) do ours[id] = true end
     for _, j in ipairs(GAME.hall_jobs(d.at)) do
-        if j.worked then n = n - 1
+        if j.worked then if ours[j.by or -1] then n = n - 1 end      -- (0.118 s1: another's tile is not one of theirs)
         elseif not j.held then
             seen[j.id] = ASKED[j.id]
             j.late = ASKED[j.id] ~= nil and now - ASKED[j.id] >= ASKED_DAYS * DAY

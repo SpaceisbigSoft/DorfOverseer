@@ -25,7 +25,7 @@ def crew_world(jobs="{}"):
     g.asked = lua.eval("{}")
     lua.execute("""local g, jobs = ...
         g.H.GAME.hall_jobs = function(at) g.at = at local o = {} for _, j in ipairs(jobs) do
-            table.insert(o, {id = j.id, job = j, smooth = j.smooth, worked = j.worked, held = j.held}) end return o end
+            table.insert(o, {id = j.id, job = j, smooth = j.smooth, worked = j.worked, by = j.by, held = j.held}) end return o end
         g.H.GAME.first = function(l) local ids = {} for _, j in ipairs(l) do table.insert(ids, j.id) end g.last = table.concat(ids, ' ')
             g.calls = (g.calls or 0) + 1 end
         g.H.GAME.reach = function(u, j) return not j.far end
@@ -63,7 +63,7 @@ def _():
     lua, g = crew_world("{{id = 9}, {id = 5, smooth = true}, {id = 3, held = true, smooth = true}, {id = 7, smooth = true}, {id = 8, smooth = true}}")
     begin(lua, g)
     assert g.at == 933 and g.last == "5 7", g.last
-    lua, g = crew_world("{{id = 5, smooth = true, worked = true}, {id = 7, smooth = true}, {id = 8, smooth = true}}")
+    lua, g = crew_world("{{id = 5, smooth = true, worked = true, by = 1}, {id = 7, smooth = true}, {id = 8, smooth = true}}")
     begin(lua, g)
     assert g.last == "7", g.last
     g.H.hall_crew(lua.eval("{want = 0}"))

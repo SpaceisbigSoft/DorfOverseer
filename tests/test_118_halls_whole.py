@@ -255,7 +255,7 @@ def _():
 
 # --- the halls -------------------------------------------------------------------------------------
 
-@test("a hall done while its floor was full is taken up again when a statue may be tried; the next hall is marked at once")
+@test("a hall done while its floor was full gets its statue when one may be tried; the next hall is marked at once")
 def _():
     import test_110_halls_show as G
     rows = [G.hall(5, "tavern", 900, rough=0, smooth=120, engraved=120, statues=2)]
@@ -263,10 +263,8 @@ def _():
     now = H.abs_tick(s)
     m.place_full = {"5": {"n": 1, "until": now + 10 * DAY, "at": now}}
     H.note(s, m, PLANNER_CONFIG)
-    assert "zone" not in m.ext["showhalls"]
-    m.ext["showhalls"].setdefault("done", {})["5"] = 900
-    H.note(G.state(12, rows), m, PLANNER_CONFIG)
-    assert m.ext["showhalls"]["zone"] == 5
+    assert "zone" not in m.ext["showhalls"] and "showhalls_statue" not in G.rules(s, m)
+    assert G.rules(G.state(12, rows), m)["showhalls_statue"]["zone_id"] == 5
     m, s = G.mem(), G.state(1, [G.hall(7, "tavern", 900, days=5)])
     s["show_halls"]["at"] = 3
     H.note(s, m, PLANNER_CONFIG)
