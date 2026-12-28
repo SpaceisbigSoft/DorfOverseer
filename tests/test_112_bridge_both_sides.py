@@ -75,7 +75,7 @@ ELSEWHERE = {
     ("shelter_plan", "civ_exposed civ_reached civ_unreached d_inside walkable"): "ai-shelter-plan",
     ("water", "considered"): "ai-builder-cistern",
     ("water", "frozen_river near_tick top_nearest waters_pending"): "ai-water",
-    ("bodies", "outside_tomb"): "ai-bodies-own",
+    ("bodies", "outside_tomb tomb_no_job"): "ai-bodies-own",
     ("health", "crutch"): "ai-health",
     ("moods", "enough"): "ai-moods",
     ("well_safety", "hatch_lost"): "ai-cavern-feet",
