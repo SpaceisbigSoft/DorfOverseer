@@ -328,6 +328,13 @@ def held_door(lua, w, locked=True):
     return door
 
 
+def load_cages(w):
+    """(0.118v) an empty cage in each cage trap: the dwarves bring them once it stands."""
+    for b in list(w.blds.values()):
+        if b.kind == "Trap":
+            b.contained_items = LUA.eval("{{item = {getType = function() return 'CAGE' end}}}")
+
+
 def built_pocket(lua, env, w, immune=False):
     corridor(w, 8)
     held_door(lua, w)
@@ -336,6 +343,7 @@ def built_pocket(lua, env, w, immune=False):
     assert r["ok"] and r["placed"] >= 1, r
     for b in list(w.blds.values()):
         b.stage = 1                                   # the dwarves build everything
+    load_cages(w)
     if immune:
         r = py(env.build_lure("10,5,0", None, False))   # the levers' links once all is built
         for b in list(w.blds.values()):
@@ -408,6 +416,7 @@ def _():
     assert r["rejected"] and "not finished" in r["error"], r
     for b in list(w.blds.values()):
         b.stage = 1
+    load_cages(w)
     r = py(env.lure_open("10,5,0", False))
     assert r["rejected"] and "inner gate" in r["error"], r
     assert py(env.lure_shut("10,5,0", False))["ok"]           # the inner door locked (and the seal kept locked)

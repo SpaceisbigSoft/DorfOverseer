@@ -581,7 +581,8 @@ function lure_row(key, rec, G)
     local finished = rec.done and rec.done.beast == rec.beast
     local mouth_shut = (not rec.mouth) or (row.mouth and row.mouth.shut)
     row.phase = phase_of({planned = true, done = finished, caught = row.caught and not finished,
-                          open = rec.open == true, in_pocket = row.beast_in_pocket, shut = mouth_shut,
+                          open = rec.open == true, shut = mouth_shut,
+                          in_pocket = row.beast_in_pocket and rec.mouth ~= nil,      -- (0.118v) a cage pocket shuts nothing in: it stood at `shut_in` for ever
                           built = row.built})
     row.held_beast = rec.held_beast
     local near = citizens_near(rec)
@@ -824,6 +825,9 @@ function lure_open(key, dry_run)
         return {ok = false, rejected = true, nothing_to_do = true, error = 'its beast is caught, shut in or gone'}
     end
     if not row.built then return {ok = false, rejected = true, error = 'the pocket is not finished'} end
+    if not rec.immune and row.traps > 0 and row.traps_loaded == 0 then       -- (0.118v) after a catch the traps stand empty
+        return {ok = false, rejected = true, waiting = true, error = 'no cage trap of the pocket holds an empty cage yet'}
+    end
     -- (0.109) a cage pocket made for another beast, or before the building breakers were read: only a
     -- door stands between it and the fort
     local beast = unit_of(rec.beast)
@@ -912,12 +916,16 @@ function lure_shut(key, dry_run)
     local out = {ok = #failed == 0 or #failed < #changes, shut = changes, failed = #failed > 0 and failed or nil,
                  outcome = outcome}
     if rec.open then out.was_open = true end
-    rec.open, rec.shut_tick = false, now_tick()
+    -- (0.118v) what would not shut is asked again: a door left unlocked was booked shut, and a beast held with a gate still open
+    local lost = {}
+    for _, f in ipairs(failed) do lost[f] = true end
+    rec.open, rec.shut_tick = (rec.open and lost.seal) == true, now_tick()
+    local gates_stand = row.mouth and row.mouth.built and row.inner and row.inner.built
     if outcome == 'caught' then
         rec.done = {beast = rec.beast, how = 'caught', tick = now_tick()}
         out.caught = rec.beast
         announce(('the lure caught %s in a cage: it stays caged'):format(row.beast_name or 'the beast'), COLOR_GREEN)
-    elseif outcome == 'shut_in' and not (failed[1] == 'mouth') then
+    elseif outcome == 'shut_in' and #failed == 0 and gates_stand then
         rec.done = {beast = rec.beast, how = 'shut_in', tick = now_tick()}
         rec.held_beast = rec.beast
         out.shut_in = rec.beast

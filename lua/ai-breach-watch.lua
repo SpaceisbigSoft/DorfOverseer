@@ -151,8 +151,8 @@ local function call_off(B, inside, now)
             local left = false
             for _, uid in ipairs(r.ids) do left = left or inside[uid] == true end
             if not left then
-                r.stamp, r.tick, r.rest = nil, now, REST
-                order{squad_id = id, clear = true}
+                -- (0.118v) refused: still ours, asked again at the next look (forgotten, the squad went out after them)
+                if order{squad_id = id, clear = true} then r.stamp, r.tick, r.rest = nil, now, REST end
             end
         end
         if not r.stamp and now - r.tick >= HOLD then B.sent[id] = nil end

@@ -321,7 +321,7 @@ def no_answer(s: dict, memory, cfg: dict, threats: dict, ids, squads: list, orde
             continue
         if stage == "all_out":
             allout.add(i)
-            go = [q for q in melee if not ({x for x in _l(q.get("kill_ids")) if isinstance(x, int)} & {i})]
+            go = [q for q in melee if q["id"] not in ordered and not ({x for x in _l(q.get("kill_ids")) if isinstance(x, int)} & {i})]
             for q in go:
                 proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": [i]},
                                           f"{name} is inside the fort and no crossbow squad answers it ({why}): "
@@ -335,7 +335,7 @@ def no_answer(s: dict, memory, cfg: dict, threats: dict, ids, squads: list, orde
         # hold: the melee squads at the choke between it and the shelter
         from planner_shelter import squad_station_spot
         spot = squad_station_spot(s, cfg, proposals, archers=True)
-        free = [q for q in melee if not q.get("ai_orders") or q.get("sheltering")]
+        free = [q for q in melee if q["id"] not in ordered and (not q.get("ai_orders") or q.get("sheltering"))]
         if spot and spot.get("kind") == "choke":
             at = {"x": spot["x"], "y": spot["y"], "z": spot["z"]}
             for q in free:
