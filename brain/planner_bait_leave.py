@@ -11,7 +11,7 @@ and one of the AI's own that has one is called back. In force only where a trap 
                   nor for longer than `bait_leave_days`: a beast that never goes in is fought after all.
   the Drop        armed: the bridge has seen to it that nobody is below, and the way's drawbridge is up.
 
-Unread is no leave. Who is met by it all the same defends himself: DF's own doing, and nobody is held back from that.
+Unread is no leave (but for a gap of AGAIN at most, in one begun). Who is met by it all the same defends himself: DF's own doing, and nobody is held back from that.
 """
 
 from __future__ import annotations
@@ -67,13 +67,23 @@ def leave_ids(s: dict, memory, cfg: dict, now: int) -> dict:
             since = now if since is None else since
             out[r["id"]] = (str(r.get("name") or "a great beast"), "the bait room")
         if go or since is not None:
-            new[str(r["id"])] = {"on": go, "since": since, "at": now if go != on else at, "seen": now}
+            new[str(r["id"])] = {"on": go, "since": since, "at": now if go != on else at, "seen": now,
+                                   "name": str(r.get("name") or "a great beast")}
     # (0.118q) one the report doesn't tell of for a moment keeps its days: else its three began anew at each gap
     unread = not _part(s, "bait")
     for k, b in book.items():
         seen = _d(b).get("seen")
         if k not in new and _int(seen) and now >= seen and (unread or now - seen < AGAIN):
             new[k] = b
+            if b.get("on") is not True:
+                continue
+            # (0.118p) one being left: a report not read for a moment lets no squad at it; any other gap does, and is written
+            # down as that (it stayed "on": the squad sent in the gap was called back the moment the beast was told of again)
+            i, since = int(k), b.get("since")
+            if unread and now - seen < AGAIN and i not in killers and _int(since) and 0 <= now - since < cfg["bait_leave_days"] * TICKS_PER_DAY:
+                out[i] = (str(b.get("name") or "a great beast"), "the bait room")
+            else:
+                new[k] = {**b, "on": False, "at": now}
     if new:
         ext["leave"] = new
     else:

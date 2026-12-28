@@ -410,7 +410,7 @@ function beat()
     local d = GAME.load()
     if not d.hatch then return false end
     local way = GAME.way()
-    if type(way) ~= 'table' or type(way.plan) ~= 'table' then return false end
+    if type(way) ~= 'table' or type(way.plan) ~= 'table' then return true end      -- (0.118p: unread is not shut)
     local over = GAME.tick() - (tonumber(d.hatch.tick) or 0) >= OPEN_MAX or not up(way)
     if not over then
         local list = try(GAME.dangers, way.plan.door, NEAR)

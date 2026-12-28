@@ -324,7 +324,15 @@ class Bridge:
         data = self._load_memory()
         kinds = data.get("kinds") if isinstance(data, dict) else None
         if isinstance(kinds, dict) and any(isinstance(v, dict) and v.get("unread") for v in kinds.values()):
-            data = self._load_memory()
+            again = self._load_memory()
+            if not isinstance(again, dict):
+                return data
+            # (0.118p) what the first answer had and the second leaves out is not gone from the save
+            got = again.get("kinds")
+            if got in (None, []) or isinstance(got, dict):
+                again["kinds"] = {**kinds, **{k: v for k, v in (got or {}).items()
+                                              if k not in kinds or not (isinstance(v, dict) and v.get("unread"))}}
+            data = again
         return data
 
     def _load_memory(self) -> dict | None:
