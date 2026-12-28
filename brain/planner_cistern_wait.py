@@ -45,7 +45,7 @@ def cistern_waits(st: dict) -> str | None:
     well_built) is asked as before."""
     stage = st.get("stage")
     left = _count(st.get("dig_left"))
-    if stage in ("digging", "hole") and left is not None and left > 0:
+    if stage in ("digging", "hole") and left is not None and left > 0 and not _count(st.get("dig_again")):     # (0.118y) marks lost: asked
         return f"{left} tile(s) left to dig"
     if (stage == "building" and st.get("gate") in ("planned", "shut", "open") and st.get("lever") in ("planned", "built")
             and "planned" in (st.get("gate"), st.get("lever"))):

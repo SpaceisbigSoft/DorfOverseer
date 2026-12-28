@@ -346,6 +346,16 @@ function dry_clock(wk, t)
     return true
 end
 
+-- (0.118y) its source under ice: no day of the winter counts as a stall (28 of its 84 gave the work up, and given up twice it is
+-- never begun again). true: the clocks were set on
+function ice_clock(p, wk)
+    local src = p.kind ~= 'magma' and (p.river or p.src) or nil
+    local t = type(src) == 'table' and T(src.x, src.y, src.z) or nil
+    if not t or t.material ~= 'FROZEN_LIQUID' then return false end
+    wk.test_from, wk.rise_at = now(), wk.rise_at and now()
+    return true
+end
+
 local AFTER = {drying = true, finishing = true, done = true}
 -- ticks until the next look at this work, or nil: nothing more to watch
 local function beat_one(id, wk, S, t, save)

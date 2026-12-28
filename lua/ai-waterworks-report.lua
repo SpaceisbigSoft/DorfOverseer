@@ -161,7 +161,8 @@ function report()
             end
         end)
         pcall(function()
-            if wk.stage == 'linking' or wk.stage == 'building' then
+            -- (0.118y) while it is dug too: the brain has its floodgate made meanwhile
+            if wk.stage == 'linking' or wk.stage == 'building' or wk.stage == 'digging' then
                 if not parts then
                     local B = reqscript('ai-builder')
                     -- (R29 W3) the reserved ones too (a part carried to its job), and hatch
