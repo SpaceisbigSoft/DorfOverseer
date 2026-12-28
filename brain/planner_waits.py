@@ -397,6 +397,7 @@ WAITS = {
     "stair_open": ("occasion", "an old stair closed for good and, for seven calm days, fewer than two bridged gates left; never played", "119_stairwall"),
     "free_squad": ("occasion", "a calm fort with a whole squad of three to ten off duty and another of three or more on it; made from the War-hold of 28 Dec, never played", "119_nresting_week"),
     "ownworks": ("occasion", "a fort at its cap with a free slot, stone in store and few pieces waiting; made from the Monastery of 28 Dec, never played", "119_nyearfour_ownworks"),
+    "quarry_way": ("occasion", "a fort short of stone whose quarry was refused twice, or a main stair shut below by a room; made from the Garden fort of 28 Dec, never played", "119_fquarry_way"),
     "zoo_trained": ("gated", "an animal trained by an order of zoo_training's: told when the order is tidied away", "118_crafts_shown"),
 }
 UNTESTED: set = set()       # (0.111) each has a test that makes it act

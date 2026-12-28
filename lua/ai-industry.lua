@@ -962,6 +962,16 @@ function quarry_stone(idx, is_economic, is_ore)
     return idx ~= nil and not is_economic and not is_ore
 end
 
+-- (0.119) natural rock whose stone the masons take, no gem's vein (the way to new rock asks it too); its stone's index
+function ordinary_rock(x, y, z)
+    local tt = dfhack.maps.getTileType(x, y, z)
+    local at = tt and df.tiletype.attrs[tt]
+    local mat = at and df.tiletype_material[at.material]
+    if mat ~= 'STONE' and mat ~= 'MINERAL' then return false end
+    local idx = stone_at(x, y, z)
+    return idx ~= nil and inorganic(idx) ~= nil and not is_gem(idx) and quarry_stone(idx, economic(idx), #metals_of(idx) > 0), idx
+end
+
 -- (0.104.122) the chambers marked lately: Teacheroar's quarry marked the same
 -- 8 kaolinite tiles at x71 y66 z166 three times in six hours (the marks went
 -- undug), so no stone came. A spot tried is left alone for QUARRY_FORGET_DAYS.

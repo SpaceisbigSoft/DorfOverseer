@@ -359,6 +359,7 @@ ARGS: dict[str, Builder] = {
     "redig_projects": lambda f: {},
     "convict": lambda f: {"max": 1, "unit_id": f.unit, "disorderly": True},
     "quarry": lambda f: {"count": 30},
+    "quarry_way": lambda f: {"count": 30},
     "polish": lambda f: {},
     "trade_deal": lambda f: {"wants": _trade_wants(f), "margin": 1.2, "press": True, "close": True},
     "call_trader": lambda f: {"wait_ticks": int(c()["trade_anyone_after_ticks"])},

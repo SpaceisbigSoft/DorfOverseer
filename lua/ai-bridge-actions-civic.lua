@@ -654,6 +654,14 @@ function act_quarry(a)
     return reqscript('ai-industry').quarry(n, a.dry_run == true)
 end
 
+-- (0.119) A way to rock further off, or past a room that shuts the main stair (lua/ai-builder-quarryway.lua)
+function act_quarry_way(a)
+    local spine
+    if type(a.spine) == 'table' then spine = {x = int_in(a.spine.x, 0, 1000), y = int_in(a.spine.y, 0, 1000)} end
+    return reqscript('ai-builder').quarry_way({count = int_in(a.count or 30, 1, 60), stair = a.stair == true, spine = spine,
+        longer = int_in(a.longer or 1, 1, 4), drop = a.drop == true}, a.dry_run == true)
+end
+
 -- A squad's uniform weapon made one kind (lua/ai-military.lua).
 function act_set_uniform_weapon(a)
     local id = whole_number(a.squad_id)

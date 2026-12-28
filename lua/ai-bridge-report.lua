@@ -721,6 +721,7 @@ function get_stone_use()
         if not stone_is_economic(economic, idx) then out.forbidden = out.forbidden + n end
     end
     pcall(function() out.quarry = reqscript('ai-industry').quarry_status() end)
+    pcall(function() out.way = reqscript('ai-builder').quarry_way_status() end)      -- (0.119) the way to new rock
     -- (0.109.5) of the ordinary stone, how much lies where a citizen can walk to, and where the first
     -- others lie (24 Dec: 22 counted for half a year, the masons refused every one)
     local econ_reach = {}               -- (0.111) and of each economic one

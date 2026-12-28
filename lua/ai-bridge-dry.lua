@@ -21,7 +21,7 @@ for _, name in ipairs({
     'quiet_announcements', 'found_fort', 'assign_labor', 'gather_plants', 'trim_gathering', 'appoint',
     'place_surface', 'place_keep', 'deep_depot', 'make_squad', 'mine_ore', 'explore_dig', 'clear_gate', 'bring_goods',
     'unload_depot', 'kitchen_skill', 'place_slabs', 'give_room', 'set_uniform', 'adopt_uniform',
-    'petition_orders', 'set_uniform_weapon', 'allow_stone', 'prioritize_dig', 'renew_well_dig', 'redig_projects', 'convict', 'quarry', 'polish',
+    'petition_orders', 'set_uniform_weapon', 'allow_stone', 'prioritize_dig', 'renew_well_dig', 'redig_projects', 'convict', 'quarry', 'quarry_way', 'polish',
     'trade_deal', 'call_trader', 'open_trade', 'close_trade', 'squad_barracks', 'feeder_pile',
     'idle_crafting', 'give_trinkets', 'staff_location', 'vacate_post', 'add_posts', 'staff_labors',
     'dismiss_alerts', 'place_in_zone', 'answer_petition', 'retarget_hall', 'remove_workshops',

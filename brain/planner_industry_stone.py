@@ -487,6 +487,9 @@ def quarry_wait(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> str:
     if forb >= cfg["stone_low"]:
         return (f"{forb} boulders of ordinary stone lie forbidden: no quarry while they do "
                 "(unforbid them and the masons have stone)")
+    way = _d(su.get("way"))                 # (0.119) one digging for stone at a time: planner_quarry_way
+    if int(way.get("pending") or 0) > 0:
+        return f"{way['pending']} of {way.get('tiles')} tiles of the way to new rock still to dig: no quarry till then"
     q = getattr(memory, "quarry_seen", None) if memory is not None else None
     if not isinstance(q, dict) or not isinstance(q.get("tick"), int):
         return ""
