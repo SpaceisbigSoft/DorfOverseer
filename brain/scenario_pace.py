@@ -17,12 +17,12 @@ ROWS = 3                    # rows a figure needs
 BESIDE_S, BESIDE_MOST = 24 * 3600, 60      # results as old as this, and as many, are looked at
 
 
-def _num(v) -> bool:
+def _measured(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0
 
 
 def yards(rows) -> list[float]:
-    return [r["lua_yard_ms"] for r in rows if isinstance(r, dict) and _num(r.get("lua_yard_ms"))]
+    return [r["lua_yard_ms"] for r in rows if isinstance(r, dict) and _measured(r.get("lua_yard_ms"))]
 
 
 def middle(v) -> float | None:
@@ -45,7 +45,7 @@ def of_process(rundir, since: str, until: str) -> dict | None:
 
 def processes(res) -> list[dict]:
     p = res.get("processes") if isinstance(res, dict) else None
-    return [x for x in p if isinstance(x, dict) and _num(x.get("lua_yard_ms"))] if isinstance(p, list) else []
+    return [x for x in p if isinstance(x, dict) and _measured(x.get("lua_yard_ms"))] if isinstance(p, list) else []
 
 
 def beside(out: Path) -> dict:
