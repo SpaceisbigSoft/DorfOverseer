@@ -7,10 +7,23 @@
 --   push      the untaken burial jobs of those indoors, the longest dead first (class bodies, with the dump jobs)
 --   summary   section bodies.own: {n, indoors, indoors3, oldest_days, on_job, taken, first, tomb_no_job, list}
 --             (tomb_no_job: a tomb is theirs, but no job stands; B had two outside like that for a year, why isn't known)
+-- (0.118f) Who each one is: the "own dead" of 710 days in B's hospital was Kogan, a cavy sow (a pet, dead of hunger in 255), and in
+-- the new forts an ewe and a nanny goat with names. DF buries a pet only in a tomb that takes pets, and the AI zones every tomb for
+-- citizens alone. So n, indoors, indoors3, oldest_days, tomb_no_job are the fort's dwarves; apart from them:
+--   pets        {n, indoors, indoors3, oldest_days, open (free tombs that take pets), want (tombs to open now)}
+--   others      strangers' bodies DF's burial flag kept here (a dead visitor)
+--   outside     ours under the sky, reachable, no danger by, seen for FETCH_DAYS at most: nobody was seen fetching one
+--               while DF's order to gather refuse from outside was off (brain/planner_industry_disposal); outside_tomb: with a tomb
+--   list        indoors first; kind, who, and for one with a tomb and no job what the coffin holds (coffin, walk)
+--   open_pets   the action's half: free tombs of the AI's opened to pets, KEEP_TOMBS left to the dwarves alone
 -- Nobody is sent outside for one, and nothing of the own dead is ever marked, moved or taken out of the game.
 --@ module = true
 
 LIST_MAX = 6
+KEEP_TOMBS = 3
+PET_DAYS = 3
+PET_MAX = 3
+FETCH_DAYS = 56
 
 -- item id -> {job, taken}: the fort's burial jobs
 function burial_jobs()
@@ -51,31 +64,104 @@ function push(rows, safe)
     return out
 end
 
--- held: {job id = true}, asked for already
-function summary(rows, safe, held)
-    local by = burial_jobs()
-    local oko, owners = pcall(function() return reqscript('ai-welfare').tomb_owners() end)
-    owners = oko and type(owners) == 'table' and owners or {}
-    local out = {n = #rows, indoors = 0, indoors3 = 0, oldest_days = 0, on_job = 0, taken = 0, first = 0, tomb_no_job = 0, list = {}}
+-- 'own' (a dwarf of the fort), 'pet' or 'other'; what can't be read is taken for our own
+local function who(it, kind, ctx)
+    local U = reqscript('ai-util')
+    local ok, side = pcall(U.corpse_side, it, kind, ctx)
+    if not ok or side ~= 'other' then return 'own' end
+    local okp, pet = pcall(U.corpse_was_pet, it)
+    return okp and pet == true and 'pet' or 'other'
+end
+
+local function W() return reqscript('ai-welfare') end
+
+-- the AI's free tombs: {those that take pets, those for dwarves alone}
+local function free_tombs()
+    local pets, alone = {}, {}
+    pcall(function()
+        local inside = reqscript('ai-bridge').in_ai_tombs
+        for _, z in ipairs(df.global.world.buildings.other.ZONE_TOMB) do
+            pcall(function()
+                local c = W().tomb_free(z)
+                if c and inside(c.centerx, c.centery, c.z) then
+                    table.insert(z.zone_settings.tomb.flags.no_pets == false and pets or alone, z)
+                end
+            end)
+        end
+    end)
+    return pets, alone
+end
+
+-- how many tombs to open to pets now: one for each that waits indoors, never the dwarves' last ones
+local function pets_want(waiting, open, alone)
+    return math.max(0, math.min(PET_MAX, waiting - open, alone - KEEP_TOMBS))
+end
+
+local function pet_waits(r, j, safe) return r.place == 'indoors' and not j and (r.days or 0) >= PET_DAYS and safe(r) end
+
+-- opens them; returns how many. rows: as push
+function open_pets(rows, safe, ctx, try)
+    local by, waiting = burial_jobs(), 0
     for _, r in ipairs(rows) do
-        local j, d = by[r.it.id], r.days or 0
-        if r.place == 'indoors' then
-            out.indoors = out.indoors + 1
-            out.oldest_days = math.max(out.oldest_days, d)
-            if d >= 3 then out.indoors3 = out.indoors3 + 1 end
+        if pet_waits(r, by[r.it.id], safe) and who(r.it, r.kind, ctx) == 'pet' then waiting = waiting + 1 end
+    end
+    if waiting == 0 then return 0 end
+    local pets, alone = free_tombs()
+    local n = 0
+    for i = 1, pets_want(waiting, #pets, #alone) do
+        if not try then alone[i].zone_settings.tomb.flags.no_pets = false end
+        n = n + 1
+    end
+    return n
+end
+
+-- held: {job id = true}, asked for already
+function summary(rows, safe, held, ctx)
+    local by = burial_jobs()
+    local oko, owners = pcall(function() return W().tomb_owners() end)
+    owners = oko and type(owners) == 'table' and owners or {}
+    local out = {n = 0, indoors = 0, indoors3 = 0, oldest_days = 0, on_job = 0, taken = 0, first = 0, tomb_no_job = 0, others = 0,
+                 outside = 0, outside_tomb = 0, pets = {n = 0, indoors = 0, indoors3 = 0, oldest_days = 0, open = 0, want = 0}, list = {}}
+    local waiting = 0
+    for _, r in ipairs(rows) do
+        local j, d, w = by[r.it.id], r.days or 0, who(r.it, r.kind, ctx)
+        local to = w == 'own' and out or w == 'pet' and out.pets or nil
+        if to then to.n = to.n + 1 else out.others = out.others + 1 end
+        if to and r.place == 'indoors' then
+            to.indoors = to.indoors + 1
+            to.oldest_days = math.max(to.oldest_days, d)
+            if d >= 3 then to.indoors3 = to.indoors3 + 1 end
         end
-        local tomb = select(2, pcall(function() return owners[r.it.unit_id] end)) == true
+        local tomb = select(2, pcall(function() return owners[r.it.unit_id] end))
+        tomb = tomb ~= nil and tomb ~= false and type(tomb) ~= 'string'
+        if to == out and r.place == 'outside' and d < FETCH_DAYS and safe(r) then
+            out.outside = out.outside + 1
+            if tomb then out.outside_tomb = out.outside_tomb + 1 end
+        end
+        local row = {id = r.it.id, x = r.x, y = r.y, z = r.z, days = d, place = r.place, tomb = tomb or nil, who = w ~= 'own' and w or nil,
+                     kind = r.kind ~= 'CORPSE' and r.kind or nil, job = j and (j.taken and 'taken' or 'waits') or nil}
         if j then
-            out.on_job = out.on_job + 1
-            if j.taken then out.taken = out.taken + 1 end
+            if to == out then
+                out.on_job = out.on_job + 1
+                if j.taken then out.taken = out.taken + 1 end
+            end
             if pushed(r, j, safe) and not flag(j.job.flags, 'do_now') and not held[tostring(j.job.id)] then out.first = out.first + 1 end
-        elseif tomb then
-            out.tomb_no_job = out.tomb_no_job + 1
+        elseif to == out then
+            if tomb then
+                out.tomb_no_job = out.tomb_no_job + 1
+                pcall(function() row.coffin, row.walk = W().tomb_state_of(r.it) end)
+            end
+        elseif w == 'pet' and pet_waits(r, j, safe) then
+            waiting = waiting + 1
         end
-        table.insert(out.list, {id = r.it.id, x = r.x, y = r.y, z = r.z, days = d, place = r.place, tomb = tomb or nil,
-                                job = j and (j.taken and 'taken' or 'waits') or nil})
+        table.insert(out.list, row)
+    end
+    if out.pets.n > 0 then
+        local pets, alone = free_tombs()
+        out.pets.open, out.pets.want = #pets, pets_want(waiting, #pets, #alone)
     end
     table.sort(out.list, function(a, b)
+        if (a.place == 'indoors') ~= (b.place == 'indoors') then return a.place == 'indoors' end
         if a.days ~= b.days then return a.days > b.days end
         return a.id < b.id
     end)

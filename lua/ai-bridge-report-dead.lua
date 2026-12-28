@@ -543,6 +543,7 @@ function get_dead()
         out.unreachable_no_slab = sc.without_slab
         out.memorials_wanted = sc.wanting
         out.memorial_orders = sc.ordered
+        out.memorials_lying = sc.lying        -- (0.118f) in reach, unburied for a month, no slab
     end)
     return out
 end

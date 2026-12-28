@@ -16,6 +16,13 @@ def _own(report, key):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+def _pets(report):
+    """(0.118f) The dead pets, once counted among the fort's own; None from a bridge that doesn't tell them apart."""
+    v = _own(report, "indoors3") if isinstance(((report or {}).get("bodies") or {}).get("own"), dict) else None
+    p = ((((report or {}).get("bodies") or {}).get("own") or {}).get("pets") or {}).get("indoors3")
+    return p if v is not None and isinstance(p, int) and not isinstance(p, bool) else None
+
+
 def _left3(report):
     """(0.118) In a pile, out of reach, by a danger, kept for the butcher; None from a bridge that doesn't count them."""
     b = (report or {}).get("bodies") or {}
@@ -46,6 +53,7 @@ EFFECTS = [
 MEASURES = [
     {"name": "bodies indoors over 3 days", "read": lambda r: _n(r, "indoors3"), "good": "<= 0"},
     {"name": "the fort's own dead indoors over 3 days", "read": lambda r: _own(r, "indoors3"), "good": "<= 0"},
+    {"name": "dead pets indoors over 3 days", "read": _pets, "good": "<= 0"},
     {"name": "bodies left unmarked indoors over 3 days", "read": _left3, "good": "<= 0"},
     {"name": "marked for the dump over 14 days", "read": lambda r: _n(r, "over14"), "good": "<= 0"},
     {"name": "marked for the dump", "read": lambda r: _n(r, "marked"), "good": "<= 20"},

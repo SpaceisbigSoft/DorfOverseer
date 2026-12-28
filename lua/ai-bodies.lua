@@ -439,7 +439,7 @@ function report()
     out.left3 = next(p.left3) and p.left3 or nil
     local oks, spoil = pcall(spoiling, ctx)
     out.spoil = oks and #spoil or 0
-    out.own = own_part(function(O) return O.summary(p.own, function(r) return safe(ctx, r) end, held) end)
+    out.own = own_part(function(O) return O.summary(p.own, function(r) return safe(ctx, r) end, held, ctx) end)
     local okj, jobs = pcall(dump_jobs)
     jobs = okj and jobs or {}
     for _, j in pairs(jobs) do
@@ -485,6 +485,7 @@ function report()
 end
 
 -- bodies_clear{max, days, indoor_days, haul, own, dry_run}: see the head. own (0.118): the burials of our own dead indoors first. haul = false: nobody is sent for one now (an alert).
+-- pets (0.118f): free tombs opened to the fort's dead pets that lie indoors, counted in res.pet_tombs.
 -- spoil (0.118e): the meals of `spoiling` go too, counted in res.spoiled.
 function clear(a)
     local st, now = state(), U.now_tick(0)
@@ -512,6 +513,9 @@ function clear(a)
     if a.own == true and a.haul ~= false then
         push = own_part(function(O) return O.push(p.own, function(r) return safe(ctx, r) end) end) or {}
         res.own = #push
+    end
+    if a.pets == true and a.haul ~= false then
+        res.pet_tombs = own_part(function(O) return O.open_pets(p.own, function(r) return safe(ctx, r) end, ctx, try) end) or 0
     end
     for _, r in ipairs(p.wait) do
         local j = jobs[r.it.id]
@@ -559,7 +563,7 @@ function clear(a)
         U.site_put(KEY, st)
         FROM = p.next or 0
     end
-    if res.unmarked + res.marked + res.first + (res.waiting or 0) + res.rotted + (res.spoiled or 0) == 0 and not try then
+    if res.unmarked + res.marked + res.first + (res.waiting or 0) + res.rotted + (res.spoiled or 0) + (res.pet_tombs or 0) == 0 and not try then
         res.ok, res.rejected, res.error = false, true, 'nothing marked, unmarked, pushed or crumbled now'
     end
     return res

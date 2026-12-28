@@ -295,6 +295,9 @@ def _burial_rules(s: dict, cfg: dict, proposals: list, notes: list, memory, rule
         _coffins_other_shop(s, cfg, proposals, memory, waiting, free)
     # memorial slabs ahead for the dead nobody can reach
     wanted = int(d.get("memorials_wanted") or 0)
+    # (0.118f) and for those in reach nobody has buried for a month (the Deep mine's Stâkud rose after 205 days)
+    lying = int(d.get("memorials_lying") or 0) if cfg.get("burial_lying_slab_on", PLANNER_CONFIG.get("burial_lying_slab_on", True)) else 0
+    wanted += lying
     if wanted > 0 and (rules_ or {}).get("engrave_slabs", True):
         b = _d(s.get("buildings"))
         su = _d(s.get("supplies"))
@@ -305,8 +308,8 @@ def _burial_rules(s: dict, cfg: dict, proposals: list, notes: list, memory, rule
                          "ghost(s) have their own")
         elif _has_shop(b, "Masons"):
             n = min(welfare_slabs(s, cfg), wanted)
-            proposals.append(Proposal("slabs_ahead", {"type": "engrave_memorials", "max": n},
-                                      f"{int(d.get('unreachable_dead') or 0)} of the fort's dead lie where nobody can "
+            proposals.append(Proposal("slabs_ahead", dict({"type": "engrave_memorials", "max": n}, **({"lying": True} if lying else {})),
+                                      (f"{lying} of the fort's dead have lain unburied for a month and more; " if lying else "") + f"{int(d.get('unreachable_dead') or 0)} of the fort's dead lie where nobody can "
                                       f"reach them (or their bodies are gone), {wanted} with no memorial slab: engrave "
                                       f"{n} now, before their ghosts rise", 3))
             blanks = su.get("slabs")

@@ -705,6 +705,7 @@ ACTIONS = {
     engrave_memorials = function(a)
         local n = int_in(a.max or 5, 1, 10)
         if not n then return reject('engrave_memorials: max is 1-10') end
+        if a.lying == true then return reqscript('ai-welfare').engrave_memorials(n, a.dry_run == true, false, true) end   -- (0.118f) the long unburied too
         return reqscript('ai-welfare').engrave_memorials(n, a.dry_run == true, a.ghosts == true)   -- (r1g8) ghosts by name
     end,
     -- (item7) EngraveSlab orders for a dead with a slab already taken off (they
