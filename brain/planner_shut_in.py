@@ -24,7 +24,7 @@ CONFIG = {"shut_in_on": True, "shut_in_days": 7, "shut_in_ratio": 1.25}
 KEY, PRESET = "shut_in", "Monastery"
 
 
-def _c(cfg, k):
+def _own_cfg(cfg, k):
     v = cfg.get(k) if isinstance(cfg, dict) else None
     return CONFIG[k] if v is None else v
 
@@ -62,7 +62,7 @@ def note(s: dict, memory, cfg: dict) -> str:
         st.pop("attack_policy_now", None)
     if not isinstance(ext, dict) or not _int(now):
         return ""
-    if not _c(cfg, "shut_in_on") or not isinstance(st, dict) or not presets_never(s):
+    if not _own_cfg(cfg, "shut_in_on") or not isinstance(st, dict) or not presets_never(s):
         if isinstance(st, dict) and "settings" not in _d(s.get("_errors")):
             ext.pop(KEY, None)
         return ""
@@ -83,12 +83,12 @@ def note(s: dict, memory, cfg: dict) -> str:
             foes[k] = [_d(foes).get(k, [now])[0], now]
     days = max(((now - v[0]) / TICKS_PER_DAY for v in foes.values()), default=0)
     out, on, off = out_on(s, [t["id"] for t in rows]), _int(rec.get("on")), rec.get("off")
-    r = odds(s, memory, cfg, rows) if rows and (on or days >= _c(cfg, "shut_in_days")) else 0.0
+    r = odds(s, memory, cfg, rows) if rows and (on or days >= _own_cfg(cfg, "shut_in_days")) else 0.0
     if on and (not foes or rows and not out and r < 1.0):
         on = False
         rec.update(off=now)
         rec.pop("on", None)
-    elif (not on and rows and days >= _c(cfg, "shut_in_days") and r >= _c(cfg, "shut_in_ratio")
+    elif (not on and rows and days >= _own_cfg(cfg, "shut_in_days") and r >= _own_cfg(cfg, "shut_in_ratio")
           and not (_int(off) and 0 <= now - off < TICKS_PER_DAY)):
         on = True
         rec["on"] = now
