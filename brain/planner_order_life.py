@@ -165,7 +165,9 @@ def note(s: dict, state: dict, memory, cfg: dict) -> list:
                 del live[k]
                 continue
             _end(_tally(memory), _d(e), now, memory)
-            _rest(_tally(memory), _d(e), now, s, cfg)
+            if _d(e).get("end") != "taken off" or not any(o["recipe"] == e.get("r") and str(o.get("material") or "")[:40] == e.get("m")
+                                                          for o in rows.values()):
+                _rest(_tally(memory), _d(e), now, s, cfg)      # (0.118) not for a spare copy: its like stands and is the one wanted
             del live[k]
     for k, o in rows.items():
         left = _int(o.get("amount_left")) or 0
