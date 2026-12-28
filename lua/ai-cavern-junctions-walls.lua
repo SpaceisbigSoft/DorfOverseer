@@ -8,6 +8,25 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-cavern-junctions-walls'] 
 
 local removed_at, removed_load, removed_save, okey = JUNCTION_PART_LOCALS.removed_at, JUNCTION_PART_LOCALS.removed_load, JUNCTION_PART_LOCALS.removed_save, JUNCTION_PART_LOCALS.okey   -- the locals of ai-cavern-junctions
 
+-- (0.118z) The cavern way's plug alone keeps him out: the brain has it taken down for him, gate and drawbridge behind it.
+-- That is waited for, PLUG_DAYS; only then is a wall of ours opened too (it stays open 28 days).
+PLUG_DAYS = 3
+function plug_first(t)
+    local w = PLUG_WAIT
+    if not w or t < w.last or t - w.last > 2400 then w = {since = t}; PLUG_WAIT = w end      -- (not asked for two days: another time)
+    w.last = t
+    return t - w.since < PLUG_DAYS * 1200
+end
+
+-- the cavern way is his way back, or will be once its plug is down
+function way_back_of(g)
+    local ok, yes = pcall(function()
+        local W = reqscript('ai-cavern-way')
+        return W.reaches_group(g) == true or W.plugged_for(g) and plug_first(df.global.cur_year * 403200 + df.global.cur_year_tick)
+    end)
+    return ok and yes == true
+end
+
 -- (fixway) Our cavern-side walls on through stairs (walls only since the fb
 -- round: a forgotten beast breaks doors and hatches) never shut a dwarf out:
 -- * a planned, unbuilt wall's construction job is suspended while a citizen
@@ -75,10 +94,7 @@ local function default_env(read)
         end)
         return ok and yes == true
     end
-    function env.way_back(g)
-        local ok, yes = pcall(function() return reqscript('ai-cavern-way').reaches_group(g) end)
-        return ok and yes == true
-    end
+    env.way_back = way_back_of
     return env
 end
 
