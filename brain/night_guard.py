@@ -219,8 +219,9 @@ def begin(argv, log) -> None:
         _WANTED.clear()
         _WANTED.update({"logs": str(logs().resolve()), "pid": os.getpid(), "born": born(os.getpid()), "argv": list(argv),
                         "since": datetime.now().isoformat(timespec="seconds")})
+        _BEAT["unwritten"] = True
         _write("keeper-wanted.json", _WANTED)
-        _BEAT["at"] = time.time()
+        _BEAT.update(at=time.time(), unwritten=False)
     except Exception as e:  # noqa: BLE001
         log(f"Night guard: not begun ({type(e).__name__}: {str(e)[:120]})")
 
@@ -243,6 +244,9 @@ def beat(now: float | None = None) -> None:
     if not on("night_guard_on"):                  # switched off meanwhile: gone, not left to grow old ("it hangs")
         return end()
     try:
+        if _WANTED and _BEAT.get("unwritten"):    # (0.118p) an older keeper's marker may lie there: never kept young for it
+            _write("keeper-wanted.json", _WANTED)
+            _BEAT["unwritten"] = False
         os.utime(logs() / "keeper-wanted.json", None)
     except FileNotFoundError:                     # (0.118f) one failed write at the start, and no watchdog for three days
         try:

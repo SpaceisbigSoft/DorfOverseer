@@ -12,7 +12,7 @@ from pathlib import Path
 
 class Tail:
     def __init__(self, path):
-        self.path, self.at, self.head = Path(path), 0, None
+        self.path, self.at, self.head, self.before = Path(path), 0, None, False       # (before: the older file of the first look was read)
 
     def _read(self, path: Path) -> list[bytes]:
         with path.open("rb") as f:
@@ -31,15 +31,16 @@ class Tail:
         """The whole lines written since the last look."""
         out: list[bytes] = []
         try:
-            head = self._id(self.path)
+            head, size = self._id(self.path), self.path.stat().st_size
         except FileNotFoundError:
             return out
-        if self.head is None:                            # the first look: an older file beside it was written before
+        if self.head is None and not self.before:        # the first look: an older file beside it was written before
             old = self.path.with_name(f"{self.path.stem}.old{self.path.suffix}")
             if old.is_file():
                 out += self._read(old)
-                self.at = 0
-        elif head is not None and not head.startswith(self.head) and not self.head.startswith(head):
+                self.at, self.before = 0, True           # (0.118p: beside an empty new file it was read again at every look)
+        elif self.head is not None and head is not None and (size < self.at or not head.startswith(self.head) and not self.head.startswith(head)):
+            # (0.118p: shorter than what was read of it: another file, though it begins with the same line)
             old = self.path.with_name(f"{self.path.stem}.old{self.path.suffix}")
             try:
                 if (self._id(old) or b"").startswith(self.head):

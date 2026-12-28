@@ -324,6 +324,10 @@ class Check:
             df.port = configured_port(cfg)
             info = Bridge(df).handshake()
         except GameNotRunning:
+            if df.port != 5000 and game and not self.theirs(game):      # (0.118p) by hand it would listen on 5000: not heard here again
+                self.say(DO, f"No game answers on port {df.port}, and this one has no port of its own written down: started by hand it listens on "
+                             "5000. Close it if it is open and let the keeper start it:  python brain\\keeper.py --revive")
+                return
             self.say(DO, "The game is not running, or runs without DFHack: start it from the \"DFHack\" entry in Steam (a copy: its own .exe).")
             return
         except (DFHackError, BridgeError, OSError, ValueError, KeyError) as e:

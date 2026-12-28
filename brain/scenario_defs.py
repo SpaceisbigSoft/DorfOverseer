@@ -620,7 +620,9 @@ def missing_evidence(tr: Track, evidence: dict) -> list[str]:
     # (0.117) a staged one is followed by his own row: a vampire sent away is no citizen any more, and still there
     followed = {r.get("id") for r in as_list(tr.last.get("staged")) if r.get("found") is True} & set(tr.staged)
     long_found = SF.FO.is_long(tr.rule)               # (0.118f) one lost from sight, or 40 s without an answer, voids no four years
-    if long_found and len(tr.deaths) + len(tr.unknown) <= tr.rule["deaths_max"]:
+    # (0.118p: not when nobody is left to be seen, here or on a mission: whether the fort lives hangs on those very ones)
+    alive = tr.last.get("citizens") != [] or tr.missions & tr.gone
+    if long_found and alive and len(tr.deaths) + len(tr.unknown) <= tr.rule["deaths_max"]:
         followed = followed | tr.unknown
     if tr.unknown - followed:
         bad.append(f"{len(tr.unknown - followed)} citizen(s) vanished and what became of them could not be read")

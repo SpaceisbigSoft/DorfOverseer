@@ -190,6 +190,7 @@ def _():
     saved = revive.os.name, revive.subprocess.run, revive.save_written_within, revive.kill_command
     saving = [True]
     revive.save_written_within = lambda s, clock=None: saving[0]
+    gone, revive._gone = revive._gone, lambda pid: True      # (no Windows here to ask; 0.118p: not told is not gone)
     revive.kill_command = lambda: ["taskkill", "/F", "/PID", "4200"]
     revive.subprocess.run = lambda cmd, **kw: ran.append(cmd) or type("R", (), {"stdout": "SUCCESS", "stderr": ""})()
     try:
@@ -200,6 +201,7 @@ def _():
         assert not rv._close_game(5120.0, "x") and len(ran) == 1         # not again within the hour
     finally:
         revive.os.name, revive.subprocess.run, revive.save_written_within, revive.kill_command = saved
+        revive._gone = gone
 
 
 # ------------------------------------------------------------------ #11 a second copy

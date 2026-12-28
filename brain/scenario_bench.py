@@ -548,17 +548,22 @@ class Slot:
         self.solo = False
         if self.keeper is None:
             return
-        if self.ai_alive():
-            try:
-                (self.rundir / "keeper-stop").write_text("the scenario bench: the run is over\n", encoding="utf-8")
-                self.keeper.wait(STOP_S)
-            except OSError as e:                 # (0.118f: a full disk left keeper and overseer running into the next run)
-                self.info["keeper_stop_unwritten"] = str(e)[:200]
-                self.end_keeper()
-            except subprocess.TimeoutExpired:
-                self.end_keeper()
-        self.console.close()
-        self.end_overseer()
+        try:
+            if self.ai_alive():
+                try:
+                    (self.rundir / "keeper-stop").write_text("the scenario bench: the run is over\n", encoding="utf-8")
+                    self.keeper.wait(STOP_S)
+                except OSError as e:             # (0.118f: a full disk left keeper and overseer running into the next run)
+                    self.info["keeper_stop_unwritten"] = str(e)[:200]
+                    self.end_keeper()
+                except subprocess.TimeoutExpired:
+                    self.end_keeper()
+        except Exception as e:
+            self.info["keeper_left"] = f"{type(e).__name__}: {e}"[:200]
+            raise
+        finally:                                 # (0.118p: a keeper that could not be ended kept its overseer from being ended)
+            self.console.close()
+            self.end_overseer()
 
     def end_keeper(self) -> None:
         self.info["keeper_killed"] = True
@@ -711,6 +716,8 @@ class Play:
             if now - self.good_at > most:
                 raise Void(f"no facts from the game for {most} s ({self.last_error})")
             return None
+        if self.moved_at is not None and now - self.good_at > BLIND_S:
+            self.moved_at += now - self.good_at      # (0.118p) a long save is no standing still: void at the first answer after it
         self.good_at = now
         if (self.sc.get("when") or {}).get("ready") == "refuge" and isinstance(f.get("refuge"), dict) and isinstance(f["refuge"].get("loads"), dict):
             self.loads = f["refuge"]["loads"]        # (0.117) told beside the verdict, whichever it is
@@ -992,7 +999,7 @@ class Play:
             out["reasons"], out["traceback"] = [f"{type(e).__name__}: {e}"], traceback.format_exc()
         if out["outcome"] == "void" and self.track is not None and self.sc["rule"].get("feature") == "found":
             try:                                               # (0.118f) four years broken off in the third: what was seen of them
-                out["reasons"] = list(out["reasons"]) + scenario_firsts.FO.so_far(s.first())
+                out["reasons"] = list(out["reasons"]) + scenario_firsts.FO.so_far(s.first(), scenario_firsts.FO.is_long(self.sc["rule"]))
             except Exception:  # noqa: BLE001
                 pass
         try:

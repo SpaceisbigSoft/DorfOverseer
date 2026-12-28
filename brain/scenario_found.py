@@ -97,8 +97,12 @@ def read(s: dict, memory=None) -> dict:
             "levels": [[_d(p).get("kind"), _d(p).get("phase")] for p in _l(_d(s.get("projects")).get("open"))][:20]}       # (6 until 0.117: the War-hold had 6 open a third of the year)
 
 
-def lacks(row: dict) -> str | None:
+def lacks(row: dict, rows=()) -> str | None:
     n = _n(row.get("pop"))
+    if row["f"]["stairs"] is None and n <= 10:       # (0.118p) unread is no "none": the first look that read it says
+        if next((r["f"]["stairs"] for r in rows if r["f"].get("stairs") is not None), None):
+            return "whether a staircase stood on its first day was not read, and one stood at the first look that read it"
+        return None
     if row["f"]["stairs"] or n > 10:
         return f"it is not a fort's first day ({n} dwarves{', a staircase dug' if row['f']['stairs'] else ''}): the embark's own save is " \
                "wanted (first-save in the game folder)"
@@ -137,7 +141,12 @@ def told(good: list[dict]) -> tuple[list, list, list]:
     ticks = [start, *(r["tick"] for r in saw), good[-1]["tick"]]
     if max(b - a for a, b in zip(ticks, ticks[1:])) > GAP_MAX * DAY:
         unseen.append("who was sent away: the missions were not read for weeks")
-    sent = next((r for was, r in zip([None, *saw], saw) if len(r["f"]["away"]) > (len(was["f"]["away"]) if was else 0) and people(r) < HANDS), None)
+    more = [(was, r) for was, r in zip([None, *saw], saw) if len(r["f"]["away"]) > (len(was["f"]["away"]) if was else 0) and people(r) < HANDS]
+    # (0.118p) he left while the missions were unread, and there were hands enough at the look before: when is not known
+    dark = [r for was, r in more if was and people(was) >= HANDS and any(was["tick"] < x["tick"] < r["tick"] for x in good)]
+    sent = next((r for _, r in more if r not in dark), None)
+    if dark and not sent:
+        unseen.append(f"how many dwarves there were when one was sent away, before day {round((dark[0]['tick'] - start) / DAY)}")
     if sent:
         missed.append(f"one of {people(sent)} dwarves sent away on day {round((sent['tick'] - start) / DAY)}")
     last = good[-1]
@@ -162,21 +171,21 @@ def years_told(good: list[dict]) -> list[str]:
     out, start = [], good[0]["tick"]
     for y in range(_n((good[-1]["tick"] - start) / DAY) // 336 + 1):
         rows = [r for r in good if (r["tick"] - start) // (336 * DAY) == y and r["tick"] - start >= FED_FROM * DAY]
-        if rows and (y or _years() > 1):
+        if rows:
             low = {k: min(r["f"][k] for r in rows) for k in ("drink", "food")}
             out.append(f"year {y + 1}: {_n(rows[0].get('pop'))} to {_n(rows[-1].get('pop'))} dwarves, least drink {low['drink']:g} and food {low['food']:g} a head")
     return out
 
 
-def so_far(ev) -> list[str]:
+def so_far(ev, long: bool = True) -> list[str]:
     """(0.118f) What the rows show beside a verdict that is none of theirs (too many dead, a crash in year 3). Never raises."""
     try:
         good = _l(_d(ev).get("good"))
-        if len(good) < 2 or lacks(_d(ev)["start"]):
+        if len(good) < 2 or lacks(_d(ev)["start"], good):
             return []
         missed, reached, _ = told(good)
         days = (good[-1]["tick"] - good[0]["tick"]) / DAY
-        return [f"until day {days:.0f}: " + "; ".join((["missed: " + ", ".join(missed)] if missed else []) + reached + years_told(good))]
+        return [f"until day {days:.0f}: " + "; ".join((["missed: " + ", ".join(missed)] if missed else []) + reached + (years_told(good) if long else []))]
     except (KeyError, TypeError, ValueError, AttributeError):
         return []
 
@@ -188,7 +197,7 @@ def verdict(good: list[dict], final: bool, days: float | None = None):
     if len(good) < 2:
         return "void", ["too few rows of the report were read"]
     missed, reached, unseen = told(good)
-    reached += years_told(good) if _years() > 1 else []
+    reached += years_told(good) if days >= 340 + 336 / 2 else []        # (0.118p: by the days asked for, as for_days; not by the environment)
     gap = max(b["tick"] - a["tick"] for a, b in zip(good, good[1:]))
     end = good[-1]["tick"] - good[0]["tick"]
     if not missed and (unseen or gap > GAP_MAX * DAY or end < (days - GAP_MAX) * DAY):      # (what nobody saw is no pass)
