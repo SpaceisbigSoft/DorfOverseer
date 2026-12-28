@@ -173,7 +173,7 @@ end
 
 -- One level's openings: what they wait on, and what to do next.
 -- Returns state ('dig' | 'ready' | 'waiting' | 'done') and the action when
--- ready ('wave' | 'redo' | 'rails'), with the cells to redo.
+-- ready ('wave' | 'redo' | 'rails' | 'rerail'), with the cells to redo.
 local function open_state(rec, e, data)
     if e.done then return 'done' end
     if e.stalled then return 'stalled' end
@@ -204,6 +204,15 @@ local function open_state(rec, e, data)
     if e.wave < #e.waves then return 'ready', 'wave' end
     if not e.railed then return 'ready', 'rails' end
     if #e.rails > 0 and waiting(e.rails, e.z) > 0 then return 'waiting', 'rails' end
+    -- (0.118s) a rail called off left its floor bare beside the drop and counted as built: asked again
+    if (math.tointeger(e.rail_tries) or 0) < OPEN_REDIG_MAX then
+        local lost = {}
+        for _, c in ipairs(e.rails) do
+            local t = tile_info(c.x, c.y, e.z)
+            if t and t.shape == 'FLOOR' then table.insert(lost, c) end
+        end
+        if #lost > 0 then return 'ready', 'rerail', lost end
+    end
     return 'done'
 end
 
@@ -289,6 +298,11 @@ local function open_step(rec, data, dry_run)
                     if act == 'wave' then e.wave, e.tries = w, 0 else e.tries = (math.tointeger(e.tries) or 0) + 1 end
                 end
                 table.insert(levels, {level = e.level, wave = w, waves = #e.waves})
+            elseif act == 'rerail' then
+                local good, _, res = qf_try('build', lost, e.z, 0, 0, dry_run)      -- (refused: a try gone, no failed step)
+                if good then railed = railed + stat(res, 'build_designated') end
+                if not dry_run then e.rail_tries = (math.tointeger(e.rail_tries) or 0) + 1 end
+                table.insert(levels, {level = e.level, rails = #lost})
             else
                 if #e.rails > 0 then
                     local good, failed, res = qf_try('build', e.rails, e.z, 0, 0, dry_run)

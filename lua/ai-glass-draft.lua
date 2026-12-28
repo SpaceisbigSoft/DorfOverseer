@@ -27,13 +27,13 @@ for _, k in ipairs(CRAFTS) do IS[k] = true end
 function risk(u)
     local ok, yes = pcall(function()
         if u.flags1.had_mood or u.mood >= 0 then return false end      -- (nobody has two)
-        local glass, best = 0, 0
+        local glass, best = -1, 0                                     -- (0.118s) a beginner's 0 counts, as in getMoodSkill
         for _, sk in ipairs(u.status.current_soul.skills) do
             local name = df.job_skill[sk.id]
             if name == 'GLASSMAKER' then glass = sk.rating
             elseif IS[name] and sk.rating > best then best = sk.rating end
         end
-        return glass > 0 and glass >= best
+        return glass >= best
     end)
     return ok and yes == true
 end

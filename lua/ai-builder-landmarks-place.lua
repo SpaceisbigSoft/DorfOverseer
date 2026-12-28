@@ -127,11 +127,11 @@ function paths_kept(placed, z)
     local depots = {}
     for _, dp in ipairs(hall_depots()) do if dp.z == z then table.insert(depots, dp) end end
     local deadline = os.clock() + WALK_SECONDS
-    local function flood(blocked)
+    local function flood(blocked, from)
         local seen, queue, head = {}, {}, 1
         local reached = {edge = false}
         local n = 0
-        for _, a in ipairs(anchors) do
+        for _, a in ipairs(from) do
             local k = a.y * 4096 + a.x
             if not seen[k] then seen[k] = true; table.insert(queue, a) end
         end
@@ -161,15 +161,22 @@ function paths_kept(placed, z)
         end
         return reached
     end
-    local before = flood({})
-    if not before then return false, 'the walk test ran out of time' end
     local blocked = {}
     for _, c in ipairs(placed) do blocked[c.y * 4096 + c.x] = true end
-    local after = flood(blocked)
-    if not after then return false, 'the walk test ran out of time' end
-    if before.edge and not after.edge then return false, 'would cut the way in off from the map\'s edge' end
-    for i = 1, #depots do
-        if before[i] and not after[i] then return false, 'would cut the way in off from the trade depot' end
+    -- (0.118s) each way in by itself: all at once, one that still got out spoke for one walled off
+    for _, a in ipairs(anchors) do
+        local after = flood(blocked, {a})
+        if not after then return false, 'the walk test ran out of time' end
+        local whole = after.edge
+        for i = 1, #depots do whole = whole and after[i] == true end
+        if not whole then
+            local before = flood({}, {a})
+            if not before then return false, 'the walk test ran out of time' end
+            if before.edge and not after.edge then return false, 'would cut the way in off from the map\'s edge' end
+            for i = 1, #depots do
+                if before[i] and not after[i] then return false, 'would cut the way in off from the trade depot' end
+            end
+        end
     end
     return true
 end
@@ -580,6 +587,7 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
         end
         for _, t in ipairs(trees) do fell_tree(t.x, t.y, t.z) end
         rec.surface, rec.stage, rec.level = lvls, 'clearing', 1
+        rec.progress_tick = now_tick()       -- (0.118s) its slot's clock runs from the start: a tree nobody fells kept the slot for good
         rec.trees = trees
         -- (E2) the build order: one step at a time, scaffolding included
         local stg = plan.stages

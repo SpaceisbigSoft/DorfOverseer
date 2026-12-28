@@ -20,7 +20,8 @@ PART_VERSION = '0.110.0'
 --   section renewal       {now, can = {kind = {key, n, what}}, past = {...}, n}; the work goes on
 --                         here, a step a day, while the AI acts and no danger is about
 --   action renewal_begin  {kind, wood_ok, dry_run}: looked at again on the spot; never two at once,
---                         never the same thing twice (`tried`), never more than YEAR_MAX a year
+--                         never the same thing twice (`tried`; one that came to nothing again after
+--                         RETRY_YEARS), never more than YEAR_MAX a year
 --   action renewal_switch {on, dry_run}: off, nothing is looked for either (kept with the save)
 -- The brain switched off (renewal_on): nothing new begins; one under way is brought to its end,
 -- so no hall is left with a piece missing.
@@ -34,6 +35,7 @@ DAY = 1200
 YEAR_DAYS = 336
 SURVEY_DAYS = 3
 YEAR_MAX = 3               -- begun in one game year, whatever the brain asks
+RETRY_YEARS = 2            -- (0.118s) one called off barred its kind of shop, its hall, its field for good
 IDLE_DAYS = 28             -- the first shop idle at every look this long
 PAIRS_MIN, PAIRS_MAX, PAIRS_AT_ONCE = 3, 6, 2
 PLOTS_MAX = 8
@@ -198,6 +200,19 @@ function halls()
     return out
 end
 
+-- Has this been tried? One that ended with nothing changed may be tried again; a dig that was stopped may not
+-- (there was a reason), nor one whose end is no longer on record.
+local function barred(st, key)
+    local year = st.tried[key]
+    if not year then return false end
+    if key:match('^hall:') or df.global.cur_year - (int(year) or df.global.cur_year) < RETRY_YEARS then return true end
+    if key:match('^fields:') then return false end             -- (one taken down is gone, and no id comes twice)
+    for i = #st.past, 1, -1 do
+        if st.past[i].key == key then return st.past[i].ok ~= false end
+    end
+    return true
+end
+
 -- --- what could change ------------------------------------------------------------------
 
 local FIND = {}
@@ -217,7 +232,7 @@ function FIND.fields(st, now)
         if bare(p) and b and plain(b) then
             local since = int(st.bare[k])
             seen[k] = since and since <= now and since or now
-            if now - seen[k] >= YEAR_DAYS * DAY and not st.tried['fields:' .. k] and n < PLOTS_MAX then
+            if now - seen[k] >= YEAR_DAYS * DAY and not barred(st, 'fields:' .. k) and n < PLOTS_MAX then
                 n, ripe[k] = n + 1, true
                 table.insert(ids, p.id)
             end
@@ -245,7 +260,7 @@ function FIND.furniture(st, now, a)
     end
     for _, h in ipairs(halls()) do
         local key = 'furniture:' .. h.id
-        if not st.tried[key] then
+        if not barred(st, key) then
             local taken, pairs_ = {}, {}
             for y = h.y1, h.y2 do
                 for x = h.x1, h.x2 do
@@ -307,7 +322,7 @@ function FIND.workshop(st, now)
         local list = by[kind] or {}
         table.sort(list, function(a, b) return a.id < b.id end)
         local first, key = list[1], 'workshop:' .. kind
-        if #list >= 3 and not st.tried[key] and plain(first) and open_to_all(first) and #first.jobs == 0
+        if #list >= 3 and not barred(st, key) and plain(first) and open_to_all(first) and #first.jobs == 0
                 and first.x2 - first.x1 == 2 and first.y2 - first.y1 == 2
                 and builder().inside_any(areas, first.centerx, first.centery, first.z) then
             local others, spare = stand_ins(first, kind)
@@ -407,7 +422,7 @@ end
 
 -- true once st has it all; until then the last survey's answers stand
 function survey(st, now)
-    local mine = {bare = st.bare, idle = st.idle, tried = st.tried}
+    local mine = {bare = st.bare, idle = st.idle, tried = st.tried, past = st.past}
     local function find(breath) return look_over(mine, now, breath) end
     local state, r = 'done', nil
     local ok, S = pcall(reqscript, 'ai-slices')
@@ -478,6 +493,8 @@ function STEP.furniture(st, w, now, days)
         if p.s == 'down' then
             if b and b.id == int(p.b) then             -- its job was lost: asked again
                 if not has_job(b) then dfhack.buildings.deconstruct(b) end
+                b = find(p.b)                          -- (0.118s) hurried, too, as a field or a shop is
+                if b and w.push and days >= PUSH_DAYS then first(b) end
             elseif b then p.s = 'up'                   -- another rule was quicker
             else
                 local new, old = item(p.new), item(p.old)

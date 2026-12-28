@@ -139,7 +139,8 @@ function save_projects(data, keep)
             if p.phase == 'cancelled' then
                 given_up = given_up + 1
                 -- (one given up as out of reach stays as long as its spot and its stair are barred: the bar is read from here)
-                over = given_up > KEEP_GIVEN_UP and not (p.unreached and tonumber(p.cancelled_year)
+                -- (0.118s) a landmark's level stays: off the list it counts as dug, and the landmark as built
+                over = given_up > KEEP_GIVEN_UP and p.kind ~= 'landmark' and not (p.unreached and tonumber(p.cancelled_year)
                     and df.global.cur_year - p.cancelled_year < (UNREACHED_YEARS or 5))
             else
                 closed = closed + 1

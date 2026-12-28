@@ -111,7 +111,12 @@ end
 
 local function shown()
     local d = U.site_get(SHOW_KEY, {})
-    return type(d) == 'table' and d or {}
+    local out = {}                             -- (0.118s) one dead, gone or out of its cage gives its place to the next
+    for _, id in ipairs(type(d) == 'table' and d or {}) do
+        local u = df.unit.find(id)
+        if u and not dfhack.units.isDead(u) and u.flags1.caged then table.insert(out, id) end
+    end
+    return out
 end
 
 -- A tile of a meeting hall with free floor all round, so that nobody's way is shut.
@@ -149,7 +154,9 @@ function show(a)
             local ok, b, err = pcall(dfhack.buildings.constructBuilding,
                                      {type = df.building_type.Cage, pos = at, items = {r.cage}})
             if ok and b then
-                table.insert(ids, r.unit.id)
+                local again = false                    -- (its first cage never came up)
+                for _, id in ipairs(ids) do again = again or id == r.unit.id end
+                if not again then table.insert(ids, r.unit.id) end
                 U.site_put(SHOW_KEY, ids)
                 return out
             end
