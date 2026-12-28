@@ -29,7 +29,7 @@ def player_rules(s: dict) -> dict:
     st = s["settings"] if isinstance(s.get("settings"), dict) else {}
     levels = st.get("levels") if isinstance(st.get("levels"), dict) else {}
     pace = st.get("memorial_pace")
-    attack = st.get("attack_policy")
+    attack = st.get("attack_policy_now") or st.get("attack_policy")      # (0.119) planner_shut_in: the preset's "never" bent for a while
     return {"memorial_pace": pace if pace in MEMORIAL_SPAN or pace == "never" else "season",
             "attack_policy": attack if attack in ("all", "ordinary", "never") else "ordinary",
             "fill_squads": st.get("fill_squads") is not False,

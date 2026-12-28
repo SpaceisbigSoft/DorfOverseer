@@ -90,6 +90,11 @@ def facing(s: dict, memory, cfg: dict, group: list, rows: list, squads: list) ->
                     and (any(_flat(_pos(t), p) <= near for p in at) or any(_off_way(_pos(t), a, b) <= way for a, b in ways))]
 
 
+def met_by(s: dict, memory, cfg: dict, rows: list, rest: list, squads: list) -> list:
+    """An order at one or two: those of the army (`rest`) near them, near the gate or near the way are met too."""
+    return rows + [t for t in facing(s, memory, cfg, rows, rest, squads) if t in rest] if rest else rows
+
+
 # --- the army still arriving ---------------------------------------------------------------
 
 def _army_ids(s: dict) -> set:
@@ -116,8 +121,11 @@ def note_arrived(s: dict, memory, now: int) -> None:
             rec["seen"] = sorted({i for i in _l(rec.get("seen")) if _int(i) is not None} | _army_ids(s))
 
 
-def still_to_come(s: dict, memory, cfg: dict) -> int:
-    """How many of the army DF announced nobody has seen yet; 0 from nine in ten on, or once the days are over."""
+def still_to_come(s: dict, memory, cfg: dict, rows: list | None = None) -> int:
+    """How many of the army DF announced nobody has seen yet; 0 from nine in ten on, or once the days are over. `rows`: those an
+    order is about; with nobody of an army among them (a cave beast, a wolf) none are to come."""
+    if rows is not None and not any(t.get("invader") and not str(t.get("layer") or "").startswith("Cavern") for t in rows):
+        return 0
     from planner_core import TICKS_PER_DAY, abs_tick
     rec = _d(_d(getattr(memory, "holdfast", None)).get("coming")) if memory is not None else {}
     size, t = _int(rec.get("size")), _int(rec.get("t"))
@@ -169,9 +177,9 @@ def far_shooters(s: dict, cfg: dict, rows: list, had=()) -> set:
 def trim_far_shooters(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list:
     """The last look at the kill orders. Only far shooters left on a list: nobody without a crossbow goes, until the wait
     is over (planner_matchup.all_out): then all go at them together, or that siege would never end."""
-    from planner_holdfast import _inside_ids, _kill_set, _squads, _threats
+    from planner_holdfast import _inside_ids, _kill_set, _ratio, _squads, _threats
     from planner_lastout import mine as lastout
-    from planner_matchup import all_out, shoots
+    from planner_matchup import all_out, shoots, strike_bar
     th, squads, inside, out, off = _threats(s), {q["id"]: q for q in _squads(s)}, _inside_ids(s), [], set()
     for p in proposals:
         a = p.action if isinstance(p.action, dict) else {}
@@ -188,7 +196,43 @@ def trim_far_shooters(s: dict, memory, cfg: dict, proposals: list, notes: list) 
         off |= far
         if left and set(left) != _kill_set(q) & set(th):       # (the same list again is no order)
             out.append(replace(p, action=dict(a, kill=left)))
+    out = _standing(s, memory, cfg, proposals, out, off, squads, th, inside)
+    if off:
+        # the archers judged strong enough beside those just left at home: by themselves now
+        bows = [p for p in out if isinstance(p.action, dict) and p.action.get("type") == "squad_orders" and _l(p.action.get("kill"))
+                and set(p.action["kill"]) <= off]
+        rows = [th[i] for i in sorted({i for p in bows for i in p.action["kill"]})]
+        qs = [squads[i] for i in sorted({p.action.get("squad_id") for p in bows} & set(squads))]
+        if len(proposals) > len(out) and qs and _ratio(rows, qs, memory) < strike_bar(rows, cfg, set())[0]:
+            out = [p for p in out if not any(p is x for x in bows)]
     if off:
         notes.append(f"{len(off)} shooter(s) more than {conf(cfg, 'fight_shooter_far')} tiles from every gate: left to the "
                      "crossbows, no axe runs after them")
     return out
+
+
+def _standing(s, memory, cfg, proposals, out, off, squads, th, inside) -> list:
+    """The squads already out, whom no order names this cycle: a shooter gone too far comes off their list as well; nobody else
+    left on it: they come home (28 Dec, battle 8: two dead 95 tiles out on the order of an hour before)."""
+    from planner_army import fall_back
+    from planner_core import Proposal
+    from planner_holdfast import _asked, _kill_set, _players
+    from planner_lastout import mine as lastout
+    from planner_matchup import all_out, shoots
+    asked, home = _asked(proposals), []
+    for i, q in squads.items():
+        kill = _kill_set(q) & set(th)
+        if (i in asked or not kill or not q.get("ai_orders") or _players(q) or shoots(q) or q.get("sheltering") or q.get("guarding")
+                or q.get("hunting") is not None or lastout(memory, kill)):
+            continue
+        far = far_shooters(s, cfg, [th[k] for k in sorted(kill - inside)], kill)
+        left = sorted(kill - far)
+        if not far or not left and all_out(s, memory, cfg, 99.0, kill):
+            continue
+        off |= far
+        if left:
+            out = out + [Proposal("squad_attack", {"type": "squad_orders", "squad_id": i, "kill": left},
+                                  f"{q.get('name') or 'the squad'} leaves {len(far)} far shooter(s) and goes on after the others", 0)]
+        else:
+            home.append(i)
+    return out + fall_back(s, cfg, home, "only shooters far from every gate are left on their list: no axe runs after them", out)

@@ -65,10 +65,12 @@ def _bows(g: dict) -> int | None:
     return None if seen[0] is None and seen[2] is None else max(seen[0] or 0, (seen[1] or 0) + (seen[2] or 0))
 
 
-def full(g: dict, ranged: list) -> bool:
-    """Every crossbow squad has its men, and there is a crossbow for each."""
+def full(g: dict, ranged: list, more: int = 0) -> bool:
+    """Every crossbow squad has its men, and there is a crossbow for each. With no more soldiers wanted (`more`) three quarters are
+    its men: nobody comes to fill it, and a fort at its number never had a second one after a killer bird."""
     total = _bows(g)
-    return total is not None and total >= _heads(ranged) and not any(_open(q) for q in ranged)
+    return total is not None and total >= _heads(ranged) and not any(
+        _open(q) and (more > 0 or 4 * int(q.get("members") or 0) < 3 * int(q.get("size") or 0)) for q in ranged)
 
 
 def _lacks(g: dict, memory, ranged: list, q: dict) -> tuple[int, int] | None:
@@ -82,14 +84,14 @@ def _lacks(g: dict, memory, ranged: list, q: dict) -> tuple[int, int] | None:
 
 
 def hold(s: dict, g: dict, cfg: dict, memory, traits: dict | None, manned: list, ranged: list, q: dict,
-         another: bool = False) -> str:
+         another: bool = False, more: int = 0) -> str:
     """Why `q` keeps its weapons for now ("": it may take crossbows). another: a crossbow squad beside those there are."""
     why = alarm(s, cfg, traits)
     if why:
         return why
     if not keeps_melee(manned, q):
         return "no other melee squad"
-    if another and ranged and not full(g, ranged):
+    if another and ranged and not full(g, ranged, more):
         return "the crossbow squad there is isn't full and armed"
     return "stock" if _lacks(g, memory, ranged, q) != (0, 0) else ""
 

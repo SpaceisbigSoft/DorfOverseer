@@ -505,7 +505,7 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
 
     def may(q, another=False):
         nonlocal waits
-        why = AR.hold(s, g, cfg, memory, traits, manned, ranged, q, another)
+        why = AR.hold(s, g, cfg, memory, traits, manned, ranged, q, another, more)
         if why == "stock":
             waits = waits or q
         return not why
@@ -576,8 +576,9 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
     except Exception:                                  # never stops the rule
         want_why = ""
     if not ranged:
-        if want_why:
-            _bowyer_rule(s, cfg, proposals, want_why)
+        # (0.119) a squad waits for its crossbows: at Militarism -100 nothing else asked for the shop that makes them
+        if want_why or waits is not None:
+            _bowyer_rule(s, cfg, proposals, want_why or f"{waits.get('name') or 'a squad'} is to shoot once its crossbows lie ready")
         return
     if "ranged_armed" not in g:
         return

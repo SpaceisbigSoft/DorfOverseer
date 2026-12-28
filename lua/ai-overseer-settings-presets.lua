@@ -213,6 +213,21 @@ function current_preset()
     return type(d) == 'table' and type(d.name) == 'string' and d.name or nil
 end
 
+-- (0.119) The Rules lines set by hand (the window, a rules request) since the preset was applied: {[rule] = true}. A preset's own
+-- "never attack" gives way to a week shut in at good odds (brain/planner_shut_in.py), the player's never does.
+OWN_RULES_KEY = 'ai-overseer/own-rules'
+function own_rules()
+    if not dfhack.isMapLoaded() then return {} end
+    local d = dfhack.persistent.getSiteData(OWN_RULES_KEY, {})
+    return type(d) == 'table' and d or {}
+end
+function own_rule(name)
+    if not dfhack.isMapLoaded() then return end
+    local d = own_rules()
+    d[name] = true
+    dfhack.persistent.saveSiteData(OWN_RULES_KEY, d)
+end
+
 function preset_known(name)
     local names = list_presets()
     for _, n in ipairs(names) do
@@ -244,6 +259,7 @@ function apply_preset(name, s, by, dry_run)
     if not dry_run then
         save_settings(merged)
         dfhack.persistent.saveSiteData(PRESET_NAME_KEY, {name = name, by = by or 'window'})
+        if applied.attack_policy ~= nil then dfhack.persistent.saveSiteData(OWN_RULES_KEY, {}) end      -- (0.119)
     end
     return merged, applied
 end

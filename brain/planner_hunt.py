@@ -308,7 +308,7 @@ def _blocked(s: dict, memory, cfg: dict, rules_: dict, mode: str, allow: set | N
     """Why no new hunt may start now (None: it may)."""
     if mode == "off":
         return "hunting is off on the Rules tab"
-    if rules_.get("attack_policy") == "never":
+    if rules_.get("attack_policy") == "never" or _d(s.get("settings")).get("attack_policy") == "never":      # (0.119) planner_shut_in is for no hunt
         return "the Rules tab sends squads against nothing"
     if s.get("halted") is True:
         return "the AI is halted in the game"

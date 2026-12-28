@@ -275,6 +275,7 @@ SECTIONS = {   -- (0.100) a module field: the tests swap in their own
             local S = reqscript('ai-overseer-settings')
             local out = S.for_ai(S.load_settings())
             out.preset = S.current_preset()     -- (0.105.4) the preset last applied (window or keeper)
+            out.attack_policy_own = S.own_rules().attack_policy == true or nil      -- (0.119) set by hand since
             return out
         end)
     end,

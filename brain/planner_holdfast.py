@@ -365,7 +365,8 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
             continue
         groups.setdefault(frozenset(i for i in a["kill"] if _int(i) is not None), []).append(p)
     if not groups:
-        return _standing_lost(s, memory, cfg, squads, proposals, notes)
+        from planner_army_round import trim_far_shooters
+        return trim_far_shooters(s, memory, cfg, _standing_lost(s, memory, cfg, squads, proposals, notes), notes)
     squads = {i: together_view(s, q) for i, q in squads.items()}      # (0.119) strung out: not at full strength
     busy = _asked(proposals)
     inside = _inside_ids(s)
@@ -378,7 +379,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
     from planner_alarm_held import judged
     from planner_lastout import mine as lastout
     from planner_core import reachable_threats
-    from planner_army_round import still_to_come, trim_far_shooters
+    from planner_army_round import met_by, still_to_come, trim_far_shooters
     reach = set(reachable_threats(s, _d(_d(s.get("settings")).get("traits")), cfg))
     # (0.109.4) called off this same cycle (the losses guard): their order still stands in the report, but
     # they hold nobody any more. Counted, they sent the one squad kept home out alone after them
@@ -417,9 +418,11 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
             off = True
         if len(rows) <= few and rest:
             rows = rows + _beside(rows, rest, inside, cfg)
+            if not key & inside:         # (0.119) nor two trolls by the gate with their army on the way to them, 16 tiles off
+                rows = met_by(s, memory, cfg, rows, rest, [squads[p.action["squad_id"]] for p in ps])
             rest = [t for t in rest if t not in rows]
         # (0.119) two of an army still arriving are its first two
-        many = len(rows) > few or off or not key <= inside and still_to_come(s, memory, cfg) > 0
+        many = len(rows) > few or off or not key <= inside and still_to_come(s, memory, cfg, rows) > 0
         here = key | {t.get("id") for t in rows}
         sent = [squads[p.action["squad_id"]] for p in ps]
         if any(_num(_d(q.get("power")).get("power")) is None for q in sent):
@@ -448,6 +451,10 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
             continue
         free = _free(s, squads, busy, cfg, memory)
         regroup = regrouping(s, memory, cfg)
+        if within and regroup:           # (0.119) one or two among the civilians: the squads just called back from outside go too
+            free += [q for q in _free(s, squads, busy, cfg, memory, militia=True) if str(q["id"]) in regroup and can_fight(q, cfg)
+                     and q["id"] not in sent_ids]
+            regroup = set()
         party, r_all = _party(rows, on, [q for q in sent if str(q["id"]) not in regroup] + free, bar, memory, inside=within)
         alone = ", ".join(str(q.get("name") or q["id"]) for q in sent)
         how = None
@@ -496,7 +503,7 @@ def _beats_led(s, memory, cfg, rows, squads, ps, busy, retreat) -> bool:
     qs = {q["id"]: q for q in out + [squads[i] for i in sent] + _free(s, squads, busy, cfg, memory)}
     r = _ratio(rows, _fit(rows, list(qs.values())), memory)
     from planner_army_round import raised, still_to_come
-    bar = raised(*strike_bar(rows, cfg, retreat), len(rows), still_to_come(s, memory, cfg))[0]
+    bar = raised(*strike_bar(rows, cfg, retreat), len(rows), still_to_come(s, memory, cfg, rows))[0]
     return _army_go(s, memory, cfg, r, bar, bool(out))
 
 
@@ -705,7 +712,7 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
     held = bool(on) and _ratio(listed, on, memory) >= aim
     # (0.119) DF named 140, 67 were there: five squads out, and back at 0.5x. The bar is that of all who come
     from planner_army_round import green, lone_green, raised, still_to_come
-    coming = 0 if key <= inside else still_to_come(s, memory, cfg)
+    coming = 0 if key <= inside else still_to_come(s, memory, cfg, rows)
     if held and (not rest and not coming or _ratio(rows, on, memory) >= raised(bar, "", len(rows), coming)[0]):       # (0.118p) beat the list, not the army: more may go along
         drop.update(id(p) for p in ps)
         from planner_muster_gate import on_them_words          # (0.111) who really is outside
@@ -753,7 +760,8 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
             party, r = more, _ratio(rows, on + more, memory)
             how = f"{len(party)} squads clear them, the nearest that fight well first, the others stay home"
     if not weak and not key <= inside and lone_green(party, on, squads.values(), cfg):       # (0.119)
-        lead = [q for q in _fit(army, pool) if not green(q, cfg)][:1]
+        from planner_matchup import shoots
+        lead = [q for q in _fit(army, pool) if not green(q, cfg) and not shoots(q)][:1]       # (archers are no company in a melee)
         party, r = lead + party, _ratio(listed, on + lead + party, memory)
         how = f"{len(party)} squads, a seasoned one with the beginners"
         if not lead:
