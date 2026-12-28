@@ -696,8 +696,8 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                                   citizens, young, beds, planned_beds, want_beds)
     # (0.118z: `s` given, as select does: a wait the fort has outgrown is over here too)
     # (0.118y) a level the game refused lately waits its days (select holds it back): the next need gets the place, not nobody
-    refused_ = lambda a, w, rule="build", pri=6: (memory is not None and a is not None and _refused_wait(      # noqa: E731
-        memory, Proposal(rule, a, w, pri), abs_tick(s), s.get("bridge_version"), s) is not None)
+    refused_ = lambda a, w: (memory is not None and a is not None and _refused_wait(      # noqa: E731
+        memory, Proposal("build", a, w, 6), abs_tick(s), s.get("bridge_version"), s) is not None)
     passed = set()
     while refused_(action, reason) and action["kind"] not in passed:
         passed.add(action["kind"])
