@@ -71,7 +71,7 @@ def _():
 def _():
     a = judged(FEW, SOME)[0]
     b = judged(FEW, SOME, inside=[t["id"] for t in SOME])[0]
-    assert 1 == len(b) < len(a), (len(a), len(b))
+    assert 1 == len(b) and a == [], (len(a), len(b))      # (0.118y) 48 outside are judged whole too: too many
 
 
 @test("inside a yard under the open sky is inside: no gathering; nor for most of them while the gates' scan is missing")
