@@ -56,6 +56,7 @@ DEFAULTS = {
     "upkeep_dig_yield_days": 28,   # (0.107.3) those last tiles wait this long at most for an urgent level being dug (0: off)
     "upkeep_one_order": True,      # (0.107.3) two rules' orders for one part in one cycle are one order
     "upkeep_sale_yields": True,    # (0.107.3) crafts to sell give way to what is needed (0.107.4: taken off or made fewer)
+    "upkeep_idle_spares_sale": True,   # (0.118f) ...but not to the blocks that idle hands cut for want of work
     "upkeep_water_rest_days": 28,  # (0.107.4: 84) a month, as water_traffic's own check; (0.107.1) the tiles over the water all restricted: that water left alone this long (0: off)
     "upkeep_unstuck_rest_hours": 24,   # (0.107.1) a gate the game says is not stuck: asked again after this at the soonest
     "upkeep_bowyer_min_soldiers": 4,   # (0.107.1) soldiers before a bowyer's shop is dug for them (a flier or fire breather met: at once)
