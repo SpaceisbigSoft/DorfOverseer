@@ -110,6 +110,7 @@ class Console:
 
     def __init__(self, room: int = 1000):
         self.lines, self.thread, self.stuck = queue.Queue(room), None, False
+        self.starting = threading.Lock()        # (0.118p: two threads' first lines started two writers)
 
     def _write(self) -> None:
         while True:
@@ -124,9 +125,10 @@ class Console:
 
     def say(self, text: str) -> None:
         try:
-            if self.thread is None or not self.thread.is_alive():
-                self.thread = threading.Thread(target=self._write, daemon=True)
-                self.thread.start()
+            with self.starting:
+                if self.thread is None or not self.thread.is_alive():
+                    self.thread = threading.Thread(target=self._write, daemon=True)
+                    self.thread.start()
             done = threading.Event()
             self.lines.put_nowait((sys.stdout, text, done))
             if not self.stuck and not done.wait(self.WAIT_S):
@@ -145,7 +147,8 @@ def log(line: str) -> None:
     with LOCK:
         try:
             LOG_DIR.mkdir(parents=True, exist_ok=True)   # (0.105.0) a first run: no logs folder yet
-            if LOG.exists() and LOG.stat().st_size > LOG_MAX:
+            tmp = LOG.with_suffix(".rotating.log")      # (0.118p) one left over from a try that failed: at every line, not at the next 5 MB
+            if tmp.exists() or LOG.exists() and LOG.stat().st_size > LOG_MAX:
                 try:
                     # (0.100.1) old copies (unattended.old.log, .old2 ... .old<LOG_OLD_KEPT>):
                     # a whole night stays for the morning's review
@@ -155,7 +158,6 @@ def log(line: str) -> None:
                     # (0.118f) ... and one of the OLD copies held open left 5 MB in a file no report reads: util.rotate
                     from util import rotate
                     names = [LOG.with_suffix(".old.log")] + [LOG.with_suffix(f".old{i}.log") for i in range(2, LOG_OLD_KEPT + 1)]
-                    tmp = LOG.with_suffix(".rotating.log")
                     if not tmp.exists():
                         LOG.replace(tmp)
                     rotate(tmp, names)            # (else at the next line)
@@ -542,6 +544,10 @@ def do_fresh_start(info: dict) -> bool:
     it was put off (the game runs on, the overseer starts again)."""
     import fresh_start
     fs, rv = EXTRAS["fresh"], EXTRAS["reviver"]
+    if info.get("still_runs"):
+        # (0.118p) it or its dfhack-run could go on with a command in the middle of the save
+        fs.put_off(time.time(), "the overseer could not be seen to end")
+        return False
     room = disk_full()
     if room:
         # (0.111) a save written on a full disk is a torn one, and the game would be closed on it
@@ -737,28 +743,32 @@ def run_once(ai: bool, popen=subprocess.Popen, preset: str | None = None) -> tup
     t.start()
     try:
         return _watch(proc, t)
-    except FreshStartDue:
+    except FreshStartDue as due:
         # (0.105.100) the overseer stopped first: nothing acts on the fort while it is saved and closed
-        stop_overseer(proc, t)
+        if not stop_overseer(proc, t):
+            due.info["still_runs"] = True        # (0.118p) do_fresh_start puts it off
         raise
     except BaseException:           # (0.110 r3: whatever it is: the next run must not start beside this overseer)
-        proc.kill()
+        stop_overseer(proc, t)      # (0.118p: with the dfhack-run it started)
         raise
 
 
-def stop_overseer(proc, t) -> None:
+def stop_overseer(proc, t) -> bool:
     """(0.118f) Ended, and seen to be: with the dfhack-run it had just started. That one, left alive, went on with its command in
-    the game about to be saved, and held the output's pipe open, a thread for each restart."""
+    the game about to be saved, and held the output's pipe open, a thread for each restart. True: it is gone, and nobody holds its output any more."""
     pid = getattr(proc, "pid", None)
-    if os.name == "nt" and isinstance(proc, subprocess.Popen) and proc.poll() is None:
-        night_guard.kill(pid, tree=True)
-    proc.kill()
+    try:
+        if os.name == "nt" and isinstance(proc, subprocess.Popen) and proc.poll() is None:
+            night_guard.kill(pid, tree=True)
+    finally:                        # (a second Ctrl-C in there)
+        proc.kill()
     if hasattr(proc, "wait"):
         try:
             proc.wait(timeout=10)
         except Exception:  # noqa: BLE001  (night_guard.orphan_left looks again before the next one)
             pass
     t.join(timeout=5)
+    return proc.poll() is not None and not t.is_alive()
 
 
 class Silence:
