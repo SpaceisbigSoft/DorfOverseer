@@ -662,7 +662,11 @@ function convict_busy(list)
         end
     end)
     pcall(function()
-        for _, pu in ipairs(df.global.plotinfo.punishments) do busy[pu.criminal] = true end
+        -- (0.118v) by id: the field is a unit, and the crimes are looked up by number
+        for _, pu in ipairs(df.global.plotinfo.punishments) do
+            local u = punished_unit(pu)
+            if u then busy[u.id] = true end
+        end
     end)
     return busy
 end

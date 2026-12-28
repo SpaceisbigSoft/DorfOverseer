@@ -75,15 +75,24 @@ end
 -- report and the actions judge "can the dwarves walk there" from (the dead,
 -- tombs, workshops, slabs). nil when nobody has one. (Was written out four
 -- times.)
+-- (0.118v) The first one where the fort lives (main_walk_groups): were the first a vampire walled in or a dwarf cut off,
+-- every slab of the fort counted as shut in the rock and was moved to their feet, and none of its dead as in reach.
 function citizen_anchor()
-    local from
+    local from, first
+    local main = main_walk_groups()
     pcall(function()
         for _, u in ipairs(report_citizens(true)) do
             local x, y, z = dfhack.units.getPosition(u)
-            if x then from = xyz2pos(x, y, z) break end
+            if x then
+                local pos = xyz2pos(x, y, z)
+                first = first or pos
+                if not main then break end
+                local okg, g = pcall(dfhack.maps.getWalkableGroup, pos)
+                if okg and main[g] then from = pos break end
+            end
         end
     end)
-    return from
+    return from or first
 end
 
 -- (0.105.48, A2-1) The walk groups the citizens stand in ({[group] = true},
