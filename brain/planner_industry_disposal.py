@@ -526,7 +526,8 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     # (0.105.27 fixes) "free" always: worn clothes and rotten things nobody
     # forbade are junk whatever the forbidden reasons, and the list is never
     # empty (the bridge refuses an empty one: War-hold with dead unburied)
-    dump_why = ["free"] + (["other_dead"] if not keep_enemy else [])
+    # (0.118y) nor the enemy's while the field's clothes are held (above): marked for the dump they are let go, and hauled in
+    dump_why = ["free"] + (["other_dead"] if not keep_enemy and not held else [])
     if not unburied:
         dump_why.append("own_dead")
     if player_items:
