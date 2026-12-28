@@ -45,7 +45,8 @@ EVENTS = [
     # (0.105.100) the keeper's planned restarts (brain/fresh_start.py): counted
     # apart, never flagged; their reopening says "Revive (planned):", which the
     # revive lines above don't match, so a planned close is never a crash
-    ("fresh starts (planned: saved, closed and reopened)", r"Fresh start: .*saving, closing and reopening"),
+    ("fresh starts (planned: saved, closed and reopened)", r"Fresh start: done: the fort is loaded again"),
+    ("fresh starts begun", r"Fresh start: .*saving, closing and reopening"),
     ("fresh starts put off", r"Fresh start: not done"),
     ("planned reopenings (not crashes)", r"Revive \(planned\): Dwarf Fortress wasn't running"),
 ]
@@ -121,6 +122,9 @@ def report(hours: float, now: datetime | None = None) -> list[str]:
             ta, tb = datetime.fromisoformat(a["time"]), datetime.fromisoformat(b["time"])
             if (tb - ta).total_seconds() > 25 * 60:
                 gaps.append(f"{ta:%H:%M}-{tb:%H:%M}")
+        end = datetime.fromisoformat(last["time"])
+        if (now - end).total_seconds() > 25 * 60:
+            gaps.append(f"no row since {end:%H:%M}")          # (0.118) an overseer that never came back showed no gap
         out.append("gaps in the soak log (overseer not running): " + (", ".join(gaps) if gaps else "none"))
         # hour by hour
         out.append("")

@@ -271,6 +271,9 @@ class Check:
             if theirs and theirs != mine:
                 self.say(DO, f"The game listens on port {theirs} (its dfhack-config\\remote-server.json), config.json's \"dfhack_port\" says {mine}: "
                              f"put {theirs} there.")
+            elif not theirs and mine != 5000:
+                self.say(NOTE, f"The game has no port of its own written down (dfhack-config\\remote-server.json): the keeper starts it on {mine}, "
+                               "but started by hand it listens on 5000, another fort's port. Let the keeper start it.")
         for f in sorted(self.root.parent.glob("*/config.json")):
             if f.parent.resolve() == self.root.resolve() or not (f.parent / "lua" / "ai-bridge.lua").is_file():
                 continue
@@ -335,7 +338,10 @@ class Check:
         self.say(OK, f"the game answers: DFHack {info.get('dfhack_version')}, the AI's scripts {have}")
         try:
             out = df.run("lua", "print('AT=' .. dfhack.getDFPath()) print('FORT=' .. tostring(dfhack.isMapLoaded()))")
-        except DFHackError:
+        except (DFHackError, OSError, ValueError) as e:
+            # (0.118) said nothing, and the check ended with "Nothing is missing"
+            self.say(DO, f"The game answered once and then no more ({str(e)[:200]}): which game it is and whether a fort is loaded was not seen. "
+                         "Run this check again.")
             return
         at = re.search(r"AT=(.*)", out)
         if game and at and at.group(1).strip() and not same_path(at.group(1).strip(), game):
