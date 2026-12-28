@@ -464,6 +464,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.113) `brain/planner_beast_strike.py` | (0.113) A beast whose breath, dust or webs bar melee is INSIDE the fort |
 | (0.113) `brain/planner_bench_spread.py` | (0.113 hands) The work of one kind spread over its benches |
 | (0.113) `brain/planner_bow_range.py` | planner_bow_range (0.113 forums): a crossbow squad trains at its range alone |
+| (0.119) `brain/planner_free_squad.py` | (0.119) A resting squad's free week, all its men together: whose turn, how large, when not |
 | (0.113) `brain/planner_freetime.py` | (0.113) Free time: who lacks it, and a few free days for the soldiers whose month off was a month of work |
 | (0.113) `brain/planner_friends.py` | (0.113) Friends, and the captain nobody could send home |
 | (0.113) `brain/planner_muster_march.py` | (0.113 armies) The fight outside as one: out together, the other gates kept, the dangerous first |

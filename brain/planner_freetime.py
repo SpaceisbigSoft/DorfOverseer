@@ -142,6 +142,13 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     v, cfg = _free_sec(s), ctx.cfg
     if v is None:
         return
+    from planner_free_squad import trouble, week_on
+    if week_on(v):                                     # (0.119) a squad has its free week: nobody else, and only trouble ends it
+        why = trouble(s, cfg, len(v["out"]))
+        if why:
+            proposals.append(Proposal(BACK, {"type": "free_days", "release": True},
+                                      f"{why}: the squad on its free week back to work", 3))
+        return
     away, why = len(v["out"]), hindrance(s, cfg, len(v["out"]))
     if why:
         if away:
@@ -183,7 +190,7 @@ def off(s: dict, ctx, proposals: list, notes: list) -> None:
                                   "freetime_on is off: the soldiers on free days back to work", 5))
 
 
-GROUPS = {"worker": "workers", "resting": "soldiers off duty", "leave": "soldiers on free days", "duty": "soldiers on duty"}
+GROUPS = {"worker": "workers", "resting": "soldiers off duty", "leave": "soldiers on free days", "together": "a squad in its free week", "duty": "soldiers on duty"}
 KINDS = {"work": "at work", "haul": "hauling", "smooth": "smoothing", "dig": "digging", "body": "eating, sleeping, their own things",
          "social": "in company", "pray": "praying", "drill": "at drill", "free": "free"}
 
@@ -199,7 +206,7 @@ def note(s: dict, memory, cfg: dict) -> list:
     if at == book.get("said"):
         return []
     book["said"] = at
-    book["say"] = [{"kind": "freetime", "week": week, "away": len(_l(v.get("out"))), "tally": v.get("tally"), "others": v.get("others"), "why": v.get("why")}]
+    book["say"] = [{"kind": "freetime", "week": week, "away": len(_l(v.get("out"))), "tally": v.get("tally"), "others": v.get("others"), "squads": v.get("squads"), "why": v.get("why")}]
     out = []
     for g, name in GROUPS.items():
         r = _d(week.get(g))
