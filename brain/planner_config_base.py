@@ -61,6 +61,11 @@ PART = {
     "fight_split_tiles": 15,           # threats this far (x/y, a level 3) from every other: a group apart (stragglers)
     "siege_wait_max_days": 4,          # a siege (invaders or a great danger in reach) this long: an all-out attack...
     "siege_hold_on": True,             # (0.109.5) ...at good odds only; at bad ones the gate is held till drink, food or mood fail (planner_siege_hold)
+    "lastout_on": True,                # (0.119) a great beast, building destroyer or flier at the shut gate: out only with no food or no drink (planner_lastout)
+    "lastout_dry_ticks": 600,          # ...none at all in every report for this long
+    "lastout_back_per_dwarf": 1,       # ...called back with this much food and drink for each dwarf again
+    "lastout_hold_ticks": 1200,        # ...out this long at least, and home as long before they go again
+    "lastout_safe_tiles": 25,          # ...and only with the beast this far from every dwarf (a flier twice as far)
     "siege_unhappy_rise": 0.15,        # ...or the unhappy share up this much since it began...
     "siege_unhappy_min": 0.3,          # ...and at least this share
     "all_out_min_ratio": 0.25,         # an all-out attack only at this ratio or better (not at an enemy inside)

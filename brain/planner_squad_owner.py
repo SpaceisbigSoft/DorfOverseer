@@ -353,9 +353,10 @@ def recall_rule(s: dict, memory, cfg: dict, squads: list, proposals: list, notes
 
 # --- a squad called off to eat isn't posted again at once -----------------------------------
 
-def rest_filter(s: dict, ext: dict, cfg: dict, proposals: list, notes: list) -> None:
+def rest_filter(s: dict, ext: dict, cfg: dict, proposals: list, notes: list, last: bool = False) -> None:
     """The archer post and the gate guard take no squad that is thirsty or hungry now, or was
-    within squadown_rest_s real seconds: called off to drink, it went straight back."""
+    within squadown_rest_s real seconds: called off to drink, it went straight back. `last` (0.119): the last way out of a fort
+    with no food or drink (planner_lastout): no squad waits to eat and drink before it gathers for that."""
     if not conf(cfg, "squadown_on"):
         return
     now = _wall(s)
@@ -376,7 +377,7 @@ def rest_filter(s: dict, ext: dict, cfg: dict, proposals: list, notes: list) -> 
         a = p.action if isinstance(p.action, dict) else {}
         if a.get("type") == "squad_station" and a.get("what") == MUSTER_WHAT:
             # (0.109.1) nor does it gather again for a day: called to eat, gathered, called to eat, three times in 1.5 days
-            t = rest.get(str(a.get("squad_id")))
+            t = None if last else rest.get(str(a.get("squad_id")))
             if t is not None and hold_s(conf(cfg, "squadown_rest_s"), s, days=1).on(t, now):
                 proposals.remove(p)
                 notes.append("the squad eats and drinks before it gathers again")

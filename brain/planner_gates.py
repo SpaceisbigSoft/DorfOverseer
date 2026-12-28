@@ -130,7 +130,8 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
         # (0.105.48, K16) the reach alarm came down at its cap: the lockdown lifts too
         proposals.append(Proposal("gates", {"type": "open_gates"}, _reach_lift(s, memory, cfg, traits), 0))
     elif ent.get("armed") and sortie and rules_["gate_lever"]:
-        proposals.append(Proposal("gates", {"type": "open_gates"},
+        from planner_lastout import mine as lastout            # (0.119) nobody walks to a lever out of the shelter: Lua pulls it
+        proposals.append(Proposal("gates", dict({"type": "open_gates"}, **({"at_once": True} if lastout(memory, sortie) else {})),
                                   f"the squads sortie against {len(sortie)} enemy/enemies outside the gates, the "
                                   "civilians in the shelter: open the gates (a gatehouse's drawbridge lowered) to "
                                   "let them out; shut again once they are back", 0))
