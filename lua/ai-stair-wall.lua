@@ -346,7 +346,9 @@ local function look_at(d)
         late = false
     end
     if p.stage == 'cut' then
-        if HOLE[tile.shape] then to(d, 'floor', t)
+        if HOLE[tile.shape] then
+            p.bare = t - p.since                    -- (ticks the way stood open with no hatch)
+            to(d, 'floor', t)
         elseif tile.shape ~= 'STAIR_DOWN' then
             finish(d, ('the old stair at x%d y%d is no stair any more: left as it is'):format(p.x, p.y), p)
             return false
@@ -389,9 +391,9 @@ local function look_at(d)
     end
     if p.stage == 'floor' then
         if tile.material == 'CONSTRUCTION' and (tile.shape == 'FLOOR' or tile.shape == 'WALL') then
-            d.walled[spot(p)] = {at = t, gates = p.gates}
-            finish(d, ('the old stair at x%d y%d is closed for good: a floor of stone lies over it, and the fort goes in and out by its gates with a drawbridge (%s)')
-                :format(p.x, p.y, table.concat(p.gates or {}, '; ')), p)
+            d.walled[spot(p)] = {at = t, gates = p.gates, bare = p.bare}
+            finish(d, ('the old stair at x%d y%d is closed for good: a floor of stone lies over it, and the fort goes in and out by its gates with a drawbridge (%s); it stood without a hatch for %s ticks')
+                :format(p.x, p.y, table.concat(p.gates or {}, '; '), tostring(p.bare or '?')), p)
             return false
         end
         if b then
@@ -491,7 +493,7 @@ function report()
     if d.op then out.op = {x = d.op.x, y = d.op.y, z = d.op.z, stage = d.op.stage, why = d.op.why, since = d.op.since} end
     for k, w in pairs(d.walled) do
         local x, y, z = k:match('^(-?%d+),(-?%d+),(-?%d+)$')
-        if x then table.insert(out.walled, {x = tonumber(x), y = tonumber(y), z = tonumber(z), at = w.at, opened = w.opened}) end
+        if x then table.insert(out.walled, {x = tonumber(x), y = tonumber(y), z = tonumber(z), at = w.at, opened = w.opened, bare = w.bare}) end
     end
     return out
 end

@@ -253,7 +253,7 @@ BRIDGE_MODULES = {
     'ai-thrower', 'ai-thrower-feed', 'ai-scenario-thrower',   -- (0.118) why a bolt thrower stays empty; the bench's scene for it
     'ai-scenario-waited', 'ai-scenario-brook', 'ai-scenario-prey',   -- (0.118) the bench's scenes for switches that waited for luck
     'ai-scenario-fetch',   -- (0.118y) one lost in the caverns fetched through the lock
-    'ai-scenario-dry',   -- (0.119) a great beast at a dry fort's shut gate
+    'ai-scenario-dry', 'ai-scenario-stair',   -- (0.119) a great beast at a dry fort's shut gate
     'ai-dig-stale', 'ai-minds-moves', 'ai-store-watch',   -- (0.114)
     'ai-refuge-alarm',   -- (0.116) the refuge's links and loads put away under the alarm
     'ai-children',   -- (0.115) no child hauls bodies or refuse
