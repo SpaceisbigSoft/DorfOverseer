@@ -1,9 +1,9 @@
 """(0.118y) What kept the alarm up, or raised it, for nothing (the games of 24 to 27 Dec):
 
   * an army of more than the 40 enemies the bridge watches: "not every enemy could be told apart", so with all of them
-    dead the long hold ran (seven armies of the night of armies: 10 to 12 days each);
+    dead the long hold ran (six armies of the games of 27 Dec: 10 to 15 days each);
   * DF's word of an intruder nobody saw: "held 2 days at most", and 10.2 days;
-  * a lone grazer 9 to 25 tiles off whose last opponent was a dwarf (13 of 126 alarms; a deer four times in one year).
+  * a lone grazer 9 to 25 tiles off whose last opponent was a dwarf (14 of 126 alarms; a deer four times in one year).
 
     python tests/test_118y_alarm_length.py
 """
