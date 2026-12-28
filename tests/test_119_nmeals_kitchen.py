@@ -154,8 +154,8 @@ def _():
     assert food_wants(17, 71) == [99]                                         # (War-hold, autumn 250)
     assert food_wants(100, 599) == [401] and food_wants(100, 600) == []
     assert food_wants(100, 624, trade_food_plenty_per_dwarf=99) == [376]
-    keys = lambda plenty: [w["key"] for w in T.fallback_wants(CFG, [], plenty)]          # noqa: E731
-    assert "FOOD" in keys(False) and "FOOD" not in keys(True) and "DRINK" in keys(True)
+    few, many = T.fallback_wants(CFG, [], False), T.fallback_wants(CFG, [], True)
+    assert {"key": "FOOD", "count": 20} in few and many[-1] == {"key": "FOOD", "count": 5}, many       # (a deal never fails for want of something to buy)
     import planner_barren as B
     real, B.barren = B.barren, lambda *a: True
     try:
