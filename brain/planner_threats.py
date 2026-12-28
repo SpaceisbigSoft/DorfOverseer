@@ -111,6 +111,8 @@ def note_intrusions(state: dict, memory, events: list) -> int:
         if isinstance(e, dict) and e.get("kind") == "invasion":
             memory.intrusion = {"tick": now, "civ": e.get("civ_id"),
                                 "invaders": e.get("invaders_now") if isinstance(e.get("invaders_now"), int) else None}
+            from planner_army_round import note_announced
+            note_announced(memory, e, now)       # (0.119) a siege's size
             n += 1
     return n
 
