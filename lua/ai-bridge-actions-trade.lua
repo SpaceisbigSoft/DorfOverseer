@@ -170,11 +170,13 @@ function act_survey_water(a)
     end
     WATER_PLAN.cuts, WATER_PLAN.rs = nil, nil
     if okp and plan and (not WATER_PLAN.best or plan.score < WATER_PLAN.best.score) then WATER_PLAN.best = plan end
-    -- (0.118f) a small pool's sum (cistern_pool_fills) says more than the first level's word: it is the one told
-    if okp and not plan and why and (not WATER_PLAN.why or why:find('sevenths', 1, true) and not WATER_PLAN.why:find('sevenths', 1, true)) then
-        WATER_PLAN.why = why
+    -- (0.118f) a small pool's sum (cistern_pool_fills) says more than the first level's word: it is the one told,
+    -- (0.118p) kept apart from a later level's error and a search cut short
+    if okp and not plan and why then
+        local k = why:find('sevenths', 1, true) and 'pool' or 'why'
+        WATER_PLAN[k] = WATER_PLAN[k] or why
     end
-    if not okp then WATER_PLAN.why = tostring(plan):sub(1, 160) end
+    if not okp then WATER_PLAN.err = tostring(plan):sub(1, 160) end
     local river_pass = false
     if i == nlev and B.cistern_rivers then
         local okr, rv = pcall(B.cistern_rivers)
@@ -185,7 +187,8 @@ function act_survey_water(a)
         return {ok = true, done = false, planning = true, level = i}
     end
     local r = W.last() or {ok = true}
-    r.cistern = WATER_PLAN.best or {none = true, why = WATER_PLAN.cut_why or WATER_PLAN.why or 'no still, fresh water on the level under a fort level'}
+    local broke, pool = WATER_PLAN.cut_why or WATER_PLAN.err, WATER_PLAN.pool      -- (the brain looks for a cut search's words at the start)
+    r.cistern = WATER_PLAN.best or {none = true, why = broke and pool and broke .. '; ' .. pool or broke or pool or WATER_PLAN.why or 'no still, fresh water on the level under a fort level'}
     if WATER_PLAN.only then r.cistern_tick = now end
     WATER_PLAN = nil
     pcall(dfhack.persistent.saveSiteData, 'ai-overseer/water', r)
