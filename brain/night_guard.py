@@ -214,12 +214,12 @@ def begin(argv, log) -> None:
             for name in ("keeper-wanted.json", GAVE_UP):
                 (logs() / name).unlink(missing_ok=True)
             return
-        end_orphan(log)
-        (logs() / GAVE_UP).unlink(missing_ok=True)
         _WANTED.clear()
         _WANTED.update({"logs": str(logs().resolve()), "pid": os.getpid(), "born": born(os.getpid()), "argv": list(argv),
                         "since": datetime.now().isoformat(timespec="seconds")})
-        _BEAT["unwritten"] = True
+        _BEAT["unwritten"] = True                 # (0.118u: before what may fail below, or the beat kept an older marker young)
+        end_orphan(log)
+        (logs() / GAVE_UP).unlink(missing_ok=True)
         _write("keeper-wanted.json", _WANTED)
         _BEAT.update(at=time.time(), unwritten=False)
     except Exception as e:  # noqa: BLE001

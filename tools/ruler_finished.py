@@ -53,7 +53,7 @@ def forts(root):
     for run in sorted(Path(root).rglob("states")):
         if not run.is_dir():
             continue
-        name = next(p for p in run.parts if p.startswith("DF-AI"))
+        name = next(p for p in reversed(run.parts) if p.startswith("DF-AI"))
         states = sorted((json.loads(p.read_text(encoding="utf-8")) for p in run.glob("*.json")),
                         key=lambda s: tk(s["date"]))
         rows, last = [], None

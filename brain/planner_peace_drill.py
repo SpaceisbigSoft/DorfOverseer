@@ -9,6 +9,7 @@ At Militarism -50 and below, from `train_min_citizens` dwarves on, one of the AI
   room     the training ground first (3x3 to 5x5 of a hall's floor: enough for so few); without it nobody leaves his work
   trains   `gear_peace_drill_days` on end, then `gear_peace_drill_rest_days` on Ready, at work in uniform
   not      in a crisis or an alarm, nor under the type's own floor of workers; a squad the player put on Ready or off duty is his
+  ends     before its days are over in a crisis or under that floor, and rests its whole rest then (in an alarm it stays: armed)
 `gear_peace_drill_on` False: as before (one squad on Ready all year, none on training).
 memory.ext["gear"]: peace_drill {squad id: since when it trains}, peace_over {squad id: when its last turn was over}."""
 
@@ -39,6 +40,15 @@ def _hands(s: dict, memory, cfg: dict) -> bool:
         return False
     left = _workers(s, cfg)
     return left is not None and left[0] >= left[1]
+
+
+def _called_back(s: dict, memory, cfg: dict) -> str:
+    """Why the squad that trains is wanted at work before its month is over; "" where it isn't, or the count was not read."""
+    from planner_war_drill import _workers
+    if _d(getattr(memory, "crisis", None)).get("why"):
+        return "the fort is in a crisis"
+    left = None if {"dwarves", "military"} & set(_d(s.get("_errors"))) else _workers(s, cfg)
+    return f"only {left[0]} are left at work, and {left[1]} are wanted" if left and left[0] < left[1] else ""
 
 
 def _free(q: dict, memory, mine: set) -> bool:
@@ -87,9 +97,11 @@ def turns(s: dict, memory, cfg: dict, squads: list, train_to: str, rest: str) ->
             since = book[str(q["id"])] = now
         if q["id"] in _l(gm.get("small")):
             gm["small"].remove(q["id"])                  # (Ready from now on is a rest)
-        if now - since >= float(cfg.get("gear_peace_drill_days", 28)) * TICKS_PER_DAY and not q.get("ai_orders"):
-            return [_put(q, rest, f"{_name(q)} has trained its month: back to work, in uniform ({rest}); in a peaceful fort the guard "
-                                  f"trains again in {cfg.get('gear_peace_drill_rest_days', 56)} days")]
+        done = now - since >= float(cfg.get("gear_peace_drill_days", 28)) * TICKS_PER_DAY
+        why = "has trained its month" if done else _called_back(s, memory, cfg)
+        if why and not q.get("ai_orders"):
+            return [_put(q, rest, f"{_name(q)} {why if done else 'stops training, ' + why}: back to work, in "
+                                  f"uniform ({rest}); in a peaceful fort the guard trains again in {cfg.get('gear_peace_drill_rest_days', 56)} days")]
         busy = True
     if busy or not _hands(s, memory, cfg):
         return []
