@@ -159,11 +159,14 @@ def _():
         pc.furniture_early(s, cfg, p)
         return [(x.action["recipe"], x.action["amount"]) for x in p]
     assert run(dig_state()) == [("wooden_bed", 10), ("stone_door", 13)]
-    assert run(dig_state(dug=39)) == [] and run(dig_state(), OFF) == []
+    # (0.119: from the first tile; 40% before)
+    assert run(dig_state(dug=1)) == run(dig_state()) and run(dig_state(dug=0)) == [] and run(dig_state(), OFF) == []
     assert run(dig_state(beds=None)) == [("stone_door", 13)], "an unread stock orders nothing"
     s = dig_state()
     s["orders"] = [{"recipe": "wooden_bed", "amount_left": 1, "by_ai": True}, {"recipe": "wooden_door", "amount_left": 3}]
-    assert run(s) == []
+    assert run(s) == [("wooden_bed", 9), ("stone_door", 10)], "(0.119) the rest beside a small open order"
+    s["orders"] = [{"recipe": "wooden_bed", "amount_left": 9, "by_ai": True}, {"recipe": "wooden_door", "amount_left": 11}]
+    assert run(s) == [], "one or two short: no order beside the open one"
     s = dig_state(wood_reach=20)
     s["stone_use"]["usable"] = 3
     assert run(s) == [("wooden_bed", 10), ("wooden_door", 5)]
