@@ -157,7 +157,9 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
         return many_idle
     first = len(proposals)
     rotating = set()
-    if rest and not many_idle and mil < cfg["train_rotate_below_militarism"]:
+    from planner_peace_drill import peaceful, turns
+    drill = bool(rest and is_ready(rest) and mil <= -50 and peaceful(s, cfg))       # (0.118) the turns below are its rotation
+    if rest and not drill and not many_idle and mil < cfg["train_rotate_below_militarism"]:
         # the monthly turns read "off duty" and squads_rested: a squad the AI rests
         # on Ready is shown to them so (the memory's own list is put back)
         view = [dict(q, routine="Off duty") if is_ready(q.get("routine")) else q for q in squads]
@@ -167,7 +169,10 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
         finally:
             memory.squads_rested = booked
     if mil <= -50:
-        # a peaceful fort puts nobody on training, but one armed squad stands in uniform
+        # a peaceful fort's squads train by short turns (planner_peace_drill), and one armed squad stands in uniform
+        if drill:
+            proposals.extend(turns(s, memory, cfg, manned, train_to, rest))
+            rotating = {p.action.get("squad_id") for p in proposals[first:]}
         need = int(cfg.get("min_squad_to_fight", 3))
         free = [q for q in manned if q["id"] in mine and not in_uniform(q) and not q.get("ai_orders")
                 and not q.get("training") and q["id"] not in rotating]

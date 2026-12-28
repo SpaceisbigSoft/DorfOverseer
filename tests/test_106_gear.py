@@ -221,7 +221,7 @@ def _():
     assert len(got) == 1 and set(got.values()) == {"Ready"}, got
     assert not routines(run(s, OLD, Memory())[0])
     next(q for q in s["military"]["squads"] if q["id"] in got)["routine"] = "Ready"
-    assert routines(run(s, NEW, m)[0]) == {}
+    assert routines(run(s, dict(NEW, gear_peace_drill_on=False), m)[0]) == {}      # (0.118: its turns of training, test_118t_squads_peace)
 
 
 @test("orders, winter 254: no shirt, helm or shield where every soldier was given one; the gauntlets and boots at last")
