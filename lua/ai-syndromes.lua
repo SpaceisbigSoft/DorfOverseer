@@ -134,7 +134,13 @@ SOURCES = SOURCES or {}           -- syndrome id -> {kind, what}
 
 function reset()
     SYN_CACHE, MAT_CACHE, SOURCES, PASS, LAST, RAWS = {}, {}, {}, nil, nil, nil
-    QCACHE = nil
+    QCACHE, CLEAN_CURSOR = nil, nil
+end
+
+-- (0.118y) Another map: a generated beast's material and its syndrome have other numbers in another world. What was
+-- learned in the last one hid its poison ("carries nothing") or called clean blood poison.
+if dfhack.onStateChange then
+    dfhack.onStateChange['ai-syndromes'] = function(sc) if sc == SC_MAP_UNLOADED then reset() end end
 end
 
 -- What kind of source a material token is: forgotten beast, cave spider,
@@ -248,11 +254,16 @@ function material_syndromes(mt, mi)
     c = {ids = {}, contact = false, name = src.what, source = src}
     for _, sd in ipairs(list) do
         local okid, id = pcall(function() return sd.id end)
-        if okid and id ~= nil then
+        -- (0.118y) not being drunk: spilt beer is no poison to clean each day
+        if okid and id ~= nil and not syndrome_info(id).drink then
             table.insert(c.ids, id)
             if not SOURCES[id] then SOURCES[id] = src end
             if spreads(syndrome_info(id)) then c.contact = true end
         end
+    end
+    if #c.ids == 0 then
+        MAT_CACHE[key] = false
+        return nil
     end
     MAT_CACHE[key] = c
     return c
@@ -599,6 +610,21 @@ local function item_contaminants(it)
     return nil
 end
 
+-- (0.118y) The fort's animals too: one that walked through a beast's dust carried it back onto the cleaned floors.
+local function soiled()
+    local out, seen = citizens(), {}
+    for _, u in ipairs(out) do seen[u.id] = true end
+    pcall(function()
+        for _, u in ipairs(df.global.world.units.active) do
+            if not seen[u.id] and dfhack.units.isFortControlled(u) and not dfhack.units.isDead(u) then
+                seen[u.id] = true
+                table.insert(out, u)
+            end
+        end
+    end)
+    return out
+end
+
 -- o.units (default true), o.tiles (default true), o.budget_ms
 function clean(o, dry_run)
     o = o or {}
@@ -607,7 +633,7 @@ function clean(o, dry_run)
     local res = {ok = true, units = 0, unit_spatter = 0, items = 0, tile_events = 0, tiles = 0,
                  dry_run = dry_run or nil, materials = {}}
     if o.units ~= false then
-        for _, u in ipairs(citizens()) do
+        for _, u in ipairs(soiled()) do
             local got = 0
             pcall(function() got = clean_vector(u.body.spatters, dry_run) end)
             pcall(function()
