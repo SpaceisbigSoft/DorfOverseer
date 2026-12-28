@@ -308,8 +308,9 @@ end
 
 -- On a level below the stair's bottom: the stair extended down to z, and a
 -- straight corridor from it in direction d to the join. The site, or nil.
-local function extend_site(L, stair, z, d, reserved, deadline, below)
+local function extend_site(L, stair, z, d, reserved, deadline, below, breath)
     for corridor = 1, MAX_CORRIDOR do
+        if breath then breath(true) end
         if os.clock() > deadline then return nil end
         local path = corridor_path(stair, d, 1, corridor, 0)
         local ax, ay = stair.x + d.x * (1 + corridor), stair.y + d.y * (1 + corridor)
@@ -335,13 +336,29 @@ function facing_first(dirs, dx, dy)
     return out
 end
 
+-- the tiles of those boxes as the search read them (CACHE), under its keys
+local function seen_of(areas)
+    local out = {}
+    for _, a in ipairs(areas) do
+        for y = a.y1, a.y2 do
+            for x = a.x1, a.x2 do
+                local key = (a.z * 4096 + y) * 4096 + x
+                out[key] = CACHE[key]
+            end
+        end
+    end
+    return out
+end
+
 -- The rock search: for each district of the plan (then none), each
 -- direction (the plan's first), the stairs (the spine first) and their
 -- levels (the band's first), the first site where the whole envelope fits:
 -- level 1 beside the stair, joined by a corridor to the join (offset_sites,
 -- or the stair extended down: extend_site), the levels below it checked as
 -- they are. One site a (district, direction) at most.
-local function rock_sites(env, n, deadline, toward)
+-- (0.119) breath: spread over the frames (sites_hunt below), no deadline. It pauses between two corridors of a level; a level
+-- has its tiles kept (CACHE) while it is looked at and no longer, and a found site carries those it was judged by (`seen`).
+local function rock_sites(env, n, deadline, toward, breath)
     local stairs, why = find_stairs(STAIRS_TO_TRY)
     if not stairs then stairs = known_stairs() end      -- (0.109) dug far from the wagon the dwarves are still at
     if not stairs then return nil, why end
@@ -371,6 +388,7 @@ local function rock_sites(env, n, deadline, toward)
                     local tk = ('%d,%d,%d,%s'):format(stair.x, stair.y, z, dk)
                     if not tried[tk] and z - env.levels + 1 >= 1 then
                         tried[tk] = true
+                        if breath then CACHE = {}; breath(true) end
                         -- the levels below level 1, each checked as it is (a
                         -- failure there tries the next corridor length)
                         local function below(cand)
@@ -385,17 +403,20 @@ local function rock_sites(env, n, deadline, toward)
                         end
                         local s
                         if lv.extend then
-                            s = extend_site(L1, stair, z, d, reserved, deadline, below)
+                            s = extend_site(L1, stair, z, d, reserved, deadline, below, breath)
                         else
                             s = offset_sites(L1, stair, z, reserved, function(good, reason_words, cand)
-                                if good then return below(cand) end
-                                last = reason_words or last
+                                local s = nil
+                                if good then s = below(cand) else last = reason_words or last end
+                                if breath and not s then breath(true) end      -- (offset_sites asks its walking area anew)
+                                return s
                             end, {d}, nil)
                         end
                         if s then
                             s.stair, s.q, s.dir = stair, q, DIR_NAME[dk]
                             s.district = district
                             s.in_district = band and (z >= band.lo and z <= band.hi) or nil
+                            if breath then s.seen = seen_of(s.areas) end
                             site = s
                             break
                         end
@@ -414,6 +435,7 @@ local function rock_sites(env, n, deadline, toward)
         return nil, (out_of_time and 'search cut short: ' or '') .. last
     end
     for _, s in ipairs(found) do
+        if breath then breath(true) end
         local corr = {}
         for x, col in pairs(s.extra) do
             for y in pairs(col) do if not (x == 0 and y == 0) then table.insert(corr, {x = x, y = y}) end end
@@ -554,6 +576,38 @@ local function site_words(r, env)
     return table.concat(parts, ', ')
 end
 
+-- (0.119) The rock search spread over the frames (ai-slices hunt), as the gallery's is: a 31x21 hall held the game for 3.8 s in one
+-- call (28 Dec), all but its whole SEARCH_SECONDS, and one cut short there began afresh the next time. The hunt's state
+-- ('looking': asked again soon), then rock_sites' answer, which is the one it gives in one go with time enough. A site dug
+-- into or taken by a project while the search went on is left out; with none left it is looked for again. nil: no hunts here.
+SITES_HUNT_ON = true
+local function sites_hunt(env, n, toward)
+    if not SITES_HUNT_ON then return nil end
+    local ok, S = pcall(reqscript, 'ai-slices')
+    if not ok or type(S) ~= 'table' or type(S.hunt) ~= 'function' or not S.HUNT_ON then return nil end
+    local own, cache = nil, {}
+    local function stands(s)
+        local cells, taken = {}, reserved_boxes()
+        for _, a in ipairs(s.areas) do
+            for _, r in ipairs(taken) do if overlaps(a, r) then return false end end
+            for x = a.x1 + 1, a.x2 + 1, 3 do                      -- (same_ground looks at the tiles round each)
+                for y = a.y1 + 1, a.y2 + 1, 3 do cells[#cells + 1] = {x = x, y = y, z = a.z} end
+            end
+        end
+        return S.same_ground(cells, function(x, y, z) return s.seen[(z * 4096 + y) * 4096 + x] end, tile_info)
+    end
+    return S.hunt('landmark', {now = now_tick(),
+        key = ('%d %d %d %d %s'):format(env.w, env.h, env.levels, n, toward and (toward.x .. ',' .. toward.y) or '-'),
+        enter = function() own, CACHE = CACHE, cache end,
+        leave = function() cache, CACHE = CACHE, own end,
+        fn = function(breath) return rock_sites(env, n, math.huge, toward, breath) end,
+        check = function(found)
+            if not found then return true end
+            for i = #found, 1, -1 do if not stands(found[i]) then table.remove(found, i) end end
+            return #found > 0
+        end})
+end
+
 -- Up to n candidate sites for a landmark of this envelope: {ok, asked, sites
 -- = {{id, ground, w, h, levels, elevation, district, near, stone, words}}}
 -- (no coordinates), the full records kept in BP_SITES_KEY for BP_SITES_DAYS.
@@ -564,10 +618,19 @@ function landmark_sites(env, purpose, n, toward)
     OFFSET = elevation_offset()
     n = math.max(1, math.min(4, math.tointeger(n) or 4))
     local now = now_tick()
-    CACHE = {}
-    local deadline = os.clock() + SEARCH_SECONDS
-    local ok, found, why = pcall(env.ground == 'surface' and surface_sites or rock_sites, env, n, deadline, toward)
-    CACHE = nil
+    local ok, state, found, why = true, nil, nil, nil
+    if env.ground ~= 'surface' then ok, state, found, why = pcall(sites_hunt, env, n, toward) end
+    if not ok then found = state
+    elseif state == 'looking' then
+        return {ok = false, rejected = true, searching = true, error = 'a place for the landmark is still being looked for'}
+    elseif state == 'changed' or state == 'late' then
+        return {ok = false, timed_out = true, error = 'search cut short: ' .. (state == 'late' and 'it took too long' or 'the ground changed meanwhile')}
+    elseif state == nil then
+        CACHE = {}
+        local deadline = os.clock() + SEARCH_SECONDS
+        ok, found, why = pcall(env.ground == 'surface' and surface_sites or rock_sites, env, n, deadline, toward)
+        CACHE = nil
+    end
     if not ok then return {ok = false, error = 'the site search failed: ' .. tostring(found):sub(1, 160)} end
     if not found then return {ok = false, error = why or 'no site found'} end
     local kept, out = {}, {}

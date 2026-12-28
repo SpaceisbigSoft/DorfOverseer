@@ -709,6 +709,28 @@ def pace_words(p: dict) -> str:
     return "; ".join(out)
 
 
+def processes(runs: dict) -> dict:
+    """(0.119) {run: its perf rows} -> {run: how fast DF's own process ran}, by the fixed piece of Lua work the game times once a day
+    (lua_yard_ms: the same in every fort, so all runs are set beside each other). `times`: against a quick process, the least of the
+    runs' lower quarters. {} for a run without such rows (a game before 0.119)."""
+    marked = {i: [(str(r.get("time") or "")[11:16], _n(r.get("lua_yard_ms"))) for r in rows if _n(r.get("lua_yard_ms")) > 0] for i, rows in runs.items()}
+    usual = min((sorted(v for _t, v in q)[(len(q) - 1) // 4] for q in marked.values() if len(q) >= PACE_ROWS), default=None)
+    out = {}
+    for i, q in marked.items():
+        v = sorted(x for _t, x in q)
+        out[i] = {} if not v else {"rows": len(v), "middle": round(_middle(v), 3), "least": v[0], "most": v[-1], "times": round(_middle(v) / usual, 2) if usual else None,
+                                   "slow": _stretches([{"time": t, "slow": usual is not None and x >= PACE_SLOW * usual} for t, x in q], "slow")}
+    return out
+
+
+def process_words(p: dict) -> str:
+    if not p:
+        return ""
+    slow = ", ".join(f"{a}-{b}" for a, b, _n_rows in p["slow"][:4]) + (f" and {len(p['slow']) - 4} more" if len(p["slow"]) > 4 else "")
+    return (f"DF's own process (lua_yard_ms, fixed work timed in the game): {p['middle']} ms in the middle, {p['least']} to {p['most']}, {p['rows']} rows"
+            + (f", {p['times']} times the quickest run's" if p["times"] else "") + (f"; THE PROCESS RAN SLOW {slow}" if slow else ""))
+
+
 LOADS = re.compile(r"(AI (?:refuge|cell)[^:]*: \d+ to \d+ .*|the refuge is not filled yet.*)")
 
 
@@ -926,6 +948,7 @@ def speed(runs: list, what: dict) -> dict:
             q[0], q[1] = q[0] + ms, max(q[1], most)
     yard = {r["id"]: sorted(_n(x.get("yard_ms")) for x in r["perf_rows"] if _n(x.get("yard_ms")) > 0) for r in runs}
     pace = paces({r["id"]: r["perf_rows"] for r in runs})
+    process = processes({r["id"]: r["perf_rows"] for r in runs})
     calls: dict = {}
     for r in runs:
         for c in r["slow_calls"]:
@@ -934,7 +957,7 @@ def speed(runs: list, what: dict) -> dict:
     return {"s_a_year": year(runs), "days": round(days, 1),
             "runs": [{"run": r["id"], "what": what.get(r["id"], ""), "s_a_year": year([r]), "days": r["speed"]["days"],
                       **{k + "_a_day": round(r["speed"][k] / r["speed"]["days"]) if r["speed"]["days"] else None for k in ("wait_ms", "save_ms")},
-                      "lua_mb_most": r["speed"]["lua_mb_most"], "pace": pace[r["id"]],
+                      "lua_mb_most": r["speed"]["lua_mb_most"], "pace": pace[r["id"]], "process": process[r["id"]],
                       "yard_ms": {"rows": len(y), "middle": round(_middle(y), 2), "least": y[0], "most": y[-1]} if (y := yard[r["id"]]) else None} for r in runs],
             "sections": [{"section": k, "ms_a_day": round(v[0] / days, 1) if days else None, "most": v[1]} for k, v in sorted(sec.items(), key=lambda x: -x[1][0])[:12]],
             "slow_calls": sorted(calls.values(), key=lambda c: -c["most"])[:8]}
@@ -1046,6 +1069,8 @@ def page(g: dict, long: bool = False) -> str:
                 + (f", saves {r['save_ms_a_day']}" if r["save_ms_a_day"] else "") + (f", Lua {r['lua_mb_most']:.0f} MB at most" if r["lua_mb_most"] else ""))
             if y := r["yard_ms"]:
                 say(f"    the overseer's yardstick (yard_ms, the PC's own pace): {y['middle']} ms in the middle, {y['least']} to {y['most']}, {y['rows']} rows")
+            if said := process_words(r["process"]):
+                say(f"    {said}")
             if said := pace_words(r["pace"]):
                 say(f"    {said}")
     if q["sections"]:

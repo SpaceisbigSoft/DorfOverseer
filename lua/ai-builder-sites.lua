@@ -648,6 +648,7 @@ function offset_sites(L, stair, z, reserved, try, dirs, grammar, rooms)
                                            join = join,
                                            -- the plan's doors, and the inner door's tile (fortified)
                                            doors = grammar and grammar.doors or nil, inner = inner})
+                group = walk_group(stair.x, stair.y, z)      -- (0.119: `try` may pause for frames: a dig meanwhile numbers the areas anew)
                 if site then
                     if not dirs or di == 1 then return site end
                     if not fallback then fallback, fallback_at = site, corridor end

@@ -290,7 +290,9 @@ class Meter:
                "tps": tps(gt, b.get("game_tick"), tick, b["tick"], wall),
                # (0.106 fps) DF's speed cap in force: rows at different caps are not to be compared
                "cap": _d(st.get("game_speed")).get("cap"),
-               "yard_ms": yardstick()}      # (0.116) the machine's own pace, whatever the fort
+               "yard_ms": yardstick(),      # (0.116) the machine's own pace, whatever the fort
+               # (0.119) and that of DF's own process: a fixed piece of Lua timed in the game once a day (lua_yard)
+               **({"lua_yard_ms": p["lua_yard_ms"]} if _num(p.get("lua_yard_ms")) else {})}
         self._reset(key, tick, call_ms, calls, gt)
         self.recent.setdefault(key, deque(maxlen=RECENT_ROWS)).append(row)
         if self.write and folder is not None:

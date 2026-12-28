@@ -390,6 +390,34 @@ function with_kept_scripts(fn, args)
     return ok, r
 end
 
+-- (0.119) How fast does DF's own process run? Four games of 28 Dec ran at half pace all night, one of them at twice that once it was
+-- closed and opened again, and yard_ms (brain/perf.py) times Python, another process. The ms of 100 fixed pieces of work, measured by how
+-- many pieces go into LUA_YARD_MS of the clock: that clock counts whole milliseconds on Windows, so it is begun at one of its beats and
+-- costs 3 ms at most, on a slow process too. Once a game day; nil: the clock gave no answer.
+LUA_YARD_MS, LUA_YARD_MOST = 2, 3000
+LUA_YARD = LUA_YARD or {}
+function lua_yard(clock)
+    clock = clock or os.clock
+    local x, n, now = 7, 0, nil
+    local function piece()
+        for i = 1, 500 do x = (x * 31 + i) % 65521 end
+        n = n + 1
+        now = clock()
+    end
+    local before = clock()
+    repeat piece() until now ~= before or n >= LUA_YARD_MOST
+    local t0 = now
+    n = 0
+    repeat piece() until (now - t0) * 1000 >= LUA_YARD_MS or n >= LUA_YARD_MOST
+    if now <= t0 or t0 <= before then return nil end
+    return math.floor((now - t0) * 1000 / n * 100 * 1000 + 0.5) / 1000
+end
+function yard_today(tick)
+    local day = math.type(tick) and tick // 1200
+    if day and LUA_YARD.day ~= day then LUA_YARD = {day = day, ms = lua_yard()} end
+    return LUA_YARD.ms
+end
+
 -- (0.105.40, 13e) The perf section: what this report cost the game. Built
 -- last, from numbers already measured (no walk of its own); never fails the
 -- report. sections: ms per section this report (0.1 ms, a cached one is

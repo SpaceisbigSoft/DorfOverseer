@@ -31,6 +31,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import scenario_pace
+
 DAY = 1200
 CONFIG = {
     "gauntlet_on": True,            # package 2.5: off, the command refuses
@@ -633,6 +635,8 @@ class Long:
             res["trouble"] = bad
             if outcome == "pass":
                 res["outcome"], res["reasons"] = "void", [bad[0].strip().splitlines()[-1]] + reasons
+        for t in scenario_pace.tell(res, self.out):
+            self.log(t)
         self.write(res)
         return res
 

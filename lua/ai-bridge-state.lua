@@ -201,6 +201,8 @@ build_state_body = function(include_units, tier, extra)
             local okg, pause = pcall(gc_pace, mb1 / 1024)
             state.perf.gc_pause = okg and pause or nil
         end
+        local oky, yard = pcall(yard_today, now)                            -- (0.119) how fast DF's own process runs
+        state.perf.lua_yard_ms = oky and yard or nil
         state.perf.cache_age, state.perf.cache_due = cache_age, cache_due   -- (0.105.48, K7c)
         -- (F3a) the deadline and what it deferred (the copies sent instead), and
         -- the report's ms when it first deferred one
