@@ -2,7 +2,7 @@
 leak forced while its gate stands open (the game's side: lua/ai-scenario-works.lua). Merged into scenario_defs.
 
     works_irrigation       a pond in the rock beside the fort: a muddied farm room, done, its gate seen shut
-    works_irrigation_leak  the same, a wall opened beside its gate as the gate first opens: shut, nobody in the water
+    works_irrigation_leak  the same, a wall opened where the water has come to, its gate open and its dose held off: shut, nobody in the water
     works_step             a pond three levels high: watered round a corner (works_step_on, off until this has passed)
     works_moat             a pool outside the gate: the moat filled, its gate tried, then its wall opened into a cellar
     works_moat_banks       (0.118) the same from a pool laid as a river's bed, the tile of it the survey names out of reach: another bank taken
@@ -13,7 +13,7 @@ leak forced while its gate stands open (the game's side: lua/ai-scenario-works.l
     works_power            the same, one level high, then its power: a wheel on the river or a windmill, power over need
     works_mist             the fort's own river: the mist work planned by the fort itself, running, nobody in deep water
     works_goods            thirty boulders of obsidian laid down, the fort's own goods to sell forbidden (else it orders none): crafts made of it; glass too where the map has sand
-    works_forge_leak       the same, the channel's wall opened as the gate opens after the breach
+    works_forge_leak       the same, the channel's wall opened with the gate open after the breach and magma at it
 
 The pool, the parts and the digging are the bench's (the digging has been seen in games); the plan, every step, the
 levers, the watcher and the building are the fort's own. `all` leaves them out: they need a grown fort with spare rock.
@@ -103,7 +103,7 @@ def judged(tr, rule, final):
         if after > rule["shut_ticks"]:
             return "fail", [f"the gate {'was shut only' if is_int(shut) else 'still stood open'} {after} ticks after the leak was wet ({rule['shut_ticks']} allowed)"]
         if lk.get("gate") == "closed" or is_int(shut) and stage not in ("held", "retired"):      # (0.117) shut for its dose, say: no answer to a leak
-            return "void", [f"the gate was shut for another reason than the leak ({said}): the watcher was not tried"]
+            return "void", [f"the gate was shut for another reason than the leak ({said}; the gate {lk.get('gate')} as the leak got wet, {wet - (lk.get('at') or wet)} ticks after the wall was opened): the watcher was not tried"]
         if not is_int(shut):
             return ("void", ["the leak came with the last look"]) if final else None
         if w.get("gate") in ("open", "opening"):

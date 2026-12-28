@@ -19,8 +19,9 @@
 --     quick: what is marked for the work is dug by DFHack (the digging has been seen in games, the water has not)
 --     parts: the floodgate, hatch and mechanisms laid down inside, of a stone that stands magma; an anvil and boulders for a magma shop
 --     high:  levels the pool stands (3: over the farm room's hall; with pressure_step the step round a corner is tried)
---     leak:  'filling': a tile of rock beside the gate, on the fort's side, opened as the gate first opens (the hall:
---            as it opens after the breach, not in its proof)
+--     leak:  'filling': a tile of rock on the fort's side of the gate, opened while the gate stands open and beside a tile the
+--            liquid has come to (the hall: after the breach, not in its proof). The farm room's dose is held off till the
+--            leak is wet, HOLD ticks at most (0.118e: the dose shut the gate first, and the watcher was not tried)
 --            'after': beside the work's water once it is done and its gate stands open
 -- facts()  {kind, id, stage, why, stages = {stage = tick}, gate, opened_at, shut_at, dose, leak = {at, wet_at,
 --          shut_at, tiles}, hurt, error, broken}. Ticks are the game's own.
@@ -28,6 +29,7 @@
 
 BEAT, LOOK = 50, 10            -- ticks between looks; once a leak is made
 FAILS = 20
+HOLD, LEAK_FROM = 600, 2     -- (0.118e) ticks the farm room's dose is held off for its leak; how deep it stands where the wall is opened
 MOAT_DAYS = 40                 -- the moat's scene lasts so long (brain/scenario_works.py)
 TRIES, SECONDS = 24, 4         -- places tried on paper at most, and how long
 LEVEL_TRIES = 72               -- (0.118) of the stack with its power: at each level
@@ -465,13 +467,15 @@ end
 ---------------------------------------------------------------------------
 
 -- a tile of whole rock beside the work's own water, on the fort's side of its gate, that touches nothing else open
-function leak_tile(W, p)
+-- (deep: only where the liquid stands so deep now)
+function leak_tile(W, p, deep)
     local mine, up = {}, {[key(p.plug.x, p.plug.y, p.gate.z)] = true}
     for _, c in ipairs(p.tiles) do mine[key(c.x, c.y, c.z)] = true end
     for _, c in ipairs(p.upstream or {}) do up[key(c.x, c.y, c.z)] = true end
     local best, near
     for _, c in ipairs(p.wet) do
-        if not up[key(c.x, c.y, c.z)] and not (c.x == p.gate.x and c.y == p.gate.y) then
+        local at = deep and W.T(c.x, c.y, c.z)
+        if not up[key(c.x, c.y, c.z)] and not (c.x == p.gate.x and c.y == p.gate.y) and (not deep or at and at.liquid and (at.depth or 0) >= deep) then
             for i = 1, 4 do
                 local x, y, ok = c.x + N8[i][1], c.y + N8[i][2], true
                 ok = not mine[key(x, y, c.z)] and whole(W.T(x, y, c.z))
@@ -486,6 +490,14 @@ function leak_tile(W, p)
     end
     return best
 end
+
+-- (0.118e) The farm room's gate shuts at its dose, eight sevenths, and that much was in before the one opened tile of its
+-- wall was wet (27 Dec): the dose is out of reach while the leak is awaited. The watcher itself is left as it is
+local function hold_dose(W, on)
+    if on and not HELD then HELD, W.DOSE = W.DOSE, math.huge
+    elseif not on and HELD then HELD, W.DOSE = nil, HELD end
+end
+HELD = HELD or nil
 
 local COAL = {}
 local function each_item(kind, f) for _, it in ipairs(df.global.world.items.other[kind]) do f(it) end end
@@ -653,11 +665,18 @@ local function look(run)
         if row.flowing then run.flowing = run.flowing or t end
     end
     local lk = run.leak
-    if not lk and run.want == 'filling' and wk.stage == 'filling' and (run.gate == 'opening' or run.gate == 'open')
-                and (p.style ~= 'hall' or wk.breached_at)
-            or not lk and run.want == 'after' and wk.stage == 'done' and run.gate == 'open' and wk.gate_proven then
-        local c = leak_tile(W, p)
-        if not c then run.no_leak = 'no whole rock beside its water' return end
+    local filling = run.want == 'filling' and not (lk and lk.wet_at) and not run.no_leak and (wk.stage == 'filling' or p.style == 'hall' and wk.stage == 'finishing')
+            and (p.style ~= 'hall' or wk.breached_at ~= nil)
+    if filling and run.kind == 'irrigation' and run.opened_at and t - run.opened_at > HOLD then
+        run.no_leak = lk and 'the opened wall was not wet in half a day' or 'no wall with water at it in half a day'
+        filling = false
+    end
+    run.awaits = filling
+    if run.kind == 'irrigation' then hold_dose(W, filling) end
+    if not lk and filling and run.gate == 'open' or not lk and run.want == 'after' and wk.stage == 'done' and run.gate == 'open' and wk.gate_proven then
+        if not leak_tile(W, p) then run.no_leak = 'no whole rock beside its water' return end
+        local c = leak_tile(W, p, filling and LEAK_FROM or nil)
+        if not c then return end                 -- (the liquid is on its way)
         if open_tile(c) then
             W.wake_flow(c.x, c.y, c.z)
             run.leak = {x = c.x, y = c.y, z = c.z, at = t, tiles = 0}
@@ -679,14 +698,14 @@ end
 
 local function follow(run)
     local function beat()
-        if S ~= run or dfhack.isMapLoaded() ~= true then return end
+        if S ~= run or dfhack.isMapLoaded() ~= true then hold_dose(works(), false) return end
         local ok, err = pcall(look, run)
         if ok then run.looked, run.fails = now(), 0
         else
             run.error, run.fails = tostring(err):sub(1, 200), (run.fails or 0) + 1
-            if run.fails >= FAILS then run.broken = true return end
+            if run.fails >= FAILS then run.broken = true; hold_dose(works(), false) return end
         end
-        dfhack.timeout((run.gate == 'opening' or run.leak and not run.leak.shut_at) and LOOK or BEAT, 'ticks', beat)
+        dfhack.timeout((run.gate == 'opening' or run.awaits and run.gate ~= 'closed' or run.leak and not run.leak.shut_at) and LOOK or BEAT, 'ticks', beat)
     end
     dfhack.timeout(LOOK, 'ticks', beat)
 end
