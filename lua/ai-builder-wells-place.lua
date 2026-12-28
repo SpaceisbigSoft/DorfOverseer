@@ -51,8 +51,11 @@ function revive_cavern_well(data, pri, dry_run)
                 if landing then
                     local s = quickfort_apply('dig', {{x = 0, y = 0, text = 'd' .. (pri or '')}}, p.z, landing.x, landing.y)
                     if stat(s, 'dig_designated') ~= 1 then
-                        return {ok = false, error = ('the game would not dig a floor beside the old well shaft at x%d y%d elevation %d')
-                            :format(landing.x, landing.y, ez(p.z))}
+                        -- (0.118y) nor does this one hide the next, or a new well
+                        p.revive_why = ('the game would not dig a floor beside the old well shaft at x%d y%d elevation %d')
+                            :format(landing.x, landing.y, ez(p.z))
+                        save_projects(data)
+                        goto next_well
                     end
                     p.gallery = type(p.gallery) == 'table' and p.gallery or {}
                     table.insert(p.gallery, {x = landing.x, y = landing.y})

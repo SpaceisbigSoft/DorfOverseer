@@ -1959,6 +1959,8 @@ def _():
         assert lids[1].gate_link_lost == 3, dict(lids[1])
         assert not B.well_shaft_step(False, False).ok and LUA.eval("LINK_CALLS") == 3   # same ones: waits
         assert lids[1].gate_link_again is None
+        LUA.execute("FREE_IDS = {11}")                      # (0.118y) one of the two at other work: no other pair, the count stays
+        assert not B.well_shaft_step(False, False).ok and LUA.eval("LINK_CALLS") == 3 and B.well_lids(False)[1].gate_link_lost == 3
         LUA.execute("FREE_IDS = {11, 14}")                  # another mechanism free: a fresh try
         assert B.well_lids(False)[1].gate_link_again is True            # (0.118w) the brain asks by this
         s = B.well_shaft_step(False, False)

@@ -509,12 +509,17 @@ function tunnel_stretch_ok(t)
 end
 
 function cistern_far_len(maxlen)
+    -- (0.118w) a puddle or salt water, which the plan refuses anyway, is no water near enough; (0.118y) nor open water under
+    -- CISTERN_MIN_SURFACE_WATER while small pools are not asked for (three new forts of seven had only an 85-tile pool)
+    local function enough(b, open)
+        local n, least = tonumber(b.tiles), open and not CISTERN_POOL and CISTERN_MIN_SURFACE_WATER or CISTERN_MIN_WATER
+        return n == nil or n >= least
+    end
     local okw, w = pcall(function() return reqscript('ai-water').last() end)
     if not okw or type(w) ~= 'table' or type(w.waters) ~= 'table' then return nil end
     for _, b in ipairs(type(w.bodies) == 'table' and w.bodies or {}) do
-        -- (0.118w) a puddle or salt water, which the plan refuses anyway, is no water near enough
         if b.kind ~= 'river' and b.kind ~= 'cavern' and type(b.nearest) == 'table'
-                and (tonumber(b.tiles) or CISTERN_MIN_WATER) >= CISTERN_MIN_WATER and (tonumber(b.salt_share) or 0) < 100
+                and enough(b, b.kind == 'surface') and (tonumber(b.salt_share) or 0) < 100
                 and (tonumber(b.nearest.d) or math.huge) <= maxlen + CISTERN_HALF + 2 then return nil end
     end
     local m = type(w.map) == 'table' and math.tointeger(tonumber(w.map.w)) or 192
@@ -523,7 +528,8 @@ function cistern_far_len(maxlen)
     if not cap or cap < 0 then cap = m end
     local best
     for _, b in ipairs(w.waters) do
-        if type(b) == 'table' and b.flow == 'stagnant' and (tonumber(b.salt_share) or 0) == 0 and type(b.nearest) == 'table' then
+        if type(b) == 'table' and b.flow == 'stagnant' and (tonumber(b.salt_share) or 0) == 0 and type(b.nearest) == 'table'
+                and enough(b, not b.underground) then
             local cost = tonumber(b.reach) or tonumber(b.d)
             if cost and cost > maxlen and cost <= cap and (not best or cost < best) then best = cost end
         end

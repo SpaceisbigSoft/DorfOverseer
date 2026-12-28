@@ -376,16 +376,14 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
                 local near = own_hit(p)                                 -- (K48-K4b)
                 if near then
                     r.stage, r.danger = 'waiting_danger', danger_name(near)
-                elseif lost >= SHAFT_LINK_FAILS_MAX and not shaft_link_again(sg, key) then
+                elseif lost >= SHAFT_LINK_FAILS_MAX and not (okf and type(cand) == 'table' and #cand >= 2 and shaft_link_again(sg, key)) then      -- (0.118y) one or none free: no others
                     r.error = ('the link job was lost %d times (DF cancels it; mechanisms %s): waits for others')
                         :format(lost, key ~= '' and key or 'none')
                     r.link_lost = lost
                 else
-                    if lost >= SHAFT_LINK_FAILS_MAX and not dry_run then
-                        sg.link_lost, changed = 0, true          -- other mechanisms: a fresh try
-                    end
                     local res = dry_run and {ok = true} or G.link_lever(g.lever.id, g.hatch.id, false)
                     if res.ok then
+                        if lost >= SHAFT_LINK_FAILS_MAX and not dry_run then sg.link_lost = 0 end      -- other mechanisms: a fresh try
                         r.stage = dry_run and 'link' or 'linking'
                         if not dry_run then
                             sg.link_asked, sg.link_mechs, changed = true, key, true

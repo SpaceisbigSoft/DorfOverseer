@@ -21,12 +21,38 @@ import test_waterworks as TW  # noqa: E402
 from test_item30_mechanisms import fort  # noqa: E402
 
 harness.RESULTS.clear()
+RH = TC.RH
 
 GONE = """local env, W = ...
   W.asked = 0
   env.is_linked = function() return false end
   env.link_pending = function() return false end
   env.link = function() W.asked = W.asked + 1 return {ok = false, rejected = true, error = 'no lever with id 7'} end"""
+
+
+@test("cistern: open water under 100 tiles, which the plan refuses, neither stops the far search nor is its goal; with small pools asked for it does")
+def _():        # (first: TC.fort loads the search of 0.116 over this one)
+    RH.river_fort()
+    lua, B = RH.BL, RH.B
+    lua.execute("""function FARW(near, tiles, underground)
+      FAKEW = {ok = true, map = {w = 288}, bodies = {near}, waters = {
+        {kind = 'pool', flow = 'stagnant', salt_share = 0, d = 60, reach = 60, tiles = tiles, underground = underground, nearest = {x = 1, y = 2, z = 3, d = 60}},
+        {kind = 'lake', flow = 'stagnant', salt_share = 0, d = 130, reach = 140, tiles = 900, nearest = {x = 1, y = 2, z = 3, d = 130}}}}
+      end""")
+
+    def far(kind, n, tiles=85, underground=None):
+        lua.globals().FARW(lua.table_from({"kind": kind, "tiles": n, "salt_share": 0, "nearest": lua.table_from({"x": 1, "y": 2, "z": 3, "d": 20})}),
+                           tiles, underground)
+        return B.cistern_far_len(30)
+    more = B.CISTERN_HALF + 4
+    assert far("surface", 85) == 140 + more and far("surface", 85, tiles=100) == 60 + more
+    assert far("surface", 85, underground=True) == 60 + more
+    assert far("surface", 100) is None and far("pool", 85) is None
+    B.CISTERN_POOL = True
+    try:
+        assert far("surface", 85) is None and far("surface", 10) == 60 + more
+    finally:
+        B.CISTERN_POOL = False
 
 
 @test("power and moat: a lever that is gone gives the work up after three tries, as before 0.118w")
@@ -93,6 +119,32 @@ def _():
     finally:
         TC.RH.B.CISTERN_GATE_HOLDS = False
     assert old_bad and new_ok, (old_bad, new_ok)
+
+
+@test("cavern well: an old shaft whose floor the game will not dig does not hide the next one")
+def _():
+    RH.river_fort()
+    lua, B = RH.BL, RH.B
+    lua.globals().REFUSE_B = B
+    r = lua.execute("""local W = ...
+      local B = REFUSE_B
+      local function shaft(id, x)
+        for z = 77, 80 do W.set(x, 60, z, {shape = 'EMPTY'}) end
+        return {id = id, kind = 'well', phase = 'cancelled', anchor = {x = x, y = 60}, z = 80, shaft = {79, 78, 77},
+                shaft_stairs = {{x = x + 1, y = 60, z = 80, key = 'j'}}}
+      end
+      local d = {list = {shaft(1, 40), shaft(2, 50)}}
+      W.set(49, 60, 80, {shape = 'FLOOR'})
+      local beside, land, qf, save = B.well_floor_beside, B.well_landing, B.quickfort_apply, B.save_projects
+      B.well_floor_beside = function(x) return x == 50 end
+      B.well_landing = function(x, y) return {x = x - 1, y = y} end
+      B.quickfort_apply = function() return {} end
+      B.save_projects = function() return true end
+      local ok, out = pcall(B.revive_cavern_well, d, 4, false)
+      B.well_floor_beside, B.well_landing, B.quickfort_apply, B.save_projects = beside, land, qf, save
+      return {ok = ok, out = out, why = d.list[1].revive_why, phase = d.list[1].phase, two = d.list[2].phase}""", RH.BW)
+    assert r.ok and r.out.ok and r.out.project_id == 2, (r.ok, r.out if not r.ok else dict(r.out))
+    assert "would not dig" in r.why and r.phase == "cancelled" and r.two == "dig"
 
 
 if __name__ == "__main__":
