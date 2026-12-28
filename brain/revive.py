@@ -170,10 +170,19 @@ def load_candidates() -> tuple[list[str], str | None]:
     if not d.get("df_path") or not d.get("save_dir"):
         return ([], d.get("world")) if d else (only_fort(), None)
     root = save_root(d["df_path"], d["save_dir"]) or Path(d["df_path"]) / "save"   # (0.99.13)
+    import backup
     from backup import save_mtime
     import save_check
     # (0.105.0 review) a backup restored earlier ("AI restore <date>") is a candidate too
-    cands = [root / d["save_dir"]] + sorted(root.glob("autosave*")) + sorted(root.glob(RESTORE_PREFIX + "*"))
+    restores = sorted(root.glob(RESTORE_PREFIX + "*"))
+    run = pin.run_id() if p else None
+    if restores and run:
+        # (0.118) ... but none made from another run's copy (same world, same site: another fort all the same)
+        runs: dict = {}
+        for c in backup.copies_of(p.get("world"), p.get("site"), d["save_dir"]):
+            runs.setdefault(f"{RESTORE_PREFIX} {c.name}", set()).add((backup.copy_fort(c) or {}).get("run"))
+        restores = [c for c in restores if c.name == d["save_dir"] or c.name not in runs or runs[c.name] & {run, None}]
+    cands = [root / d["save_dir"]] + sorted(root.glob("autosave*")) + restores
     cands = [c for i, c in enumerate(cands) if c.is_dir() and c not in cands[:i]]
     cands.sort(key=save_mtime, reverse=True)
     # (r14 k1) never a damaged save (brain/save_check.py: a world.sav torn when
@@ -1178,6 +1187,7 @@ class Reviver:
                                              "this copy's own): they are not loaded. Move that folder's saves "
                                              "aside so the newest autosave can load.")
                 except DFHackError as e:
+                    self.tries.refused()     # (0.118) a script that always fails was tried for ever, and nobody told
                     self.log(f"Revive: couldn't load '{folder}' ({str(e)[:160]}).")
         elif state == "world":
             self.down_since = self.title_since = None
