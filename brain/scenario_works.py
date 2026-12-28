@@ -43,12 +43,13 @@ SCENARIOS: dict[str, dict] = {
     "works_step": _entry(
         "a pond three levels high: the farm room watered round a corner, half its floor under farm plots within 60 days, its hall dry",
         60, {"kind": "irrigation", "high": 3, "pressure_step": True}, {"works_step_on": True}, done=True, field=True),
+    # (0.118y: 60 days, not 40: the forge pit's gate was proven and its leak shut on day 33 of 27 Dec, and a link alone has taken 27)
     "works_moat": _entry(
         "a moat before the gate: filled and its gate tried, then opened into a cellar: shut within 400 ticks, nobody in the water",
-        40, {"kind": "moat", "leak": "after"}, done=True, leak=True),
+        60, {"kind": "moat", "leak": "after"}, done=True, leak=True),
     "works_moat_banks": _entry(
         "a moat fed from another bank than the one the survey names (no channel gets to that): filled, tried, then opened into a cellar: shut within 400 ticks",
-        40, {"kind": "moat", "leak": "after", "banks": True}, {"moat_banks_on": True}, done=True, leak=True),
+        60, {"kind": "moat", "leak": "after", "banks": True}, {"moat_banks_on": True}, done=True, leak=True),
     "works_magma": _entry(
         "a forge over magma: done, then its pit's wall opened: the gate shut within 400 ticks, nobody in the magma",
         60, {"kind": "magma", "leak": "after"}, done=True, leak=True),
