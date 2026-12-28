@@ -9,7 +9,11 @@ The armies game, 28 Dec 2026 (862 killed, 35 lost):
   * `lone_green`: squad 192, civilians of mean skill 0 to 11, went out alone; 8 of the first 11 dead were its. A squad's
     power weighs its skill already; now a green one goes only beside a seasoned one, where the fort has one.
   * `trim_far_shooters`: two axe lords shot 95 tiles from the gate. A shooter that far from every gate is on no list of a
-    squad without crossbows. No limit for the rest (295 of 873 kills fell more than 60 tiles out, 34 of them shooters)."""
+    squad without crossbows. No limit for the rest (295 of 873 kills fell more than 60 tiles out, 34 of them shooters).
+
+`army_round_on` off: the first two are left out (`facing`, `met_by`, `still_to_come`), a strike is weighed by its group alone and
+the army by those seen, as on 28 Dec: for twin games, which alone can say what is better. The last two are plain faults
+mended and stay."""
 
 from __future__ import annotations
 
@@ -20,6 +24,7 @@ from digest import _d, _l
 from util import int_or_none as _int
 
 CONFIG = {
+    "army_round_on": True,         # near the target, the gate and the way, and those announced (off: the counter-run)
     "fight_near_tiles": 30,        # an enemy this near the group struck at, or the place they set out from, joins that fight
     "fight_way_tiles": 15,         # ...or this near the straight way to it
     "fight_green_skill": 12.0,     # a melee squad of less mean skill goes at an army only beside a seasoned one
@@ -80,7 +85,7 @@ def facing(s: dict, memory, cfg: dict, group: list, rows: list, squads: list) ->
     """The group and those of `rows` a squad sent at it meets too. A row without a place is not counted."""
     from planner_matchup import _pos
     at = [_pos(t) for t in group if _pos(t)]
-    if not at:
+    if not at or conf(cfg, "army_round_on") is False:
         return group
     ids = {t.get("id") for t in group}
     near, way = conf(cfg, "fight_near_tiles"), conf(cfg, "fight_way_tiles")
@@ -124,6 +129,8 @@ def note_arrived(s: dict, memory, now: int) -> None:
 def still_to_come(s: dict, memory, cfg: dict, rows: list | None = None) -> int:
     """How many of the army DF announced nobody has seen yet; 0 from nine in ten on, or once the days are over. `rows`: those an
     order is about; with nobody of an army among them (a cave beast, a wolf) none are to come."""
+    if conf(cfg, "army_round_on") is False:
+        return 0
     if rows is not None and not any(t.get("invader") and not str(t.get("layer") or "").startswith("Cavern") for t in rows):
         return 0
     from planner_core import TICKS_PER_DAY, abs_tick
