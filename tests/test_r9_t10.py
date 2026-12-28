@@ -68,7 +68,7 @@ def _():
 @test("ai-gates: watch-look is listed right after watch; the hub stays the gates' own otherwise")
 def _():
     gates = text("ai-gates")
-    assert re.search(r"^PARTS = \{'scan', 'watch', 'watch-look', 'fortify', 'works', 'wings', 'save', 'stuck'\}$",
+    assert re.search(r"^PARTS = \{'scan', 'watch', 'watch-look', 'links', 'fortify', 'works', 'wings', 'save', 'stuck'\}$",
                      gates, re.M)
     parts = split_parts("ai-gates.lua")
     assert parts[parts.index("ai-gates-watch") + 1] == "ai-gates-watch-look"

@@ -316,7 +316,8 @@ _ENV.U, _ENV.key, _ENV.unkey, _ENV.STAIR_UP, _ENV.STAIR_DOWN, _ENV.ref_ids = U, 
 ---------------------------------------------------------------------------
 -- (13e) The rest of the gates lives in parts beside this file
 -- (ai-gates-<part>.lua): scan (the map of the inside, find_entrances, scan),
--- watch (the watcher, check, arm, open_all, doors), fortify (the gate style's
+-- watch and watch-look (the watcher, check, arm, open_all, doors), links (a new
+-- lever link taken up, the hatch it shut opened), fortify (the gate style's
 -- plans), works (stockpiles moved, fortify, lever links, levers, clear_gate,
 -- traps, the gatehouse), wings (wing walls, summary, the vertical cut), save
 -- (the state kept with the save, stranded citizens) and stuck (a gate the
@@ -329,7 +330,7 @@ _ENV.U, _ENV.key, _ENV.unkey, _ENV.STAIR_UP, _ENV.STAIR_DOWN, _ENV.ref_ids = U, 
 -- once ai-gates.lua is touched too, or the game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'scan', 'watch', 'watch-look', 'fortify', 'works', 'wings', 'save', 'stuck'}
+PARTS = {'scan', 'watch', 'watch-look', 'links', 'fortify', 'works', 'wings', 'save', 'stuck'}
 -- each part marks the version it came with (the bridge's `version` lists one
 -- that differs from BRIDGE_VERSION); started afresh at each load, so a part
 -- that failed to load shows as unmarked
