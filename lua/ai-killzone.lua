@@ -301,6 +301,14 @@ function bypass(e, entrances)
                 .. 'the drawbridge stands on the floor, lowered, worked by a lever'}
 end
 
+-- (0.118y) With this tile cut, can the citizens still walk out to open ground, now? Another way in on the list may be shut, or
+-- lead through the very same stretch (fort B's gates 1 and 2 meet four tiles in). Not read: no.
+function way_round(br)
+    local ok, how = pcall(function() return reqscript('ai-defence-breach').GAME.way_out({br}) end)
+    return ok and how == 'open'
+end
+NO_ROUND = 'no other way out is open with this tile cut: no channel'
+
 -- The kinds of the n traps, outermost first: cage first (it holds what it
 -- catches); mixed: cages in the outer half, weapon traps behind.
 function trap_kinds(kind, n)
@@ -700,6 +708,7 @@ local function advance(G, e, rec, rk, recs, dry_run, starts)
             if t.designated then
                 return {ok = false, waiting = true, error = 'the channel under the drawbridge is not dug yet'}
             end
+            if not way_round(br) then return {ok = false, waiting = true, error = NO_ROUND} end
             if dry_run then out.dry_run, out.step = true, 'channel again'; return out end
             local ok, fail = dig('h', br.x, br.y, br.z)        -- the mark was lost: again
             if not ok then return {ok = false, error = 'the channel could not be marked again (' .. tostring(fail) .. ')'} end
@@ -802,8 +811,9 @@ function build_killzone(id, n, kind, drawbridge, dry_run, starts)
         local held = held_entrances(G)
         local bp = bypass(e, held)
         local okd, whyd = drop_ok(plan.bridge.x, plan.bridge.y, plan.bridge.z, M)
-        channel = bp.channel and okd
+        channel = bp.channel and okd and way_round(plan.bridge)
         if not okd then out.channel_why = whyd
+        elseif bp.channel and not channel then out.channel_why = NO_ROUND
         elseif not bp.channel then out.channel_why = bp.why end
         if bp.lever_needed and not channel then
             -- flat on the only way in: only with a lever that can work it

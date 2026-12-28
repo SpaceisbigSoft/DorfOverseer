@@ -217,6 +217,7 @@ def _cages(s, ctx, m, proposals, ways) -> None:
     """(5.6) A few cage traps inside each main gate that has its other traps already (24 Dec: eight cages free, not
     one cage trap in three of four forts). Only what lies in store: a trap a mechanism, a cage each."""
     from planner_gates import _near_spot
+    from planner_siege_lane import lane_unfinished
     from culture import profile_from
     cfg, memory = ctx.cfg, ctx.memory
     if not cfg["defence_sneaks_on"] or any(_d(p.action).get("type") == "place_traps" for p in proposals):
@@ -239,6 +240,8 @@ def _cages(s, ctx, m, proposals, ways) -> None:
     for e in gates:
         at = asked.get(_spot(e))
         if _is_int(at) and 0 <= ctx.now - at < wait:
+            continue
+        if lane_unfinished(s, cfg, e):      # (0.118y) its lane's traps come first and foyer_filter takes ours away: booked as asked for 56 days
             continue
         asked[_spot(e)] = ctx.now
         proposals.append(Proposal("defence_cages", {"type": "place_traps", "entrance_id": e["id"], "kind": "cage", "count": each},
