@@ -25,6 +25,8 @@ from planner import Memory, plan  # noqa: E402
 from planner_core import PLANNER_CONFIG as C, TICKS_PER_DAY, young_fort  # noqa: E402
 
 PLAYS = TY.play(1, list(TY.PR.presets()), 2)
+# (0.119) the five first years really played had the metal level on day 57 to 104: their pace is the model's with `metal_later_on` out
+AS_PLAYED = TY.play(1, list(TY.PR.presets()), 2, off=("metal_later_on",))
 ENDS = {k: d for k, d in TY.SEASONS.items() if k != "spring"}      # (in spring all six dig benches and beds, and shall)
 # (0.118y: winter 6 -> 5. With no second dining hall dug in the first year the War-hold's stores stand ten days before its end, as the
 # Monastery's do; what is each type's own is still its own, checked by name below)
@@ -67,7 +69,7 @@ def _():
 
 @test("the model's first year goes at the pace of the five that were played")
 def _():
-    for n, o in PLAYS.items():
+    for n, o in AS_PLAYED.items():
         got = TY.lives_by(o)
         assert all(lo <= got[k] <= hi for k, (lo, hi) in PLAYED.items()), (n, got)
         assert 4 <= got["least drink"] <= 7, (n, got)

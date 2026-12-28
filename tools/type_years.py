@@ -108,12 +108,12 @@ def look(states=LOOKS, cast=None, cycles: int = 5) -> dict:
     return {n: {"nature": nature(n), "seen": seen([(json.loads(t)["type"], t) for r in rows.values() for t in r[n]["asked"]])} for n in cast}
 
 
-def play(year: int, cast: list, jobs: int = 2, tree=HERE.parent) -> dict:
-    """{type: what the play wrote}, a process a type."""
+def play(year: int, cast: list, jobs: int = 2, tree=HERE.parent, off=()) -> dict:
+    """{type: what the play wrote}, a process a type. `off`: switches out (a first year's play only)."""
     from replay_states import read_state
     state, tool, days = YEARS[year]
     env = {k: v for k, v in os.environ.items() if not k.startswith("DFAI_") and k not in ("APPDATA", "PYTHONPATH")}
-    env.update(PYTHONHASHSEED="0", PYTHONUTF8="1", DFAI_STRATEGIST_SHADOW="0")
+    env.update(PYTHONHASHSEED="0", PYTHONUTF8="1", DFAI_STRATEGIST_SHADOW="0", DFAI_PLAY_OFF=",".join(off))
     got, going, presets = {}, [], PR.presets()
     with tempfile.TemporaryDirectory(prefix="dfai-types-") as tmp:
         def reap():

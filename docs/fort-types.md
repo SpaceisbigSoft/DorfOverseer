@@ -115,6 +115,30 @@ the wounded still go first.
 A test (`tests/test_116_types_first_year.py`) plays the six first years. It fails when two types come out too much alike, when something
 they live on comes later, or when the model leaves the pace of the five played years.
 
+## Rooms and goods before the metal level (0.119)
+
+Your decision of 27 Dec: in year one rooms and trade goods come before smelter and forge. Modelled, not played.
+
+- **It waits for the first of:** a bed and room for everyone, a craftsdwarf's shop and 30 goods, for three days; the first autumn caravan gone;
+  1 Timber. A siege, a great beast, soldiers without a weapon, no pick or no axe left end the wait at once.
+- **The War-hold doesn't wait:** its forge is asked for as before.
+- **The types stay apart:** on the model the two most alike differ in 3 things in summer (2 before), 4 in autumn (5) and 6 in winter (5).
+- **The Deep mine stays a mine, later:** its second mason's stands on day 195 (217 before), its first smelter and forge on day 241.
+- While beds are short and bedrooms under way, a storage level waits for them, too.
+
+| On the model, day | Forge and smelter, before / now | Hall | A bed for each | Hospital |
+|---|---|---|---|---|
+| War-hold | 91 / 91 | 173 / 173 | 249 / 249 | 213 / 213 |
+| Monastery | 83 / 271 | 155 / 107 | 221 / 123 | 195 / 175 |
+| Merchant city | 99 / 233 | 199 / 133 | 233 / 257 | 223 / 223 |
+| Hermit hold | 91 / 185 | 173 / 115 | 237 / 233 | 213 / 207 |
+| Deep mine | 91 / 241 | 173 / 115 | 247 / 229 | 213 / 199 |
+| Garden fort | 91 / 233 | 173 / 115 | 249 / 247 | 213 / 199 |
+
+- **The price:** soldiers outside the War-hold get metal armour a season later. The model counts no wealth and brings its migrants on fixed days, so it
+  can't show the thing hoped for: a richer fort in autumn and more migrants. Games must.
+- Switch: `metal_later_on`. A test: `tests/test_119_yearone_metal_later.py`.
+
 ## Why the Merchant city traded no more than the others (0.116)
 
 Read from its played year (run 084710). It bought for 1,176 and gave goods worth 1,781.
