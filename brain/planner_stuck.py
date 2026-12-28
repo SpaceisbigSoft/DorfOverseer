@@ -317,6 +317,7 @@ def _stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
     book = _d(getattr(memory, "stuck_seen", None)) if memory is not None else {}
     if memory is not None:
         memory.stuck_seen = book
+    last = _int(book.get("tick"))          # the last look, before this one
     items = book.setdefault("items", {})
     fams = book.setdefault("families", {})
     for f in list(fams):
@@ -358,7 +359,9 @@ def _stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
             # it moved: the steps begin again (a retire's backoff too)
             it = {"state": r["state"], "sig": sig, "moved": now, "step": 0}
         if paused and r["kind"] in ("project", "cistern", "waterwork"):
-            it["moved"] = now                       # (0.105.45, merge) the clock stands still
+            # (0.105.45, merge) the clock stands still; (0.118y) it began anew: one thief in 84 days, and no cistern or
+            # water work that stood still was ever looked at
+            it["moved"] = now if last is None else min(now, _int(it.get("moved"), now) + max(0, now - last))
         # (0.117) an order's days in line behind its twin are not its own: stone blocks, 80 days behind another such order,
         # were given up the day after that one had gone
         if order and cfg.get("order_twin_on", True):
@@ -379,7 +382,7 @@ def _stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
         fam = _family(r, order)
         n_ret = _retires(book, fam, now)
         limit = _days(cfg, r["kind"]) * (2 ** min(n_ret, 3))
-        if still < limit or age < limit:
+        if still < limit or age < limit or (paused and r["kind"] in ("project", "cistern", "waterwork")):
             continue
         why_not = _skip(r, proj, order, cfg, s.get("dead"))
         if not why_not and order and cfg.get("order_twin_on", True):

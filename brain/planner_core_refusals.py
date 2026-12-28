@@ -148,7 +148,7 @@ def cooldown_key(p: Proposal) -> str:
 OWN_PACE = {"setup_shelter", "moon_cell"}
 
 
-def _refused_wait(memory: Memory, p: Proposal, now: int, bridge: str | None = None) -> int | None:
+def _refused_wait(memory: Memory, p: Proposal, now: int, bridge: str | None = None, state: dict | None = None) -> int | None:
     """Days left before a refused action may be tried again, or None. A
     refusal booked under another bridge version is tried again at once: new
     code may do what the old couldn't (0.81: squads refused for want of a
@@ -164,6 +164,11 @@ def _refused_wait(memory: Memory, p: Proposal, now: int, bridge: str | None = No
         cap = r.get("care_cap") if isinstance(r.get("care_cap"), int) else CARE_POST_MAX_DAYS * TICKS_PER_DAY
         until = min(until, r["at"] + max(CARE_POST_MAX_DAYS * TICKS_PER_DAY, cap))
     if isinstance(until, int) and 0 <= now < until:
+        from planner_backoff import REFUSAL_CHANGED_DAYS, refusal_facts      # (0.118y) local: this part's names are pinned
+        if r.get("f") and isinstance(r.get("at"), int) and now - r["at"] >= REFUSAL_CHANGED_DAYS * TICKS_PER_DAY:
+            facts = refusal_facts(p, state, r.get("why"))
+            if any(k in facts and facts[k] != v for k, v in _d(r["f"]).items()):
+                return None                     # (0.118y) the fort is another than the one that was refused
         return max(1, -(-(until - now) // TICKS_PER_DAY))
     return None
 
@@ -268,7 +273,7 @@ def note_refusal(memory: Memory, p: Proposal, r: dict, now: int, bridge: str | N
         old = _d(memory.refusals.get(key))
         if int(old.get("n") or 0) >= 3:
             memory.refusals[key] = {k: v for k, v in dict(old, n=int(old["n"]) // 2, until=now).items()
-                                    if k not in ("why", "t")}
+                                    if k not in ("why", "t", "f")}
         else:
             memory.refusals.pop(key, None)
         return
@@ -346,6 +351,11 @@ def note_refusal(memory: Memory, p: Proposal, r: dict, now: int, bridge: str | N
         ticks = min(ticks, care_cap)
     memory.refusals[key] = {"n": n, "until": now + ticks, "at": now,
                             "why": str(r.get("error") or "")[:120]}
+    from planner_backoff import REFUSAL_CHANGED_DAYS, refusal_facts
+    if ticks > REFUSAL_CHANGED_DAYS * TICKS_PER_DAY and not r.get("nothing_to_do"):
+        facts = refusal_facts(p, state, r.get("error"))
+        if facts:
+            memory.refusals[key]["f"] = facts
     if care_cap is not None and care_cap > CARE_POST_MAX_DAYS * TICKS_PER_DAY:
         memory.refusals[key]["care_cap"] = care_cap
     if r.get("timed_out") or r.get("searching") is True:
@@ -383,6 +393,10 @@ LOOP_LIMITS["arrivals_leash"] = 400
 # (0.114) asked once a day by design, each order three times at most by its own count: at 80 a year fort B's needed jobs went
 # unhurried for weeks (game 4: 21 holds in 180 days, the first 20 days in)
 LOOP_LIMITS["orders_first"] = 400
+# (0.118y) ...and three more that ask daily by design, each thing with its own pace and its own giving up (a patch five days,
+# a haul that moves nothing left to the haulers): in 8 of the games of 27 Dec the 80 were used up within the year, and the
+# hospital's goods, the kitchens' meals, stale digging and the rotting dead then lay for 28 days at a time
+LOOP_LIMITS.update({"carry_first": 400, "dig_stale": 400, "bodies_clear": 400})
 LOOP_LIMIT_DEFAULT = 80
 LOOP_EXEMPT = {"entrances", "needs_trinkets", "trinket_orders", "excess_shops", "cistern", "call_trader", "open_trade",
                "trade_deal", "close_trade", "trade", "train", "water", "project"}
