@@ -139,7 +139,7 @@ function get_hazards()
             -- like a berserk dwarf only soldiers stop it
             local changed = false
             pcall(function()
-                changed = not dfhack.units.isDead(u) and u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race
+                changed = not dfhack.units.isDead(u) and dfhack.units.isActive(u) and u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race
                     and u.civ_id == df.global.plotinfo.civ_id
                     and (u.enemy.were_race == nil or u.enemy.were_race == -1 or u.race == u.enemy.were_race)
             end)
@@ -147,7 +147,7 @@ function get_hazards()
                 seen[u.id] = true
                 table.insert(out.berserk, {id = u.id, name = txt(dfhack.units.getReadableName(u)), changed = true})
             end
-            if u.mood == df.mood_type.Berserk and not seen[u.id] and not dfhack.units.isDead(u) then
+            if u.mood == df.mood_type.Berserk and not seen[u.id] and not dfhack.units.isDead(u) and dfhack.units.isActive(u) then      -- (0.118w) here, not gone off the map
                 local own = false
                 pcall(function() own = dfhack.units.isOwnGroup(u) end)
                 if not own then pcall(function() own = u.civ_id == df.global.plotinfo.civ_id end) end
