@@ -540,7 +540,7 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
                     packed[x["at"]] = _unpack(f["snaps"][x["at"]])
                 since = x.get("tick") or x["at"] * DAY
                 if since not in views:
-                    stale = {k for k, v in ages.items() if k in now and tick - v * DAY < since}
+                    stale = {k for k, v in ages.items() if k in now and tick - v * DAY < since + 1}       # (0.118s: read at the ask's own tick is before it)
                     stale |= {k for k in own if k not in state and own_at <= since}
                     seen = {**{k: v for k, v in now.items() if k not in stale}, "_since": _since(f, since, tick)}
                     views[since] = (_Witness(seen, stale) if stale else seen, bool(stale))

@@ -26,6 +26,9 @@ def world():
     lua, env, w = A.world()
     p = ROOT / "lua" / "ai-field-clothes.lua"
     env.dfhack["items"]["isSquadEquipment"] = lua.eval("function(it) return it.squad == true end")
+    env.dfhack["items"]["getHolderBuilding"] = lua.eval("function(it) return it.building end")
+    env.dfhack["buildings"]["findAtTile"] = lua.eval("function(p) return p.x == 80 and {getType = function() return 9 end} or nil end")
+    env.df.building_type["TradeDepot"], env["xyz2pos"] = 9, lua.eval("function(x, y, z) return {x = x, y = y, z = z} end")
     if p.exists():
         mod = lua.execute("local src, env = ... local e = setmetatable({}, {__index = env}) assert(load(src, 'field', 't', e))() return e",
                           p.read_text(encoding="utf-8"), env)

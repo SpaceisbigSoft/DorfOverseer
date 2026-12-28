@@ -367,13 +367,14 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
             continue
         names = ", ".join(sorted({str(t.get("name") or "an enemy") for t in rows}))[:80]
         r0 = _ratio(rows, on + sent, memory)
-        if r0 >= bar and len(_fit(rows, sent)) == len(sent):
+        within = bool(key) and key <= inside         # (0.118s) one flier in the corridors kept every melee squad home; many did not
+        if r0 >= bar and len(_fit(rows, sent, within)) == len(sent):
             notes.append(f"{names}: {', '.join(str(q.get('name') or q['id']) for q in sent)} goes ({r0:.1f}x; "
                          f"{bar_why})")
             continue
         free = _free(s, squads, busy, cfg, memory)
         regroup = regrouping(s, memory, cfg)
-        party, r_all = _party(rows, on, [q for q in sent if str(q["id"]) not in regroup] + free, bar, memory)
+        party, r_all = _party(rows, on, [q for q in sent if str(q["id"]) not in regroup] + free, bar, memory, inside=within)
         alone = ", ".join(str(q.get("name") or q["id"]) for q in sent)
         how = None
         if r_all < bar and not (set(key) & inside):
@@ -979,7 +980,8 @@ def named_artifact(s: dict, memory) -> dict | None:
     """The artifact row the last thief named (its position known), or None."""
     nm = _d(holdfast(memory).get("named"))
     want = _norm(nm.get("name"))
-    if not want:
+    # (0.118s) a thief's word of long ago says nothing of this one: every later unseen intruder took a squad to that room
+    if not want or not isinstance(nm.get("tick"), int) or not 0 <= abs_tick(s) - nm["tick"] <= 14 * TICKS_PER_DAY:
         return None
     for a in _l(_d(s.get("artifacts")).get("artifacts")):
         if not isinstance(a, dict) or any(_int(a.get(k)) is None for k in ("x", "y", "z")):
@@ -1129,17 +1131,22 @@ def note_siege(s: dict, memory) -> None:
     sg = _d(h.get("siege"))
     if rows:
         if not isinstance(sg.get("since"), int) or not isinstance(sg.get("last"), int) \
-                or now - sg["last"] > TICKS_PER_DAY // 2 or now < sg["since"]:
+                or now < sg["since"] or now - sg["last"] > (TICKS_PER_DAY // 2 if sg.get("gone") else 2 * TICKS_PER_DAY):
             try:
                 from planner_society import unhappy_share
                 share = round(unhappy_share(s), 3)
             except Exception:  # noqa: BLE001
                 share = None
             sg = {"since": now, "unhappy": share}
+        # (0.118s) a break is a look that saw nobody, not a time nobody looked: 77 invaders, 27 Dec, 24 of the 48 looks came
+        # more than half a day after the one before, and each began the siege anew (no "siege has lasted" ever came due)
+        sg.pop("gone", None)
         sg["last"] = now
         h["siege"] = sg
     elif sg and (not isinstance(sg.get("last"), int) or now - sg["last"] > TICKS_PER_DAY // 2 or now < sg["last"]):
         h.pop("siege", None)
+    elif sg:
+        sg["gone"] = True
     ds = _d(h.get("dist"))
     cur = {str(t["id"]): int(t["distance_to_nearest_dwarf"]) for t in _threats(s).values()
            if _num(t.get("distance_to_nearest_dwarf")) is not None}

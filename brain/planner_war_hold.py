@@ -324,11 +324,14 @@ def unfought(s: dict, memory, cfg: dict, ids: list) -> dict:
                                          f"); after {days} days the alarm comes down: the gates keep shutting on "
                                          "them, work resumes away from them (a new enemy sounds it again)"))
             return out
-        if age >= hard and not out_on:
+        # (0.118s) an order that stands is no fight: a squad behind a shut gate kept the alarm up without end
+        stands = bool(out_on) and now - rec["fought"] >= max(hard - limit, TICKS_PER_DAY)
+        if age >= hard and (not out_on or stands):
             if great:
-                return _keep(out, s, memory, cfg, great, names, days, "the all-out attack has ended")
+                return _keep(out, s, memory, cfg, great, names, days, "the all-out attack has ended" if not stands else
+                             "the all-out attack got nowhere")
             out.update(mode="lift", why=(f"{UNFOUGHT_WHY} {names} for {days} days since the all-out attack "
-                                         "ended: the alarm comes down (the gates keep shutting on them, work "
+                                         f"{'began, and the squads never got at them' if stands else 'ended'}: the alarm comes down (the gates keep shutting on them, work "
                                          "resumes away from them)"))
             return out
         out.update(mode="fight", why=f"the all-out attack on {names} goes on")
@@ -385,7 +388,7 @@ def book_unfought(s: dict, memory, uf: dict) -> None:
     elif uf["mode"] == "lift":
         rec["lifted"] = now
         rec["lifted_ids"] = sorted({i for i in list(_l(rec.get("lifted_ids"))) + list(uf.get("ids") or [])
-                                    if _int(i)})[-50:]
+                                    if _int(i)})      # (0.118s) all of them: with 50 kept of 91, the rest raised it again at once
     _set_rec(memory, rec)
 
 
