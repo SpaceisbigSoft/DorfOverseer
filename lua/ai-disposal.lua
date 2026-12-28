@@ -926,6 +926,7 @@ end
 
 function empty_dump(opts, dry_run)
     opts = opts or {}
+    if opts.field == true then return reqscript('ai-field-clothes').clear(clamp_max(opts.max, 100), dry_run) end   -- (0.118q)
     local ctx = context(opts)
     if ctx.siege.on then return siege_refusal(ctx, 'emptying of the dump') end
     if #ctx.dumps == 0 then

@@ -39,7 +39,7 @@ local function disposal_opts(a, allowed, name)
         o.max = int_in(a.max, 1, DISPOSAL_MAX)
         if not o.max then return nil, ('%s: max is 1-%d'):format(name, DISPOSAL_MAX) end
     end
-    for _, k in ipairs({'player_items', 'keep_masterwork', 'keep_enemy_gear', 'bodies', 'junk', 'near'}) do   -- (0.105.51) bodies, junk: mark_dump's; (item8) near: mark_dump's and empty_dump's
+    for _, k in ipairs({'player_items', 'keep_masterwork', 'keep_enemy_gear', 'field', 'bodies', 'junk', 'near'}) do   -- (0.105.51) bodies, junk: mark_dump's; (item8) near: mark_dump's and empty_dump's
         if a[k] ~= nil and type(a[k]) ~= 'boolean' then return nil, ('%s: %s is true or false'):format(name, k) end
         o[k] = a[k]
     end
