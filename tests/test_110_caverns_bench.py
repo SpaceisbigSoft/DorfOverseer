@@ -31,14 +31,14 @@ def quiet(name):
     return mod
 
 
-@test("both scenarios can pass, fail and be void; the Drop's switch is on for its own copy only, bait and ambush stay off")
+@test("both scenarios can pass, fail and be void; the Drop's switch is on for its own copy only, the ambush stays off (the bait room is on since 28 Dec)")
 def _():
     for name in ("cavern_open", "beast_drop"):
         for how in ("pass", "fail", "void"):
             r = SF.play(name, how, log=lambda *_a: None)
             assert r["outcome"] == how, (name, how, r["reasons"])
     assert SD.SCENARIOS["beast_drop"]["config"]["drop_on"] is True
-    assert not any(PLANNER_CONFIG[k] for k in ("drop_on", "bait_on", "ambush_on"))
+    assert not any(PLANNER_CONFIG[k] for k in ("drop_on", "ambush_on"))
 
 
 def judged(name, facts, row=lambda d: {}, dead=None):

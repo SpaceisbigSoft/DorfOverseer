@@ -359,6 +359,28 @@ function find_place(breath)
     return nil, table.concat(whys, '; '), true
 end
 
+-- A place found in the frames waits up to a day for the next call: is it all rock still, its gallery's end a floor?
+local function still_rock(p)
+    if not p then return true end
+    if not room_ok(p.x, p.y, p.zb or p.zr) or not column_ok(p.x, p.y, p.zr + 1, p.zw) then return false end
+    if p.seal and not S().shape_ok(_ENV, p.x, p.y, p.gate.x, p.gate.y, p.zr) then return false end
+    for _, c in ipairs(p.tunnel) do if not rock(T(c.x, c.y, p.zr)) then return false end end
+    for _, c in ipairs(p.gallery) do if not rock(T(c.x, c.y, p.zw)) then return false end end
+    local t = T(p.from.x, p.from.y, p.zw)
+    return t ~= nil and t.shape == 'FLOOR' and not t.building
+end
+
+-- Is a place being looked for? (one nobody asks about any more: no)
+function searching()
+    if SEARCH then return true end
+    local ok, yes = pcall(function()
+        local Z = reqscript('ai-slices')
+        local h = Z.HUNTS.lake_cistern
+        return h ~= nil and now() >= h.at and now() - h.at <= Z.HUNT_DAYS * 1200
+    end)
+    return ok and yes or nil
+end
+
 -- The search spread over the calls: 'looking' | 'done', plan, why, whole
 -- (0.119) and over the frames between two calls, as the other site searches are (ai-slices). The two games of 28 Dec: a call a
 -- game day, 0.12 s each: 20 and 47 days before a place was named
@@ -369,7 +391,7 @@ local function search()
         for c in pairs(ONLY or {}) do table.insert(only, c) end
         table.sort(only)
         local ok, st, plan, why, whole = pcall(Z.hunt, 'lake_cistern', {key = tostring(SEAL) .. '|' .. (ONLY and table.concat(only, ',') or 'all'),
-                                                                        now = now(), fn = find_place})
+                                                                        now = now(), fn = find_place, check = still_rock})
         if not ok then return 'done', nil, 'the search failed: ' .. tostring(st):sub(1, 160), false end
         if st == 'looking' or st == 'done' then return st, plan, why, whole end
         return 'done', nil, 'the search was given up: ' .. tostring(st), false

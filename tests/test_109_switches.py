@@ -36,13 +36,13 @@ import ruler_works  # noqa: E402
 from planner_core import PLANNER_CONFIG as CFG, Memory  # noqa: E402
 
 features.load()
-OFF_AS_SHIPPED = {"ruler_mode": "off", "mist_on": False, "magma_forge_on": False, "grandplan_on": False, "bait_on": False, "ambush_on": False}
+OFF_AS_SHIPPED = {"ruler_mode": "off", "mist_on": False, "magma_forge_on": False, "grandplan_on": False, "ambush_on": False}      # (bait_on: on since 28 Dec 2026)
 # switch: (default, the file that reads it, what it is off at)
 SWITCHES = {
     "ruler_mode": ("off", "ruler_loop.py"), "ruler_on": (True, "ruler_loop.py"), "ruler_works_on": (True, "ruler_works.py"),
     "ruler_dig_keep_on": (True, "ruler_place.py"), "ruler_place_on": (True, "ruler_place.py"), "ruler_slot_on": (True, "ruler_place.py"), "charter_on": (True, "ruler_charter.py"),
     "mist_on": (False, "planner_mist.py"), "magma_forge_on": (False, "planner_magma_forge.py"),
-    "grandplan_on": (False, "features/__init__.py"), "bait_on": (False, "features/__init__.py"),
+    "grandplan_on": (False, "features/__init__.py"), "bait_on": (True, "features/__init__.py"),
     "ambush_on": (False, "features/__init__.py"), "renewal_on": (True, "planner_renewal.py"),
     "depot_on": (True, "features/__init__.py"), "stairsite_on": (True, "features/__init__.py"),
     "stairsite_nature": (True, "nature.py"), "stairsite_rough": (True, "stairsite.py"),
@@ -98,7 +98,7 @@ def _():
 
 @test("off: none of its steps, no memory of its own, no thread; the game's survey told once")
 def _():
-    off = {**CFG, **OFF_AS_SHIPPED, "renewal_on": False, "depot_on": False, "stairsite_on": False, "charter_on": False, "saga_squad_names_on": False}
+    off = {**CFG, **OFF_AS_SHIPPED, "bait_on": False, "renewal_on": False, "depot_on": False, "stairsite_on": False, "charter_on": False, "saga_squad_names_on": False}
     before = threading.active_count()
     props, notes, m = cycle(raw(), off)
     assert asked(props) == [{"type": "renewal_switch", "on": False}], asked(props)

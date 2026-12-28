@@ -310,7 +310,7 @@ def _():
     assert got[0] == "void" and "before it came" in got[1][0], got
 
 
-@test("the scenes: beast_prey can pass, fail and be void; each says within 15 days of the staging; the switches stay off as shipped")
+@test("the scenes: beast_prey can pass, fail and be void; each says within 15 days of the staging; the Drop's and the ambush's switches stay off as shipped")
 def _():
     for how in ("pass", "fail", "void"):
         r = SF.play("beast_prey", how, log=lambda *_a: None)
@@ -320,7 +320,7 @@ def _():
     assert SD.SCENARIOS["beast_drop"]["stage"][1] == {"near": "drop"} and SBE.SCENARIOS["beast_prey"]["stage"][1]["avoids"] is True
     from planner_core import PLANNER_CONFIG
     import planner  # noqa: F401
-    assert not any(PLANNER_CONFIG[k] for k in ("bait_on", "ambush_on", "drop_on"))
+    assert not any(PLANNER_CONFIG[k] for k in ("ambush_on", "drop_on")) and PLANNER_CONFIG["bait_on"] is True      # (on since 28 Dec: beast_bait passed)
     assert "'ai-scenario-prey'" in src("ai-bridge")
     json.dumps(SD.SCENARIOS["beast_prey"])
 

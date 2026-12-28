@@ -1,6 +1,6 @@
 # Great beasts: which trap answers which
 
-Two forms are built outside the gates, both off by default: the **bait room** (`bait_on`, 0.109; since 0.118 a chained animal behind cage traps) and the **ambush** (`ambush_on`, 0.109). A third, the **Drop** (`drop_on`, 0.106), stands in the cavern way. Played on 26 Dec 2026 (0.117): no beast went into the bait room or the Drop, twice each. See the next section.
+Two forms are built outside the gates, the **bait room** (`bait_on`, on since 28 Dec 2026, when `beast_bait` passed; 0.109; since 0.118 a chained animal behind cage traps) and the **ambush** (`ambush_on`, off; 0.109). A third, the **Drop** (`drop_on`, 0.106), stands in the cavern way. Played on 26 Dec 2026 (0.117): no beast went into the bait room or the Drop, twice each. See the next section.
 
 Marks: [wiki] the Dwarf Fortress wiki, read on 23 Dec 2026; several of its pages were carried over from older versions. [raws] read from the creature by the script. [untested] never seen by us in 53.17.
 
