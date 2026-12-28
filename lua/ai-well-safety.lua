@@ -286,8 +286,8 @@ local function on_stairs_below_lid(g, c)
 end
 
 -- in the cavern under the well
-function under(g, c)
-    if c.z >= g.hz or c.z < g.hz - UNDER_LEVELS or cheb(g, c.x, c.y) > UNDER_R then return false end
+function under(g, c, across, levels)
+    if c.z >= g.hz or c.z < g.hz - (levels or UNDER_LEVELS) or cheb(g, c.x, c.y) > (across or UNDER_R) then return false end
     if in_column(g, c) then return false end
     local t = builder().tile_info(c.x, c.y, c.z)
     return t ~= nil and t.feature and true or false
@@ -314,7 +314,7 @@ function below_rows(p, cits, opts)
     for _, c in ipairs(cits or citizens()) do
         local hit = in_column(g, c, opts.upto)
             or (opts.stairs and on_stairs_below_lid(g, c))
-            or (opts.under and under(g, c))
+            or (opts.under and under(g, c, opts.across, opts.levels))
             or (opts.hatch and c.x == g.x and c.y == g.y and c.z == g.hz)
         if hit then table.insert(out, c) end
     end
@@ -519,7 +519,8 @@ local function rescue_below(p, cits)
     for _, c in ipairs(cits) do
         if cells[c.x .. ',' .. c.y .. ',' .. c.z] then return c.name or ('unit ' .. tostring(c.id)) end
     end
-    return first_name(below_rows(p, cits, {under = true}))
+    -- (0.118y) as far as a rescue is made for: it was locked before the one it was dug for came
+    return first_name(below_rows(p, cits, {under = true, across = RESCUE_NEAR, levels = RESCUE_MAX_LEVELS}))
 end
 
 -- (0.106 caverns) the walls round the rescue stair's foot (lua/ai-cavern-feet.lua)
