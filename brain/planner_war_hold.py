@@ -687,7 +687,11 @@ def recall_hold(s: dict, memory, cfg: dict, q: dict, rows: list, ratio: float | 
     if losses_turned([q], kill_start(memory), cfg):
         return ""
     on = [x for x in _squads(s) if _on_them(x) and _kill(x) & _kill(q)] or [q]
-    if ratio is None and not any(t.get("great_danger") for t in rows):
+    from planner_core import PLANNER_CONFIG
+    few = int(_d(cfg).get("lone_intruder_max", PLANNER_CONFIG.get("lone_intruder_max", 2)))
+    # (0.118z) nor is the army a great danger leads its own affair (planner_holdfast._beats_led)
+    if ratio is None and (not any(t.get("great_danger") for t in rows)
+                          or sum(1 for t in rows if t.get("invader") and not t.get("great_danger")) > few):
         # (0.118y) an army judged too strong to go out at (planner_holdfast._army_go: half a day before they go again, so
         # no turns): who loses to those round them comes back now, not after a dead one, or a day behind a shut gate
         from planner_holdfast import _ratio as odds, army_facing, retreating_ids

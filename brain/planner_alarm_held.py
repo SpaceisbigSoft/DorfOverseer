@@ -172,6 +172,7 @@ def held_over(s: dict, memory, cfg: dict) -> str:
     """Why the AI's alarm comes down with enemies about, all held off ("" if it stays)."""
     from planner_alarm import _siege_size
     from planner_military import hazard_alert
+    from planner_siege_hold import fort_dry
     from planner_threats import alarm_held, unseen_intrusion
     g, now = _gov(memory), abs_tick(s)
     on = _d(g.get("on"))
@@ -185,7 +186,7 @@ def held_over(s: dict, memory, cfg: dict) -> str:
         return ""
     # (0.118y) as planner_alarm.siege_party and _near_quiet: shut in with nothing to drink or eat is no safety
     sup = _d(getattr(memory, "shelter_supply", None))
-    empty = _d(s.get("stocks")).get("drink") == 0 or any(sup.get(k) for k in ("no_water", "dry", "no_food"))
+    empty = _d(s.get("stocks")).get("drink") == 0 or any(sup.get(k) for k in ("no_water", "dry", "no_food")) or bool(fort_dry(s, cfg))
     if not empty and _siege_size(dict(s, others_on_map={"threats": [dict(t, can_reach_dwarves=True) for t in rows]}), cfg,
                    [t.get("id") for t in rows]) and now - on["tick"] < _c(cfg, "reach_alarm_siege_days") * TICKS_PER_DAY:
         return ""
@@ -349,7 +350,9 @@ def sortie_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> set
     from planner_muster import held_view
     from planner_war_hold import _ratio
     gone = [held_view(q) for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") in out and can_fight(q, cfg)]
-    if not out or (len(gone) < len(party) and _ratio(s, memory, rows, gone) < _c(cfg, "all_out_min_ratio" if short else "alarm_sortie_keep_ratio")):
+    # (0.118z) by who is missing, not by how many: one weak squad out kept the one strong enough at home; short, all go
+    if any(q["id"] not in out for q in party) and (
+            not out or short or _ratio(s, memory, rows, gone) < _c(cfg, "alarm_sortie_keep_ratio")):
         for q in (q for q in party if q["id"] not in out):
             proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids[:50]},
                                       f"{len(ids)} enemies held off outside ({names}): send {q.get('name') or 'the squad'} "
