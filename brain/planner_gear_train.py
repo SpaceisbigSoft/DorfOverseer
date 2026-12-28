@@ -159,6 +159,7 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
     rotating = set()
     from planner_peace_drill import peaceful, turns
     drill = bool(rest and is_ready(rest) and mil <= -50 and peaceful(s, cfg))       # (0.118) the turns below are its rotation
+    drill = drill and sum(q["id"] in mine and q["id"] in trained and not resting(q) for q in manned) <= 1   # (more on training still: the old one rests half)
     if rest and not drill and not many_idle and mil < cfg["train_rotate_below_militarism"]:
         # the monthly turns read "off duty" and squads_rested: a squad the AI rests
         # on Ready is shown to them so (the memory's own list is put back)
