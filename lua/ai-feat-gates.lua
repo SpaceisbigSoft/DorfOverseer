@@ -594,7 +594,8 @@ function wait_for(e, r, cavern_ok)
     local k = wait_key(e)
     local w = ST.wait[k] or {id = e.id, spot = k, since = t, tries = 0}
     ST.wait[k] = w
-    if not ST.in_waiter then w['until'] = t + WAIT_TIME end
+    -- (0.118: one the waiter makes itself, the entrance's first tile moved by a scan, had no end: `t > nil` stopped every gate's look)
+    if not ST.in_waiter or not w['until'] then w['until'] = t + WAIT_TIME end
     w.cavern_ok = cavern_ok == true
     w.why = tostring(r.error or ''):sub(1, 120)
     if r.unknown then w.unread_since = w.unread_since or t else w.unread_since = nil end

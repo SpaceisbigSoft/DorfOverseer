@@ -560,7 +560,7 @@ function open_way(id, o)
         if st and st.shut then
             local lid, own = piece_lever(G, e, g, levers)
             local mine = ai_owned(G, g, b, own)
-            local where = ('%s %d'):format(g.kind, g.id)
+            local where, before = ('%s %d'):format(g.kind, g.id), out.opened
             local okseal, sealed = pcall(G.seal_has, held, g)
             if okseal and sealed then
                 out.kept = out.kept + 1
@@ -624,7 +624,8 @@ function open_way(id, o)
                         else out.opened = out.opened + 1; table.insert(out.did, 'unlocked ' .. where) end
                     end
                 end
-                if not o.dry_run and type(GT.mine) == 'table' then GT.mine[g.id] = nil end
+                -- (0.118) only one that opens: a bridge left up for whoever stands by it read as the player's from then on
+                if not o.dry_run and out.opened > before and type(GT.mine) == 'table' then GT.mine[g.id] = nil end
             elseif mine and st.locked and g.kind ~= 'bridge' then
                 -- (0.105.48, K2) a lock the AI put on (a plain door at rest reads
                 -- closed too: no `not closed` test); on the player's lever, its

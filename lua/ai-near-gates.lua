@@ -186,10 +186,15 @@ function status(txt)
                     -- (0.106.3) `skip`: why taking them in again would change nothing
                     local v, why = verdict(u, d, bid)
                     out.far_total = out.far_total + 1
-                    if #out.far < FAR_MAX then
-                        table.insert(out.far, {id = u.id, name = name_of(u, txt), d = dist,
-                                               member = d.members[tostring(u.id)] and true or nil,
-                                               skip = v == 'skip' and why or nil})
+                    -- (0.118) one to be taken in always shows: twelve soldiers out there hid the newcomers from the brain
+                    local at = #out.far < FAR_MAX and #out.far + 1 or nil
+                    if not at and v == 'add' then
+                        for i, r in ipairs(out.far) do if r.member or r.skip then at = i break end end
+                    end
+                    if at then
+                        out.far[at] = {id = u.id, name = name_of(u, txt), d = dist,
+                                       member = d.members[tostring(u.id)] and true or nil,
+                                       skip = v == 'skip' and why or nil}
                     end
                 end
             end
