@@ -166,7 +166,8 @@ def note_siege_watch(s: dict, memory, cfg: dict | None = None) -> None:
                 wn = _int(e.get("closed_near"))
                 g["closed_near"] = wn if wn is not None else near
                 g["closed_near_by"] = "watcher" if wn is not None else "brain"
-        elif g.get("closed"):
+            g["now"] = True
+        elif g.pop("now", None):            # (0.118y) each time, not each look at which it stood open ("opened": 30)
             g["opened"] = int(g.get("opened") or 0) + 1
     for k in _l(_d(s.get("killzones")).get("entrances")):
         if isinstance(k, dict) and _int(k.get("id")) is not None and k.get("state"):
@@ -203,13 +204,21 @@ def _watched(s: dict, h: dict, w: dict | None, now: int) -> None:
                            "times": int((b or {}).get("times") or 0) + 1, **({"clear": over} if over is not None else {})}
         where = f" at x{r.get('x')} y{r.get('y')} z{r.get('z')}" if _int(r.get("x")) is not None else ""
         _queue(h, {"what": "siege_breach", "tick": at, "told_tick": now, "by": "watch", "ids": _l(r.get("ids"))[:20],
-                   "gates_shut": r.get("shut") is True, "deep": r.get("deep"), "over": over, "squads_sent": sent,
+                   "gates_shut": r.get("shut") is True, "ways": _l(r.get("ways")), "deep": r.get("deep"), "over": over, "squads_sent": sent,
                    "text": f"BREACH: {n} invader(s) inside the fort, first {r.get('name') or r.get('id')}{where}, seen by the game's own "
                            f"watch {now - at} ticks ago; "
                            + ("every gate was shut: they dug, broke or built a way in" if r.get("shut") is True
-                              else "a gate or another way in stood open")
+                              else _stood_open(r))
                            + (f"; {len(sent)} free squad(s) sent at once" if sent else "")
                            + (f"; none inside {over - at} ticks later" if over is not None else "; still inside")})
+
+
+def _stood_open(r: dict) -> str:
+    """(0.118y) By which way in, as the game's watch read the gates themselves."""
+    ways = [w for w in _l(r.get("ways")) if isinstance(w, dict)]
+    said = [f"x{w.get('x')} y{w.get('y')} z{w.get('z')} " + ("has no gate any more (broken)" if w.get("why") == "gone" else "stood open")
+            for w in sorted(ways, key=lambda w: w.get("why") != "gone")[:3]]
+    return "the way in at " + ", ".join(said) if said else "a gate or another way in stood open"
 
 
 def _breach(s: dict, h: dict, w: dict, inv: list, now: int) -> None:
@@ -229,7 +238,7 @@ def _breach(s: dict, h: dict, w: dict, inv: list, now: int) -> None:
         b["most"] = max(int(b.get("most") or 0), len(within))
         return
     ways = [e for e in _l(_d(s.get("entrances")).get("entrances")) if isinstance(e, dict) and e.get("kind") != "cavern"]
-    shut = bool(ways) and all(e.get("closed") is True for e in ways)
+    shut = bool(ways) and all(e.get("closed") is True and (_l(e.get("equipment")) or _l(e.get("outer"))) for e in ways)
     ids = {t["id"] for t in within}
     after = sum(1 for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and ids & set(_l(q.get("kill_ids"))))
     first = min(within, key=lambda t: t["id"])

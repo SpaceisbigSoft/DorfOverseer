@@ -40,16 +40,33 @@ local function thief(u)
     return ok and k ~= nil
 end
 
--- every way in from the surface shut by the watcher: as the brain reads it (planner_siege_watch)
-local function all_shut(GT)
-    local n = 0
+-- how a way in stands: nil (shut: all its own pieces, or one before it), 'open', or 'gone' (a piece of it is no more: broken).
+-- (0.118y) not by the watcher's book alone. 27 Dec, armies 3 and 8: "every gate was shut", and the hatch on the stair,
+-- booked as shut, was no more: that was the way in
+local function lets_in(G, GT, e)
+    local function piece(g)
+        if g.well_shaft then return nil end
+        local b = df.building.find(g.id)
+        if not b then return 'gone' end
+        return G.piece_shut(g, b) == false and 'open' or nil
+    end
+    for _, g in ipairs(e.outer or {}) do if not g.well_shaft and not piece(g) then return nil end end
+    local why = #(e.equipment or {}) == 0 and 'gone' or nil
+    for _, g in ipairs(e.equipment or {}) do why = why or piece(g) end
+    return why or not (GT.closed and GT.closed[e.id]) and 'open' or nil
+end
+
+-- the ways in from the surface that shut nobody out now: {{x, y, z, why}}; and whether there is any way in at all
+local function ways_open(G, GT)
+    local out, n = {}, 0
     for _, e in ipairs(GT.entrances or {}) do
         if e.kind ~= 'cavern' then
             n = n + 1
-            if not (GT.closed and GT.closed[e.id]) then return false end
+            local why = lets_in(G, GT, e)
+            if why then table.insert(out, {x = e.x, y = e.y, z = e.z, why = why}) end
         end
     end
-    return n > 0
+    return out, n > 0
 end
 
 -- --- the squads -------------------------------------------------------------------------
@@ -164,7 +181,8 @@ function look(S, now, c)
     if #B.list == 0 and not next(B.sent) and (not rec or rec.over) then NOW = 0; return end
     local G = reqscript('ai-gates')
     local GT = G.GATES
-    local map = GT and GT.scanned and GT.inside
+    -- (0.118y: a gate found broken asks for a new map; till the brain has it the old one holds, or nobody sees who comes in by it)
+    local map = GT and (GT.scanned or next(GT.gone_ids or {}) ~= nil) and GT.inside
     B.unread = not map or nil
     if not map then return end                           -- (no map of the inside: nothing is known, nothing ended)
     local inside, ids, deep, first = {}, {}, {}, nil
@@ -189,8 +207,9 @@ function look(S, now, c)
     end
     if not rec or rec.over and now - rec.over >= HOLD then
         local okn, name = pcall(dfhack.units.getReadableName, first)
+        local ways, any = ways_open(G, GT)
         rec = {tick = now, id = first.id, name = okn and tostring(name):sub(1, 60) or nil, x = first.pos.x, y = first.pos.y,
-               z = first.pos.z, shut = all_shut(GT), n = #ids, most = 0, ids = {}, ep = {id = first.id, kind = 'invader inside', alarm_tries = 0}}
+               z = first.pos.z, shut = any and #ways == 0, ways = #ways > 0 and ways or nil, n = #ids, most = 0, ids = {}, ep = {id = first.id, kind = 'invader inside', alarm_tries = 0}}
         rec.ep.name = rec.name or 'an invader inside'
         table.insert(B.recs, rec)
         while #B.recs > KEEP do table.remove(B.recs, 1) end
@@ -214,7 +233,7 @@ function look(S, now, c)
     call_off(B, inside, now)
 end
 
-local ROW = {'tick', 'id', 'name', 'x', 'y', 'z', 'shut', 'n', 'most', 'ids', 'deep', 'last', 'over', 'squads', 'sent_tick', 'why'}
+local ROW = {'tick', 'id', 'name', 'x', 'y', 'z', 'shut', 'ways', 'n', 'most', 'ids', 'deep', 'last', 'over', 'squads', 'sent_tick', 'why'}
 
 function report(S, mode)
     local B = type(S.breach) == 'table' and S.breach or {}
