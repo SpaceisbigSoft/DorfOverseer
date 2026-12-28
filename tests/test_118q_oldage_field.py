@@ -105,14 +105,14 @@ def _():
         assert "disposal_field" not in other and "disposal_unforbid" in other, other
     m.last_fired["disposal_field"] = B.abs_tick(s)
     got = B.run(s, m)[0]
-    assert "disposal_field" not in got and "disposal_unforbid" in got, "a batch done: counted again first"
+    assert "disposal_field" not in got and "disposal_unforbid" not in got, "a batch done: counted again first (0.118w: the rest not let go meanwhile)"
 
 
 @test("the census counts them; the flowing blocks are told by level, and how many lie in the fort")
 def _():
     import test_r40_cleanup as C
     src = (ROOT / "lua" / "ai-census.lua").read_text(encoding="utf-8")
-    assert "field_clothes = field" in src
+    assert "field_clothes = field, field_forbidden = field_forbidden" in src
     lua, env, w = C.world()
     C.fort(lua, w)
     for x, y, z in ((64, 64, 100), (0, 0, 120), (16, 0, 120), (32, 0, 120)):
