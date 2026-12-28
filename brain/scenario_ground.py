@@ -273,7 +273,7 @@ class Ground(SL.Long):
                 self.slot.info.setdefault("errors_told", []).append(traceback.format_exc()[-1200:])
                 del self.slot.info["errors_told"][:-ERRORS_MAX]
             try:
-                again = self.mend()
+                again = self.mend(e)
             except SL.Broken as b:
                 self.broken, reasons = b, reasons + [str(b)]
             except Exception as b:  # noqa: BLE001
@@ -383,7 +383,7 @@ class Ground(SL.Long):
             self.wait(self.gap)
         except Exception as e:  # noqa: BLE001  (Void, or a fault of the bench's own)
             self.log(f"Between two armies: {type(e).__name__}: {str(e)[:200]}")
-            self.mend()
+            self.mend(e)
 
     def civs(self) -> list:
         """Who can walk here, asked CIVS_TRIES times (a slow frame right after the load was the whole night's end)."""

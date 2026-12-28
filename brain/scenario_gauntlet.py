@@ -61,6 +61,8 @@ NEED = 12
 BEFORE_WINTER = ("works_moat", "works_moat_banks")      # (0.118o) their water freezes: refused for now, they keep their place all the same
 UNTRIED = ("void", "not played")        # a second run alone that is no verdict
 CHECK_S = 60                    # real seconds of the staging check at most
+BETWEEN_MAX = 3                 # (0.118v) so often is what breaks between two parts mended
+AGAIN_DAYS = 14                 # (0.118v) the second go of one that was not built in its days waits a third of them, so many at least
 DRILL_MIN = 3.0                 # real minutes, about
 
 
@@ -270,7 +272,7 @@ class Gauntlet(SL.Long):
                             + ("; the old overseer had outlived its keeper" if outlived else "")])
         return row
 
-    def one(self, name: str) -> dict:
+    def one(self, name: str, waited: bool = False) -> dict:
         began, p, save, again = self.clock(), None, None, False
         self.slot.begin_part("smoke")
         before = {}
@@ -301,11 +303,17 @@ class Gauntlet(SL.Long):
             p = self.Part(scene(name), args=ARGS.get(name))
             if "day" in p.sc["when"]:                    # (0.111: the quiet fort was waited for already)
                 p.sc = {**p.sc, "when": {"day": 0}}
+            elif waited and "ready" in p.sc["when"]:     # (0.118v) its days were waited through once, for nothing: 168 more told nothing new
+                p.sc = {**p.sc, "when": {**p.sc["when"], "days": max(AGAIN_DAYS, p.sc["when"]["days"] // 3)}}
             outcome, reasons = p.watch()
-        except self.bench.Void as e:
-            outcome, reasons = getattr(e, "outcome", "void"), [str(e)]
+        except Exception as e:  # noqa: BLE001  (0.118v: Void, or one command that broke, a staging's or the save's: this part's, not the whole game's)
+            ours = isinstance(e, self.bench.Void)
+            outcome, reasons = getattr(e, "outcome", "void") if ours else "void", [str(e) if ours else f"{type(e).__name__}: {str(e)[:200]}"]
+            if not ours:
+                import traceback
+                before = {**before, "traceback": traceback.format_exc()[-1200:]}
             try:
-                again = self.mend()
+                again = self.mend(e)
             except SL.Broken as b:
                 self.broken, reasons = b, reasons + [str(b)]
         row = {**self.told(p, outcome, reasons, began), **before} if p else {"name": name, "outcome": outcome, "reasons": reasons, **before}
@@ -339,16 +347,25 @@ class Gauntlet(SL.Long):
     def play(self) -> None:
         self.away: list = []
         self.check()
-        todo, again = [n for n in self.names if n not in self.never], []
+        todo, again, between = [n for n in self.names if n not in self.never], [], 0
         while todo or again:
             second = not todo or todo == ["way_back"] and bool(again)
             # (0.117) the haulers' refuge its second go before the piles are filled by hand: after that it would pass on those
             first = [n for n in again if scene(n) == "refuge"] if all(scene(n) in ("refuge_stocked", "way_back") for n in todo) else []
             second = second or bool(first)
-            name = (first or again)[0] if second else self.pick(todo)
+            try:
+                name = (first or again)[0] if second else self.pick(todo)
+                if not self.together and name != "way_back":
+                    self.use(self.group if config_of(name) else {})
+            except Exception as e:  # noqa: BLE001  (0.118v: a game that broke while a building was waited for ended all the parts after it)
+                between += 1
+                if between > BETWEEN_MAX:
+                    raise
+                self.log(f"Between two parts: {type(e).__name__}: {str(e)[:200]}")
+                if self.mend(e):
+                    self.away = []                       # (a save from before the last part: nothing of it is there)
+                continue
             (again if second else todo).remove(name)
-            if not self.together and name != "way_back":
-                self.use(self.group if config_of(name) else {})
             left, need = self.left(), self.minutes_for(name)
             if self.unsettled >= SL.UNSETTLED_MAX:
                 row = {"name": name, "outcome": "not played", "reasons": [f"no quiet fort before {SL.UNSETTLED_MAX} parts in a row"]}
@@ -356,7 +373,7 @@ class Gauntlet(SL.Long):
                 row = {"name": name, "outcome": "not played", "reasons": [f"needs about {need:.0f} real minutes, {max(0, left):.0f} left"]}
             else:
                 self.log(f"--- {len(self.names) - len(todo)} of {len(self.names)}: {name}" + (" (a second go)" if second else ""))
-                row = self.one(name)
+                row = self.one(name, second and any(r["name"] == name and "was not ready in" in str(r["reasons"][:1]) for r in self.rows))
             if second:
                 old = next(r for r in self.rows if r["name"] == name)
                 if row["outcome"] == "not played":
