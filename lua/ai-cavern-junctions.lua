@@ -843,6 +843,7 @@ function find(row, groups, cits, key, now, opts)
     if not st or st.key ~= key then
         st = {key = key, refused = {}}
         JSTATE[name] = st
+        walls_load(st, name)
     end
     local due = not st.tick or now - st.tick >= REFRESH_TICKS or st.at ~= at
     if due and not st.pass then
@@ -855,7 +856,7 @@ function find(row, groups, cits, key, now, opts)
         local r0 = p.reads
         if step(p, read, groups or {}, opts.budget) then
             local lo, hi = math.min(row.z_bottom, row.z_top), math.max(row.z_bottom, row.z_top)
-            keep_walls(st)
+            keep_walls(st, read, name)
             st.found = finish(group(p.raw), read, bldg, st.fz, {lo, hi}, {refused = st.refused, now = now})
             st.tick, st.at, st.cut, st.pass = now, st.pass_at, p.cut, nil
         end
@@ -891,6 +892,12 @@ function find(row, groups, cits, key, now, opts)
         if j.through then told = true end
         ops[#ops + 1] = {x = j.at.x, y = j.at.y, z = j.at.z, kind = j.kind, closed = j.closed, building = j.building,
                          build = (not j.closed and j.gate) and j.gate.build or nil}
+    end
+    -- (0.118y) no through stair on the list (walled all round): said all the same
+    local wo = not told and (st.walled_out or st.hold_error) and (st.walled_out or st.found[1] or {})
+    if wo and wo.x then
+        js[#js + 1] = {x = wo.x, y = wo.y, z = wo.z, kind = 'stair', closed = true, through = true,
+                       walled_out = st.walled_out, hold_error = st.hold_error}
     end
     return js, ops
 end
@@ -1002,6 +1009,7 @@ function build_gate(a, place, now)
         book()
         return {ok = false, error = 'the ' .. g.build .. ' would not go there: ' .. tostring(okp and why or placed):sub(1, 120)}
     end
+    if st.tries then st.tries[okey(x, y, z)] = nil end          -- (0.118y) taken: the next refusal is a first one again
     return {ok = true, built = g.build, x = x, y = y, z = z, layer = st.layer}
 end
 

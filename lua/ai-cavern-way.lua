@@ -235,6 +235,15 @@ local function way_tiles(plan)
     return out
 end
 
+-- (0.118y) a danger on the way's stair, inside the drawbridge: it came over while that rose
+function on_stair(plan)
+    local tiles = {}
+    for _, c in ipairs(plan_cells(plan)) do
+        if c.part == 'column' or c.part == 'bottom' then tiles[okey(c.x, c.y, c.z)] = true end
+    end
+    return dangers_near(plan.top, -1, tiles)[1] ~= nil
+end
+
 -- the citizens' main walk group (where most of them stand)
 function main_group()
     local count, best, bn = {}, 0, 0
@@ -579,7 +588,8 @@ local function watch_tick()
         if not h then CW_WATCH.on = false; return end
         local okc, held = pcall(function() return reqscript('ai-choke').holds() end)      -- (0.110 5.9) its hatch open for the gallery, the bridge up
         if okc and held == true then return end
-        if d.open_for == 'let_out' and O().shut_in(d, main_group()).stair + beyond(d, false).n > 0 and status(d).bridge_up then return end   -- (0.111)
+        if d.open_for == 'let_out' and O().shut_in(d, main_group()).stair + beyond(d, false).n > 0 and status(d).bridge_risen
+                and not on_stair(d.plan) then return end   -- (0.111; 0.118y: risen, and no danger inside it)
         -- (fb round) open while either piece is
         local st = status(d)
         if st.closed or (door_flags(h).closed and not (st.bridge_linked and not st.bridge_up)) then
@@ -837,9 +847,11 @@ function reaches_group(g)
     if type(d.plan) ~= 'table' or not d.hatch_id or not g or g == 0 then return false end
     local p = d.plan.out
     if p == nil or walk(p.x, p.y, p.z) ~= g then return false end
+    -- (0.118y) nor with its last tile still rock (nobody comes in by it, for years maybe) or a piece of it gone
+    if not status(d).breached then return false end
     -- (0.118w) not while the plug stands: its gate is not opened then
     local ok, plug = pcall(function() return reqscript('ai-cavern-plug').look(d) end)
-    return not (ok and type(plug) == 'table' and plug.built)
+    return ok and not (type(plug) == 'table' and plug.built)
 end
 
 function is_way_door(id)
@@ -943,7 +955,8 @@ function report(layers)
         local oki, inn = pcall(function() return O().shut_in(d, main_group()) end)
         if oki and inn.stair + inn.tunnel > 0 then
             out.beyond, out.beyond_first, out.shut_in = by.n + inn.tunnel, by.first or inn.first, inn.stair + inn.tunnel
-            if inn.stair > 0 and (st.bridge_risen or rock_holds(d, st)) and st.gate ~= 'pulling' and not halted() and pull(st.lever.id) then
+            if inn.stair > 0 and (st.bridge_risen or rock_holds(d, st)) and st.gate ~= 'pulling'
+                    and not on_stair(plan) and not halted() and pull(st.lever.id) then
                 d.open_for, d.opened_tick = 'let_out', now()
                 save(d)
                 watch_start()

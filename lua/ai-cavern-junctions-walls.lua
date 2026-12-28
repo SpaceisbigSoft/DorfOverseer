@@ -84,15 +84,50 @@ end
 
 -- (0.118w) The walls of ours that stand, kept beside the search: a new pass no longer lists a stair walled all round
 -- (nothing walks from it into the cavern), and whoever was walled out then was never looked for again.
-function keep_walls(st)
+-- (0.118y) Kept in the save too: after a reload no search finds such a stair again. {layer = {{x, y, z, the stair's x, y, z}}}
+WALLS_KEY = 'ai-overseer/junction-walls-kept'
+local function kept(x, y, z, jx, jy, jz)
+    return {through = true, x = jx, y = jy, z = jz, gates = {{x = x, y = y, z = z, build = 'wall', done = true}}}
+end
+
+function walls_load(st, name)
     st.walls = st.walls or {}
+    pcall(function()
+        for _, w in ipairs(dfhack.persistent.getSiteData(WALLS_KEY, {})[name] or {}) do
+            st.walls[okey(w[1], w[2], w[3])] = kept(w[1], w[2], w[3], w[4], w[5], w[6])
+        end
+    end)
+end
+
+local function walls_save(st, name)
+    pcall(function()
+        local all, list = dfhack.persistent.getSiteData(WALLS_KEY, {}), {}
+        for _, j in pairs(st.walls) do
+            local g = j.gates[1]
+            list[#list + 1] = {g.x, g.y, g.z, j.x, j.y, j.z}
+        end
+        all[name] = list
+        dfhack.persistent.saveSiteData(WALLS_KEY, all)
+    end)
+end
+
+-- the tile itself is asked: the last wall of a level was built since the last look (g.done), its builder behind it
+function keep_walls(st, read, name)
+    st.walls = st.walls or {}
+    local new = false
+    for k, j in pairs(st.walls) do             -- (one taken down since: forgotten)
+        local g = j.gates[1]
+        local t = read(g.x, g.y, g.z)
+        if t and shape_of(t.tt) ~= 'WALL' then st.walls[k], new = nil, true end
+    end
     for _, j in ipairs(st.found or {}) do
         for _, g in ipairs(j.through and j.gates or {}) do
-            if g.build == 'wall' and g.done then
-                st.walls[okey(g.x, g.y, g.z)] = {through = true, x = j.x, y = j.y, z = j.z, gates = {{x = g.x, y = g.y, z = g.z, build = 'wall', done = true}}}
-            end
+            local k = okey(g.x, g.y, g.z)
+            local t = g.build == 'wall' and not st.walls[k] and read(g.x, g.y, g.z)
+            if t and shape_of(t.tt) == 'WALL' then st.walls[k], new = kept(g.x, g.y, g.z, j.x, j.y, j.z), true end
         end
     end
+    if new then walls_save(st, name) end
 end
 
 -- the junctions of now, then the walls kept from before that still stand
@@ -171,22 +206,23 @@ function hold_walls(st, now, read, env)
     -- walled out after all
     if act and #below > 0 and now - (tonumber(st.removed_tick) or -1e9) >= REMOVE_WAIT_TICKS then
         local js = walled(st, read)
+        local great                    -- (asked once, and only for somebody walled out)
         for _, c in ipairs(below) do
             local cg = env.group(c.x, c.y, c.z)
-            local hit
+            local hits, seen = {}, {}
             for _, j in ipairs(js) do
                 if j.through and j.gates and cg ~= 0 then
                     local fg = env.group(j.x, j.y, j.z)
                     if fg ~= 0 and fg ~= cg then
                         for _, g in ipairs(j.gates) do
-                            if g.build == 'wall' and g.done then
+                            if g.build == 'wall' and g.done and not seen[okey(g.x, g.y, g.z)] then
                                 for dy = -1, 1 do
                                     for dx = -1, 1 do
-                                        if not hit and (dx ~= 0 or dy ~= 0) then
-                                            local nx, ny = g.x + dx, g.y + dy
-                                            if not (nx == j.x and ny == j.y) and env.group(nx, ny, g.z) == cg then
-                                                hit = {j = j, g = g}
-                                            end
+                                        local nx, ny = g.x + dx, g.y + dy
+                                        if not seen[okey(g.x, g.y, g.z)] and (dx ~= 0 or dy ~= 0)
+                                                and not (nx == j.x and ny == j.y) and env.group(nx, ny, g.z) == cg then
+                                            seen[okey(g.x, g.y, g.z)] = true
+                                            hits[#hits + 1] = g
                                         end
                                     end
                                 end
@@ -195,31 +231,36 @@ function hold_walls(st, now, read, env)
                     end
                 end
             end
-            if hit then
-                local why
-                if env.way_back(cg) then
-                    why = nil               -- the cavern way is his way back (the seal's shut_out lets him in)
-                elseif env.loose_beast() then
-                    why = 'a great beast is about: the wall stays'
-                elseif env.hostile_near and env.hostile_near(hit.g.x, hit.g.y, hit.g.z) then
-                    why = 'a hostile is near the wall: it stays for now'        -- (fix2way, #5)
-                elseif removed_at(okey(hit.g.x, hit.g.y, hit.g.z), now) then
-                    why = 'its wall was removed lately and is not built again yet'   -- (fix2way, #5)
-                elseif env.remove(hit.g.x, hit.g.y, hit.g.z) then
-                    st.refused = st.refused or {}
-                    st.refused[okey(hit.g.x, hit.g.y, hit.g.z)] = now
-                    REMOVED[okey(hit.g.x, hit.g.y, hit.g.z)] = now           -- (fix2way, #5) for good
-                    removed_save()
-                    st.removed_tick = now
-                    why = 'its wall at x' .. hit.g.x .. ' y' .. hit.g.y .. ' z' .. hit.g.z
-                        .. ' marked for removal (not built again for 28 days)'
-                else
-                    why = 'the game would not remove its wall'
+            if #hits > 0 and not env.way_back(cg) then      -- (else the cavern way is his way back: the seal's shut_out lets him in)
+                local why, done
+                if great == nil then great = env.loose_beast() and true or false end
+                if great then why, done = 'a great beast is about: the wall stays', true end
+                for _, g in ipairs(hits) do                 -- (one of them marked already: he waits for that one)
+                    if not why and removed_at(okey(g.x, g.y, g.z), now) then
+                        why = 'its wall was removed lately and is not built again yet'   -- (fix2way, #5)
+                    end
                 end
-                if why then
+                -- (0.118y) a wall that can't come down now hides neither his other walls nor the next dwarf's
+                for _, g in ipairs(why and {} or hits) do
+                    if env.hostile_near and env.hostile_near(g.x, g.y, g.z) then
+                        why = why or 'a hostile is near the wall: it stays for now'        -- (fix2way, #5)
+                    elseif env.remove(g.x, g.y, g.z) then
+                        st.refused = st.refused or {}
+                        st.refused[okey(g.x, g.y, g.z)] = now
+                        REMOVED[okey(g.x, g.y, g.z)] = now           -- (fix2way, #5) for good
+                        removed_save()
+                        st.removed_tick = now
+                        why, done = 'its wall at x' .. g.x .. ' y' .. g.y .. ' z' .. g.z
+                            .. ' marked for removal (not built again for 28 days)', true
+                        break
+                    else
+                        why = why or 'the game would not remove its wall'
+                    end
+                end
+                if done or not out.walled_out then
                     out.walled_out = {name = c.name, id = c.id, x = c.x, y = c.y, z = c.z, why = why}
-                    break
                 end
+                if done then break end
             end
         end
     end
