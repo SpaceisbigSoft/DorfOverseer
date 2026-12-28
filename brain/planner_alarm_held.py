@@ -272,7 +272,8 @@ def _party(s: dict, memory, cfg: dict, rows: list, bar: float, every: bool = Fal
     qs = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") is not None
           and can_fight(q, cfg) and not _players(q) and str(q["id"]) not in rest and (every or not int(q.get("parched") or 0))
           and all(_can_go(q, t) for t in rows)]
-    qs = sorted((held_view(q) for q in qs), key=lambda q: -float(_d(q.get("power")).get("power") or 0))
+    from planner_recall_hold import together_view
+    qs = sorted((held_view(together_view(s, q)) for q in qs), key=lambda q: -float(_d(q.get("power")).get("power") or 0))
     for n in range(1, len(qs) + 1):
         r = _ratio(s, memory, rows, qs[:n])
         if r >= bar and not every:

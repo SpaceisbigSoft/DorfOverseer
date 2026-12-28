@@ -532,12 +532,26 @@ function act_squad_bolts(a)
     return reqscript('ai-military').squad_bolts(id, a.dry_run == true)
 end
 
+-- (0.119) A squad called back that can't take the new order (one of its soldiers thirsty, the post no place to stand) kept
+-- its kill order and fought on: 28 Dec, squad 192 at 0.2x, refused 4 times, four dead 100 tiles out. The AI's kill orders
+-- come off all the same: with no order they walk home, eat and drink. Returns how many (dry_run: would come off).
+function let_go_of_kill(id, dry_run)
+    local M = reqscript('ai-military')
+    local sq = M.fort_squad(id)
+    if not sq then return 0 end
+    local function pick(o) return df.squad_order_kill_listst:is_instance(o) and M.ai_order(o, id) end
+    if not dry_run then return (M.drop_orders(sq, pick)) end
+    local n = 0
+    for _, o in ipairs(sq.orders) do if pick(o) then n = n + 1 end end
+    return n
+end
+
 function act_shelter_squads(a)
     if type(a.squads) ~= 'table' or #a.squads == 0 or #a.squads > 20 then
         return reject('shelter_squads needs squads: a list of 1-20 squad ids')
     end
     local M, out, n = reqscript('ai-military'), {}, 0
-    local went = {}
+    local went, freed = {}, 0
     -- (0.105.45) station: {x, y, z}: the squads stand there (between the
     -- threat and the civilians' shelter), not in the shelter
     local st = type(a.station) == 'table' and a.station or nil
@@ -557,12 +571,20 @@ function act_shelter_squads(a)
             r = M.shelter(id, a.dry_run == true)
             out[tostring(id)] = r.ok and 'in the shelter' or r.error
         end
-        if r.ok then n = n + 1; table.insert(went, id) end
+        if r.ok then n = n + 1; table.insert(went, id)
+        else
+            local okf, k = pcall(let_go_of_kill, id, a.dry_run == true)
+            if okf and k > 0 then
+                freed = freed + 1
+                table.insert(went, id)
+                out[tostring(id)] = 'called off the enemy, no post: ' .. tostring(r.error)
+            end
+        end
     end
-    if n == 0 then return {ok = false, rejected = true, error = 'no squad could be sent', squads = out} end
+    if n + freed == 0 then return {ok = false, rejected = true, error = 'no squad could be sent', squads = out} end
     local okh, home = false, 0
     if a.dry_run ~= true then okh, home = pcall(function() return reqscript('ai-gate-call').send_home(went) end) end      -- (0.109)
-    return {ok = true, sheltered = n, squads = out, sent_home = okh and home > 0 and home or nil}
+    return {ok = true, sheltered = n, called_off = freed > 0 and freed or nil, squads = out, sent_home = okh and home > 0 and home or nil}
 end
 
 function act_cut_entrance(a)
