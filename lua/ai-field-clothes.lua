@@ -49,8 +49,8 @@ local function wanted(ctx, it, x, y, z)
     return not ok or yes ~= false
 end
 
--- Every one that may go, handed to fn(item, kind); fn returns false to stop.
-local function each(D, ctx, fn)
+-- Every one that may go, handed to fn(item, kind); fn returns false to stop. all (0.118w): the KEEP that stay too.
+local function each(D, ctx, fn, all)
     if ctx.race == nil then return end
     for _, kind in ipairs(KINDS) do
         local list, kept = {}, {}
@@ -64,7 +64,7 @@ local function each(D, ctx, fn)
                     if (why == 'free' or why == 'other_dead') and not D.blocked(it, x, y, z, why, ctx) and not squads(it)
                             and not wanted(ctx, it, x, y, z) then
                         kept[race] = (kept[race] or 0) + 1      -- (0.118u) of those that may go: what stays anyway is none of the KEEP
-                        if kept[race] > KEEP and fn(it, kind) == false then return end
+                        if (all or kept[race] > KEEP) and fn(it, kind) == false then return end
                     end
                 end
             end
@@ -72,11 +72,20 @@ local function each(D, ctx, fn)
     end
 end
 
+-- (0.118w) and how many of them all, the KEEP too, are forbidden
 function count()
     local D = reqscript('ai-disposal')
-    local ctx, n = D.context({}), 0
+    local ctx, n, forbidden = D.context({}), 0, 0
     each(D, ctx, function() n = n + 1 end)
-    return n
+    each(D, ctx, function(it) if it.flags.forbid then forbidden = forbidden + 1 end end, true)
+    return n, forbidden
+end
+
+-- (0.118w) {id = true} of them all, for unforbid_items {field = false}: they stay forbidden while the rest is let go
+function ids(ctx)
+    local set = {}
+    each(reqscript('ai-disposal'), ctx, function(it) set[it.id] = true end, true)
+    return set
 end
 
 function clear(max, dry_run)

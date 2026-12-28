@@ -35,6 +35,36 @@ def _():
     assert "disposal_unforbid" in B.run(s, m)[0], "under the line: let go as before"
 
 
+@test("the hold is for the clothes alone: bolts, weapons and armour are let go, by a count without the clothes")
+def _():
+    s, m = B.state("destroy")                        # (300 bolts, 250 the enemy's, 20 our own dead's)
+    m.census["items"].update(field_clothes=1400, field_forbidden=240)
+    got = B.run(s, m)[0]
+    assert "disposal_field" in got and got["disposal_unforbid"].action["field"] is False, got.keys()
+    m.last_fired["disposal_field"] = B.abs_tick(s)
+    got = B.run(s, m)[0]
+    assert "disposal_field" not in got and got["disposal_unforbid"].action["field"] is False
+    m.census["items"]["forbidden"]["by_reason"] = {"other_dead": 250, "used_ammo": 5}
+    assert "disposal_unforbid" not in B.run(s, m)[0], "15 without the clothes: too few to ask for"
+    m.census["items"]["field_clothes"] = 150
+    assert "field" not in B.run(s, m)[0]["disposal_unforbid"].action, "under the line: as before"
+
+
+@test("lua: unforbid field = false lets the sword, the breastplate and the bolts go and leaves every one of the clothes")
+def _():
+    need_lua()
+    import test_118q_oldage_field as F
+    lua, env, w = F.world()
+    shoes = [F.gear(lua, w) for _i in range(40)]
+    good = [F.gear(lua, w, "WEAPON", metal=True), F.gear(lua, w, "ARMOR", metal=True), F.gear(lua, w, "AMMO")]
+    n, forbidden = env.reqscript("ai-field-clothes").count()
+    assert (n, forbidden) == (10, 40), (n, forbidden)
+    r = env.unforbid_items(lua.table_from({"max": 50, "field": False}), False)
+    assert r.n == 3 and r.skipped.field == 40 and not any(g.flags.forbid for g in good), (r.n, dict(r.skipped))
+    assert all(x.flags.forbid for x in shoes), "the thirty that stay as well: let go, thirty more would stay each time"
+    assert env.unforbid_items(lua.table_from({"max": 50}), False).n == 40, "without the word: as before"
+
+
 @test("lua: bare beside a piece given him, the uniform stays over his clothes; dressed, it goes back")
 def _():
     need_lua()

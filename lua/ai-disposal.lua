@@ -517,7 +517,7 @@ end
 -- used_ammo, other_dead), max (default 50), player_items ('unknown' is let go
 -- only when it is listed and player_items is true). 'dumped' and 'ai' are
 -- refused: the dump's would be carried back and dumped again for ever, and
--- the cistern's stay forbidden.
+-- the cistern's stay forbidden. field = false (0.118w): not the clothes armies left (ai-field-clothes), which go for good.
 function unforbid_items(opts, dry_run)
     opts = opts or {}
     local want = set_of(opts.reasons, {'own_dead', 'used_ammo', 'other_dead'})
@@ -532,6 +532,12 @@ function unforbid_items(opts, dry_run)
     local res = new_result(dry_run)
     local okf, far_off = pcall(function() return reqscript('ai-gear-far').tester(true) end)
     if not okf or type(far_off) ~= 'function' then far_off = function() return false end end
+    local left = {}
+    if opts.field == false then
+        local okl, set = pcall(function() return reqscript('ai-field-clothes').ids(ctx) end)
+        if not okl then return {ok = false, error = 'the clothes on the field could not be told apart: nothing let go'} end
+        left = set
+    end
     walk(USEFUL, function(it, kind)
         local f = it.flags
         if not f.forbid or not U.on_ground(it) then return end
@@ -542,6 +548,7 @@ function unforbid_items(opts, dry_run)
         if not why and far_off(x, y, z) then why = 'danger' end
         if why then skip(res, why); return end
         if not want[reason] then skip(res, 'reason'); return end
+        if left[it.id] then skip(res, 'field'); return end
         if not dry_run then it.flags.forbid = false end
         count(res, reason, kind)
         if res.n >= max then res.more = true; return false end

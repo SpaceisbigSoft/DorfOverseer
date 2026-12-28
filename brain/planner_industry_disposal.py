@@ -450,21 +450,29 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     # (0.118q) armies' clothes of no size of ours, by the bridge's own test: gone before the rest is let go for the haulers
     field = _d(cen.get("items")).get("field_clothes") if fresh else None
     field = field if level >= 3 and cfg.get("disposal_field_on") is True and type(field) is int else 0
-    # (0.118w) one batch gone and not counted again yet: the rest still lies there, so nothing is let go in between either
+    # (0.118w) one batch gone and not counted again yet: the rest still lies there, so none of it is let go in between either;
+    # bolts, weapons and armour are, once the census says how many of the forbidden are those clothes
     held = field >= cfg["disposal_field_min"]
     field = field if held and counted_since("disposal_field") else 0
+    lying = _d(cen.get("items")).get("field_forbidden")
+    apart = held and type(lying) is int
+    if apart:
+        n_un = max(0, n_un - lying)
     if field:
         most = min(cfg["disposal_field_max"], DISPOSAL_ACTION_MAX, field)
         proposals.append(Proposal("disposal_field", {"type": "empty_dump", "field": True, "max": most},
                                   f"{field} clothes of other races' make and size lie loose where armies fell, more than the "
                                   f"fort can use or carry: remove up to {most} of them for good (never metal, fine work or a "
                                   "squad's; some of each kind stay)", 8))
-    if n_un >= cfg["disposal_unforbid_min"] and counted_since("disposal_unforbid") and not held:
+    if n_un >= cfg["disposal_unforbid_min"] and counted_since("disposal_unforbid") and (apart or not held):
         most = min(cfg["disposal_unforbid_max"], DISPOSAL_ACTION_MAX)
         parts = ", ".join(f"{reason[r]} {DISPOSAL_REASON_WORDS[r]}" for r in why if reason.get(r))
         a = {"type": "unforbid_items", "reasons": why, "max": most}
         if player_items:
             a["player_items"] = True
+        if apart:
+            a["field"] = False
+            parts += f"; {lying} clothes armies left are not among them"
         proposals.append(Proposal("disposal_unforbid", a,
                                   f"{n_un} items worth keeping lie forbidden ({parts}): unforbid up to {most} so the "
                                   "haulers store them (none near danger, owned or made by the AI)", 8))

@@ -390,10 +390,10 @@ function items()
         by.webs_removable = wr.removable
         where = {kept = wr.kept, levels = wr.levels, hidden = wr.hidden}
     end
-    local okf, field = pcall(function() return reqscript('ai-field-clothes').count() end)      -- (0.118q) armies' clothes nobody wears
-    if not okf then field = nil end
+    local okf, field, field_forbidden = pcall(function() return reqscript('ai-field-clothes').count() end)      -- (0.118q) armies' clothes nobody wears
+    if not okf then field, field_forbidden = nil, nil end
     return {counts = by, types = top(types, 15), worn = top(worn_types, 6), on_ground = top(ground_types, 10),
-            webs = where, forbidden = fb, field_clothes = field}
+            webs = where, forbidden = fb, field_clothes = field, field_forbidden = field_forbidden}
 end
 
 ---------------------------------------------------------------------------

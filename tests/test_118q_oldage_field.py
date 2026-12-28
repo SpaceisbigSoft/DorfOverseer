@@ -112,7 +112,7 @@ def _():
 def _():
     import test_r40_cleanup as C
     src = (ROOT / "lua" / "ai-census.lua").read_text(encoding="utf-8")
-    assert "field_clothes = field" in src
+    assert "field_clothes = field, field_forbidden = field_forbidden" in src
     lua, env, w = C.world()
     C.fort(lua, w)
     for x, y, z in ((64, 64, 100), (0, 0, 120), (16, 0, 120), (32, 0, 120)):
