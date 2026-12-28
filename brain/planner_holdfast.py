@@ -297,6 +297,20 @@ def _rest_of_army(s: dict, key, inside: set) -> list:
     return [t for i, t in army.items() if i not in key]
 
 
+def _beside(rows: list, rest: list, inside: set, cfg: dict) -> list:
+    """(0.118w) Those of the `rest` of the army who stand with an outside target of a small order (planner_matchup.clusters:
+    one group): whoever goes at him meets them too. An order at one or two was judged by them alone, sixty beside them."""
+    from planner_matchup import _pos, clusters
+    want = {t.get("id") for t in rows if t.get("id") not in inside and _pos(t)}
+    placed = [t for t in rest if _pos(t)]
+    if not want or not placed:
+        return []
+    near = {t.get("id") for g in clusters([t for t in rows if t.get("id") in want] + placed,
+                                          float(cfg.get("fight_split_tiles", 15)))
+            if want & {t.get("id") for t in g} for t in g}
+    return [t for t in placed if t.get("id") in near]
+
+
 def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list:
     """Kill orders on ordinary enemies only with squads strong enough: per
     group of orders on the same enemies, the squads already on them and the
@@ -347,13 +361,17 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
         rows = _target_rows(s, key)
         if not rows or any(t.get("great_danger") for t in rows):
             continue                     # a great danger: fight_or_hide's judgement, not this one
-        many = len(rows) > int(cfg.get("lone_intruder_max", 2))
+        few, rest = int(cfg.get("lone_intruder_max", 2)), _rest_of_army(s, key, inside)
+        if len(rows) <= few and rest:
+            rows = rows + _beside(rows, rest, inside, cfg)
+            rest = [t for t in rest if t not in rows]
+        many, here = len(rows) > few, key | {t.get("id") for t in rows}
         sent = [squads[p.action["squad_id"]] for p in ps]
         if any(_num(_d(q.get("power")).get("power")) is None for q in sent):
             continue                     # an older bridge: no power to judge by (as before)
         sent_ids = {q["id"] for q in sent}
         on = [q for q in squads.values() if q["id"] not in sent_ids and q.get("ai_orders")
-              and _kill_set(q) & key and q["id"] not in fled]
+              and _kill_set(q) & here and q["id"] not in fled]
         bar, bar_why = strike_bar(rows, cfg, retreat)
         if many:
             # (0.105.48, K1) an ambush or a siege is judged too (60 goblins got
@@ -361,7 +379,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
             # rest kept home; short of it, an opening (a group apart), the
             # ones inside, or all-out once the wait is over (0.105.54)
             _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside, bar, drop, add, notes,
-                          bar_why=bar_why, retreat=retreat, rest=_rest_of_army(s, key, inside))
+                          bar_why=bar_why, retreat=retreat, rest=rest)
             continue
         names = ", ".join(sorted({str(t.get("name") or "an enemy") for t in rows}))[:80]
         r0 = _ratio(rows, on + sent, memory)
@@ -580,6 +598,11 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
             how = f"{len(party)} squads clear them, the nearest that fight well first, the others stay home"
     if r < bar:
         how = None
+        # (0.118w) the squads out on those of the army the order doesn't name (_opening strikes at them too): they have
+        # that group, and come back when it is lost. Not counted, more squads went after them and nobody called them back
+        others = {t.get("id") for t in rest}
+        far = [q for q in squads.values() if q.get("ai_orders") and not q.get("sheltering") and not _players(q)
+               and _kill_set(q) & others and q["id"] not in busy and q["id"] not in {x["id"] for x in on + sent}]
         in_rows = [t for t in rows if t.get("id") in inside]
         if in_rows:
             bar_in = min(bar, float(cfg.get("fight_ratio_inside", 1.0)))
@@ -621,7 +644,7 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
                     notes.append(f"{names}: the wait is over ({ao}), but every squad together is only "
                                  f"{r_every:.1f}x ({lo:g}x at least for an all-out attack)")
             if how is None:
-                opp = _opening(rows, on, pool, cfg, retreat, memory)
+                opp = _opening(rows, on + far, pool, cfg, retreat, memory)
                 if opp:
                     party, ids, r, how = opp
                     target_ids = sorted(ids, key=str)
@@ -634,7 +657,7 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
             notes.append(f"{names}: the squads are too weak for them ({r:.1f}x with every free squad, {bar:g}x "
                          f"needed: {bar_why}) and no group apart to strike at: no sortie; the gates and the alarm "
                          "hold them off and the squads stay in")
-            _fall_back_lost(s, memory, cfg, rows, key, on + sent, bar, names, add, busy)
+            _fall_back_lost(s, memory, cfg, rows, {t.get("id") for t in rows}, on + sent + far, bar, names, add, busy)
             _siege_hold(s, cfg, rows, pool, names, add, busy, notes, sent_ids, memory)
             return
     if target_ids is None and {q["id"] for q in party} == sent_ids:
@@ -1157,22 +1180,29 @@ def note_siege(s: dict, memory) -> None:
     elif sg:
         sg["gone"] = True
     ds = _d(h.get("dist"))
+    at = {str(t["id"]): [t["pos"][k] for k in ("x", "y", "z")] for t in _threats(s).values()
+          if all(_num(_d(t.get("pos")).get(k)) is not None for k in ("x", "y", "z"))}
     cur = {str(t["id"]): int(t["distance_to_nearest_dwarf"]) for t in _threats(s).values()
            if _num(t.get("distance_to_nearest_dwarf")) is not None}
     if ds.get("tick") != now:
-        h["dist"] = {"tick": now, "prev": _d(ds.get("cur")), "cur": cur}
+        h["dist"] = {"tick": now, "prev": _d(ds.get("cur")), "cur": cur, "was": _d(ds.get("at")), "at": at}
 
 
 def retreating_ids(memory, cfg: dict) -> set:
     """(0.105.54) Threats `fight_retreat_tiles` farther from the dwarves than
-    the cycle before (note_siege's record): falling back."""
+    the cycle before (note_siege's record): falling back. (0.118w) By their own steps: our squads called in, or the alarm,
+    made a whole army that stood still "falling back", and the bar for the next sortie lower."""
     ds = _d(_hf(memory).get("dist"))
     prev, cur = _d(ds.get("prev")), _d(ds.get("cur"))
+    was, at = _d(ds.get("was")), _d(ds.get("at"))
     step = int(cfg.get("fight_retreat_tiles", 5))
     out = set()
     for k, d in cur.items():
         p = prev.get(k)
         if isinstance(p, int) and isinstance(d, int) and d - p >= step:
+            a, b = was.get(k), at.get(k)
+            if a and b and max(abs(a[0] - b[0]), abs(a[1] - b[1])) + 3 * abs(a[2] - b[2]) < step:
+                continue
             try:
                 out.add(int(k))
             except ValueError:
@@ -1186,6 +1216,17 @@ def kill_start(memory) -> dict:
             if isinstance(_d(v).get("members"), int)}
 
 
+def _note_sent(a: dict, state: dict, memory, now: int) -> None:
+    """(0.118w) A kill order the game took: the soldiers it goes with, counted now. note_kill_orders counted those the next
+    report showed: whoever fell before it (eight in 1,700 ticks, 27 Dec) was no loss to the losses guard."""
+    q = next((q for q in _squads(state) if q["id"] == a.get("squad_id")), None)
+    ids = {i for i in _l(a.get("kill")) if _int(i) is not None}
+    rec = _sub(holdfast(memory), "kill")
+    old = _d(rec.get(str(a.get("squad_id"))))
+    if q and ids and not ({x for x in _l(old.get("ids")) if _int(x) is not None} & ids and _int(old.get("members")) is not None):
+        rec[str(q["id"])] = {"ids": sorted(ids), "since": now, "members": int(q.get("members") or 0)}
+
+
 def note_holdfast(p, r: dict, state: dict, memory, now: int) -> None:
     """After acting (record()): a guard posted, a destroyer's gate tried."""
     if memory is None or not isinstance(getattr(p, "action", None), dict) or p.action.get("dry_run"):
@@ -1195,6 +1236,8 @@ def note_holdfast(p, r: dict, state: dict, memory, now: int) -> None:
         from planner_siege_watch import note_invite
         note_invite(p, r, state, memory, now)
         return
+    if a.get("type") == "squad_orders" and r.get("ok") is True and _l(a.get("kill")):
+        _note_sent(a, state, memory, now)
     if p.rule == GUARD_RULE and a.get("type") == "squad_station" and r.get("ok") is not False:
         _sub(holdfast(memory), "guards")[str(a.get("squad_id"))] = {
             "x": a.get("x"), "y": a.get("y"), "z": a.get("z"), "what": a.get("what"), "tick": now}
