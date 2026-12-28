@@ -202,10 +202,70 @@ def note_world(key: str, world: str | None, save_dir: str | None = None) -> str 
             folder = _note_world(legacy, world)
             if folder is None and save_dir.lower().startswith("autosave") and key in ALIASES:
                 folder = ALIASES[key]        # this fort's folder this session: its next autosave stays in it
-            folder = folder or fort_dir(legacy).name
+            folder = folder or _site_folder(legacy, key, run)
             ALIASES[key] = folder
             return folder
     return _note_world(key, world)
+
+
+def _slug(name: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", name).strip("_")
+
+
+def other_world(folder: str, key: str, logged=None) -> bool:
+    """(0.118) Is this logs folder known to be ANOTHER world's fort? By the key its memory.json was written with
+    (`logged`; read when not given), "<world>#<site>" since (r1g9); an older one ("region4#1430", the save folder's
+    name) says nothing of the world, then index.json does. What can't be told is no other world's."""
+    mine = key.rpartition("#")[0].partition("@")[0]
+    site = key.rpartition("#")[2]
+    own_name, save_name = folder.rpartition("-")[0], re.compile(r"(?i)(region|autosave|ai )")
+    if not mine or not site or save_name.match(mine):
+        return False                          # (a key of a report that named no world)
+    if logged is None:
+        logged = _read_json(FORTS_DIR / folder / "memory.json").get("fort")
+    head = logged.rpartition("#")[0].partition("@")[0] if isinstance(logged, str) else ""
+    if head == mine or _slug(mine) == own_name:
+        return False
+    if head and _slug(head) != own_name and not save_name.match(head):
+        return True
+    index = _read_json(FORTS_DIR / "index.json")
+    if index.get(f"{mine}#{site}") == folder:
+        return False
+    return any(f == folder and w.rpartition("#")[2] == site for w, f in index.items() if isinstance(w, str))
+
+
+def _world_folder(key: str) -> str:
+    """(0.118) A folder by the world's own name, when the save folder's name is taken by another world's fort."""
+    return f"{_slug(key.rpartition('#')[0]) or 'fort'}-{key.rpartition('#')[2]}"
+
+
+def _site_folder(legacy: str, key: str, run: str) -> str:
+    """An autosave's folder when neither the index nor the session names one: the newest of its site (fort_dir), but
+    (0.118) never one of another world: its memory was taken over, and saved, for this fort."""
+    first = fort_dir(legacy).name
+    if run or not other_world(first, key):
+        return first
+    site = key.rpartition("#")[2]
+    try:
+        own = sorted((d for d in FORTS_DIR.glob(f"*-{site}") if d.is_dir()), key=lambda d: d.stat().st_mtime, reverse=True)
+    except OSError:
+        own = []
+    folder = next((d.name for d in own if not d.name.lower().startswith(("autosave", "run-", "ai_run", "ai_test"))
+                   and not other_world(d.name, key)), None) or _world_folder(key)
+    _index_put(key, folder)
+    return folder
+
+
+def _index_put(wk: str, folder: str) -> None:
+    index_path = FORTS_DIR / "index.json"
+    index = _read_json(index_path)
+    index[wk] = folder
+    try:
+        FORTS_DIR.mkdir(parents=True, exist_ok=True)
+        from dfhack import write_atomic
+        write_atomic(index_path, json.dumps(index, indent=1))   # (0.100) whole or not at all
+    except OSError:
+        pass
 
 
 def _note_world(key: str, world: str | None) -> str | None:
@@ -250,19 +310,17 @@ def _note_world(key: str, world: str | None) -> str | None:
         ALIASES.pop(key, None)                 # (another world's mapping from earlier)
         return None
     default = fort_dir(key).name
+    if other_world(default, wk):              # (0.118) the same save folder and site number, another world before
+        default = _world_folder(wk)
     folder = index.get(wk)
     if isinstance(folder, str) and folder.lower().replace("_", " ").startswith(TEST_SAVE_PREFIXES):
         folder = None                          # (0.100.2) an old mapping to a test copy's folder: the fort's own instead
     _remember_session(session_path, wk, folder if isinstance(folder, str) and (FORTS_DIR / folder).is_dir()
                       else default)
     if not isinstance(folder, str) or not (FORTS_DIR / folder).is_dir():
-        index[wk] = default
-        try:
-            FORTS_DIR.mkdir(parents=True, exist_ok=True)
-            from dfhack import write_atomic
-            write_atomic(index_path, json.dumps(index, indent=1))   # (0.100) whole or not at all
-        except OSError:
-            pass
+        _index_put(wk, default)
+        if default != fort_dir(key).name:
+            ALIASES[key] = default
         return default
     if folder != default:
         ALIASES[key] = folder
@@ -357,6 +415,7 @@ def load(key: str, bridge=None, prefer_logs: bool = False) -> tuple[Memory, Toke
     If the save couldn't be read at all, nothing is written into it this
     cycle (memory._texts["save_unread"]): an unreadable answer is not an empty save."""
     save_texts, legacy, source, unread = {}, None, "new", False
+    lost: set = set()                         # (0.118) kinds the save holds and that did not come across
     why = None
     if bridge is not None and hasattr(bridge, "load_memory"):
         try:
@@ -365,8 +424,14 @@ def load(key: str, bridge=None, prefer_logs: bool = False) -> tuple[Memory, Toke
             data, unread = None, True
             why = f"{type(e).__name__}: {str(e)[:200]}"   # (0.104.43) said in the log
         if isinstance(data, dict):
-            kinds = data.get("kinds") if isinstance(data.get("kinds"), dict) else {}
+            kinds = data.get("kinds")
+            if kinds not in (None, []) and not isinstance(kinds, dict):
+                unread, why = True, "its parts could not be told apart"      # (0.118) no word of an empty save
+            kinds = kinds if isinstance(kinds, dict) else {}
             for k, v in kinds.items():
+                if k in KINDS and (not isinstance(v, dict) or v.get("unread")
+                                   or same_site(v.get("fort"), key) and not isinstance(v.get("text"), str)):
+                    lost.add(k)
                 if k in KINDS and isinstance(v, dict) and same_site(v.get("fort"), key) \
                         and isinstance(v.get("text"), str):
                     save_texts[k] = v["text"]
@@ -375,6 +440,8 @@ def load(key: str, bridge=None, prefer_logs: bool = False) -> tuple[Memory, Toke
                 old = data                    # a bridge from before 0.31
             if isinstance(old, dict) and same_site(old.get("fort"), key):
                 legacy = old
+            if lost and not save_texts and legacy is None:
+                unread, why = True, "not one of its parts could be read"
         elif data is not None:
             unread = True
             why = f"the answer was a {type(data).__name__}, not a table"
@@ -387,6 +454,8 @@ def load(key: str, bridge=None, prefer_logs: bool = False) -> tuple[Memory, Toke
     log_texts = (log_file.get("kinds") if same_site(log_file.get("fort"), key)
                  and isinstance(log_file.get("kinds"), dict) else {})
     log_texts = {k: v for k, v in log_texts.items() if k in KINDS and isinstance(v, str)}
+    if log_texts and other_world(fort_dir(key).name, key, log_file.get("fort")):
+        log_texts = {}                        # (0.118) another world's fort with the same site number
 
     frozen: set = set()
     if prefer_logs and log_texts:
@@ -412,6 +481,7 @@ def load(key: str, bridge=None, prefer_logs: bool = False) -> tuple[Memory, Toke
             source = "logs (migrated)"
         else:
             m, bank = Memory(), TokenBank()
+    frozen |= lost                            # (0.118) used from logs/ or begun afresh, never written over the save's
     m._texts = {"save": save_texts, "logs": log_texts, "legacy_in_save": legacy is not None,
                 "source": source, "frozen": frozen, "save_unread": unread, "save_unread_why": why,
                 # what each frozen kind holds, kept as it is

@@ -584,7 +584,7 @@ def do_fresh_start(info: dict) -> bool:
                     return False
             return True
         try:
-            folder = fresh_start.wait_saved(asked, beat=beat)
+            folder = fresh_start.wait_saved(asked, beat=beat, over=lambda: fresh_start.save_over(rv))   # (0.118: never closed in the middle)
         except KeyboardInterrupt:
             fresh_over(fs)                          # (verifier) the others not held by a stopped keeper
             if info.get("memory") and EXTRAS.get("memory") is not None:

@@ -185,7 +185,7 @@ function step(kind, opts)
         if not plan then
             if not dry then
                 -- (0.105.119 item39) the same answer again: counted (the brain waits longer
-                -- each time; E/F: "no still, fresh water ..." once a game month, 10-11 times)
+                -- each time)
                 local old = type(st.refused[id]) == 'table' and st.refused[id] or {}
                 local times = (not later and old.why == why) and (tonumber(old.times) or 1) + 1 or 1
                 st.refused[id] = {tick = now(), why = why, later = later or nil, permanent = permanent, times = times,
@@ -368,7 +368,7 @@ function step(kind, opts)
     end
     if wk.stage == 'digging' then
         local n = left_to_dig(p.dig)
-        -- (0.109 u3) warm stone beside the pipe loses its designation as it is found: designated again
+        -- (0.109 u3) warm stone loses its designation as it is found: designated again
         if n > 0 and (p.style == 'hall' or marks_again()) and not dry then designate_all(forge_undesignated(p.dig), 'dig') end
         if n > 0 then return wait(('%d tile(s) left to dig'):format(n)) end
         if p.dig_now2 and not dry then          -- (0.112) the pump stack's open tiles: no miner's job
@@ -642,7 +642,7 @@ function step(kind, opts)
         end
         if not dry and not wk.opened_once then wk.opened_once = true; wk.test_from = now(); save() end
         local t = p.test
-        -- (0.105.33) the last rise, for the stall test (a frozen or dry source, a blocked way)
+        -- (0.105.33) the last rise, for the stall test
         local function rose(d)
             if not dry and (wk.best == nil or d > wk.best) then
                 wk.best = d; wk.rise_at = now()
@@ -674,7 +674,7 @@ function step(kind, opts)
                 pumps_manual(false)
                 return advance('done', {depth = d, rose = d - (wk.start_depth or 0)})
             end
-            -- (said in the stall text; the stall wait still runs, so it never waits for ever)
+            -- (said in the stall text; the stall wait still runs)
             if not dry then wk.manual_failed = manual == 0 or nil end
             if rose(d) then
                 return stalled(g, ('the reservoir has not risen in %d days (%d/7): the pumps are not worked, or the '

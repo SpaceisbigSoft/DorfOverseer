@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -146,8 +147,8 @@ def calm_verdict(state: dict, memory=None) -> tuple[list[str], bool]:
         from planner_gates_lockdown import ai_gates_shut
         if ai_gates_shut(s, memory):
             why.append("the AI's gates are shut")
-    except Exception:  # noqa: BLE001  (a missing piece never makes it calm by mistake... nor stuck)
-        pass
+    except Exception:  # noqa: BLE001  (0.118: passed over, it was calm by mistake; the longest wait still ends it)
+        why.append("whether the AI's gates are shut can't be told")
     t = _d(s.get("tantrums"))
     loose = int(t.get("loose") or 0) if isinstance(t.get("loose"), (int, float)) else 0
     if loose:
@@ -542,9 +543,12 @@ def newest_save(cands=None, root=None) -> tuple[str | None, float | None, Path |
 
 
 def wait_saved(asked_at: float, clock=time.time, sleep=time.sleep, newest=newest_save, beat=None,
-               wait_s: float = SAVE_WAIT_S, stable_s: float = SAVE_STABLE_S) -> str | None:
+               wait_s: float = SAVE_WAIT_S, stable_s: float = SAVE_STABLE_S, over=None) -> str | None:
     """The fort's newest save written after `asked_at` and still for
-    `stable_s`: its folder name; None after `wait_s` without one."""
+    `stable_s`: its folder name; None after `wait_s` without one.
+    (0.118) `over`: asked then whether the game itself is done with saving. Only
+    True counts: a pause between two of its files longer than `stable_s` (a slow
+    disk, six games) closed the game in the middle of its save."""
     from backup import folder_mtime
     start = clock()
     seen = None
@@ -557,7 +561,8 @@ def wait_saved(asked_at: float, clock=time.time, sleep=time.sleep, newest=newest
                 m = None
             now = clock()
             if m is not None:
-                if seen and seen[0] == name and seen[1] == m and now - seen[2] >= stable_s and now - m >= stable_s:
+                if seen and seen[0] == name and seen[1] == m and now - seen[2] >= stable_s and now - m >= stable_s \
+                        and (over is None or over() is True):
                     return name
                 if not seen or seen[:2] != (name, m):
                     seen = (name, m, now)
@@ -566,6 +571,20 @@ def wait_saved(asked_at: float, clock=time.time, sleep=time.sleep, newest=newest
             return None
         sleep(5)
     return None
+
+
+SAVE_OVER_LUA = ("local ok, r = pcall(function() return df.global.plotinfo.main.autosave_request end) "
+                 "print('SAVING=' .. (ok and tostring(r) or '?'))")
+
+
+def save_over(rv) -> bool | None:
+    """(0.118) The game's own word that no save is asked for or under way (the flag brain/save_wait.py goes by).
+    None: it did not say, which is no yes (while it writes it may not answer at all)."""
+    try:
+        m = re.search(r"SAVING=(true|false)", rv._dfhack().run("lua", SAVE_OVER_LUA) or "")
+    except Exception:  # noqa: BLE001
+        return None
+    return m.group(1) == "false" if m else None
 
 
 def write_mark(data: dict) -> None:

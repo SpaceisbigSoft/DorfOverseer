@@ -65,6 +65,7 @@ def cmd(a):
     if a[0] == 'lua' and 'getScriptPaths' in a[1]:
         if len(a) > 2: found = a[2]
         return json.dumps(dict(ok=True, found=found + '/ai-bridge.lua'))
+    if a[0] == 'lua' and 'SAVING=' in a[1]: return 'SAVING=false'      # (0.118: every save here is written at once)
     if a[0] == 'lua': return ''
     if a[0] == 'ai-title' and a[1] in ('load', 'load-match'):
         want = a[2] if a[1] == 'load' else a[3].split('|')[0]
