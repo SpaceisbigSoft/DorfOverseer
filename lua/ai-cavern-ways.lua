@@ -706,6 +706,7 @@ function verdict(d)
     end)
     if not ok then out.why = 'the ways could not be looked at again: ' .. tostring(err):sub(1, 100); return out end
     if S.done.unread then out.why = 'a tile of the map could not be read (' .. S.done.unread .. ')' end
+    out.unread = unread             -- (0.118z) the last tile's job is not let go on past a door nobody could look behind
     if unread then out.why = 'a tile of the map could not be read (' .. unread .. ')' end
     out.complete = not S.done.cut and not S.done.unread and not unread
     if S.done.watch and next(S.done.watch.unread) then       -- (r4) a block that changed since, not read whole yet
@@ -825,7 +826,7 @@ function other_way(d, fresh)
         return not v.closed and words(v) or nil
     end
     local v = verdict(d)
-    return ((tonumber(v.n_open) or 0) > 0 or v.stale or v.joined) and words(v) or nil
+    return ((tonumber(v.n_open) or 0) > 0 or v.stale or v.joined or v.unread) and words(v) or nil
 end
 
 -- The door is being built with the drawbridge up (a danger shut the way first):

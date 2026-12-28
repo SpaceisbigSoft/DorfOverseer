@@ -8,6 +8,26 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-cavern-junctions-walls'] 
 
 local removed_at, removed_load, removed_save, okey = JUNCTION_PART_LOCALS.removed_at, JUNCTION_PART_LOCALS.removed_load, JUNCTION_PART_LOCALS.removed_save, JUNCTION_PART_LOCALS.okey   -- the locals of ai-cavern-junctions
 
+-- (0.118z) The cavern way's plug alone keeps him out: the brain has it taken down for him, gate and drawbridge behind it.
+-- That is waited for, PLUG_DAYS; only then is a wall of ours opened too (it stays open 28 days).
+PLUG_DAYS = 3
+REMOVAL_DAYS = 3        -- (0.118z) a wall marked for removal is waited for so long, not the 28 days it is not built again
+function plug_first(t)
+    local w = PLUG_WAIT
+    if not w or t < w.last or t - w.last > 2400 then w = {since = t}; PLUG_WAIT = w end      -- (not asked for two days: another time)
+    w.last = t
+    return t - w.since < PLUG_DAYS * 1200
+end
+
+-- the cavern way is his way back, or will be once its plug is down
+function way_back_of(g)
+    local ok, yes = pcall(function()
+        local W = reqscript('ai-cavern-way')
+        return W.reaches_group(g) == true or W.plugged_for(g) and plug_first(df.global.cur_year * 403200 + df.global.cur_year_tick)
+    end)
+    return ok and yes == true
+end
+
 -- (fixway) Our cavern-side walls on through stairs (walls only since the fb
 -- round: a forgotten beast breaks doors and hatches) never shut a dwarf out:
 -- * a planned, unbuilt wall's construction job is suspended while a citizen
@@ -75,9 +95,10 @@ local function default_env(read)
         end)
         return ok and yes == true
     end
-    function env.way_back(g)
-        local ok, yes = pcall(function() return reqscript('ai-cavern-way').reaches_group(g) end)
-        return ok and yes == true
+    env.way_back = way_back_of
+    function env.main()
+        local ok, g = pcall(function() return reqscript('ai-cavern-way').main_group() end)
+        return ok and tonumber(g) or 0
     end
     return env
 end
@@ -207,11 +228,18 @@ function hold_walls(st, now, read, env)
     if act and #below > 0 and now - (tonumber(st.removed_tick) or -1e9) >= REMOVE_WAIT_TICKS then
         local js = walled(st, read)
         local great                    -- (asked once, and only for somebody walled out)
+        -- (0.118z) the fort's own walk, somebody in it off the cavern's floor: whoever stands in it is walled out by nothing
+        -- (most of a small fort walled out below is no such thing)
+        local home, main = 0, env.main and env.main() or 0
+        for _, c in ipairs(main ~= 0 and env.citizens() or {}) do
+            local t = home == 0 and env.group(c.x, c.y, c.z) == main and read(c.x, c.y, c.z)
+            if t and not t.cave then home = main end
+        end
         for _, c in ipairs(below) do
             local cg = env.group(c.x, c.y, c.z)
             local hits, seen = {}, {}
             for _, j in ipairs(js) do
-                if j.through and j.gates and cg ~= 0 then
+                if j.through and j.gates and cg ~= 0 and cg ~= home then
                     local fg = env.group(j.x, j.y, j.z)
                     if fg ~= 0 and fg ~= cg then
                         for _, g in ipairs(j.gates) do
@@ -236,10 +264,17 @@ function hold_walls(st, now, read, env)
                 if great == nil then great = env.loose_beast() and true or false end
                 if great then why, done = 'a great beast is about: the wall stays', true end
                 for _, g in ipairs(hits) do                 -- (one of them marked already: he waits for that one)
-                    if not why and removed_at(okey(g.x, g.y, g.z), now) then
+                    local at = tonumber(REMOVED[okey(g.x, g.y, g.z)])
+                    if not why and at and now - at < REMOVAL_DAYS * 1200 then
                         why = 'its wall was removed lately and is not built again yet'   -- (fix2way, #5)
                     end
                 end
+                -- (0.118z) marked days ago and it stands: the mark was lost, or nobody gets to it. Another wall first, then it once more
+                table.sort(hits, function(a, b)
+                    local ka, kb = okey(a.x, a.y, a.z), okey(b.x, b.y, b.z)
+                    local ra, rb = tonumber(REMOVED[ka]) or -1, tonumber(REMOVED[kb]) or -1
+                    return ra < rb or ra == rb and ka < kb
+                end)
                 -- (0.118y) a wall that can't come down now hides neither his other walls nor the next dwarf's
                 for _, g in ipairs(why and {} or hits) do
                     if env.hostile_near and env.hostile_near(g.x, g.y, g.z) then

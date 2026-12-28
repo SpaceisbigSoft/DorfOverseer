@@ -409,7 +409,8 @@ end
 INNER_REST = 1200
 function pocketed(G, e, vis)
     local t, last = now(), (ST.inner or {})[('%s,%s,%s'):format(tostring(e.x), tostring(e.y), tostring(e.z))]
-    if not t or last and t >= last and t - last < INNER_REST then return nil end
+    if not t then return nil end
+    local rests = last and t >= last and t - last < INNER_REST
     local up, open = 0, {}
     for _, g in ipairs(e.outer or {}) do
         local b = g.kind == 'bridge' and df.building.find(g.id)
@@ -448,6 +449,8 @@ function pocketed(G, e, vis)
         local u = df.unit.find(id)
         if u and pocket[wgroup(u.pos)] then table.insert(out, id) end
     end
+    -- (0.118z) in its rest they are told apart from no pocket at all: the look went on, and the whole way in opened, bridge and all
+    if #out > 0 and rests then return nil, true end
     return #out > 0 and out or nil
 end
 
@@ -540,7 +543,10 @@ function judge(e, o)
         return refuse(('an enemy is %d tiles from this entrance'):format(nearest), {nearest = nearest})
     end
     if vis and SWITCH.pulse and not o.long and (look.n > 0 or nearest <= (G.WIDE or 60)) then
-        local okp, who = pcall(pocketed, G, e, vis)
+        local okp, who, rests = pcall(pocketed, G, e, vis)
+        if okp and rests and look.n == 0 then
+            return refuse('those between the hatch and the raised bridge did not come in just now: tried again within a day', {nearest = nearest})
+        end
         if okp and who then
             return {ok = true, pulse = true, inner = true, who = who, nearest = nearest < math.huge and nearest or nil,
                     great = look.nearest or nearest}

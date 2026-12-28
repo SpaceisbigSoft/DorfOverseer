@@ -217,7 +217,7 @@ def _hall_now(s: dict, traits: dict, cfg: dict, memory) -> tuple[dict, str] | No
     if not sc or rests(s, cfg, memory):
         return None
     act, why = hall(_kind(sc), s, traits, cfg, memory)
-    if act is None or _refused_wait(memory, Proposal("build", act, why, 6), abs_tick(s), s.get("bridge_version")) is not None:
+    if act is None or _refused_wait(memory, Proposal("build", act, why, 6), abs_tick(s), s.get("bridge_version"), s) is not None:
         return None
     return act, why
 
@@ -267,7 +267,7 @@ def soldiers_first(s: dict, cfg: dict, memory, cands: list, kind: str):
     if kind in ("barracks", "archery") or not int(_d(s.get("military")).get("soldiers") or 0):
         return None
     return next((c for c in cands if c[0].get("kind") in ("barracks", "archery") and not c[0].get("growth")
-                 and _refused_wait(memory, Proposal("build", c[0], c[1], 6), abs_tick(s), s.get("bridge_version")) is None),
+                 and _refused_wait(memory, Proposal("build", c[0], c[1], 6), abs_tick(s), s.get("bridge_version"), s) is None),
                 None)
 
 
@@ -290,7 +290,7 @@ def choose(s: dict, traits: dict, cfg: dict, memory, cands: list, need: dict | N
                      "which is only ahead of need")
     # the ladder's own level of this kind knows more (a god's temple, its size): that one
     own = next((c for c in cands if (c[0].get("set_piece") or c[0].get("kind")) == _kind(wish(s, cfg, memory))
-                and _refused_wait(memory, Proposal("build", c[0], c[1], 6), abs_tick(s), s.get("bridge_version")) is None), None)
+                and _refused_wait(memory, Proposal("build", c[0], c[1], 6), abs_tick(s), s.get("bridge_version"), s) is None), None)
     act, why = own or got
     s.pop("_character_slot", None)              # (its own hold: hold() below)
     return dict(act), why if own is None else f"{why} (the season's choice)"
@@ -337,7 +337,7 @@ def hold(s: dict, ctx, proposals: list, notes: list) -> None:
     others = [p for p in proposals if _d(p.action).get("type") == "start_project" and p not in mine
               and not any(_d(p.action).get(k) for k in ("need", "mood", "ruler", "crossbows"))
               and _d(p.action).get("kind") not in ("farms", "were_cells")]         # (places of their own)
-    needs = [p for p in others if not _waits(p, s) and _refused_wait(memory, p, abs_tick(s), s.get("bridge_version")) is None]
+    needs = [p for p in others if not _waits(p, s) and _refused_wait(memory, p, abs_tick(s), s.get("bridge_version"), s) is None]
     twin = [p for p in others if p.action.get("kind") == mine[0].action.get("kind")]
     if len(needs) >= free or twin:              # survival and defence first: whatever slot or cooldown they still wait for
         proposals[:] = [p for p in proposals if p not in mine]
