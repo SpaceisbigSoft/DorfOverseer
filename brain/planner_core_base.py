@@ -61,6 +61,7 @@ MULTI_PER_CYCLE = {"stuck_order", "order_remake", "uniform", "noble_rooms", "too
 # Responses to an attack: never held back by the per-cycle action limit.
 EMERGENCY = {"threat_alert", "gate", "gates", "squad_attack", "flood", "gate_guard",   # (0.104.83 gate_guard)
              "shelter_squads", "shelter_refresh",                                   # (0.105.0; 0.105.26)
+             "squad_recall",   # (0.119) refused twice, held for 2 and 4 days while the squad died at 0.2x
              # (0.105.32) E (8 Nov): an open hatch DF's walk map held shut, 64
              # dead of thirst outside it; and a way dug in for the cut off. A
              # life on each: no action limit, no refusal back-off or loop hold

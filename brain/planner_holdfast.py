@@ -52,6 +52,7 @@ from dataclasses import replace
 from digest import _d, _l
 from planner_core import (AGENDA_THEMES, LIMIT_EXEMPT, MULTI_PER_CYCLE, NO_COOLDOWN, PLANNER_CONFIG, Proposal, TICKS_PER_DAY,
                           abs_tick, can_fight, can_post, held_weapons, player_rules)
+from planner_recall_hold import GO_AGAIN, note_called_back, together_view, whole       # (0.119)
 
 __all__ = ["note_holdfast_cycle", "note_holdfast", "one_enemy_hold", "other_gate", "door_only", "building_destroyers", "note_thief_targets",
            "rest_turn", "rest_done", "_squad_matchup_filter", "_kill_hold_filter", "_destroyer_gate_rule",
@@ -365,6 +366,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
         groups.setdefault(frozenset(i for i in a["kill"] if _int(i) is not None), []).append(p)
     if not groups:
         return _standing_lost(s, memory, cfg, squads, proposals, notes)
+    squads = {i: together_view(s, q) for i, q in squads.items()}      # (0.119) strung out: not at full strength
     busy = _asked(proposals)
     inside = _inside_ids(s)
     retreat = retreating_ids(memory, cfg)
@@ -420,7 +422,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
         if any(_num(_d(q.get("power")).get("power")) is None for q in sent):
             continue                     # an older bridge: no power to judge by (as before)
         sent_ids = {q["id"] for q in sent}
-        on = [q for q in squads.values() if q["id"] not in sent_ids and q.get("ai_orders")
+        on = [whole(q) for q in squads.values() if q["id"] not in sent_ids and q.get("ai_orders")
               and _kill_set(q) & here and q["id"] not in fled]
         bar, bar_why = strike_bar(rows, cfg, retreat)
         if many:
@@ -436,7 +438,8 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
         names = ", ".join(sorted({str(t.get("name") or "an enemy") for t in rows}))[:80]
         r0 = _ratio(rows, on + sent, memory)
         within = bool(key) and key <= inside         # (0.118s) one flier in the corridors kept every melee squad home; many did not
-        if r0 >= bar and len(_fit(rows, sent, within)) == len(sent):
+        rests = not within and {str(i) for i in sent_ids} & regrouping(s, memory, cfg)       # (0.119) just called back
+        if r0 >= bar and not rests and len(_fit(rows, sent, within)) == len(sent):
             notes.append(f"{names}: {', '.join(str(q.get('name') or q['id']) for q in sent)} goes ({r0:.1f}x; "
                          f"{bar_why})")
             continue
@@ -485,7 +488,7 @@ def _beats_led(s, memory, cfg, rows, squads, ps, busy, retreat) -> bool:
     from planner_matchup import strike_bar
     sent = {p.action["squad_id"] for p in ps}
     ids = {t.get("id") for t in rows}
-    out = [q for q in squads.values() if q.get("ai_orders") and not q.get("sheltering") and _kill_set(q) & ids]
+    out = [whole(q) for q in squads.values() if q.get("ai_orders") and not q.get("sheltering") and _kill_set(q) & ids]
     qs = {q["id"]: q for q in out + [squads[i] for i in sent] + _free(s, squads, busy, cfg, memory)}
     r = _ratio(rows, _fit(rows, list(qs.values())), memory)
     return _army_go(s, memory, cfg, r, strike_bar(rows, cfg, retreat)[0], bool(out))
@@ -880,7 +883,7 @@ def _fall_back_lost(s, memory, cfg, rows, key, cands, bar, names, add, busy) -> 
     their soldiers lost, half wounded: planner_matchup.losses_turned). They
     regroup (`fight_regroup_ticks`), then the odds decide again."""
     from planner_matchup import clusters
-    out = {q["id"]: q for q in cands if q.get("ai_orders") and not q.get("sheltering") and not _players(q)
+    out = {q["id"]: whole(q) for q in cands if q.get("ai_orders") and not q.get("sheltering") and not _players(q)
            and _kill_set(q) & set(key) and q["id"] not in _fell_back(add)}
     if not out:
         return
@@ -906,8 +909,7 @@ def _fall_back_one(s, memory, cfg, facing, out, names, add, busy) -> None:
         return
     from planner_army import fall_back
     why = (f"the fight turned bad ({turned})" if turned else f"they can't win now ({r:.1f}x, {fbar:g}x needed)")
-    add.extend(fall_back(s, cfg, sorted(out), f"{names}: the squads out on them fall back: {why}; they go again "
-                                              "when the odds return"))
+    add.extend(fall_back(s, cfg, sorted(out), f"{names}: the squads out on them fall back: {why}; {GO_AGAIN}"))
     busy.update(out)
 
 
@@ -1392,6 +1394,7 @@ def note_holdfast(p, r: dict, state: dict, memory, now: int) -> None:
     if memory is None or not isinstance(getattr(p, "action", None), dict) or p.action.get("dry_run"):
         return
     a = p.action
+    note_called_back(p, r, memory, now)              # (0.119) called back for the odds: a rest before the next order
     if a.get("type") == "invite_siege":              # (R29 W2) the invited siege's answer, a journal line
         from planner_siege_watch import note_invite
         note_invite(p, r, state, memory, now)

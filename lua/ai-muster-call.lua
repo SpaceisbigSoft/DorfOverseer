@@ -28,6 +28,7 @@ HOLD = 200            -- an order stands this long before another place is taken
 TILL = 3 * 1200
 FAR = 120             -- an enemy farther than this from him: he is left at his work
 TOGETHER = 10
+BAND = 20             -- (0.119) where(): so near one of them, soldiers count as one party
 FRIENDS = 3           -- himself counted
 FIGHT = 12            -- (as ai-muster-march) an enemy so near him: he fights
 STEPS_MIN, STEPS_MAX = 4, 14      -- how far inside the gate they gather: off the hatch or bridge, near it
@@ -172,7 +173,19 @@ local function middle(list)
     return list[math.floor((#list + 1) / 2)]
 end
 
--- {squads = {[id] = {x, y, z, n, out, ready_out}}, out = {{id, squad, x, y, z, ready}}}, or nil without the scan's map
+-- (0.119) The most of a squad who can fight as one: those within BAND of one of them, or all who are inside (they gather
+-- before they go).
+local function party(list, n_out)
+    local best = #list - n_out
+    for _, a in ipairs(list) do
+        local n = 0
+        for _, b in ipairs(list) do if dist(a, b) <= BAND then n = n + 1 end end
+        best = math.max(best, n)
+    end
+    return best
+end
+
+-- {squads = {[id] = {x, y, z, n, out, ready_out, together (with somebody outside)}}, out = {{id, squad, x, y, z, ready}}}, or nil without the scan's map
 function where()
     local G, Mu, fort = gates(), muster(), U.fort_entity()
     if not G.GATES.scanned or not G.GATES.inside then return nil end
@@ -181,7 +194,8 @@ function where()
         local sq = df.squad.find(sid)
         if sq and not on_mission(sq) then
             local xs, ys, zs, r = {}, {}, {}, {n = 0, out = 0, ready_out = 0}
-            for _, m in ipairs(men(sq)) do
+            local list = men(sq)
+            for _, m in ipairs(list) do
                 table.insert(xs, m.x); table.insert(ys, m.y); table.insert(zs, m.z)
                 r.n = r.n + 1
                 if is_out(G, m) then
@@ -193,6 +207,7 @@ function where()
             end
             if r.n > 0 then
                 r.x, r.y, r.z = middle(xs), middle(ys), middle(zs)
+                if r.out > 0 then r.together = party(list, r.out) end
                 squads[tostring(sid)] = r
             end
         end
