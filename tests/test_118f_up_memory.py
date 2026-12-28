@@ -159,7 +159,8 @@ def _():
     src = (ROOT / "lua/ai-bridge.lua").read_text(encoding="utf-8")
     body = src[src.index("local function cmd_memory(args)"):]
     body = body[:body.index("\nend\n") + 5]
-    out = subprocess.run([lua, "-e", """
+    f = Path(tempfile.mkdtemp(prefix="up-")) / "memory.lua"       # (texlua knows no -e: it printed the script, "fine" and all, as a file not found)
+    f.write_text("""
         in_fort = function() return true end; MEMORY_KINDS = {'working', 'atlas'}; MEMORY_KIND_PREFIX = 'k/'; MEMORY_KEY = 'old'
         OUT_DIR, MEMORY_FROM_SAVE = '/nowhere', 'f'
         local S, said = {}, nil
@@ -172,8 +173,9 @@ def _():
         assert(cmd_memory({'raw'}).present and said.kinds.working.text == 't' and said.kinds.atlas == nil)
         S['k/atlas'] = '{"fort":"a#1","te'
         assert(cmd_memory({'raw'}).present and said.kinds.atlas.unread == true)
-        print('fine')"""], capture_output=True, text=True)
-    assert "fine" in out.stdout, out.stderr
+        print('fine')""", encoding="utf-8")
+    out = subprocess.run([lua, str(f)], capture_output=True, text=True)
+    assert out.returncode == 0 and out.stdout.strip() == "fine", out.stdout + out.stderr
 
 
 finish()
