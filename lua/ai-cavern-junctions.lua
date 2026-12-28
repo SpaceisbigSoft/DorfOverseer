@@ -864,6 +864,7 @@ function find(row, groups, cits, key, now, opts)
     end
     if not st.found then return nil, nil end
     refresh(st.found, bldg, st, now, read)
+    keep_walls(st, read, name)      -- (0.118z) a wall done since: in the save now, not a day later (a reload between lost it)
     st.layer = name
     -- (fixway) our walls never shut a dwarf out (opts.hold: tests' env, false: off)
     if opts.hold ~= false then

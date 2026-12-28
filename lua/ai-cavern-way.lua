@@ -842,7 +842,7 @@ function shut_bridge(dry_run, layer)
 end
 
 -- (fixway) Is the cavern way a way back for the citizens in walk group g?
-function reaches_group(g)
+local function way_to(g)
     local d = load()
     if type(d.plan) ~= 'table' or not d.hatch_id or not g or g == 0 then return false end
     local p = d.plan.out
@@ -851,8 +851,14 @@ function reaches_group(g)
     if not status(d).breached then return false end
     -- (0.118w) not while the plug stands: its gate is not opened then
     local ok, plug = pcall(function() return reqscript('ai-cavern-plug').look(d) end)
-    return ok and not (type(plug) == 'table' and plug.built)
+    -- (0.118z) second answer: the plug alone is in the way
+    local walled = type(plug) == 'table' and plug.built == true
+    return ok and not walled, ok and walled
 end
+
+function reaches_group(g) return (way_to(g)) end
+-- (0.118z) only its plug between him and the fort: it comes down for whoever is beyond it
+function plugged_for(g) return select(2, way_to(g)) == true end
 
 function is_way_door(id)
     local d = load()
