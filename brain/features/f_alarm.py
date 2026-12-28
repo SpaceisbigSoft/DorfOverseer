@@ -55,7 +55,10 @@ CONFIG = {
     "alarm_lone_on": True,             # (0.109.1) one ordinary ambusher, gone to ground: over once unseen this long
     "alarm_lone_days": 2,
     "alarm_many_on": True,             # (0.118y) an army of more than the bridge watches: every one of those watched gone and
-    "alarm_many_days": 1,              # ...no other enemy listed, hidden or held off for so long: over
+    "alarm_many_days": 0.5,            # ...no other enemy listed, hidden or held off for so long: over (0.119: half a day, a day before)
+    "alarm_beaten_on": True,           # (0.119) an army beaten but for a few nobody finds any more: over after...
+    "alarm_beaten_days": 1,            # ...so long with no enemy listed (the quiet rule's three days before)
+    "alarm_beaten_share": 0.1,         # ...at most this part of those watched, and of hidden ones as many
     "alarm_unseen_on": True,           # (0.118y) raised on DF's word of an intruder: over with that word's days, nobody seen
 }
 CONFIG["alarm_band_min"] = 3           # this many new invaders in reach raise it past the holds after a lowering (0: off)
@@ -209,6 +212,29 @@ def _lone_gone(s: dict, up: dict, memory, cfg: dict) -> str:
     return "" if other else up["foes"][left[0]][0]
 
 
+def _beaten(s: dict, up: dict, memory, cfg: dict) -> str:
+    """(0.119) An army of ten or more is dead but for a few the report doesn't list any more ("" else). The second battle of 28 Dec:
+    39 of the 40 watched dead, Kib the Marksdwarf neither dead, caged nor seen to leave, and the alarm up 3.2 days after the last fight.
+    `_lone_gone` is for one alone, and asks two days."""
+    from planner_fliers import killed_at
+    foes, now, seen = up["foes"], abs_tick(s), getattr(memory, "last_threat_tick", None)
+    left = [k for k, (_n, fate) in foes.items() if fate not in GONE]
+    few = max(1, int(len(foes) * _c(cfg, "alarm_beaten_share")))
+    if (not _c(cfg, "alarm_beaten_on") or up.get("cause") != "reach" or len(foes) < 10 or not 0 < len(left) <= few or not _int(now)
+            or not _int(seen) or not seen or not now - seen >= _c(cfg, "alarm_beaten_days") * TICKS_PER_DAY
+            or _unread(s, "others_on_map", "hazards", "threats", "alarm_foes", "civ_alert")):
+        return ""
+    listed = {str(t.get("id")) for t in _l(s["others_on_map"].get("threats")) if isinstance(t, dict)}
+    kills = [killed_at(memory, k) for k in left]
+    f = s["alarm_foes"]
+    if (listed & set(left) or any(_int(k) and 0 <= now - k < 5 * TICKS_PER_DAY for k in kills)
+            or f.get("lurk_unread") or not _int(f.get("lurk")) or f["lurk"] > few
+            or other_danger(dict(s, alarm_foes=dict(f, lurk=0)), memory, cfg)):
+        return ""
+    return (f"{len(foes) - len(left)} of the {len(foes)} enemies watched are dead or gone and nobody has seen "
+            f"{', '.join(foes[k][0] for k in left[:3])} for a day: over (it sounds again for one that comes)")
+
+
 def _unseen_over(s: dict, up: dict, memory, cfg: dict) -> str:
     """(0.118y) Why an alarm raised on DF's record of an intruder is over ("" if it isn't): the record's days are past
     and nothing has reached the dwarves for as long. No id stands for him, so the long hold ran: 10.2 days for "2 days at
@@ -261,7 +287,7 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
     for k, foe in up["foes"].items():
         got = seen.get(k)
         if got:
-            foe[1] = got if got in GONE or got == "here" else "unknown"
+            foe[1] = got if got in GONE or got == "here" else "dead" if foe[1] == "dead" else "unknown"      # (0.119) a body cleared away
         elif foe[1] != "dead":
             foe[1] = ""                     # not answered for this cycle: only the dead stay dead
     if up["foes"] and not _still(up, _calm(s, up, memory, cfg)) and not other_danger(s, memory, cfg):
@@ -290,6 +316,9 @@ def facts_over(s: dict, memory, cfg: dict) -> tuple[bool, str]:
         return True, unseen
     if not up.get("raiser"):
         return False, ""                     # raised for no enemy it could name: the long hold
+    beaten = _beaten(s, up, memory, cfg)
+    if beaten:
+        return True, beaten
     if up.get("blind"):
         return False, "not every enemy could be told apart"
     why = _still(up, _calm(s, up, memory, cfg)) or other_danger(s, memory, cfg)

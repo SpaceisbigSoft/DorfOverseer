@@ -18,6 +18,10 @@ and written on its row as `flier_near` (it counts as a threat that can reach the
     work goes on near the gates instead (planner_near_gates' burrow): they count no more for
     `wild_fliers_rest_days` (then twice as long), but for one that kills again.
     Without the burrow: after `wild_fliers_cap_days`.
+    (0.119, wild_fliers_in_on) The alarm itself only for the first day of those: for the rest of them the civilians are kept inside
+    by the evil weather's keep-in (planner_weather), under which the work inside goes on; one at a civilian or a kill sounds it again.
+  * (0.119) The flying mounts of an army that is dead and gone are such birds too (stray_mount): five giant cave swallows held
+    battle 5's alarm of 28 Dec for eight days after the last goblin, and drew two sorties that never caught one.
   * Between two looks of the brain the game's own watch sounds the alarm (lua/ai-birds-watch).
     (0.113, wild_fliers_watch_on) By the same marks, 30 tiles and three within 60, not 20 alone; and as it sees a
     flock that only flies by, the alarm comes down once none has been within the 60 for the hold (a day), not after the
@@ -45,6 +49,9 @@ CONFIG = {
     "wild_fliers_hold_ticks": DAY,
     "wild_fliers_kill_ticks": 3 * DAY,
     "wild_fliers_alarm_days": 5,        # the alarm for them at a stretch, then work near the gates
+    "wild_fliers_in_on": True,          # (0.119) of those days the alarm stands the first only, then a keep-in without it...
+    "wild_fliers_in_alarm_days": 1,
+    "wild_fliers_mounts_on": True,      # ...and an army's flying mounts with nobody left to ride them are birds too
     "wild_fliers_cap_days": 28,         # ...with no near-gates burrow to work in
     "wild_fliers_rest_days": 10,
     "wild_fliers_gates_on": True,       # no gate shut for them alone
@@ -68,6 +75,8 @@ def _core(cfg, k, default):
 def small_flier(t, cfg) -> bool:
     """An agitated bird, bat or bird folk of the surface: no invader, no great beast."""
     from planner_core_threats import GREAT_LIKE_KINDS
+    if isinstance(t, dict) and t.get("stray_mount") is True:
+        return True
     if not isinstance(t, dict) or t.get("agitated") is not True or t.get("flier") is not True:
         return False
     if any(t.get(k) for k in ("invader", "great_danger", "fire_breather", "destroyer", "hidden", "ambush", "thief",
@@ -80,6 +89,19 @@ def small_flier(t, cfg) -> bool:
 
 def _rows(s: dict, cfg) -> list:
     return [t for t in _l(_d(s.get("others_on_map")).get("threats")) if small_flier(t, cfg) and _int(t.get("id"))]
+
+
+def _mark_mounts(s: dict, cfg) -> None:
+    """(0.119) `stray_mount` on each flying animal of an army of which nobody else is left, listed or hidden."""
+    from planner_matchup import fire_breather
+    rows = [t for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)]
+    left = [t for t in rows if t.get("invader")]
+    lurk = _d(s.get("alarm_foes")).get("lurk", 0)
+    stray = bool(_c(cfg, "wild_fliers_mounts_on")) and lurk == 0 and all(
+        t.get("animal") is True and t.get("flier") is True and not any(
+            t.get(k) for k in ("great_danger", "destroyer", "hidden", "ambush", "transformed")) and not fire_breather(t) for t in left)
+    for t in left:
+        t["stray_mount"] = stray
 
 
 def _dist(t: dict):
@@ -133,6 +155,24 @@ def killed_at(memory, i):
     return t if _int(t) else None
 
 
+def _in_ok(s: dict, memory, cfg) -> bool:
+    """(0.119) May the keep-in take over from the alarm: it is on, it can be drawn, and it was not refused within the day."""
+    from planner_core_base import abs_tick
+    from planner_weather import _keep_in_mode, _spell
+    return bool(_c(cfg, "wild_fliers_in_on") and s.get("civ_alert_ready") is True and _burrow(s, cfg)
+                and _keep_in_mode(_spell(memory), abs_tick(s), cfg))
+
+
+def keep_in(s: dict, memory, cfg) -> str:
+    """(0.119) Why the civilians are kept inside with the alarm down ("" if not): birds about, in the first days of their rest."""
+    from planner_core_base import abs_tick
+    till, now = _d(_rec(memory).get("rest")).get("in"), abs_tick(s)
+    if not _int(till) or not _int(now) or now >= till or not _c(cfg, "wild_fliers_in_on"):
+        return ""
+    names = sorted({str(t.get("name") or "a bird") for t in _rows(s, cfg) if t.get("flier_hover")})
+    return f"{', '.join(names[:2])}{' and more' if len(names) > 2 else ''} over the fort" if names else ""
+
+
 def _burrow(s: dict, cfg) -> bool:
     from planner_near_gates import _section
     return bool(_core(cfg, "near_gates", True)) and _section(s) is not None
@@ -148,6 +188,7 @@ def note(s: dict, memory, cfg: dict) -> None:
     old = {k: v for k, v in _d(r.get("b")).items() if isinstance(v, list) and len(v) == 3}
     if _int(r.get("at")) and r["at"] > now:             # (an older save: nothing of this has happened)
         r, old = {}, {}
+    _mark_mounts(s, cfg)
     rows, far = _rows(s, cfg), _c(cfg, "wild_fliers_far_tiles")
     near = _core(cfg, "near_threat_tiles", 30)
     hit = {w.get("id") for w in _l(_d(s.get("field_watch")).get("wild")) if isinstance(w, dict) and w.get("attacking") is True}
@@ -196,12 +237,17 @@ def note(s: dict, memory, cfg: dict) -> None:
         if killed:
             rests = []
         r["used"] = 0
+    if rest and not any_ and _int(rest.get("in")) and now < rest["in"]:
+        rest, rests, r["used"] = {}, rests[:-1], 0      # (0.119) gone within the keep-in: no work under the next that comes
+    inside = _in_ok(s, memory, cfg)
+    most = _c(cfg, "wild_fliers_in_alarm_days" if inside else "wild_fliers_alarm_days" if _burrow(s, cfg) else "wild_fliers_cap_days")
     if rest and al.get("attack") is True and al["tick"] > rest["since"]:
         rest = {}                                       # one at a civilian in the rest: a day of alarm, then the rest goes on
-        r["used"] = max(0, _c(cfg, "wild_fliers_alarm_days") - 1) * DAY
-    if not rest and any_ and up and r["used"] >= _c(cfg, "wild_fliers_alarm_days" if _burrow(s, cfg)
-                                                    else "wild_fliers_cap_days") * DAY:
+        r["used"] = max(0, min(most, _c(cfg, "wild_fliers_alarm_days")) - 1) * DAY
+    if not rest and any_ and up and r["used"] >= most * DAY:
         rest = {"since": now, "till": now + _c(cfg, "wild_fliers_rest_days") * DAY * 2 ** min(len(rests), 1)}
+        if inside:
+            rest["in"] = now + max(0, _c(cfg, "wild_fliers_alarm_days") - most) * DAY
         rests.append(now)
     r["rest"], r["rests"] = rest, rests
     for t in rows:
@@ -243,7 +289,7 @@ def rest_words(s: dict, memory, cfg) -> str:
     if not rest or not names:
         return ""
     return (f"{', '.join(names[:2])}{' and more' if len(names) > 2 else ''} may stay for months and the alarm has stood its days "
-            f"for them: work goes on near the gates (it sounds again for one that kills, or in {(rest['till'] - rest['since']) // DAY} days)")
+            f"for them: work goes on {'inside, the civilians kept in' if keep_in(s, memory, cfg) else 'near the gates'} (it sounds again for one that kills, or in {(rest['till'] - rest['since']) // DAY} days)")
 
 
 def watch_mode(s: dict, memory, cfg) -> str:

@@ -165,7 +165,8 @@ def _burrow_switch(s: dict, memory, cfg: dict, on: bool, notes):
     sw = _burrow_sw(memory, cfg)
     # (0.106 fps) by the game's pace at a raised speed cap, never under the Switch's own real seconds
     from planner_switch import Switch
-    sw.hold_s = as_written(sw.hold_s, Switch(memory, "weather_burrow", cfg=cfg).hold_s)
+    least = Switch(memory, "weather_burrow", cfg=cfg).hold_s
+    sw.hold_s = 5 if _spell(memory).get("birds") else as_written(sw.hold_s, least)      # (0.119) birds have a day's hold of their own
     sw.decide(on, s, observed=not on, emergency=True if on else None)
     if sw.held and isinstance(notes, list):
         notes.append(f"the civilians stay inside a while yet after the evil weather ({sw.held_words()})")
@@ -267,8 +268,10 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
     now = abs_tick(s)
     if not isinstance(now, int):
         return
-    why = weather_danger(s, cfg)
     wa = _spell(memory)
+    from planner_fliers import keep_in as birds_in
+    birds = birds_in(s, memory, cfg) if _keep_in_mode(wa, now, cfg) and not wa.get("asked") else ""
+    why = weather_danger(s, cfg) or birds           # (0.119) birds about, their alarm's day over: the same keep-in
     lift = _c(cfg, "weather_lift_hours")
     alert_on = bool(s.get("civ_alert"))
     # an unread alarm is not "off": the spell is kept current and nothing
@@ -286,6 +289,7 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
         if not _num(wa.get("since_wall")):
             wa["since_wall"] = wall_now(s)              # (fix149) the spell's start on the wall clock
         wa["seen"], wa["why"] = now, why[:160]
+        wa["birds"] = why == birds
         wa["seen_wall"] = wall_now(s)                   # (fix148 S2) and on the wall clock
         wa.pop("calm_wall", None)
     elif isinstance(wa.get("seen"), int):
@@ -298,7 +302,7 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
         if _short(cfg):                                 # (0.106) from the first report that showed it gone
             sw_ = wa["calm_wall"] = wa["calm_wall"] if _num(wa.get("calm_wall")) else wall_now(s)
         gone_s = paced_age(sw_, wall_now(s)) if _num(sw_) else None
-        absent = _hold(cfg, "alarm_weather_absent_s", "weather_out_absent_s")
+        absent = 0 if wa.get("birds") else _hold(cfg, "alarm_weather_absent_s", "weather_out_absent_s")
         if (gone < 0 or gone >= lift * TICKS_PER_HOUR) and (gone_s is None or gone_s < 0 or gone_s >= absent):
             bsw = _burrow_switch(s, memory, cfg, False, notes) if _kept(wa) else None
             if bsw is not None and bsw.held:
@@ -306,10 +310,13 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
                 return
             if _kept(wa):
                 proposals.append(Proposal("threat_alert", dict(LET_OUT),
-                                          f"the evil weather ({wa.get('why') or 'cloud or rain'}) has been gone "
+                                          f"what they were kept in for ({wa.get('why') or 'cloud or rain'}) has been gone "
                                           f"{max(0, gone) // TICKS_PER_HOUR} game hour(s): the civilians kept in "
                                           "go back to work outside", 0))
                 bsw.expect("threat_alert", dict(LET_OUT))
+                if wa.get("birds"):                    # (0.119) their alarm often comes down in the same cycle, and one of the two waits:
+                    memory.weather_alarm = wa          # asked again till it went (note_keep_in)
+                    return
                 wa.pop("kept_in", None)
                 if not wa.get("asked"):
                     memory.weather_alarm = {}
@@ -370,7 +377,7 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
         memory.weather_alarm = wa
         return
     keep_in = _keep_in_mode(wa, now, cfg)
-    if keep_in and not wa.get("asked") and weather_danger(s, cfg):
+    if keep_in and not wa.get("asked") and (birds or weather_danger(s, cfg)):
         # (item4) the civilians kept in by the burrow: no alarm, nothing else held
         last = wa.get("kept_in")
         if not (isinstance(last, int) and 0 <= now - last < _c(cfg, "weather_keep_in_ticks")):

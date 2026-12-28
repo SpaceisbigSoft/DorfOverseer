@@ -109,7 +109,7 @@ class World:
         self.cfg = cfg or dict(PLANNER_CONFIG)
         self.s0, self.m = base(n), Memory()
         self.up = self.armed = self.shut = False
-        self.work_in = self.near_gates = False
+        self.work_in = self.near_gates = self.kept = False      # (kept: in by the weather's burrow, no alarm)
         self.squads = {q["id"]: dict(q) for q in self.s0["military"].get("squads") or []}
         self.on = {}                    # squad -> days it has been out at them
         self.watch: list = []
@@ -146,7 +146,7 @@ class World:
 
     def outside(self) -> int:
         """Civilians out of doors now."""
-        work = 0 if self.up or self.shut else max(2, round(0.15 * self.n))
+        work = 0 if self.up or self.shut or self.kept else max(2, round(0.15 * self.n))
         return work + self.newcomers
 
     def state(self, d: int) -> dict:
@@ -211,6 +211,7 @@ class World:
         s["near_gates"] = {"on": self.near_gates, "members": 0, "radius": 25, "gates": 1, "far": [], "far_total": 0}
         s["stocks"].update(drink=int(max(0, self.drink)), prepared_meals=int(max(0, self.food)), wood=int(self.wood))
         s["dead"].update(unburied=self.unburied)
+        s.setdefault("society", {})["weather_keep_in"] = {"members": 5 if self.kept else 0}
         return s
 
     @staticmethod
@@ -232,6 +233,8 @@ class World:
             self.armed = True
         elif t == "open_gates":
             self.armed = self.shut = False
+        elif t == "weather_burrow":
+            self.kept = bool(a["on"])
         elif t == "near_gates":
             self.near_gates = bool(a["on"])
         elif t == "alarm_watch":
@@ -300,7 +303,7 @@ class World:
         from planner_guards import outdoor_danger
         s = self.last
         calm = not self.up
-        open_ = calm and not self.shut and not outdoor_danger(dict(s, civ_alert=self.up), self.m, s["settings"]["traits"], self.cfg)
+        open_ = calm and not self.shut and not self.kept and not outdoor_danger(dict(s, civ_alert=self.up), self.m, s["settings"]["traits"], self.cfg)
         r["alarm"] += self.up
         r["outside"] += open_
         r["dig"] += calm

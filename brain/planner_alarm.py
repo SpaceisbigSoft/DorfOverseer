@@ -185,7 +185,8 @@ def _held_rules(s: dict, memory, cfg: dict, proposals: list) -> None:
     down = held_off.held_over(s, memory, cfg)
     from planner_siegecraft import alarm_up          # (0.112)
     from planner_lastout import alarm_why           # (0.119)
-    up = alarm_why(s, memory, cfg) or held_off.sortie_raise(s, memory, cfg) or held_off.out_raise(s, memory, cfg) or alarm_up(s, memory, cfg)
+    from planner_alarm_walled import raise_for_squads
+    up = alarm_why(s, memory, cfg) or raise_for_squads(s, memory, cfg) or held_off.sortie_raise(s, memory, cfg) or held_off.out_raise(s, memory, cfg) or alarm_up(s, memory, cfg)
     if down or up:
         proposals.append(Proposal("threat_alert", dict(OFF if down else ON), down or up, 0))
 
@@ -670,7 +671,10 @@ def reach_raise_held(s: dict, memory, cfg: dict, ids) -> str:
         return ""
     from planner_gates import _lockdown
     new = _lockdown(memory).get("new")
-    if not _int(new) or new > capped or reach_near(s, cfg, ids) or reach_never_capped(s, cfg, ids):
+    from planner_alarm_walled import walled_ids      # (0.119) nor one near but behind the raised bridges
+    shut = walled_ids(s, cfg)
+    loud = [i for i in ids if i not in shut]
+    if not _int(new) or new > capped or reach_near(s, cfg, loud) or reach_never_capped(s, cfg, loud):
         return ""
     return (f"{len(ids)} threat(s) can reach the dwarves, none near them and none new since the alarm came down "
             f"for its maximum time: it stays down (it sounds for one within {_c(cfg, 'reach_alarm_near_tiles')} "
@@ -819,7 +823,10 @@ def reach_gates_lift(s: dict, memory, cfg: dict, ids) -> str:
     if not any(e.get("closed") for e in es):
         return ""
     from planner_core import held_off_threats
+    from planner_alarm_walled import walled_ids
     want = set(ids)
+    if want & walled_ids(s, cfg):
+        return ""                                   # (0.119) the raised bridges are all that holds it
     o = s.get("others_on_map") if isinstance(s.get("others_on_map"), dict) else {}
     rows = [t for t in _l_(o.get("threats")) if isinstance(t, dict) and t.get("id") in want]
     rows += [t for t in held_off_threats(s) if t.get("id") not in want]

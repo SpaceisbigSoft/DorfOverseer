@@ -308,7 +308,7 @@ def reachable_threats(s: dict, traits: dict, cfg: dict) -> list:
     wild = {t.get("id") for t in threats if wildlife_threat(t, cfg)} - set(pack)
     # (0.109.1) bird folk, as the birds: planner_fliers' own state says when they count
     from planner_fliers import counts
-    folk = {t.get("id"): counts(t, cfg) for t in threats if t.get("animal") is not True}
+    folk = {t.get("id"): counts(t, cfg) for t in threats if t.get("animal") is not True or t.get("stray_mount")}      # (0.119) and an army's birds with no army
     wild |= {i for i, near in folk.items() if near is False}
     threats = [t for t in threats if t.get("id") not in wild]
     ids = [i for i in listed if i not in wild]

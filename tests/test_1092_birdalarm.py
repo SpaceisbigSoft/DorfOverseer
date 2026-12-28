@@ -91,20 +91,24 @@ def _():
 @test("five days of alarm for birds that stay, then work near the gates; up again after the rest, or for one that kills; no "
       "burrow: 28 days")
 def _():
-    def run(days, burrow=True, kill=None):
+    old = dict(CFG, wild_fliers_in_on=False)
+
+    def run(days, burrow=True, kill=None, cfg=old):
         m, on = Memory(), []
         m.ai_alert_raised = True
         for d in range(days):
             s = fort([bird(1, 10)], d, up=not on or on[-1], burrow=burrow)
             if d == kill:
                 F.note_kills(s, m, [{"kind": "death", "own_civ": True, "killer_id": 1, "killer_kind": "animal"}])
-            on.append(bool(look(s, m)[0]))
+            on.append(bool(look(s, m, cfg)[0]))
             if not on[-1]:
-                assert F.work_near(s, m, CFG)
+                assert F.work_near(s, m, cfg)
         return on
     on = run(20)
     assert on == [True] * 5 + [False] * 10 + [True] * 5, on
     assert run(12, kill=8)[7:9] == [False, True]
+    # (0.119) the first day only; the other four the civilians are kept in without it (test_119_nalarm_days)
+    assert run(20, cfg=CFG) == [True] + [False] * 10 + [True] + [False] * 8 and run(8, kill=4, cfg=CFG)[3:6] == [False, True, False]
     assert run(28, burrow=False) == [True] * 28 and not run(30, burrow=False)[28]
 
 
