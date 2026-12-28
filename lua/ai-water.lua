@@ -176,6 +176,20 @@ local CLASSES = {'f', 's', 'l', 'u', 'c', 'a', 'mp', 'mc', 'ms', 'mo', 'mu', 'i'
 local CLASS_ID = {}
 for i, c in ipairs(CLASSES) do CLASS_ID[c] = i end
 
+-- (0.118y) The AI's own bucket tanks are no water of the land: a fort's nearest "pool" was its own chamber, and the zone
+-- the tank is filled from was put over the tank itself (257: x107 y156). Their boxes, a level under the pond zone.
+local function own_tanks()
+    local ok, l = pcall(function() return reqscript('ai-builder').filled_chambers() end)
+    return ok and type(l) == 'table' and l or {}
+end
+
+local function in_tank(job, x, y, z)
+    for _, b in ipairs(job.tanks or {}) do
+        if z == b.z - 1 and x >= b.x1 and x <= b.x2 and y >= b.y1 and y <= b.y2 then return true end
+    end
+    return false
+end
+
 -- A survey in slices (the lag pass: the whole scan froze the game ~1.4 s):
 -- start_survey() sets it up, survey_step(job, seconds) scans a block after
 -- another (the levels above the start up to the surface first, then down)
@@ -197,7 +211,7 @@ function start_survey()
                  -- (0.105.38 review) the near box first (its blocks, as before
                  -- 0.105.38), its result saved at once; then the whole map
                  phase = 'near', z = z2, bi = 0, ground = false, ztop = z2,
-                 cells = {}, list = {}, names = layer_names(), fkinds = {}, open = open_tiletype()}
+                 cells = {}, list = {}, names = layer_names(), fkinds = {}, open = open_tiletype(), tanks = own_tanks()}
     job.bx1, job.bx2, job.by1, job.by2 = job.x1 // 16, job.x2 // 16, job.y1 // 16, job.y2 // 16
     return job
 end
@@ -295,7 +309,7 @@ local function scan_block(job, bx, by, bz, want_ground, near)
                     else cls = 'mu' end
                     if cls == 'ms' and gk == 'sea' and (not job.sea_top or bz > job.sea_top) then job.sea_top = bz end
                     add_cell(job, cls, bx, by, bz, x, y, d)
-                else
+                elseif feat or d.outside or not in_tank(job, x, y, bz) then
                     local tt = block.tiletype[lx][ly]
                     local _, mat = tt_names(tt)
                     -- (r2h1) the RIVER/BROOK material first: a DF river is a
