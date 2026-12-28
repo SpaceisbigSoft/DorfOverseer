@@ -326,7 +326,9 @@ def unfought(s: dict, memory, cfg: dict, ids: list) -> dict:
             return out
         # (0.118s) an order that stands is no fight: a squad behind a shut gate kept the alarm up without end
         stands = bool(out_on) and now - rec["fought"] >= max(hard - limit, TICKS_PER_DAY)
-        if age >= hard and (not out_on or stands):
+        # (0.118w) nobody on them yet is no end on the day it was ordered (begun past the hard days, below)
+        ended = not out_on and (now - rec["fought"] >= TICKS_PER_DAY or rec["fought"] - on < hard)
+        if age >= hard and (ended or stands):
             if great:
                 return _keep(out, s, memory, cfg, great, names, days, "the all-out attack has ended" if not stands else
                              "the all-out attack got nowhere")
@@ -336,7 +338,8 @@ def unfought(s: dict, memory, cfg: dict, ids: list) -> dict:
             return out
         out.update(mode="fight", why=f"the all-out attack on {names} goes on")
         return out
-    if age >= hard:
+    # (0.118w) a great danger nobody is on: judged below each time, for a fort armed since then goes at it
+    if age >= hard and (out_on or not great):
         if great:
             return _keep(out, s, memory, cfg, great, names, days,
                          f"the alarm has stood {days} days for {names} ({_c(cfg, 'r1g5_alarm_hard_days', 60)} at most)")
@@ -678,6 +681,8 @@ def recall_hold(s: dict, memory, cfg: dict, q: dict, rows: list, ratio: float | 
         return ""
     hold = int(_c(cfg, "kill_hold_ticks", TICKS_PER_DAY))
     if not 0 <= now - since < hold:
+        return ""
+    if not all(_can_go(q, t) for t in rows):     # (0.118w) crossbows on the same beast are no reason to leave this squad at it
         return ""
     if losses_turned([q], kill_start(memory), cfg):
         return ""

@@ -67,6 +67,15 @@ def _count(d, k) -> int:
     return len(v) if isinstance(v, (list, dict)) else _n(v)
 
 
+def _fires_near(s: dict) -> int:
+    """(0.118w) Fires within `hazard_near` tiles of a dwarf, burning grass too (threats.fire): `hazards.burning`
+    is who stands in magma, so the fire guard moved with a fire once a day."""
+    near = PLANNER_CONFIG.get("hazard_near")
+    near = near if _num(near) else 20
+    spots = _l(_d(_d(s.get("threats")).get("fire")).get("spots"))
+    return 1 if any(_num(_d(x).get("near")) and x["near"] <= near for x in spots) else 0
+
+
 def reasons(s: dict) -> dict:
     """{reason: how much of it} in this report. What wasn't read gives none: the
     daily cycle looks again."""
@@ -88,7 +97,8 @@ def reasons(s: dict) -> dict:
             "thirst": _n(_d(s.get("thirst")).get("dehydrated")),
             "stranded": _count(s.get("well_safety"), "feet"),
             "rage": sum(_n(_d(s.get("tantrums")).get(k)) for k in ("loose", "berserk")) + _count(s.get("fights"), "now"),
-            "fire": _count(s.get("hazards"), "burning") + _count(_d(_d(s.get("env_hazards")).get("magma")), "loose"),
+            "fire": _count(s.get("hazards"), "burning") + _count(_d(_d(s.get("env_hazards")).get("magma")), "loose")
+                    + _fires_near(s),
         }
         out = {k: n for k, n in found.items() if n}
     except Exception:  # noqa: BLE001  (an odd report: the daily pace)

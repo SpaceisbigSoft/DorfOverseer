@@ -320,12 +320,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
         groups.setdefault(frozenset(i for i in a["kill"] if _int(i) is not None), []).append(p)
     if not groups:
         return proposals
-    busy = set()
-    for p in proposals:
-        a = p.action if isinstance(p.action, dict) else {}
-        busy.add(a.get("squad_id"))
-        busy.update(_l(a.get("squad_ids")))
-        busy.update(_l(a.get("squads")))
+    busy = _asked(proposals)
     inside = _inside_ids(s)
     retreat = retreating_ids(memory, cfg)
     # (0.105.119 item32) a were in beast form: every squad sent goes, whatever
@@ -341,6 +336,9 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
     fled = _fell_back([p for p in proposals if p.priority == 0])
     drop, add = set(), []
     for key, ps in groups.items():
+        if drop:                         # (0.118w) the squads of an order just dropped are free for the next enemy
+            busy.clear()
+            busy.update(_asked([p for p in proposals if id(p) not in drop] + add))
         if key & weres:
             continue
         if judged(memory, key) and not set(key) & reach:
@@ -409,6 +407,17 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
     if not drop:
         return proposals
     return [p for p in proposals if id(p) not in drop] + add
+
+
+def _asked(proposals: list) -> set:
+    """The squads these proposals name."""
+    got = set()
+    for p in proposals:
+        a = p.action if isinstance(p.action, dict) else {}
+        got.add(a.get("squad_id"))
+        got.update(_l(a.get("squad_ids")))
+        got.update(_l(a.get("squads")))
+    return got
 
 
 def _losses_pass(s: dict, memory, cfg: dict, squads: dict, proposals: list, notes: list) -> list:
@@ -902,9 +911,9 @@ def _destroyer_gate_rule(s: dict, cfg: dict, proposals: list, notes: list, memor
                          "is linked (the gate rule links it)")
             continue
         from planner_gates import gatehouse_asked, gatehouse_wanted
-        if gatehouse_asked(proposals):
-            return
         if gatehouse_wanted(s, memory, cfg, e, abs_tick(s)):
+            if gatehouse_asked(proposals):
+                continue                   # (0.118w) one gatehouse a cycle; the other ways in still get their bridge
             wagon = (" (the embark wagon in its way is taken down first)"
                      if e.get("gatehouse") == "wagon" else "")
             proposals.append(Proposal(WALL_RULE, {"type": "build_gatehouse", "entrance_id": e["id"], "kind": "cage",
