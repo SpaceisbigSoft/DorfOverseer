@@ -552,7 +552,7 @@ function order_look(j, t)
     if l.job then j.job_at = l.job.at end
     j.look = l
     -- taken off by the AI's own rules, or never this shop's (it could not work yet): once more, a day later
-    if l.seen and t - j.placed > 1200 and j.times < 5 and l.order == 'gone' then place_order(j, t) end
+    if l.seen and t - j.placed > 1200 and j.times < 5 and l.order == 'gone' and not l.job then place_order(j, t) end
 end
 
 -- one piece ordered at the magma forge with no fuel to be had; {asked, done, fuel, made, error}
