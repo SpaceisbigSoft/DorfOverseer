@@ -13,8 +13,9 @@
 --           come through an open one
 --   up      later, one of the two gates lost: an up/down stair over it, from the inside again, and the hatch opened
 -- The wiki (Stairs): a floor constructed on a carved up/down stair destroys the stair; DFHack 53.17-r1's constructBuilding asks no
--- more of the tile than that it is no wall (quickfort does, so it is not used). That DF finishes a stair over a stair as it does
--- a floor NO GAME HAS SHOWN YET: if not, nothing is lost but the mason's walk, and it is not tried again for 28 days.
+-- more of the tile than that it is no wall (quickfort does, so it is not used). DF finishes a DOWN stair over an up/down one: seen
+-- 28 Dec in three games of fort B, each within some 1,100 ticks. An up/down stair over that one (`up`) no game has shown yet.
+-- (evening) Every stage ends by itself: STAGE_MAX, or ENDLESS where a danger or a half-made piece is waited for. Only a halt stops the clock.
 -- No building destroyer breaks a finished construction (the wiki, for 52.04); since 53.01 trolls with great picks and battering
 -- rams get through one, as they do through the rock beside it.
 --
@@ -30,6 +31,7 @@ LOOK = 50
 DAY = 1200
 STAGE_MAX = 3 * DAY        -- not built by then: given up, all is as it was
 TRIED = 28 * DAY           -- ...and not tried again for so long
+ENDLESS = 28 * DAY         -- what may outlast STAGE_MAX (a siege before the hatch is opened, a floor to be made a stair) ends then
 DEEP = 30                  -- levels under the hatch looked at for one with the fort beside it
 SEARCH_MAX = 40000         -- tiles walked in one search; more: not known, so no
 TIMER = TIMER or {}
@@ -349,7 +351,12 @@ local function give_up(d, f, late, text)
     local b = GAME.on_tile(f)
     if b and b.type == 'Construction' then
         GAME.down(b.b)
-        if GAME.on_tile(f) then return wait(d, 'its plan is being taken off') end
+        if GAME.on_tile(f) then
+            local t = GAME.tick()
+            d.op.giving = tonumber(d.op.giving) or t
+            if t >= d.op.giving and t - d.op.giving <= STAGE_MAX then return wait(d, 'its plan is being taken off') end
+            text = text .. '; its plan could not be taken off'
+        end
     end
     if late then d.tried[spot(d.op)] = GAME.tick() end
     finish(d, text, d.op)
@@ -369,14 +376,20 @@ local function look_at(d)
     local G, p, t = GAME.gates(), d.op, GAME.tick()
     local f = {x = p.x, y = p.y, z = p.fz}
     local tile = G.tile(f.x, f.y, f.z)
-    if not tile then return wait(d, 'its tile could not be read') end
     local since = tonumber(p.since) or 0
-    local late = t < since or t - since > STAGE_MAX
+    local late, ages = t < since or t - since > STAGE_MAX, t < since or t - since > ENDLESS
     local where = ('the old stair at x%d y%d'):format(p.x, p.y)
+    if not tile then
+        if not ages then return wait(d, 'its tile could not be read') end
+        finish(d, where .. ' is let be: its tile could not be read', p)
+        return false
+    end
     local function stands(form) return tile.material == 'CONSTRUCTION' and tile.shape == BUILT[form] end
     if p.stage == 'down' then
-        if stands(p.form) then
-            d.walled[spot(p)] = {at = t, fz = p.fz, form = p.form, hatch = p.hatch, lever = p.lever, gates = p.gates}
+        local plain = p.form == 'DownStair' and stands('Floor')
+        if stands(p.form) or plain and ages and not GAME.halted() then      -- (a floor nobody made a stair of: shut all the same)
+            if plain then p.form = 'Floor' pcall(function() local b = GAME.on_tile(f) if b and b.type == 'Construction' and not b.built then GAME.down(b.b) end end) end
+            d.walled[spot(p)] = {at = t, fz = p.fz, form = p.form, back = plain and 'UpDownStair' or nil, hatch = p.hatch, lever = p.lever, gates = p.gates}
             p.stage, p.since, p.why = 'shut', t, nil
             GAME.save(d)
             G.GATES.rescan = true
@@ -387,8 +400,8 @@ local function look_at(d)
         if GAME.halted() then return wait(d, 'the AI is halted') end
         local why = unsafe()
         local e = entrance_here(G, p)
-        if not why and not (G.GATES.scanned and G.GATES.inside) then return wait(d, 'the ways in are being mapped') end
-        if p.form == 'DownStair' and stands('Floor') then     -- (the game made a floor of it: the way down there is mended, whatever comes)
+        if not why and not late and not (G.GATES.scanned and G.GATES.inside) then return wait(d, 'the ways in are being mapped') end
+        if plain then     -- (the game made a floor of it: the way down there is mended, whatever comes)
             tend(f, p.form)
             return wait(d, 'the stair down is put on its floor')
         end
@@ -398,6 +411,7 @@ local function look_at(d)
             why = whole(G, e, {x = p.x, y = p.y, z = p.fz + 1}, p, GAME.folk())
         end
         if why or late then return give_up(d, f, not why, ('%s stays as it was, under its hatch: %s'):format(where, why or 'nobody built it within three days')) end
+        p.giving = nil
         tend(f, p.form)
         return wait(d, nil)
     end
@@ -408,9 +422,14 @@ local function look_at(d)
             return wait(d, 'the ways in are mapped anew')              -- (its rules would open the hatch again)
         end
         local who = in_shaft(p)
-        if who then return wait(d, who .. ' is on what is left of the stair') end
-        local ok, shut = pcall(GAME.lid, p, true)
+        if who and not late then return wait(d, who .. ' is on what is left of the stair') end
+        local ok, shut
+        if not who then ok, shut = pcall(GAME.lid, p, true) end
         if not (ok and shut) and not late then d.op.why = nil return wait(d, 'its hatch is to be shut') end
+        if not (ok and shut) then
+            finish(d, ('the hatch over %s could not be shut in three days (%s): it stands open over a stair that leads nowhere'):format(where, who and who .. ' is on it' or 'it does not read shut'), p)
+            return false
+        end
         d.op = nil
         GAME.save(d)
         return false
@@ -434,9 +453,14 @@ local function look_at(d)
     if p.stage == 'open' then                -- (its hatch, in a quiet hour: from then on the gates' rules work it)
         if GAME.halted() then return wait(d, 'the AI is halted') end
         local why = unsafe()
-        if why then return wait(d, why) end
-        local ok, open = pcall(GAME.lid, p, false)
+        if why and not ages then return wait(d, why) end
+        local ok, open
+        if not why then ok, open = pcall(GAME.lid, p, false) end
         if not (ok and open) and not late then d.op.why = nil return wait(d, 'its hatch is to be opened') end
+        if not (ok and open) then
+            finish(d, ('the hatch over %s could not be opened (%s): the gates\' rules see to it'):format(where, why or 'it does not read open'), p)
+            return false
+        end
         G.GATES.rescan = true
     end
     d.op = nil                               -- (or a stage nobody knows)
@@ -475,7 +499,7 @@ local function open_again(a, d)
     if why then return no(why, true) end
     if GAME.stones() < 1 then return no('a free stone or block is wanted', true) end
     if a.dry_run then return {ok = true, dry_run = true, x = p.x, y = p.y, z = p.z} end
-    d.op = {x = p.x, y = p.y, z = p.z, fz = w.fz, form = BACK[w.form], hatch = w.hatch, lever = w.lever, stage = 'up', since = GAME.tick(), reason = tostring(a.why or ''):sub(1, 120)}
+    d.op = {x = p.x, y = p.y, z = p.z, fz = w.fz, form = w.back or BACK[w.form], hatch = w.hatch, lever = w.lever, stage = 'up', since = GAME.tick(), reason = tostring(a.why or ''):sub(1, 120)}
     if not GAME.save(d) then return no('it could not be kept in the save') end
     pcall(look)
     watch()

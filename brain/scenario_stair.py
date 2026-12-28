@@ -1,12 +1,13 @@
 """(0.119) Trolls before the old stair the AI has closed for good (merged into scenario_defs, as scenario_dry is; the game's side:
 lua/ai-scenario-stair.lua; the rule: planner_stair_wall, stair_wall_on, the owner on 28 Dec: "yes walling stairs is fine").
 
-    stair_trolls    the fort left to itself till it has closed the stair (40 days at most), then every gate shut, everybody in and eight
+    stair_trolls    the fort left to itself till it has closed the stair (75 days at most: on 28 Dec it was built on day 39, 40 and 53, once
+                    the wagon road's gate was the second), then every gate shut, everybody in and eight
                     trolls 15-25 tiles from it for five days, no squad sent out: what closes it from the inside (a constructed
                     down stair, or a floor, under the hatch) stands, none of them came in. The hatch over it may be broken
 
 void: the stair was not closed in its days (the reason is told; "nobody built it within three days" is a fact about DF, no fault of the AI:
-that it builds a stair over a stair no game had shown), or no troll ever came within five tiles of it.
+three games of 28 Dec built it within a day), or no troll ever came within five tiles of it.
 (stair_wall_on is on as shipped; `--switches-off stair_wall_on`: void, never closed.)
 In the armies game of 28 Dec that stair's hatch was broken and two breaches came through it.
 """
@@ -21,9 +22,9 @@ CLOSE = 5
 
 SCENARIOS: dict[str, dict] = {
     "stair_trolls": {
-        "about": "the old stair closed for good by the fort itself within 40 days, then eight trolls at it for five days, the gates shut: it stays "
+        "about": "the old stair closed for good by the fort itself within 75 days, then eight trolls at it for five days, the gates shut: it stays "
                  "closed, nobody gets in",
-        "stage": ("stair_trolls", {}), "tries_days": 6, "when": {"ready": "stair", "days": 40}, "days": 5, "ask": {"scenes": True},
+        "stage": ("stair_trolls", {}), "tries_days": 6, "when": {"ready": "stair", "days": 75}, "days": 5, "ask": {"scenes": True},
         "config": {"rules.attack_policy": "never"},
         "rule": {"kind": "stair_trolls", "deaths_max": 3}},
 }

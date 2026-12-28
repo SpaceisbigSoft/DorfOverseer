@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 
-__all__ = ["DEFAULTS", "stair_wall_rule", "stair_wall_filter", "note_stair_wall", "old_stair", "bridged_gates"]
+__all__ = ["DEFAULTS", "stair_wall_rule", "stair_wall_filter", "note_stair_wall", "old_stair", "bridged_gates", "closed_there"]
 
 DAY = 1200
 DEFAULTS = {
@@ -114,8 +114,10 @@ def stair_wall_rule(s, ctx, proposals, notes) -> None:
     off = off if isinstance(off, int) else 0
     op = _d(sec.get("op"))
     if op:
-        notes.append(f"the old stair at x{op.get('x')} y{op.get('y')} is being "
-                     + ("opened again" if op.get("stage") in ("up", "open") else "closed for good")
+        shut = op.get("stage") == "shut"         # (built: the way is closed, its hatch alone is left)
+        notes.append(f"the old stair at x{op.get('x')} y{op.get('y')} is "
+                     + ("being opened again" if op.get("stage") in ("up", "open") else "closed for good; its hatch is shut next" if shut
+                        else "being closed for good")
                      + (f": it waits, {op['why']}" if op.get("why") else ""))
         return
     restless, good = _restless(s), bridged_gates(s)
@@ -181,6 +183,13 @@ def stair_wall_rule(s, ctx, proposals, notes) -> None:
                                   f"{where}: no gatehouse fits round it, and whoever breaks buildings breaks a hatch; {len(good)} gates with a "
                                   "drawbridge stand: close it for good from the inside, under its hatch", 6))
         return
+
+
+def closed_there(s: dict, x: int, y: int, z: int) -> bool:
+    """Is that the spot of an old stair closed for good, or being seen to? Its hatch stays on, though no way in is mapped there."""
+    sec = _d(_section(s))
+    here = [w for w in _l(sec.get("walled")) if isinstance(w, dict) and not isinstance(w.get("opened"), int)] + [_d(sec.get("op"))]
+    return any(w.get("x") == x and w.get("y") == y and isinstance(w.get("z"), int) and abs(w["z"] - z) <= 1 for w in here)
 
 
 def stair_wall_filter(s, ctx, proposals, notes) -> None:
