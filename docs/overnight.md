@@ -63,7 +63,7 @@ elseif ($all.Count -lt 13) { Write-Host "Only $($all.Count) files in $From (want
   foreach ($f in $all) { $old = Join-Path $Docs $f.Name; if (Test-Path -LiteralPath $old) { Copy-Item -LiteralPath $old -Destination $Keep } }
   foreach ($f in $all) { Copy-Item -LiteralPath $f.FullName -Destination $Docs -Force }
   $diff = @($all | Where-Object { (Get-FileHash -LiteralPath $_.FullName).Hash -ne (Get-FileHash -LiteralPath (Join-Path $Docs $_.Name)).Hash })
-  if ($diff.Count) { Write-Host "Not copied: $($diff.Name -join ', ')" -ForegroundColor Red } else { Write-Host "13 launcher files in place; the old ones are in $Keep" -ForegroundColor Green }
+  if ($diff.Count) { Write-Host "Not copied: $($diff.Name -join ', ')" -ForegroundColor Red } else { Write-Host "$($all.Count) launcher files in place; the old ones are in $Keep" -ForegroundColor Green }
 }
 }
 ```
@@ -72,13 +72,13 @@ This does not install the watchdog.
 ## 3. Start
 One fort first, for about 10 minutes: 0.110.0 has never played a real fort, nor have 0.109.1 to 0.109.5; 0.109.0 played these four the night of 24 Dec.
 ```powershell
-& 'C:\Users\skulr\Documents\Start keeper F.bat'
+& 'C:\Users\skulr\Documents\Start keeper B.bat'
 ```
-Run block 4. When fort F shows `Connected: bridge 0.110.0` and several `proposal(s)` lines and no `Traceback` or `nothing is acted on`, start the rest (F is left running):
+Run block 4. When fort B shows `Connected: bridge 0.110.0` and several `proposal(s)` lines and no `Traceback` or `nothing is acted on`, start the rest (B is left running; the first time not before a day of play, one fort at a time: `docs/upgrade.md`, step 11):
 ```powershell
 & 'C:\Users\skulr\Documents\Start keepers.bat'
 ```
-It starts A, B and C (F runs already); D and E show "rests": `DF-AI\logs\forts-on.txt` holds the letters of the forts that run. The keepers start 3 seconds apart, then each opens its own game and loads its newest whole save (some minutes for all). Leave the window open.
+It starts A, C and F (B runs already); D and E show "rests": `DF-AI\logs\forts-on.txt` holds the letters of the forts that run. The keepers start 3 seconds apart, then each opens its own game and loads its newest whole save (some minutes for all). Leave the window open.
 
 In a second PowerShell window, the page with the forts (this PC only):
 ```powershell
@@ -239,6 +239,8 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
 | Squads with maces or spears | hands them the fort's weapon again when enough lie spare | nothing |
 | A vampire in a cell | not tried: look at `killers.cells` first | ask Claude |
 | Kitchen skill, bin and clothing settings, trees marked, joined rooms, archers' room, bolt thrower, gatehouse cages, statues | stand and do no harm | nothing |
+| (0.118) "Only farmers harvest", kept while the digging crew works | nobody else ever harvests again | `way_back`, with the crew |
+| (0.118) An order tied to one magma shop; a stack of bolts kept for the bolt thrower; an animal chained in the bait room outside | stand and do no harm | nothing |
 | Records (`ai-overseer/...` in the save, `ext` in the AI's memory) | passed over | nothing |
 
 "Do now" flags, smoothing marks and moved benches: 0.109.3 has them too.
