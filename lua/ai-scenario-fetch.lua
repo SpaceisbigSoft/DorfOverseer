@@ -56,7 +56,8 @@ function GAME.shape(p) return df.tiletype_shape[df.tiletype.attrs[dfhack.maps.ge
 function GAME.seen()
     local out = {}
     for _, c in ipairs(reqscript('ai-bridge').get_deep().caverns or {}) do
-        if c.discovered then out[c.name] = reqscript('ai-cavern-scan').CAVERN_SCAN.caverns[c.name].seen or {} end
+        -- (0.119: not scanned yet, right after a load: none, and asked again)
+        if c.discovered then out[c.name] = (reqscript('ai-cavern-scan').CAVERN_SCAN.caverns[c.name] or {}).seen or {} end
     end
     return out
 end

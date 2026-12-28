@@ -271,13 +271,30 @@ local function hatches(f)
     local out = {}
     for _, t in ipairs({f.shut_by or false, f.deep or false}) do
         local b = t and hatch_on(t)
-        if b then out[#out + 1] = b end
+        if b then b.at_z = t.z; out[#out + 1] = b end
     end
     return out, #out == (f.deep and 2 or 1)
 end
 
--- all of them locked, read again: true when one at least holds
+-- (0.119) somebody of ours on the lower hatch's step, the upper one over him: both locked shut him in between, on one tile
+local function between(f)
+    if not hatch_on(f.deep) or not hatch_on(f.shut_by) then return nil end
+    for _, c in ipairs(W().everybody() or W().keepers()) do if k(c) == k(f.deep) and not c.berserk then return c end end
+end
+
+-- all of them locked, read again: true when one at least holds. (0.119) The upper one stays open for whoever is between them, once
+-- the lower one holds
 local function shut_outer(f)
+    local mid = between(f)
+    if mid then
+        local low = hatch_on(f.deep)
+        if not low.locked then W().lock(low) end
+        if firm(hatch_on(f.deep)) then
+            local top = hatch_on(f.shut_by)
+            if top.locked then W().unlock(top) end
+            return true
+        end
+    end
     for _, b in ipairs((hatches(f))) do if not b.locked then W().lock(b) end end
     for _, b in ipairs((hatches(f))) do if firm(b) then return true end end
     return false
@@ -547,9 +564,10 @@ local function guard_inner(p, f)
 end
 
 -- somebody of ours on the stair, below the hatch or on its step
-local function on_steps(f)
+-- (0.119) z: from this level down alone
+local function on_steps(f, z)
     local steps = set_of(f.cells)
-    for _, c in ipairs(W().everybody() or W().keepers()) do if steps[k(c)] and not c.berserk then return c end end
+    for _, c in ipairs(W().everybody() or W().keepers()) do if steps[k(c)] and not c.berserk and (not z or c.z <= z) then return c end end
 end
 
 -- The end: the outer hatch locked, read again, and only then the inner barrier opened. false: not yet.
@@ -569,6 +587,8 @@ local function close(p, f, result)
         return false
     end
     -- (0.118) one hatch destroyed, somebody still on the stair: he comes up past the other one, the door shut, if nothing is near
+    -- (0.119: above the hatch that is left he is in the lock already: it was opened again for nobody)
+    if on and f.lost_hatch then on = on_steps(f, list[1].at_z) end
     if on and f.lost_hatch and now() - f.at < DAY // 2 then
         local _, dn = nearest(f.cells)
         local _, tight = guard_inner(p, f)
@@ -577,6 +597,20 @@ local function close(p, f, result)
             f.wait = 'a hatch is gone: ' .. called(on) .. ' is let up past the other one first'
             return false
         end
+    end
+    -- (0.119) somebody on the lower hatch's step keeps it from closing: let up past the upper one, the door shut; never left between them
+    local mid = opened and whole and now() - f.at < DAY and between(f)
+    local low = mid and hatch_on(f.deep)
+    if low and not low.locked then W().lock(low); low = hatch_on(f.deep) end
+    if low and not firm(low) then
+        local top = hatch_on(f.shut_by)
+        local _, dn = nearest(f.cells)
+        local _, tight = guard_inner(p, f)
+        if tight and not (dn and dn <= SHUT_ANYWAY) and not breaker(f.cells, SHUT_NEAR) then
+            if top.locked then W().unlock(top) end
+        elseif not top.locked then W().lock(top) end
+        f.wait = called(mid) .. ' stands on the lower hatch: let up past the upper one first'
+        return false
     end
     -- one of the two barriers stays shut: without the outer one the inner is not opened again, however quiet the cavern is
     if not shut_outer(f) and (opened or not called_off) and shape(f.plug) ~= 'WALL' then
@@ -600,6 +634,8 @@ local function close(p, f, result)
     if opened and dd and dd <= 0 then f.wait = d .. ' is inside the lock'; guard_inner(p, f); return false end
     local inside, i = nil, inner(p)
     local home = set_of(tiles)
+    -- (0.119) the upper hatch gone: whoever stands on its step, above the one that is left, is in the lock too
+    if f.lost_hatch and list[1] then for _, c in ipairs(f.cells) do if c.z > list[1].at_z then home[k(c)] = true end end end
     for _, c in ipairs(W().keepers()) do if home[k(c)] then inside = c end end
     -- (0.118) a hatch was destroyed and the lock is empty: its door shut too while the one that did it may be near
     if f.lost_hatch and not inside and now() - f.at < GUARD_MAX and shape(f.plug) ~= 'WALL' then
@@ -642,6 +678,7 @@ function look(p, f)
         if shape(f.plug) == 'WALL' or shape(f.plug) == nil or not all_dug(f.blind) then return false end
         local top = f.blind[1]
         local low = f.blind[2]
+        if not low then return close(p, f, 'a stair begun before there were two hatches') end      -- (0.119) an old save's
         for _, c in ipairs({low, top}) do
             local ok, st = pcall(B().quickfort_apply, 'build', {{x = 0, y = 0, text = 'H'}}, c.z, c.x, c.y)
             if not ok or B().stat(st, 'build_designated') ~= 1 then return close(p, f, 'the game would place no hatch over the stair') end
@@ -792,7 +829,7 @@ function beat()
         local ok, err = pcall(look, p, f)                     -- (one that fails keeps no other from its look)
         if not ok then bad = bad or err end
         changed = changed or mark() ~= was
-        fast = fast or active(p) and (f.stage == 'break' or f.stage == 'open' or f.stage == 'closing')
+        fast = fast or active(p) and not f.damaged and (f.stage == 'break' or f.stage == 'open' or f.stage == 'closing')
     end
     if changed or STATE.unsaved then
         if kept then Bm.watch_projects_save(STATE, data) else Bm.save_projects(data, true) end
