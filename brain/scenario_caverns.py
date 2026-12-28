@@ -40,10 +40,11 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("beast_cavern", {"far": True}), "when": {"ready": "cavern_way", "days": 25, "hurry": "way"}, "days": 5,
         "config": {"caverns_lids_on": False},       # (0.113) a fort whose wells open on that cavern never digs the last tile else
         "rule": {"kind": "wayshut", "shut_days": 1, "deaths_max": 0}},
+    # (0.119) 45 days, not 35: staged on day 32 the night before, on 28 Dec one day after a void at 35 (its rooms begun on day 22)
     "beast_drop": {
         "about": "the AI builds the Drop over its cavern way, then a forgotten beast beyond the door: killed by the falling "
                  "slab within 14 days, nobody lost",
-        "stage": ("beast_cavern", {"near": "drop"}), "when": {"ready": "drop", "days": 35, "hurry": "drop"}, "days": 14,
+        "stage": ("beast_cavern", {"near": "drop"}), "when": {"ready": "drop", "days": 45, "hurry": "drop"}, "days": 14,
         "config": {"caverns_lids_on": False, "drop_on": True, "drop_min_citizens": 7, "caverns_choke_on": False, **STAY_IN},      # (0.118d: no squad at it)
         "rule": {"kind": "dropfall", "deaths_max": 0, "asks_first": True}},
     "beast_choke": {
@@ -65,6 +66,8 @@ def waits_for(key: str, f: dict) -> str:
     """(0.118d) What a work over the cavern way waits for while it has no place of its own yet, "" for any other. The Drop's void of 27 Dec
     said "(none)": the Drop was never begun, for the way under it never got its door."""
     d = f.get(key) if isinstance(f, dict) else None
+    if key == "bait" and isinstance(d, dict):
+        return _prey_words(d)
     if key not in ("drop", "choke") or isinstance(d, dict) and d.get("state") not in (None, "none", "waiting"):
         return ""
     what = {"drop": "the Drop", "choke": "the gallery"}[key]
@@ -79,7 +82,23 @@ def waits_for(key: str, f: dict) -> str:
         return (f"{what} is not begun: the cavern way is not ready, its step: {step}"
                 + (f", {n} door(s) free in store" if is_int(n) else ""))
     return f"{what} is not begun though the cavern way is ready: the AI has not asked for it" + (
-        f" ({d['why']})" if isinstance(d, dict) and d.get("why") else "")
+        f" ({d['why']})" if isinstance(d, dict) and d.get("why") else "") + _gate_words(w)
+
+
+def _gate_words(w: dict) -> str:
+    """(0.119) How the way's gate stands: the gallery's and the Drop's builders wait while it is open for its own work."""
+    if not w.get("gate"):
+        return ""
+    n = w.get("beyond")
+    return f"; its gate {w['gate']}" + (f" for {w['open_for']}" if w.get("open_for") else "") + (f", {n} beyond it" if is_int(n) else "")
+
+
+def _prey_words(d: dict) -> str:
+    """(0.119) The bait room lacks its animal alone. 28 Dec: void after 60 days at `prey`, and nothing said which of the two it was."""
+    if d.get("state") != "building" or d.get("stage") != "prey" or d.get("wait"):
+        return ""
+    return ("the bait room is built and has no animal: none to spare in the fort (grown, tame, nobody's pet, no grazer, three of its kind)" if d.get("no_animal")
+            else "the bait room is built and has no animal: one is to spare, and the AI has not given it to the chain (an alarm, a danger or an open way in)")
 
 
 def _facts(f: dict, key: str) -> dict | None:

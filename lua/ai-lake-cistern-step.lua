@@ -8,6 +8,11 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-lake-cistern-step'] = '0.
 
 local S, zb, T, now, log, lake, search, lake_checked, room, way, gate_of, lever_of, mine, wet, shut_now, must_shut, walls_left, designate_all = LAKE_PART_LOCALS.S, LAKE_PART_LOCALS.zb, LAKE_PART_LOCALS.T, LAKE_PART_LOCALS.now, LAKE_PART_LOCALS.log, LAKE_PART_LOCALS.lake, LAKE_PART_LOCALS.search, LAKE_PART_LOCALS.lake_checked, LAKE_PART_LOCALS.room, LAKE_PART_LOCALS.way, LAKE_PART_LOCALS.gate_of, LAKE_PART_LOCALS.lever_of, LAKE_PART_LOCALS.mine, LAKE_PART_LOCALS.wet, LAKE_PART_LOCALS.shut_now, LAKE_PART_LOCALS.must_shut, LAKE_PART_LOCALS.walls_left, LAKE_PART_LOCALS.designate_all   -- the hub's locals
 
+-- (0.119) a piece placed and not built: its job before other work (asked at every wait: the lease is renewed, and ends with the job)
+function work_first(b)
+    if b and not b.built then pcall(function() reqscript('ai-feat-donow').work_piece(b.id) end) end
+end
+
 function step(opts)
     opts = type(opts) == 'table' and opts or {}
     local dry = opts.dry_run == true
@@ -166,7 +171,10 @@ function step(opts)
             if not dry and not mark({{x = p.x, y = p.y, text = 'l'}}, p.zw, 'build') then return refused('the game would not place its well') end
             return out{ok = true, well = true, dry_run = dry or nil}
         end
-        if not w.built then return wait('its well is being built') end
+        if not w.built then
+            if not dry then work_first(w) end
+            return wait('its well is being built')
+        end
         return nil
     end
     if d.stage == 'gate' or d.stage == 'link' then return mend() or go('try_open') end
@@ -274,7 +282,7 @@ function step(opts)
                 end
                 d.way_out = true
                 save_state(d)
-            end
+            elseif b and not dry then work_first(b) end
             return wait(('%d below: a stair is built for them'):format(below), {below = below})
         end
         if not b then
@@ -284,6 +292,7 @@ function step(opts)
             if not dry and d.way_out then d.way_out = nil; save_state(d) end
             return out{ok = true, floor = true, dry_run = dry or nil}
         end
+        if not dry then work_first(b) end
         return wait('a floor is being built over it')
     end
     -- somebody fell down the open shaft while its well was awaited: the stair back first (`floor`), then all of it again

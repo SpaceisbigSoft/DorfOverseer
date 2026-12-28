@@ -118,7 +118,7 @@ def _():
     f.W.env.reqscript("ai-gates").pull_instant(d.lever_id)         # the hatch alone
     f.groups = None
     got = T.py(bench())
-    assert got == {"state": "ready", "shut": True, "beyond": 0}, got
+    assert got == {"state": "ready", "shut": True, "beyond": 0, "gate": "open"}, got      # (0.119: the gate as it stands, for the void's words)
     f.W.env.reqscript("ai-gates").pull_instant(d.bridge_lever_id)
     f.groups = None
     assert T.py(bench())["shut"] is False

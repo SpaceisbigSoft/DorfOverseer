@@ -32,7 +32,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     cells   = {rank = 2, days = 2},      -- the walled cells of the were-cursed (asked at every look)
     holes   = {rank = 2.5, days = 2},    -- (0.113) the wall in a hole the enemy dug (ai-defence-breach)
     gates   = {rank = 3, days = 2},      -- the pull of a gate's lever
-    levers  = {rank = 4.1, days = 14},   -- (0.118) an AI lever's link, and the pull of a work's lever that a dwarf must make
+    levers  = {rank = 4.1, days = 14},   -- (0.118) an AI lever's link, the pull of a work's lever that a dwarf must make; (0.119) a piece the whole work waits for (work_piece)
     weapons = {rank = 4, days = 3},      -- the soldiers' weapons, armour and shields in a danger
     fallen  = {rank = 4.5, days = 1},    -- (0.110) one who can't walk and doesn't bleed, carried in (ai-wounded)
     guard   = {rank = 4.2, days = 14},   -- (0.114) a gate's piece, a lever, a trap, a siege engine with its parts there (ai-feat-finished guard)
@@ -321,6 +321,16 @@ function lever_work(id)
     local lv, jobs = df.building.find(id), {}
     for _, j in ipairs(lv and lv.jobs or {}) do
         if j.job_type == df.job_type.PullLever or j.job_type == df.job_type.LinkBuildingToTrigger then table.insert(jobs, j) end
+    end
+    return want('levers', jobs)
+end
+
+-- (0.119) A piece of an AI work that every further step waits for (the reserve's well, stair, wall and floor), built before other work.
+-- 28 Dec, fort B: its well took 27 days, 250 hours of them with nobody at it; the night before a floor over its stair 10, 227 hours so.
+function work_piece(id)
+    local b, jobs = df.building.find(id), {}
+    for _, j in ipairs(b and b.jobs or {}) do
+        if j.job_type == df.job_type.ConstructBuilding then table.insert(jobs, j) end
     end
     return want('levers', jobs)
 end

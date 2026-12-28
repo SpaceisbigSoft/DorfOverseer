@@ -160,7 +160,10 @@ local function ask(run, s, t)
     run.asks = (run.asks or 0) + 1
     if run.asks > ASKS_MAX then s.none = s.none or ('no answer in %d askings: %s'):format(ASKS_MAX, tostring(s.why)) return end
     if s.phase == 'survey' then
-        local r = GAME.survey({brook = true, tunnel = TUNNEL, far_reach = REACH, seconds = 0.3})
+        -- (0.119) the first asking begins the survey anew. The overseer's own had read these levels before the bed was laid, twice on
+        -- 28 Dec (06:07:08 and 16:16:24, "left 294" and 292, the bed 31 and 14 s later): no brook in it, void. The two goes that began one after it planned
+        local r = GAME.survey({brook = true, tunnel = TUNNEL, far_reach = REACH, seconds = 0.3, anew = not run.anew or nil})
+        run.anew = true
         if not r.ok then s.why = tostring(r.error):sub(1, 200) return end
         if not r.done then return end
         local c = r.cistern or {}

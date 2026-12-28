@@ -360,7 +360,20 @@ function find_place(breath)
 end
 
 -- The search spread over the calls: 'looking' | 'done', plan, why, whole
+-- (0.119) and over the frames between two calls, as the other site searches are (ai-slices). The two games of 28 Dec: a call a
+-- game day, 0.12 s each: 20 and 47 days before a place was named
 local function search()
+    local oks, Z = pcall(reqscript, 'ai-slices')
+    if oks and type(Z) == 'table' and type(Z.hunt) == 'function' and Z.HUNT_ON then
+        local only = {}
+        for c in pairs(ONLY or {}) do table.insert(only, c) end
+        table.sort(only)
+        local ok, st, plan, why, whole = pcall(Z.hunt, 'lake_cistern', {key = tostring(SEAL) .. '|' .. (ONLY and table.concat(only, ',') or 'all'),
+                                                                        now = now(), fn = find_place})
+        if not ok then return 'done', nil, 'the search failed: ' .. tostring(st):sub(1, 160), false end
+        if st == 'looking' or st == 'done' then return st, plan, why, whole end
+        return 'done', nil, 'the search was given up: ' .. tostring(st), false
+    end
     if not SEARCH then
         SEARCH = {calls = 0}
         SEARCH.co = coroutine.create(function()
