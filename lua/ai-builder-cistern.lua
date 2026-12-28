@@ -199,12 +199,25 @@ end
 -- tile's 8 neighbours rock, the cistern, the tunnel or, for the plug, the
 -- water) to a tile beside still water. {path = {{x, y}...}, water = {x, y}}.
 -- (0.117 speed) G: the search's ground (cistern_ground), each tile read once.
+CISTERN_LED_FROM = 40           -- (0.118z) a reach over this: the tunnel led by the level walked from the water (G.led)
 local function tunnel_to_water(c, z, maxlen, pause, G)
     maxlen = maxlen or CISTERN_MAX_TUNNEL         -- (0.105.3) the brain's cistern_tunnel_max
     local B = CISTERN_GROUND
     if not G.may(c, z, maxlen, B.STILL) then return nil end
     local code = G.code
     local function in_room(x, y) return x >= c.x1 and x <= c.x2 and y >= c.y1 and y <= c.y2 end
+    if maxlen > CISTERN_LED_FROM then
+        local q, sure = G.led(c, z, maxlen, B.STILL, function(x, y) return not in_room(x, y) and not round_gate(c, x, y) end)
+        if q then
+            local path, x, y = {}, q[1], q[2]
+            while q do path[q[3]] = {x = q[1], y = q[2]} q = q[4] end
+            for _, d in ipairs(DIR4) do
+                if #path > 1 and code(x + d[1], y + d[2], z) & B.STILL ~= 0 then return {path = path, water = {x = x + d[1], y = y + d[2]}} end
+            end
+        elseif sure then
+            return nil
+        end
+    end
     local prev, queue, head = {}, {}, 1
     local function start(x, y)
         prev[y * 4096 + x] = false

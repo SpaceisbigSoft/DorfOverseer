@@ -143,18 +143,63 @@ function cistern_ground(pause)
 
     -- May a tunnel from the tiles round c (x1, y1, x2, y2; rock itself, rock round it) reach such water in
     -- maxlen tiles? false: surely not. Known once a way on this level was walked in vain (G.vain).
-    function G.may(c, z, maxlen, want, cap)
+    local function walked(z, maxlen, want, cap)
         local key = z .. '|' .. want .. (cap and 'c' or '') .. '|' .. maxlen
-        if not pause or not G.box or not failed[key] then return true end
         local f = fields[key]
         if f == nil then
             local w, h = map_size()
             G.walked = G.walked + 1
             f = field(z, want, cap, {x1 = math.max(0, G.box.x1 - maxlen - 1), y1 = math.max(0, G.box.y1 - maxlen - 1),
                                      x2 = math.min(w - 1, G.box.x2 + maxlen + 1), y2 = math.min(h - 1, G.box.y2 + maxlen + 1)}, maxlen)
-            if not f then return true end
             fields[key] = f
         end
+        return f
+    end
+
+    -- (0.118z) A tunnel of up to maxlen tiles to such water, led by the level walked from its side: each site's own walk
+    -- went over the whole disc (110 tiles: 15 s and 900 MB a fort level). As short as that one's. path of {x, y, n, from},
+    -- or nil; second answer false: the level could not be walked. free(x, y): may the tunnel be there at all?
+    function G.led(c, z, maxlen, want, free)
+        local f = pause and G.box and walked(z, maxlen, want)
+        if not f then return nil, false end
+        local rows, best, low, high = {}, {}, math.huge, 0        -- by the length of the whole tunnel; the last found first
+        local function put(x, y, n, from)
+            local k = (y + 2) * ROW + x + 2
+            local h = f[k] or (from and from[5] == 2 and code(x, y, z) & (SOLID | HARD) == SOLID and 1)
+            local all = h and n - 1 + h
+            if not all or all > maxlen or best[k] and best[k] <= n or not free(x, y) then return end
+            best[k] = n
+            if not rows[all] then rows[all] = {} end
+            table.insert(rows[all], {x, y, n, from, h, k})
+            low, high = math.min(low, all), math.max(high, all)
+        end
+        for x = c.x1, c.x2 do put(x, c.y1 - 1, 1) put(x, c.y2 + 1, 1) end
+        for y = c.y1, c.y2 do put(c.x1 - 1, y, 1) put(c.x2 + 1, y, 1) end
+        local looked = 0
+        while low <= high do
+            local row = rows[low]
+            local q = row and table.remove(row)
+            if not q then low = low + 1
+            elseif best[q[6]] == q[3] then
+                looked = looked + 1
+                if looked % 16 == 0 then pause(true) end
+                local x, y, n = q[1], q[2], q[3]
+                if q[5] == 1 then
+                    if ring(x, y, z) & 2 ~= 0 and (code(x + 1, y, z) | code(x - 1, y, z) | code(x, y + 1, z) | code(x, y - 1, z)) & want ~= 0 then
+                        return q, true
+                    end
+                else
+                    put(x + 1, y, n + 1, q) put(x - 1, y, n + 1, q) put(x, y + 1, n + 1, q) put(x, y - 1, n + 1, q)
+                end
+            end
+        end
+        return nil, true
+    end
+
+    function G.may(c, z, maxlen, want, cap)
+        if not pause or not G.box or not failed[z .. '|' .. want .. (cap and 'c' or '') .. '|' .. maxlen] then return true end
+        local f = walked(z, maxlen, want, cap)
+        if not f then return true end
         local function there(x, y)
             -- (a tile beside the room that is no rock may stand in for one: that way is walked)
             return f[(y + 2) * ROW + x + 2] ~= nil or code(x, y, z) & SOLID == 0

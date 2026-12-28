@@ -1,6 +1,6 @@
 """(0.118z water) What the last reading of the joined water change found: a slow tunnel-fed cistern holds no other winter
 water up for 84 days, the thirsty's zone keeps its haste, a rescue stair whose top order is lost is planned again, and the
-look for a floodgate's tile ends at the first that holds.
+look for a floodgate's tile ends at the first that holds; a far tunnel is led from the water's side.
 
     python tests/test_118z_water_joined.py
 """
@@ -80,6 +80,36 @@ def _():
         assert spot.x == 50 and other is False, "one that holds stays where it is"
     finally:
         B.cistern_gate_holds = old
+
+
+@test("a far tunnel led from the water's side: as short as the walk of the whole disc, on 12 made-up forts, in fewer steps")
+def _():
+    import test_117_speed_cistern as TC
+    found = none = long = 0
+    steps = [0, 0]
+    was = TC.RH.B.CISTERN_LED_FROM
+    try:
+        for seed in range(12):
+            lua, B = TC.fort(seed, 1 + seed % 6)
+            got = []
+            for i, led in enumerate((0, 1000)):
+                B.CISTERN_LED_FROM = led
+                rests = lua.eval("function() N = 0 return function() N = N + 1 return false end end")()
+                a, _n = TC.ask(lua, B.plan_cistern, 60, breath=rests)
+                steps[i] += lua.eval("N")
+                got.append(a)
+            (p, w), (q, v) = got
+            assert (p is None) == (q is None), (seed, w, v)
+            if p is None:
+                none += 1
+                assert w == v, (seed, w, v)
+                continue
+            found, long = found + 1, max(long, p["tunnel"])
+            assert p["score"] == q["score"] and p["tunnel"] == q["tunnel"], (seed, p["score"], q["score"], p["tunnel"], q["tunnel"])
+    finally:
+        B.CISTERN_LED_FROM = was
+    print("   plans", found, "none", none, "longest", long, "rests", steps)
+    assert found > 4 and steps[0] < steps[1], (found, steps)
 
 
 if __name__ == "__main__":
