@@ -299,21 +299,31 @@ local function before_bridge(e, pos)
 end
 
 -- Ticks a tile, the fastest walk seen between two of this module's reads.
+-- (0.118) A slow one was never measured: 4 steps are asked between two looks 50 ticks apart, so a beast at 43 ticks a
+-- tile stayed "unseen" (100 tiles asked) from 97 tiles off to 57, and three soldiers stayed out (bench, 27 Dec).
+-- Its steps are now also counted from a second, older place, SLOW_FROM to SLOW_TO ticks back. One that runs is still seen by the
+-- short look first, and the fastest walk seen counts.
+SLOW_FROM, SLOW_TO = 200, 400
 local function note_speed(d, t)
     if d.id == nil or t == nil then return nil end
     local p = ST.seen[d.id]
     if p and t < p.t then p = nil end
-    if p and t - p.t >= 40 and t - p.t <= 400 then
-        local moved = math.max(math.abs(d.pos.x - p.x), math.abs(d.pos.y - p.y))
-        if moved >= 4 and moved <= 200 then
-            local tpt = (t - p.t) / moved
-            p.tpt = p.tpt and math.min(p.tpt, tpt) or tpt
-        end
+    local tpt, base = p and p.tpt or nil, p and (p.base or {x = p.x, y = p.y, t = p.t}) or nil
+    local function walked(q)
+        local moved = math.max(math.abs(d.pos.x - q.x), math.abs(d.pos.y - q.y))
+        if moved < 4 or moved > 200 then return false end
+        tpt = math.min(tpt or math.huge, (t - q.t) / moved)
+        return true
     end
-    if not p or t - p.t >= 40 then
-        ST.seen[d.id] = {x = d.pos.x, y = d.pos.y, z = d.pos.z, t = t, tpt = p and p.tpt or nil}
+    if p and t - p.t >= 40 and t - p.t <= 400 then walked(p) end
+    if base and t - base.t >= SLOW_FROM then
+        local seen = t - base.t <= SLOW_TO and walked(base)
+        if seen or t - base.t >= SLOW_TO then base = nil end
     end
-    return ST.seen[d.id].tpt
+    if not p or t - p.t >= 40 then p = {x = d.pos.x, y = d.pos.y, z = d.pos.z, t = t} end
+    p.tpt, p.base = tpt, base or {x = d.pos.x, y = d.pos.y, t = t}
+    ST.seen[d.id] = p
+    return tpt
 end
 
 -- Pure: how far a great danger must be. tpt: ticks a tile seen (nil: unseen);
