@@ -218,6 +218,13 @@ def _stranded_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None
         return False
     held = [t for t in held if t.get("invader") or t.get("great_danger") or _near_shut(t)]
     siege_on = bool(any_reach or reach_n > 0 or held)
+    from planner_gate_rescue import far_out
+    away = far_out(s, ai_gate, cfg)
+    if away:
+        notes.append(f"{len(away)} citizen(s) shut outside for {days(away)}, far from the gate "
+                     f"({', '.join(where(r) for r in away[:3])}) with an army on the map: the AI opens no gate for them "
+                     "until they are near it or the army is gone")
+        ai_gate = [r for r in ai_gate if r not in away]
     if ai_gate and (siege_on or any(r in hot for r in ai_gate)):
         # (0.105.34, the player: nothing waits for them) open_gates would open
         # every gate the watcher shut and disarm it: a siege held off at

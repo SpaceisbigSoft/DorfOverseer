@@ -1119,25 +1119,6 @@ function may_reopen(nearest, invaders, great, peak)
         and nearest > WIDE
 end
 
-function distance_to(e, pos)
-    local best = math.huge
-    local function near(x, y, z)
-        if math.abs(z - pos.z) <= 3 then
-            local d = math.max(math.abs(x - pos.x), math.abs(y - pos.y))
-            if d < best then best = d end
-        end
-    end
-    for k in pairs(e.outs) do near(unkey(k)) end
-    -- (0.105.0 review) a cut entrance: its hatches too (a beast deep in a big
-    -- porch is far from the opening but close to the way down)
-    for _, k in ipairs(e.hatch_keys or {}) do near(unkey(k)) end
-    -- (0.118) and its gates: an outer bridge up to 5 tiles before the hatch, one moved in at a long tunnel's end
-    for _, l in ipairs({e.outer or {}, e.equipment or {}}) do for _, b in ipairs(l) do
-        if b.x1 and b.z then near(math.max(b.x1, math.min(pos.x, b.x2 or b.x1)), math.max(b.y1, math.min(pos.y, b.y2 or b.y1)), b.z) end
-    end end
-    return best
-end
-
 -- Close an entrance now? Danger right at it, or danger coming and nobody
 -- left outside.
 function should_close(nearest, outside)
