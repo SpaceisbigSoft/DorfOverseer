@@ -414,8 +414,9 @@ function check()
                     -- (item2) checked as the watcher's own pull is (bridge_hold)
                     local okh, held = pcall(bridge_hold, b, true)
                     if not (okh and held) then
-                        GATES.repulled[g.id] = now
-                        pcall((smasher_at(e) or e.deep_road) and pull_instant or pull, g.lever_id)
+                        -- (0.118) only a pull that was made: one refused (somebody on it) was not asked again for 1000 ticks
+                        local okp, done = pcall((smasher_at(e) or e.deep_road) and pull_instant or pull, g.lever_id)
+                        if okp and done then GATES.repulled[g.id] = now end
                     end
                 end
             elseif GATES.closed[e.id] and g.kind ~= 'bridge' and g.lever_driven and g.drive_lever

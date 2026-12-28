@@ -50,10 +50,10 @@ local function enemy(G, F, e, vis)
     local best = math.huge
     for _, d in ipairs(vis) do
         if not d.sealed then
-            if d.great or d.smash then return nil end
             local dd = F.reach_distance(G, e, d.pos)
             if not dd then return nil end
             if dd <= (G.WIDE or 60) then
+                if d.great or d.smash then return nil end       -- (0.118: near, as said above; one troll anywhere ended every race)
                 local u = df.unit.find(d.id)
                 if not u or u.enemy.caste_flags.FLIER ~= false then return nil end
             end
@@ -320,7 +320,8 @@ function futile(G, e, vis)
         local _, lead = G.lead_distance(e, vis, steps, G.GATES.danger_prev)
         if lead > G.IMMINENT then return false end
         for _, d in ipairs(vis) do if d.great then return false end end      -- (the brief opening's own judgement)
-        return #ahead(G, e, vis, nil, t) == 0
+        -- (0.118: a gate `hold` would keep open behind a squad out there is no opening for nothing)
+        return #ahead(G, e, vis, nil, t) == 0 and #sent(G, e, vis) == 0
     end)
     return ok and yes == true
 end
