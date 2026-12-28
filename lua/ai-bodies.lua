@@ -395,8 +395,38 @@ local function to_push(r, j, ctx)
     return j and not j.taken and not flag(j.job.flags, 'suspend') and r.place == 'indoors' and not dry(r.it, r.kind) and safe(ctx, r)
 end
 
+-- (0.118e) Cooked meals about to rot, or rotten, in a workshop indoors with no job on them. The new Deep mine of 27 Dec lost 17
+-- stacks in its kitchen with 53 pile tiles free and no haul job for them; each smelled for days (a shop's rot is marked only
+-- once it smells, and goes a day after). DF's counter stood at 162 to 199 at the look before, looks 1 to 3 days apart, 12 a
+-- day; so from SPOIL_AT on they go. Not while the other meals are fewer than one a head: they are eaten first.
+SPOIL_AT = 160
+function spoiling(ctx)
+    local rows, sound = {}, 0
+    for i, it in ipairs(items_of('FOOD')) do
+        if i > READ_MAX then break end
+        pcall(function()
+            local f = it.flags
+            if f.removed or f.garbage_collect then return end
+            local rot = f.rotten and SPOIL_AT or tonumber(it.rot_timer) or 0
+            if rot >= SPOIL_AT and not U.on_ground(it) and not f.in_job then
+                local x, y, z = U.item_pos(it)
+                if x and tile(x, y, z) == 'indoors' and may_crumble(it, 'FOOD', ctx) then
+                    table.insert(rows, {it = it, kind = 'FOOD', rotten = f.rotten == true})
+                    return
+                end
+            end
+            if not (f.rotten or f.forbid or f.dump or f.trader) then sound = sound + it:getStackSize() end
+        end)
+    end
+    if sound >= #U.citizens(false, true) then return rows end
+    local out = {}
+    for _, r in ipairs(rows) do if r.rotten then table.insert(out, r) end end
+    return out
+end
+
 -- section `bodies`: {on, marked, taken, jobs, oldest_days, over = {days3, days14}, unmark, mark, first, rot, parts,
---   dumps = [{id, outside, reach}], reach, left, list, own (ai-bodies-own), left3 = {why = bodies indoors 3 days and more, unmarked}}
+--   dumps = [{id, outside, reach}], reach, left, list, own (ai-bodies-own), left3 = {why = bodies indoors 3 days and more, unmarked},
+--   spoil = stacks of meals in the workshops about to smell (spoiling)}
 function report()
     local st, now = state(), U.now_tick(0)
     if st.off then return {on = false} end
@@ -407,6 +437,8 @@ function report()
                  parts = p.parts, jobs = 0, taken = 0, first = 0, rot = 0, oldest_days = 0, indoors3 = 0, over14 = 0,
                  dumps = {}, reach = 0, list = {}, capped = p.capped, rotted = tonumber(st.rotted) or 0}
     out.left3 = next(p.left3) and p.left3 or nil
+    local oks, spoil = pcall(spoiling, ctx)
+    out.spoil = oks and #spoil or 0
     out.own = own_part(function(O) return O.summary(p.own, function(r) return safe(ctx, r) end, held) end)
     local okj, jobs = pcall(dump_jobs)
     jobs = okj and jobs or {}
@@ -453,6 +485,7 @@ function report()
 end
 
 -- bodies_clear{max, days, indoor_days, haul, own, dry_run}: see the head. own (0.118): the burials of our own dead indoors first. haul = false: nobody is sent for one now (an alert).
+-- spoil (0.118e): the meals of `spoiling` go too, counted in res.spoiled.
 function clear(a)
     local st, now = state(), U.now_tick(0)
     if st.off then return {ok = false, rejected = true, error = 'the bodies rule is switched off (bodies_mode)'} end
@@ -509,6 +542,15 @@ function clear(a)
             table.insert(push, j.job)
         end
     end
+    if a.spoil == true then
+        local oks, spoil = pcall(spoiling, ctx)
+        res.spoiled = 0
+        for _, r in ipairs(oks and spoil or {}) do
+            local okr, gone = true, true
+            if not try then okr, gone = pcall(dfhack.items.remove, r.it) end
+            if okr and gone ~= false then res.spoiled = res.spoiled + 1 else res.failed = (res.failed or 0) + 1 end
+        end
+    end
     local okw, w = pcall(function() return reqscript('ai-feat-donow').want('bodies', push, {whole = true, dry = try or nil}) end)
     if okw and type(w) == 'table' then res.first, res.waiting = w.first or 0, w.waiting end
     if not next(res.kinds) then res.kinds = nil end
@@ -517,7 +559,7 @@ function clear(a)
         U.site_put(KEY, st)
         FROM = p.next or 0
     end
-    if res.unmarked + res.marked + res.first + (res.waiting or 0) + res.rotted == 0 and not try then
+    if res.unmarked + res.marked + res.first + (res.waiting or 0) + res.rotted + (res.spoiled or 0) == 0 and not try then
         res.ok, res.rejected, res.error = false, true, 'nothing marked, unmarked, pushed or crumbled now'
     end
     return res
