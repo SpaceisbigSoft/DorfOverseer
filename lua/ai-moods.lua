@@ -878,6 +878,9 @@ function free_items(unit_id, dry_run, max, txt)
     local reqs = job_requests(job)
     local freed, names = 0, {}
     local taken = careful() and own_items(u) or nil     -- (0.105.152 moods) an item is one request's only
+    -- (0.118) nor what another mood counts on, as in the report: the other's free hide read as this one's, and the
+    -- forbidden one it was sent to free stayed so
+    for id in pairs(taken and others_claims(u) or {}) do taken[id] = true end
     local guard, held = nil, {}
     local function kept(it)
         if guard == nil then

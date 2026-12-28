@@ -14,7 +14,7 @@ from digest import _d, _l
 from planner_core import *  # noqa: F401,F403
 import planner_farms
 from planner_insane import INSANE_MOODS, insane_ids, insane_present  # (0.105.40b)
-from planner_mood_help import (mood_want, dead_order, usable_thread, silk_route, webs_reach, free_items_skip,  # (0.105.47, J1)
+from planner_mood_help import (mood_want, dead_order, usable_thread, short_thread, silk_route, webs_reach, free_items_skip,  # (0.105.47, J1)
                                TRADE_IF, request_detail)
 import planner_mood_kit as MK  # (0.105.152 moods) the kit, the counts, the clock; off with moods_on
 
@@ -1123,7 +1123,9 @@ def _mood_materials(s: dict, name: str, mood: str, missing: list, days: int,
         want = max(1, int(x.get("quantity") or 1))
         if counted and int(av.get("forbidden_reach") or 0) > 0:
             freeing = True
-            if int(av.get("reach") or 0) + int(av.get("forbidden_reach") or 0) >= want:
+            # (0.118) but not once the bridge found none of these to free: then another is made
+            if (int(av.get("reach") or 0) + int(av.get("forbidden_reach") or 0) >= want
+                    and not free_items_skip(memory, unit_id, missing)):
                 continue
         out_of_walk = counted and int(av.get("free") or 0) > int(av.get("reach") or 0)
         held_by_job = counted and int(av.get("job") or 0) > 0
@@ -1632,7 +1634,7 @@ def _fibre_planted(s: dict) -> bool:
 def _plant_thread(s: dict, cfg: dict | None = None) -> int:
     """(0.118) The plant thread a loom takes: no part-used one (a suture's leftover), none whose weaving DF cancels."""
     return max(0, int(usable_thread(s, cfg).get("plant") or 0)
-               - int(_d(_d(s.get("supplies")).get("thread_short")).get("plant") or 0))
+               - int(short_thread(s).get("plant") or 0))
 
 
 def _plant_cloth_route(s: dict) -> str:
@@ -2073,7 +2075,9 @@ def _reserve_slaughter_recent(s: dict, memory, cfg: dict) -> bool:
     """(0.105.51) An animal went to the butcher for the leather reserve lately
     (memory.mood_help reserve_slaughter), or one is marked for it now: its
     hide is coming, no other goes."""
-    if any(int(_d(k).get("marked") or 0) > 0 for k in _l(_d(s.get("herd")).get("kinds"))):
+    h = _d(s.get("herd"))
+    # (0.118) one that can't walk to the butcher (marked_waiting leaves it out) brings nothing: it held both reserves for good
+    if marked_waiting(s) > 0 if "marked_waiting" in h else any(int(_d(k).get("marked") or 0) > 0 for k in _l(h.get("kinds"))):
         return True
     last = _d(getattr(memory, "mood_help", None)).get("reserve_slaughter") if memory is not None else None
     days = int(cfg.get("reserve_slaughter_days", RESERVE_SLAUGHTER_DAYS))
@@ -2309,7 +2313,7 @@ def _hospital_share(s: dict, x: dict, what: str, cfg: dict) -> dict | None:
     # (0.105.113 item13) whole thread only: the loom weaves no part-used thread (a suture's
     # leftover, the bridge's thread_short; B: the hospital's thread 97% of a whole one)
     free = max(0, _by_fibre(usable_thread(s, cfg), fibre)
-               - _by_fibre(_d(_d(s.get("supplies")).get("thread_short")), fibre))
+               - _by_fibre(short_thread(s), fibre))
     if free >= lack:
         return None                              # the fort's own thread: the loom weaves it
     kinds = hosp.get("thread_kinds")
