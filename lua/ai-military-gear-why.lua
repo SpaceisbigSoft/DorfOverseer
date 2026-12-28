@@ -168,7 +168,7 @@ function bare_head(out, u, pos)
     for _, inv in ipairs(u.inventory) do
         if inv.item:getType() == df.item_type.HELM then
             seen = true
-            add(b.on, tostring(inv.item.subtype.id) .. ' ' .. tostring(inv_mode_name(inv.mode)))
+            add(b.on, tostring(inv.item.subtype.id) .. ' ' .. tostring(metal_token(inv.item)) .. ' ' .. tostring(inv_mode_name(inv.mode)))
         end
     end
     if not seen then add(b.on, 'nothing') end

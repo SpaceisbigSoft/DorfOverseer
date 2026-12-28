@@ -170,6 +170,8 @@ end
 
 -- (0.105.0) A cage room for prisoners: an animal stockpile inside the fort.
 function act_prisoner_room(a)
+    if a.let_in ~= nil and type(a.let_in) ~= 'boolean' then return reject('prisoner_room: let_in is true or false') end
+    if a.let_in then return reqscript('ai-threats').cages_in(a.dry_run == true) end      -- (0.119) the full cages let go for the haulers
     return reqscript('ai-threats').prisoner_room(a.dry_run == true)
 end
 

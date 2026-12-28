@@ -800,6 +800,15 @@ function location_wish(a)
         for _, p in ipairs(a.parties) do                  -- (0.119) whose wish: the guild's own number
             if p.id == L.applicant and #p.entity_ids > 0 then e.by = p.entity_ids[0] end
         end
+        if e.loc == 'GUILDHALL' and e.by then             -- (0.119) and how many of the fort's own are in it, now
+            local n = 0
+            for _, id in ipairs(df.historical_entity.find(e.by).histfig_ids) do
+                local hf = df.historical_figure.find(id)
+                local u = hf and hf.unit_id >= 0 and df.unit.find(hf.unit_id)
+                if u and dfhack.units.isCitizen(u) and not dfhack.units.isDead(u) then n = n + 1 end
+            end
+            e.members = n
+        end
     end)
     pcall(function()
         e.days = math.floor(((df.global.cur_year - d.year) * 403200 + df.global.cur_year_tick - d.year_tick) / 1200)
