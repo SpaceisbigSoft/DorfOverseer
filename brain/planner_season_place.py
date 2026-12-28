@@ -73,6 +73,9 @@ def hall(kind: str, s: dict, traits: dict, cfg: dict, memory) -> tuple[dict | No
     if _under_way(kind, _open(s)):
         return None, "one is being built"
     now = abs_tick(s)
+    from planner_pieces_wait import held as pieces_held      # (0.119)
+    if ("dining" if kind == "great hall" else kind) in pieces_held(s, memory):
+        return None, "the halls already dug wait for their furniture"
     if memory is not None:
         import phases
         from learning import held_levels

@@ -783,7 +783,7 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         _guard(_cavern_logging_rule, s, memory, cfg, citizens, proposals, notes)
         _guard(_grove_rule, s, cfg, citizens, proposals, notes, memory)
     if "benches" not in errors:
-        _guard(_bench_caps_rule, s, cfg, proposals, notes)
+        _guard(_bench_caps_rule, s, cfg, proposals, notes, memory)
     if "leather_gear" not in errors:
         _guard(_leather_gear_rule, s, cfg, proposals, notes)
 
@@ -1185,6 +1185,8 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
     # (R2 h3) the small needs (paper shop, mood workshops, wells, a still or kitchen
     # while drink or meals are short) marked for the bridge's pool of their own
     _guard(needs_pass, s, cfg, proposals, memory)
+    from planner_pieces_wait import hold_pass
+    _guard(hold_pass, s, memory, proposals, notes)      # (0.119) nor a hall while a month's furniture is owed
     _guard(cap_full_pass, s, proposals, notes)   # (item39) no new level the full cap would refuse
     # (r5 p3) a refusal streak's wait, said once when it begins (select() clears it)
     said = _guard(refusal_streak.notes, memory, cfg)
