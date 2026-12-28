@@ -43,18 +43,24 @@ local function hauled(u)
     return out
 end
 
+local function drop_off(text)
+    return text:find('cancels Store item', 1, true) ~= nil and text:find('Drop-off inaccessible', 1, true) ~= nil
+end
+
 -- DF's drop-off cancels of store jobs by the name before the comma or the nickname (a function: the reports are read once a look, if at all)
 local function storm_reader()
     local rows
     return function(u)
         local ok, n = pcall(function()
-            rows = rows or reqscript('ai-threats').cancel_rows(WINDOW)
+            if not rows then
+                local T = reqscript('ai-threats')
+                rows = T.kept_cancels and T.kept_cancels('drop_off', WINDOW, drop_off) or T.cancel_rows(WINDOW)
+            end
             local full = dfhack.units.getReadableName(u)
             local name = full:match('^(.-) "') or full:match('^(.-),') or full
             local sum = 0
             for _, r in ipairs(rows) do
-                if r.text:sub(1, #name) == name and r.text:find('^[ ,]', #name + 1)
-                        and r.text:find('cancels Store item', 1, true) and r.text:find('Drop-off inaccessible', 1, true) then
+                if r.text:sub(1, #name) == name and r.text:find('^[ ,]', #name + 1) and drop_off(r.text) then
                     sum = sum + (r.n or 1)
                 end
             end
@@ -115,4 +121,7 @@ function report()
     return {freed = S.freed, refused = S.refused, last = S.last, now = now}
 end
 
-function unload() S = {hits = {}, freed = 0, refused = 0, last = {}} end
+function unload()
+    S = {hits = {}, freed = 0, refused = 0, last = {}}
+    pcall(function() reqscript('ai-threats').CANCELS_KEPT = {} end)      -- (another save's reports)
+end

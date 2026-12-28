@@ -446,6 +446,10 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             given[okey(x, y, z)] = true
         end
     end
+    -- (0.118 speed) the projects and the citizens once for all the openings, as openings_report does: outside a report each
+    -- opening had the whole record copied for it one to four times, twice a day under a standing seal
+    local ctx = {}
+    pcall(function() ctx.data = reqscript('ai-builder').load_projects() end)
     local well_kept, well_why, well_dwarf = 0, nil, 0
     if openings then
         for _, o in pairs(d.openings) do
@@ -453,7 +457,7 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
                 -- (0.105.47, K48-K4) a cavern well's door with a dwarf beyond it, or
                 -- whose shaft gate keeps the cavern out: left open. (r2h7) by
                 -- seal_lockable, the test the openings report gives the brain
-                local okl, can, why, blocked, code = pcall(seal_lockable, o)
+                local okl, can, why, blocked, code = pcall(seal_lockable, o, nil, ctx)
                 if okl and not can and (code == 'blocked' or code == 'skip') then
                     well_kept = well_kept + 1
                     if blocked then
@@ -484,7 +488,7 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
     -- (0.111) the AI's own way into a cavern that rock parts from every beast there is: left to the way's own rules
     pcall(function()
         for id, b in pairs(found) do
-            if reqscript('ai-cavern-apart').spares(b.centerx, b.centery, b.z) then found[id] = nil end
+            if reqscript('ai-cavern-apart').spares(b.centerx, b.centery, b.z, ctx.data) then found[id] = nil end
         end
     end)
     rec = rec or {ids = {}, tick = t}

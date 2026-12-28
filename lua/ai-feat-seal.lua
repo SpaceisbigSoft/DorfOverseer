@@ -487,9 +487,11 @@ function look(dry)
     if not dry then
         pcall(function()
             local A = reqscript('ai-cavern-apart')
+            local data                               -- (0.118 speed) the projects once a look, not once a door: a release writes none
             for _, id in ipairs(A.on() and {table.unpack(rec.ids or {})} or {}) do
                 local b = GAME.find(id)
-                if b and A.lets(b.centerx, b.centery, b.z) and A.release(tonumber(id)) then td = T().load_state(); rec = seal_of(td) or rec end
+                if b and not data then pcall(function() data = reqscript('ai-builder').load_projects() end) end
+                if b and A.lets(b.centerx, b.centery, b.z, data) and A.release(tonumber(id)) then td = T().load_state(); rec = seal_of(td) or rec end
             end
         end)
     end

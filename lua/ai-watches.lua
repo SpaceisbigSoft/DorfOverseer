@@ -111,11 +111,18 @@ local function tick()
 end
 
 -- the look-ups of scripts kept for one look; what puts the real one back, or nil
+-- (0.118 speed) and for KEEP_S real seconds: some 250 looks a game day each asked the disk anew for every script they use
+-- (findScript and two file dates each). All are let go together, so a new version is taken up as a whole; a script loaded
+-- anew keeps its table (dfhack.lua run_script_with_env), so what is kept here is never an old one's.
+KEEP_S = 2
+local KEPT = {by = {}}
 local function keep_scripts(c)
     local G = dfhack.BASE_G or _G
     local real, old = rawget(G, 'reqscript'), dfhack.reqscript
     if U.SPEED_ON ~= true or type(real) ~= 'function' then return nil end
-    local kept = c.scripts
+    local s = os.clock()
+    if KEPT.real ~= real or s < KEPT.at or s - KEPT.at >= KEEP_S then KEPT = {real = real, at = s, by = {}} end
+    local kept = KEPT.by
     local function quick(name)
         if U.LOOKING ~= c then return real(name) end          -- (kept past the look by somebody: the real one)
         local e = kept[name]
@@ -133,7 +140,7 @@ local function reading(now)
     local c = LAST
     local okp, paused = pcall(function() return df.global.pause_state end)
     if c and now and c.tick == now and okp and paused == false and os.clock() - c.clock < 0.02 then return c end
-    return {tick = now, memo = {}, scripts = {}}
+    return {tick = now, memo = {}}
 end
 
 local function tell(name, r, err)
@@ -175,7 +182,7 @@ function run(f, name)
 end
 
 function clear()
-    STATS, TOLD, SINCE, LAST, DEPTH, U.LOOKING = {}, {}, nil, nil, 0, nil
+    STATS, TOLD, SINCE, LAST, DEPTH, U.LOOKING, KEPT = {}, {}, nil, nil, 0, nil, {by = {}}
 end
 
 local function round(v) return math.floor(v * 100 + 0.5) / 100 end
