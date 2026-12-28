@@ -202,7 +202,7 @@ def _():
         assert f"{fn}:function" in g, fn
     assert "CISTERN_KEY:string" in g and "CISTERN_HOLD:boolean" in g and "PART_VERSIONS:table" in g
     shared = env.CISTERN_PART_LOCALS
-    assert set(shared.keys()) == {"DIR8", "still_water", "river_water", "save_cistern", "game_tick",
+    assert set(shared.keys()) == {"DIR8", "capped", "still_water", "river_water", "save_cistern", "game_tick",
                                   "room_tiles", "building_info", "path_words"}, list(shared.keys())
     assert len(shared.DIR8) == 8
     for k in shared.keys():
