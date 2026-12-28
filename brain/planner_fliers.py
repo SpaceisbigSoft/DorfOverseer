@@ -96,8 +96,10 @@ def _mark_mounts(s: dict, cfg) -> None:
     from planner_matchup import fire_breather
     rows = [t for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)]
     left = [t for t in rows if t.get("invader")]
-    lurk = _d(s.get("alarm_foes")).get("lurk", 0)
-    stray = bool(_c(cfg, "wild_fliers_mounts_on")) and lurk == 0 and all(
+    foes = _d(s.get("alarm_foes"))
+    # (cross-check: the hidden not counted, or not all of them, is no "nobody left": the gates are lifted on it)
+    known = foes.get("lurk") == 0 and not foes.get("lurk_unread") and "alarm_foes" not in _d(s.get("_errors"))
+    stray = bool(_c(cfg, "wild_fliers_mounts_on")) and known and all(
         t.get("animal") is True and t.get("flier") is True and not any(
             t.get(k) for k in ("great_danger", "destroyer", "hidden", "ambush", "transformed")) and not fire_breather(t) for t in left)
     for t in left:
@@ -239,6 +241,9 @@ def note(s: dict, memory, cfg: dict) -> None:
         r["used"] = 0
     if rest and not any_ and _int(rest.get("in")) and now < rest["in"]:
         rest, rests, r["used"] = {}, rests[:-1], 0      # (0.119) gone within the keep-in: no work under the next that comes
+    from planner_weather import _keep_in_mode, _spell
+    if rest and _int(rest.get("in")) and now < rest["in"] and not _keep_in_mode(_spell(memory), now, cfg):
+        rest, rests = {}, rests[:-1]                    # (cross-check) the keep-in was refused: the alarm's own days for them after all
     inside = _in_ok(s, memory, cfg)
     most = _c(cfg, "wild_fliers_in_alarm_days" if inside else "wild_fliers_alarm_days" if _burrow(s, cfg) else "wild_fliers_cap_days")
     if rest and al.get("attack") is True and al["tick"] > rest["since"]:
