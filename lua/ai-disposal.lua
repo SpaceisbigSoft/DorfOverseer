@@ -765,12 +765,16 @@ local function for_moods(it, kind, ctx)      -- a bone, shell or hair the moods 
     return keep == true
 end
 
+-- (0.118y) Never metal arms, armour or bolts: the junk marking takes none to the dump, so what lies there fell in a fight.
+local function near_metal(it) return ENEMY_JUNK[U.item_kind(it) or ''] and is_metal(it) end
+
 -- (0.110 4.8) May this one, lying beside a dump and not marked, be marked again: true and its kind, or
 -- false and why not. The one test for dump_near and for the report's near_refuse (they counted apart:
 -- 14-63 items reported, not one of them taken).
 local function near_takes(it, ctx)
     local kind = U.item_kind(it)
     if not NEAR_KINDS[kind or ''] then return false, 'kind' end
+    if near_metal(it) then return false, 'metal' end
     if U.fort_remains(it, kind, ctx) then return false, 'own_remains' end
     -- (0.118) what DF dumped lies there forbidden: anything else only if it is refuse in itself. C, 252: armour, helms, meat,
     -- cheese and plants beside the dump, 41 pieces in two goes, marked by their kind alone
@@ -963,6 +967,7 @@ function empty_dump(opts, dry_run)
             local go = not (oke and edge > 0) or near_items(zn, function(it)
                 if it.flags.dump then return end
                 if not NEAR_KINDS[U.item_kind(it) or ''] then skip(res, 'kind'); return end
+                if near_metal(it) then skip(res, 'metal'); return end
                 return take(it, 'near')
             end)
             if go == false then break end
@@ -1071,7 +1076,7 @@ function report()
             near = near + 1
             if not it.flags.dump then
                 unmarked = unmarked + 1
-                if it.flags.forbid and NEAR_KINDS[U.item_kind(it) or ''] then
+                if it.flags.forbid and NEAR_KINDS[U.item_kind(it) or ''] and not near_metal(it) then
                     local okt, may = pcall(function() ctx = ctx or context({}); return (removable(it, ctx)) end)
                     if not okt or may then dumped = dumped + 1 end
                 end
