@@ -305,6 +305,13 @@ function cistern_status()
             unsealed_why = d.unsealed and d.unsealed_why or nil, sealing = nil,
             -- (R29 W3) the emergency gate shown to work (seen open, then shut by its lever)
             gate_proven = type(d.gate_proven) == 'table' and d.gate_proven or nil}
+    -- (0.118y) an old gate that only slows the water: shut, it goes round it over the corner
+    if gate and gate.built then
+        pcall(function()
+            local spot, other = cistern_gate_spot(p)
+            out.gate_round = (spot == nil or other) or nil
+        end)
+    end
     pcall(function() out.swim = reqscript('ai-cistern-swim').status(d) end)      -- (0.116) what swims where it is filled from
     if d.unsealed and type(d.sealing) == 'table' then
         local n = 0
@@ -408,7 +415,9 @@ function cistern_status()
     -- built", "being linked" 163 times in 7 h); the stuck sweep is the net
     pcall(function()
         if d.stage == 'digging' then
-            out.dig_left = cistern_dig_left(d)
+            -- (0.118y) one to be given up for another plan: no count, so the brain asks the step now, not once it is dug
+            local m = cistern_gate_mend(d, true)
+            if not (m and m.replan) then out.dig_left = cistern_dig_left(d) end
         elseif d.stage == 'hole' then
             local th = tile_info(p.well.x, p.well.y, p.well.z)
             out.dig_left = (th and th.shape ~= 'EMPTY' and th.shape ~= 'RAMP_TOP') and 1 or 0
@@ -616,6 +625,107 @@ function cistern_shut(dry_run)
     end
     local ok, out = pull(d.lever_id, true)
     return {ok = ok, shut = ok, instant = true, leak = leak, error = not ok and out or nil}
+end
+
+-- (0.118y) Old plans turned right behind their floodgate, on the tile off the shaft's (or the room's) corner, and water
+-- goes over a corner: shut, that gate only slows it. A wall there would shut the water off for good (it is the way in
+-- itself), so the gate goes further down the tunnel, to the first tile where it holds.
+--
+-- Does a gate on the way's i-th tile part the water from the room (or shaft)? No tile past it touches one before it.
+function cistern_gate_holds(p, i)
+    local path, c, s = p.tunnel_path or {}, p.cistern, p.shaft
+    if i < 1 or i >= #path then return false end          -- (the last tile is the plug)
+    for k = i + 1, #path do
+        local x, y = path[k].x, path[k].y
+        if type(s) == 'table' then
+            if math.abs(x - s.x) <= 1 and math.abs(y - s.y) <= 1 then return false end
+        elseif x >= c.x1 - 1 and x <= c.x2 + 1 and y >= c.y1 - 1 and y <= c.y2 + 1 then
+            return false
+        end
+        for j = 1, i - 1 do
+            if math.abs(x - path[j].x) <= 1 and math.abs(y - path[j].y) <= 1 then return false end
+        end
+    end
+    return true
+end
+
+-- The tile for the floodgate: the planned one where it holds, else the first that does; nil: none (a way too short).
+-- Second answer: is that another tile than the planned one?
+function cistern_gate_spot(p)
+    local path, first = p.tunnel_path or {}, nil
+    for i = 1, #path - 1 do
+        if cistern_gate_holds(p, i) then
+            if path[i].x == p.floodgate.x and path[i].y == p.floodgate.y then return path[i], false end
+            first = first or path[i]
+        end
+    end
+    return first, first ~= nil
+end
+
+-- One look a step while the cistern is dug and its gate built, never once the lever is linked or water may be in. The
+-- step's answer, or nil: go on as before (nothing to mend, or nothing that can be mended here).
+--   digging    the gate is only a mark on the plan: moved. No tile holds and not one tile dug: another plan
+--   building   a gate that no lever works is taken down and placed there, the plug still rock and the tile dug and dry
+CISTERN_GATE_MEND = true
+function cistern_gate_mend(d, dry_run)
+    if not (CISTERN_GATE_MEND and CISTERN_GATE_HOLDS) or (d.stage ~= 'digging' and d.stage ~= 'building') then return nil end
+    local p = d.plan
+    local spot, other = cistern_gate_spot(p)
+    if spot and not other then return nil end
+    local z, zi = p.cistern.z, p.intake_z or p.cistern.z
+    if d.stage == 'digging' then
+        if spot then
+            if not dry_run then p.floodgate = {x = spot.x, y = spot.y}; save_cistern(d) end
+            return nil
+        end
+        local cells = {{x = p.well.x, y = p.well.y, z = p.well.z}}
+        local function rock(x, y, zz)
+            table.insert(cells, {x = x, y = y, z = zz})
+            local t = tile_info(x, y, zz)
+            return t ~= nil and t.shape == 'WALL'
+        end
+        for _, c in ipairs(room_tiles(p.cistern)) do if not rock(c.x, c.y, z) then return nil end end
+        for _, q in ipairs(p.tunnel_path) do if not rock(q.x, q.y, zi) then return nil end end
+        if p.shaft then for zz = z, zi do if not rock(p.shaft.x, p.shaft.y, zz) then return nil end end end
+        local top = tile_info(p.well.x, p.well.y, p.well.z)
+        if not top or top.shape ~= 'FLOOR' then return nil end
+        if dry_run then return {ok = true, dry_run = true, replan = true} end
+        local okw = pcall(function()
+            local W = reqscript('ai-waterworks')
+            W.undesignate(cells)
+            W.cancel_dig_jobs(cells)
+            job_tiles(true)
+        end)
+        if not okw then return nil end
+        site_put(CISTERN_KEY, {})
+        CISTERN_SEARCH = nil
+        return {ok = true, stage = 'replan', replan = true,
+                error = 'the planned cistern\'s floodgate would not hold (the water goes round it over a corner) and nothing is dug yet: another is planned'}
+    end
+    if not spot then return nil end
+    local plug, t = tile_info(p.plug.x, p.plug.y, zi), tile_info(spot.x, spot.y, zi)
+    if not (plug and plug.shape == 'WALL' and t and t.shape == 'FLOOR' and not t.liquid and not t.building) then return nil end
+    local gate = building_info(p.floodgate.x, p.floodgate.y, zi, 'Floodgate')
+    if gate then
+        local okl, links = pcall(function() return reqscript('ai-gates').lever_links()[gate.id] or {} end)
+        if not okl or #links > 0 then return nil end          -- (somebody's lever works it, or it can't be read)
+        if dry_run then return {ok = true, dry_run = true, stage = 'building', gate_moves = true} end
+        pcall(function()
+            local b = dfhack.buildings.findAtTile(xyz2pos(p.floodgate.x, p.floodgate.y, zi))
+            if not dfhack.buildings.markedForRemoval(b) then dfhack.buildings.deconstruct(b) end
+        end)
+        if building_info(p.floodgate.x, p.floodgate.y, zi, 'Floodgate') then
+            return {ok = false, rejected = true, waiting = true, stage = d.stage, gate_moves = true,
+                    error = 'the cistern\'s floodgate is taken down: water would go round it over the corner; it is placed further down the tunnel'}
+        end
+    end
+    if dry_run then return {ok = true, dry_run = true, stage = 'building', gate_moves = true} end
+    if not designate({{x = spot.x, y = spot.y, text = 'x'}}, zi, 'build') then
+        return {ok = false, error = 'the game would not place the cistern\'s floodgate further down its tunnel'}
+    end
+    p.floodgate = {x = spot.x, y = spot.y}
+    save_cistern(d)
+    return {ok = true, stage = d.stage, gate_moved = true}
 end
 
 -- (0.104.0) The cistern's room and its tunnel (all but the plug), the tiles
