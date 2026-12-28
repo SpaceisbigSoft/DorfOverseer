@@ -104,6 +104,19 @@ def _():
     assert len(z) == 1 and len(pts) >= 2 and pts[-1] == {"x": 108, "y": 157, "z": 167} and len(pts) <= 6, pts
 
 
+@test("nobody outside to read the cold by: from spring on the zone is asked for, in autumn and winter not")
+def _():
+    for season, month, tick, want in (("spring", "Slate", 40000, True), ("autumn", "Timber", 290000, False),
+                                      ("winter", "Opal", 340000, False)):
+        s, m = fort(season, month, tick), Memory()
+        m.climate_freezes = True
+        s["projects"]["open"] = [filling(0, 20)]
+        s["buildings"]["zones"].pop("WaterSource", None)
+        s["buildings"]["other"]["Well"] = 0
+        s["env_hazards"]["frost"].update(zones=[], wells=[], surface_temp=None)
+        assert bool([x for x in winter(s, m)[0] if x.rule == "water_zone"]) is want, season
+
+
 @test("no way to a stranded dwarf is asked again after a week, not only when they move")
 def _():
     from planner_water_facts import RESCUE_BOOK, _book, rescue_key

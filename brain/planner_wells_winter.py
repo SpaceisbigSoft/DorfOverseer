@@ -190,7 +190,12 @@ def _source_zone(s: dict, memory, cfg: dict, proposals: list, notes: list, who: 
     """(y2) The dwarves fill a pond from a well or a water source zone ("cancels Fill pond: No water
     source"): with neither, a zone at the pond while its water is liquid. b2, spring 251: a cistern
     at 2/7 with one Fill pond job stood still for 48 days, no well and no zone on the map."""
-    if not cfg.get("water_fill_zone", True) or not fill_water_liquid(s, memory, cfg):
+    liquid = fill_water_liquid(s, memory, cfg)
+    # (0.118y) not known (nobody is outside, and the zone it was read by went before the ice): from spring to autumn's
+    # start it is asked for, the bridge takes no frozen tile. 7ef3, spring 251: a dry tank, no zone, nothing said
+    if liquid is None:
+        liquid = _d(s.get("date")).get("season") in ("spring", "summer")
+    if not cfg.get("water_fill_zone", True) or not liquid:
         return
     from planner_ice import _frost
     rows = [z for z in _l(_frost(s).get("zones")) if isinstance(z, dict) and z.get("water") == "water"]
