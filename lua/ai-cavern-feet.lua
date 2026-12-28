@@ -394,7 +394,7 @@ local function due_of(src, d, t)
     if why then return nil, why, r end
     local who = citizen_below()
     if who and (#todo > 0 or not (type(o) == 'table' and o.since)) then return nil, who .. ' is in the caverns: walled once they are up', r end
-    if #todo > 0 and free_stones() < #todo then return nil, ('%d stones or blocks wanted for its walls'):format(#todo), r end
+    if #todo > 0 and free_stones() < math.min(#todo, 30) then return nil, ('%d stones or blocks wanted for its walls'):format(#todo), r end
     if #todo > 0 then return 'walls', nil, r end
     local h = src.hatch and W().building_on(src.hatch.x, src.hatch.y, src.hatch.z) or nil
     if h and h.locked and src.kind == 'well' then return 'open', nil, r end
