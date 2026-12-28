@@ -338,11 +338,16 @@ function engrave_memorials(max, dry_run, ghosts, lying)
                 error = 'every dead citizen out of reach has a memorial slab or an order for one'}
     end
     local named, ids = {}, {}
+    local d = state()
+    local mine = type(d.ghost_orders) == 'table' and d.ghost_orders or {}
+    d.ghost_orders = mine
     for i = 1, math.min(max, #scan.wanted) do
         local w = scan.wanted[i]
         if not dry_run then
             local ok, id = pcall(slab_order, w.hf)
-            if ok then table.insert(ids, id) table.insert(named, w.name)
+            if ok then
+                table.insert(ids, id) table.insert(named, w.name)
+                mine[tostring(w.hf)] = id      -- (0.118p) risen before it is engraved, no second order: ghost_scan
             elseif #named == 0 then
                 return {ok = false, error = 'the game took no memorial order: ' .. tostring(id):sub(1, 120)}
             end
@@ -350,6 +355,7 @@ function engrave_memorials(max, dry_run, ghosts, lying)
             table.insert(named, w.name)
         end
     end
+    if #ids > 0 then pcall(save, d) end
     return {ok = true, ordered = named, order_ids = (#ids > 0) and ids or nil, left = scan.wanting - #named,
             dry_run = dry_run or nil}
 end
@@ -580,24 +586,28 @@ end
 
 -- (0.118f) For one who has a tomb and no burial job (B: two outside for a year; the Deep mine of 27 Dec: one for 475 days):
 -- what stands in it ('none': no coffin built, 'empty', 'own': a part of him, 'other': somebody else) and whether one can
--- walk from the body to it (nil: unread).
+-- walk from the body to it (nil: unread). (0.118p) Of several coffins the one that says the most: his own part in it, then an
+-- empty one, then another's.
 function tomb_state_of(it)
-    local holds, walk = nil, nil
+    local holds, walk, best = nil, nil, 0
+    local RANK = {other = 1, empty = 2, own = 3}
     pcall(function()
         for _, z in ipairs(df.global.world.buildings.other.ZONE_TOMB) do
             if z.assigned_unit_id == it.unit_id then
                 holds = holds or 'none'
                 for _, b in ipairs(z.contained_buildings) do
                     if b:getType() == df.building_type.Coffin and b:getBuildStage() >= b:getMaxBuildStage() then
-                        holds = 'empty'
+                        local here, way = 'empty', nil
                         for _, ci in ipairs(b.contained_items) do
                             local t = df.item_type[ci.item:getType()] or ''
                             if ci.use_mode == 0 and (t == 'CORPSE' or t == 'CORPSEPIECE' or t == 'REMAINS') then
-                                holds = ci.item.unit_id == it.unit_id and 'own' or 'other'
+                                local okh, his = pcall(function() return ci.item.unit_id == it.unit_id end)      -- (REMAINS name no unit)
+                                if okh and his then here = 'own' elseif here ~= 'own' then here = 'other' end
                             end
                         end
                         local x, y, at = dfhack.items.getPosition(it)
-                        if x then walk = dfhack.maps.canWalkBetween(xyz2pos(x, y, at), xyz2pos(b.centerx, b.centery, b.z)) == true end
+                        if x then way = dfhack.maps.canWalkBetween(xyz2pos(x, y, at), xyz2pos(b.centerx, b.centery, b.z)) == true end
+                        if RANK[here] > best then holds, walk, best = here, way, RANK[here] end
                     end
                 end
             end
