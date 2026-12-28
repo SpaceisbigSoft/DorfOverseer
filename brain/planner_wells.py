@@ -619,6 +619,14 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
                              f"({st.get('source_gone')} day(s) so far): the AI waits for it, then retires the "
                              "cistern and plans another")
             return
+        # (0.118y) its plug is what dig-now never digs (a tree's root), and a miner would drown there: another place
+        fail = _d(st.get("plug_fail"))
+        if st.get("stage") == "opening" and fail.get("dead") is True:
+            _cistern_retire(st, proposals, notes, Proposal(
+                "cistern", {"type": "cistern_step", "retire": True, "why": f"its plug can't be dug ({fail.get('why')})"[:110]},
+                f"the cistern's plug can't be dug ({fail.get('why')}), before any water came in: retire it; another is "
+                "planned elsewhere", 4))
+            return
         if swim_held(st):
             notes.append(f"the cistern ({st.get('depth') or 0}/7 deep): {swim_held(st)}; its watch opens it again")
             return

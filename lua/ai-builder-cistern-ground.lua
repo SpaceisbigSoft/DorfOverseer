@@ -9,14 +9,19 @@
 
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-cistern-ground'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local SOLID, STILL, RIVER, WET, CAPPED = 1, 2, 4, 8, 16
+local SOLID, STILL, RIVER, WET, CAPPED, HARD = 1, 2, 4, 8, 16, 32      -- (0.118y) HARD: rock dig-now leaves (no plug)
 local ROW = 4096                -- a tile's key: (y + 2) * ROW + x + 2
 CISTERN_GROUND_TICKS = 1200     -- what was read is kept this long at most: the game goes on between two slices
-CISTERN_GROUND = {SOLID = SOLID, STILL = STILL, RIVER = RIVER, WET = WET, CAPPED = CAPPED}
+CISTERN_GROUND = {SOLID = SOLID, STILL = STILL, RIVER = RIVER, WET = WET, CAPPED = CAPPED, HARD = HARD}
+
+-- (0.118y) What DFHack's dig-now never digs (dig-now.cpp is_diggable), so no plug may be of it. A tree's root is a wall
+-- like any other and counts as solid rock (solid_rock leaves out the trunk and what is built only).
+PLUG_UNDUG = {ROOT = true, TREE = true, CONSTRUCTION = true}
 
 local function bits_of(t)
     if not t then return 0 end
     local b = solid_rock(t) and SOLID or 0
+    if PLUG_UNDUG[t.material] then b = b | HARD end
     if t.liquid and not t.magma then
         b = b | WET
         if not t.salt and (t.depth or 0) >= 4 then
@@ -104,7 +109,7 @@ function cistern_ground(pause)
         for y = box.y1, box.y2 do
             if pause then pause(true) end
             for x = box.x1, box.x2 do
-                if code(x, y, z) & SOLID ~= 0 and (code(x + 1, y, z) | code(x - 1, y, z) | code(x, y + 1, z) | code(x, y - 1, z)) & want ~= 0
+                if code(x, y, z) & (SOLID | HARD) == SOLID and (code(x + 1, y, z) | code(x - 1, y, z) | code(x, y + 1, z) | code(x, y - 1, z)) & want ~= 0
                         and ring(x, y, z) & 2 ~= 0 then
                     queue[#queue + 1] = {x, y, 1}
                 end
