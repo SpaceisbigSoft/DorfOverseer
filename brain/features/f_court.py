@@ -416,7 +416,7 @@ def suite(s: dict, ctx, proposals: list, notes: list) -> None:
             what = "the royal suite is ready" if _int(v.get("unowned")) else "the new rooms are worth the old ones by now"
             proposals.append(Proposal("court_suite", {"type": "court_suite", "unit_id": top["unit_id"], "project_id": v["project_id"]},
                                       f"{top.get('name')}: {what}", 4))
-        if v.get("unowned"):
+        if v.get("unowned") and (top or owner is None):   # (0.118s: a citizen in one room of it, the year it was kept over: no noble's any more)
             return
     r, e, now = suite_for(s, cfg, ctx.memory), _d(ctx.memory.ext.get("court")), abs_tick(s)
     if r is None:
@@ -476,6 +476,8 @@ def record(action, reply, memory, now) -> None:
         e["suite_dug"] = {**_d(e.get("suite_dug")), str(e.get("suite_unit")): [r.get("project_id"), now]}
     if a.get("type") == "court_suite" and r.get("ok") and not a.get("dry_run"):
         _d(e.get("suite_dug")).pop(str(a.get("unit_id")), None)
+        if r.get("given"):                               # (0.118s) dug for one who died: whoever has it now needs no second one
+            e["suite"] = {str(a.get("unit_id")): now, **_d(e.get("suite"))}
     if a.get("type") == "court_place" and not a.get("dry_run") and r.get("ok") is False and not r.get("waiting"):
         e["no"] = [a.get("zone_id"), _int(a.get("best")) or 0, now]
 
@@ -544,8 +546,9 @@ def court_filter(s, ctx, proposals, notes) -> None:
     def drop(p) -> bool:
         a = p.action
         if p.rule == "noble_value":
+            # (0.118s) a fine one lies free: "a statue" for another room might be that very one
             return bool(fine or m) and (a.get("recipe") == "stone_statue" or
-                                        a.get("what") == "statue" and a.get("zone_id") == e["zone"])
+                                        a.get("what") == "statue" and (fine or a.get("zone_id") == e["zone"]))
         return bool(m) and p.rule in ("crafts", "idle") and a.get("recipe") == "metal_crafts" \
             and str(a.get("material")).split(":")[-1] in METALS
     proposals[:] = [p for p in proposals if not drop(p)]

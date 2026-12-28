@@ -259,6 +259,9 @@ end
 -- not), and those of them not built yet (a construction site whose statue a
 -- dwarf has still to bring: the report's free statues count that one until
 -- the job is taken, so the brain waits for it rather than placing another).
+-- (0.118s) What lies in a chest, a cabinet, on a rack or a stand (use_mode 0, 1; what it is made of: 2) is no part of the
+-- room's worth: a noble's fine clothes made a poor bedroom "worthy". What a display case shows still counts.
+local HOLDS = {Box = true, Cabinet = true, Weaponrack = true, Armorstand = true}
 function zone_worth(z, engraved)
     local value, statues, pending = 0, 0, 0
     pcall(function()
@@ -271,8 +274,11 @@ function zone_worth(z, engraved)
                 end
             end)
             pcall(function()
+                local holds = HOLDS[df.building_type[b:getType()] or '']
                 for _, ci in ipairs(b.contained_items) do
-                    value = value + math.max(0, dfhack.items.getValue(ci.item) or 0)
+                    if not holds or ci.use_mode == nil or ci.use_mode == 2 then
+                        value = value + math.max(0, dfhack.items.getValue(ci.item) or 0)
+                    end
                 end
             end)
         end
