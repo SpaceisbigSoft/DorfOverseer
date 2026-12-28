@@ -122,6 +122,8 @@ def slot_class(bench):
         def writable(self, folder: Path) -> bool:
             """An autosave a long game of the bench made, and nobody has written over since."""
             d = self._mark(folder)
+            if self.source is not None and folder.resolve() == Path(self.source).resolve():
+                return False                             # (0.118v) left by a broken-off run and named as the source: deleted at the end, "untouched"
             try:
                 return d.get("copy") == folder.name and str(d.get("run_id")).startswith("scn-") and d.get("sav") == self._stamp(folder)
             except OSError:

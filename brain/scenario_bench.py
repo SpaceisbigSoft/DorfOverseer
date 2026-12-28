@@ -873,6 +873,7 @@ class Play:
         op, start, spring = self.sc["stage"][0], abs_tick(f), None
         most = self.sc.get("tries_days", STAGE_TRIES_DAYS)
         while True:
+            self.cycles_then = self.slot.cycles()        # (0.118v) before this asking: one refused for days had the cycles of those days for its proof
             r, why, again = self.place(op, self.args)
             if r is not None:
                 return r, f
@@ -937,6 +938,7 @@ class Play:
         # from before the staging: a death in its first second counts
         base_ai = {"cycles": self.slot.cycles(), "errors": 0}
         staged, f = self.stage(f)
+        base_ai["cycles"] = base_ai["cycles"] if self.cycles_then is None else self.cycles_then
         tr = self.track = Track(self.sc, staged, f)
         wall = self.clock() + 900 + self.days * 90
         self.log(f"Watching for up to {self.days:g} game days")
@@ -975,7 +977,7 @@ class Play:
 
     end_state = end_why = None
     half: list = []
-    wait_days = None
+    wait_days = cycles_then = None
 
     def end_report(self) -> None:
         """The fort at the end, for the numbers. No verdict hangs on it: never raises."""

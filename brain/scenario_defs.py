@@ -95,7 +95,7 @@ SCENARIOS: dict[str, dict] = {
         # the squads kill a cursed outsider in their own form, and no beast ever came
         "about": "a cursed outsider before the gates as the full moon begins: one dead at most, nobody turns",
         "stage": ("were_visitor", {}), "when": {"phase": [27, 27]}, "days": 12,
-        "rule": {"kind": "were", "deaths_max": 1, "moons_min": 1}},
+        "rule": {"kind": "were", "deaths_max": 1, "moons_min": 1, "bitten_moon": True}},
     "stranded": {
         "about": "three citizens outside with every surface gate shut: in, or free to walk in, within three days",
         "stage": ("strand", {"count": 3}), "when": {"day": 1}, "days": 5,
@@ -179,6 +179,7 @@ class Track:
         self.base_shut = shut_ids(base)        # (None: not read, and then no gate step is told)
         self.base_cursed = set(as_list(base.get("cursed"))) - set(self.staged)
         self.new_cursed: set = set()
+        self.turns_by: dict[int, int] = {}      # (0.118v) one bitten -> the full moons that have to be over before he is known not to turn
         self.new_turned: set = set()
         self.beyond_ever = False
         self.beyond_told: set = set()          # (kind of place, unit): noted in the timeline
@@ -283,6 +284,7 @@ class Track:
         for i in as_list(f.get("cursed")):
             if i not in self.staged and i not in self.base_cursed and i not in self.new_cursed:
                 self.new_cursed.add(i)
+                self.turns_by[i] = self.moons + (2 if self._full else 1)
                 self.note("a new curse", id=i)
         for i in as_list(f.get("changed")):
             if i not in self.staged and i not in self.new_turned:
@@ -441,6 +443,7 @@ def _deaths(tr: Track, rule: dict) -> str | None:
 
 
 SWUM_DAYS = 2           # (0.116) a whole look at where a staged swimmer can go stands for so long: the next is walked meanwhile
+BITTEN_DAYS = 28        # (0.118v) a moon more at most, for one bitten in the days
 BEYOND_STAYS = 600      # (0.117) ticks: beyond so long together at the deadline, not at one look alone
 BESIDE_DAYS = 3         # (0.113) the seal held so long against a beast at the way's end, another one already below
 LEFT_EARLY = 0.5       # game days: a danger off the map sooner than this was no danger
@@ -547,6 +550,11 @@ def _were(tr: Track, rule: dict, final: bool):
         return "void", ["the cursed were dead or gone before any of them turned"]
     if not final:
         return None
+    if rule.get("bitten_moon") and tr.day() < tr.sc["days"] + BITTEN_DAYS:
+        # (0.118v) it ends before the next full moon: whether one bitten is walled in by then is what "nobody turns" asks
+        out = {d["id"] for d in tr.deaths} | tr.gone
+        if any(tr.moons < n for i, n in tr.turns_by.items() if i not in out):
+            return None
     if "turned" not in tr.steps:
         return "void", ["the curse was attached, but nobody turned: the danger did not appear"]
     if tr.moons < rule["moons_min"] or tr._full:

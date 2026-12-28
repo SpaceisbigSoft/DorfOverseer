@@ -83,6 +83,14 @@ def checked(names) -> list[str]:
     twice = sorted({n for n in names if names.count(n) > 1})
     if twice:
         raise ValueError(f"named twice: {', '.join(twice)} (goblins:2 plays one again)")
+    # (0.118v) their recorder, their ruler or a game without the overseer is set up by a run of their own alone: here such a one
+    # waited all its days, twice, and was void
+    alone = [n for n in names if scene(n) in SCENARIOS and (SCENARIOS[scene(n)].get("solo") or SCENARIOS[scene(n)].get("ruler")
+                                                             or SCENARIOS[scene(n)]["rule"]["kind"] == "first")]
+    if alone:
+        raise ValueError(f"only a run of its own can play {', '.join(alone)} (scenario_bench.py run or batch)")
+    if "way_back" not in names and any(scene(n) == "way_back" for n in names):
+        raise ValueError("way_back is played once, under its own name")
     union: dict = {}
     for n in names:
         for k, v in config_of(n).items():
@@ -166,6 +174,9 @@ class Gauntlet(SL.Long):
         if not self.together and self.now_config != self.group and plain:
             return plain[0]
         own = [n for n in todo if n != "way_back"]
+        # (0.118v) while the haulers' refuge still waits for its second go nothing is carried in by hand
+        haulers = self.haulers or any(scene(n) == "refuge" for n in own)
+        own = [n for n in own if not haulers or scene(n) != "refuge_stocked"] or own
         waits = [n for n in own if "ready" in (SCENARIOS.get(scene(n)) or {"when": {}})["when"]]
         if waits:
             if not self.together:
@@ -175,7 +186,7 @@ class Gauntlet(SL.Long):
             # (0.113) dug and built at once here too, as in a scene's own wait: 21 real minutes in the fourth game
             # (0.117) the caverns' and the pits outside too: half their days were waited through for the dwarves
             hurry = sorted({str(w["hurry"]) for w in when.values() if w.get("hurry")})
-            hurry = [h for h in hurry if h != "refuge_stores" or "refuge" not in hurry]
+            hurry = [h for h in hurry if h != "refuge_stores" or not haulers]
             while True:                                      # (all of them are being built: whichever stands first)
                 f = p.facts()
                 if f and hurry and began is not None and len(own) > 1 and (p.tick - began) / DAY >= getattr(p, "hurry_at", 0):
@@ -287,7 +298,7 @@ class Gauntlet(SL.Long):
                 import scenario_wayback
                 self.over = True                         # (nothing is played after it: its overseer stays down)
                 return {**scenario_wayback.play(self, getattr(self.slot, "held_first", None)), "minutes": round((self.clock() - began) / 60, 1), **before}
-            if name in DRILLS:
+            if scene(name) in DRILLS:
                 return {**self.drill(name), "minutes": round((self.clock() - began) / 60, 1), **before}
             first = not self.rows and getattr(self.slot, "copy", None) is not None
             if first:                                    # (0.111: nothing came before it: the copy the game was loaded from is that save)
@@ -300,7 +311,7 @@ class Gauntlet(SL.Long):
             if first:
                 save = self.slot.copy
             self.slot.begin_part(scene(name))
-            p = self.Part(scene(name), args=ARGS.get(name))
+            p = self.Part(scene(name), args=ARGS.get(scene(name)))
             if "day" in p.sc["when"]:                    # (0.111: the quiet fort was waited for already)
                 p.sc = {**p.sc, "when": {"day": 0}}
             elif waited and "ready" in p.sc["when"]:     # (0.118v) its days were waited through once, for nothing: 168 more told nothing new
@@ -331,8 +342,8 @@ class Gauntlet(SL.Long):
             if not self.broken and not again:
                 self.away, args = self.off(p)
                 row["taken_off"] = self.tidy(**args) or None
-            if ARGS.get(name):
-                row["args"] = ARGS[name]
+            if ARGS.get(scene(name)):
+                row["args"] = ARGS[scene(name)]
         if save and outcome == "fail":
             row["save"] = str(save)
         else:
@@ -340,7 +351,7 @@ class Gauntlet(SL.Long):
         return row
 
     broken = spare = None
-    over = False
+    over = haulers = False
     never: dict = {}
     staging: dict = {}
 
@@ -354,6 +365,7 @@ class Gauntlet(SL.Long):
             first = [n for n in again if scene(n) == "refuge"] if all(scene(n) in ("refuge_stocked", "way_back") for n in todo) else []
             second = second or bool(first)
             try:
+                self.haulers = any(scene(n) == "refuge" for n in again)
                 name = (first or again)[0] if second else self.pick(todo)
                 if not self.together and name != "way_back":
                     self.use(self.group if config_of(name) else {})
@@ -416,7 +428,7 @@ class Gauntlet(SL.Long):
                 row["alone"] = {"outcome": "void", "reasons": [f"{out} is there already"]}
                 continue
             cmd = self.bench.run_cmd(scene(name), {"slot_dir": str(self.slot.slot), "game_dir": str(self.slot.game), "save": row["save"]}, out, 0,
-                                     ARGS.get(name) or {}) + ["--how"] + self.switch_words()
+                                     ARGS.get(scene(name)) or {}) + ["--how"] + self.switch_words()
             with self.bench.Stop("Stopping: the run at work closes its game first.") as stop:
                 code = stop.wait((self.popen or subprocess.Popen)(cmd))
                 asked = stop.asked

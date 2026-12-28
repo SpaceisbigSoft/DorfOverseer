@@ -52,7 +52,7 @@ class Check:
         if kind or not sc["stage"]:
             return "unknown", f"the {kind} has to be built first" if kind else "nothing is staged"
         op, args = sc["stage"]
-        r = self.slot.ask(op, args={**args, **(self.args.get(name) or {})}, dry=True)
+        r = self.slot.ask(op, args={**args, **(self.args.get(name) or self.args.get(scene(name)) or {})}, dry=True)
         if r.get("ok") is True:
             return "can", ""
         return ("refused" if r.get("rejected") and not r.get("unmarked") else "unknown"), words(r)
