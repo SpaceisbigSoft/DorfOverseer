@@ -92,6 +92,25 @@ What is still to be shown, game by game: `docs/unseen.md`.
   slot once with its own `scenario_bench.py make-slot --from "$HOME\Documents\DFBench-0.110"` (the rehearsal does this by itself).
 - A fire that still burns at the end is judged by whom it cost, and put out before the next danger.
 
+## One lost in the caverns, fetched through the lock (0.118y)
+
+`caverns_far_rescue_on` for these copies alone; it stays off as shipped. No game has played them yet. A copy of fort B: it has two wells over Cavern1.
+
+```powershell
+python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\DF-Bench' --save $save --out "$out\fetch.json" --dangers cavern_fetch cavern_fetch_one cavern_fetch_both
+```
+
+| Scene | Staged | Pass | Game days at most |
+| --- | --- | --- | --- |
+| `cavern_fetch` | a civilian set on a seen cavern floor more than 15 tiles from every cavern well | he and the miner home within 10 days, never both sides of the lock open, the corridor tile walled within 3 days after | 14 |
+| `cavern_fetch_one` | the same; the lower hatch gone at stage `open`, once somebody is in the lock | all in the lock out within a day, the upper hatch shut | 14 |
+| `cavern_fetch_both` | the same; both hatches gone | the well's door stays locked, the lock told as `damaged`, another well's rescue begun within 3 days | 16 |
+
+- Great beasts about are taken off the copy first. If the seal held the well's door for one, the staging is asked again for up to 14 days.
+- Void: he died where the scene had put him, he came home another way, a danger held the rescue up for a day or more, or (the last two) it never came to `open`.
+- `cavern_fetch_both` last: that well's door stays locked for good.
+- The proof: `run --scenario cavern_fetch --switches-off caverns_far_rescue_on --args off=true` has to fail. `run --scenario cavern_fetch_one --args take=top` takes the upper hatch.
+
 ## 3. The siege ground
 
 First two armies, one of them the reload variant; then the eight.
