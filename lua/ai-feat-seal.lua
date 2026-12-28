@@ -194,7 +194,7 @@ end
 -- at it counts only once walls stand (`walled`): shut in, no mechanic comes to it. Returns the list and {tile key = true}.
 local function pocket_of(x, y, z, kind, walled)
     local list, on = {{x = x, y = y, z = z}}, {[k(x, y, z)] = true}
-    if kind ~= 'Hatch' or load_state().pocket_off then return list, on end
+    if kind ~= 'Hatch' or load_state().pocket_off and not walled then return list, on end      -- (0.118u: walls that stand keep their pocket)
     for dy = -1, 1 do
         for dx = -1, 1 do
             local p = {x = x + dx, y = y + dy, z = z}
@@ -214,8 +214,19 @@ local function stands_in(on)
     end
 end
 
--- walls on `cut` would take a well's last side, and no other well does its work
-local function last_well(cut, main)
+-- every tile a wall of this door or hatch may stand on: {tile key = true}, and the tiles within
+local function beside(b)
+    local list, on = pocket_of(b.centerx, b.centery, b.z, GAME.kind(b), true)
+    local out = {}
+    for _, c in ipairs(list) do
+        for dy = -1, 1 do for dx = -1, 1 do out[k(c.x + dx, c.y + dy, c.z)] = true end end
+    end
+    return out, on
+end
+
+-- walls on `cut` would take a well's last side, and no other well does its work. ours: the walls on record, standing or
+-- ordered (0.118u: two doors each took one of the last well's two sides)
+local function last_well(cut, main, ours)
     local ok, wells = pcall(GAME.wells)
     if not ok or type(wells) ~= 'table' then return nil end
     local lost, left = nil, {}
@@ -223,9 +234,9 @@ local function last_well(cut, main)
         local was = false
         for dy = -1, 1 do
             for dx = -1, 1 do
-                if (dx ~= 0 or dy ~= 0) and GAME.group(w.x + dx, w.y + dy, w.z) == main then
-                    was = true
-                    if not cut[k(w.x + dx, w.y + dy, w.z)] then left[i] = true end
+                local key = k(w.x + dx, w.y + dy, w.z)
+                if (dx ~= 0 or dy ~= 0) and not ours[key] and GAME.group(w.x + dx, w.y + dy, w.z) == main then
+                    if cut[key] then was = true else left[i] = true end
                 end
             end
         end
@@ -290,7 +301,8 @@ function cut_set(x, y, z, ours, main, who, kind, door_walls)
     for g in pairs(far) do
         if who and who[g] then return nil, 'beyond', U().name_of(who[g]) .. ' is beyond it' end
     end
-    local most = kind == 'Hatch' and not load_state().pocket_off and MAX_HATCH or MAX_WALLS
+    -- (0.118u) switched off while its walls stand: still judged as built, or one shut in would be let out no more
+    local most = kind == 'Hatch' and (any or not load_state().pocket_off) and MAX_HATCH or MAX_WALLS
     if #near > most then return nil, 'wide', #near .. ' tiles to wall (' .. most .. ' at most)' end
     local cut = {}
     for key in pairs(inside) do cut[key] = true end
@@ -306,7 +318,7 @@ function cut_set(x, y, z, ours, main, who, kind, door_walls)
             end
         end
     end
-    local dry_well = not any and last_well(cut, main)
+    local dry_well = not any and last_well(cut, main, ours)
     if dry_well then
         return nil, 'well', ('walls there would shut the dwarves off from the well at x%d y%d, and no other gives water'):format(dry_well.x, dry_well.y)
     end
@@ -394,13 +406,27 @@ end
 
 -- (0.118) The walls of a door the seal let go for somebody beyond it (ai-cavern-apart `release`): off its record and unlocked,
 -- its walls kept him in all the same
+-- (0.118u) One that another door of the seal, still locked, has beside it too becomes that door's, so long as a wall of the
+-- first alone comes down for him.
 local function let_go(d, rec)
-    local on, out = {}, {}
+    local on, out, theirs, way = {}, {}, {}, {}
     for _, id in ipairs(rec.ids or {}) do on[tostring(id)] = true end
     for key, r in pairs(d.walls) do
         local b = not on[tostring(r.door)] and GAME.find(r.door)
         local ok, open = pcall(function() return b and b.door_flags.forbidden == false end)
         if ok and open then out[key] = r end
+    end
+    for _, id in ipairs(next(out) and rec.ids or {}) do
+        local b = GAME.find(id)
+        local ok, locked = pcall(function() return b.door_flags.forbidden == true end)
+        if b and ok and locked and not of_the_way(b.centerx, b.centery, b.z) then
+            local round = beside(b)
+            for key in pairs(out) do if round[key] then theirs[key] = id end end
+        end
+    end
+    for key, r in pairs(out) do if not theirs[key] then way[r.door] = true end end
+    for key, id in pairs(theirs) do
+        if way[out[key].door] then out[key].door, out[key] = id, nil end
     end
     return out
 end
@@ -411,20 +437,23 @@ function walls_up(rec, dry)
     local main, who = ground()
     local rows, placed = {}, 0
     if not dry then
-        local free, shut = let_go(d, type(rec) == 'table' and rec or {}), {}
+        local free, ids, letting = let_go(d, type(rec) == 'table' and rec or {}), {}, {}
         for key, r in pairs(free) do wall_down(d, key, r, t) end
+        -- (0.118u) the walls of a hatch with one of ours shut in, whichever door they are booked to: one is taken down for him
+        for _, id in ipairs(type(rec) == 'table' and rec.ids or {}) do ids[tostring(id)] = id end
+        for _, r in pairs(d.walls) do ids[tostring(r.door)] = r.door end
+        for _, id in pairs(ids) do
+            local b = GAME.find(id)
+            if b and GAME.kind(b) == 'Hatch' then
+                local round, on = beside(b)
+                if stands_in(on) then for key in pairs(round) do letting[key] = true end end
+            end
+        end
         for key, r in pairs(d.walls) do
             if not free[key] then
                 r.down = nil                                                    -- (sealed again before they were down)
                 -- and the miners sent at them called back, as long as any is; not where one of ours is let out (below)
-                if tile_state(r, r) == 'falls' then
-                    if shut[r.door] == nil then
-                        local b = GAME.find(r.door)
-                        local _, on = pocket_of(b and b.centerx or 0, b and b.centery or 0, b and b.z or -1, b and GAME.kind(b), true)
-                        shut[r.door] = b and GAME.kind(b) == 'Hatch' and stands_in(on) ~= nil or false
-                    end
-                    if not shut[r.door] then pcall(GAME.keep, r) end
-                end
+                if not letting[key] and tile_state(r, r) == 'falls' then pcall(GAME.keep, r) end
             end
         end
     end
