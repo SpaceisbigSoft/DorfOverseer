@@ -709,6 +709,7 @@ function place_hall(kind, dry_run, opts)
             return out({ok = false, rejected = true, waiting = true, stage = 'clearing', trees = #trees,
                         error = ('the dwarves are still felling %d tree(s) for %s'):format(#trees, HALL_KINDS[kind])})
         end
+        if not dry_run then clear_pastures(h.x1, h.y1, h.x2, h.y2, h.z) end      -- (0.119)
         -- the walls, the door and the windows (glass ones lying free)
         local windows = {}
         if opts.windows then

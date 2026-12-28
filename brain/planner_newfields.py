@@ -127,6 +127,66 @@ def sky_fields(s: dict, cfg: dict) -> bool:
     return n is None or n >= cfg["seeds_per_plot"] or (seeds_for(s, True) or 0) < cfg["seeds_per_plot"]
 
 
+# --- (0.119) fields follow the seeds -------------------------------------------------------------
+# The new Garden fort of 28 Dec had no field under the sky in four years: 498 seeds of surface crops waited, 28 of its 34
+# plots under the ground lay bare with 2 seeds for them, and 180 more tiles were laid there.
+
+GARDEN_SKY_SEEDS = 20             # brewable surface seeds at which a Garden fort lays its first field under the sky
+SKY_LEAST, SKY_MORE = 9, 20       # tiles of a first field, and of an addition, at least
+
+
+def garden_fields(traits: dict, cfg: dict) -> bool:
+    """A fort whose fields belong under the sky: Agriculture and Surface as high as the garden court asks."""
+    return (_n(_d(traits).get("agriculture")) >= cfg["garden_court_agriculture"]
+            and _n(_d(traits).get("surface")) >= cfg["garden_court_surface"])
+
+
+def under_room(s: dict, live: list) -> int | None:
+    """Tiles the underground seeds in store could still fill past the bare plots there; None: no such plots, or not told."""
+    under = [p for p in live if p.get("underground")]
+    seeds = seeds_for(s, True)
+    if not under or seeds is None:
+        return None
+    # (a dead plot grows none of those seeds, or it were not dead: it takes none of them)
+    return seeds - sum(_n(p.get("tiles")) for p in under if p.get("fallow") and not p.get("dead"))
+
+
+def sky_seeds(s: dict) -> int:
+    """Seeds of brewable surface crops that grow this season or the next (the bridge's own test, surface_grows)."""
+    fm, names = _d(s.get("farms")), ("spring", "summer", "autumn", "winter")
+    i = names.index(fm["season"]) if fm.get("season") in names else 0
+    soon = {names[i], names[(i + 1) % 4]}
+    return sum(_n(v.get("seeds")) for v in _d(fm.get("crops")).values()
+               if isinstance(v, dict) and v.get("brews") and not v.get("underground") and soon & set(_l(v.get("seasons"))))
+
+
+def sky_field(s: dict, memory, traits: dict, cfg: dict, citizens: int, live: list, target: int) -> tuple[int, str] | None:
+    """Tiles of plots to lay under the sky now, and why. A Garden fort: as soon as it has the seeds, up to half its fields.
+    Any other fort but one that keeps under the ground: when its underground seeds don't fill the plots there."""
+    import customs
+    import masterplan
+    from dig_keepers import founding
+    from planner_booze import field_danger
+    from planner_stores import plants_plenty
+    if (memory is None or {"farms", "stocks"} & set(_d(s.get("_errors"))) or getattr(memory, "farm_crops_player", False)
+            or masterplan.underground_only(traits) or customs.keeps_under(traits) or founding(s) or field_danger(s)):
+        return None
+    garden, seeds, room = garden_fields(traits, cfg), sky_seeds(s), under_room(s, live)
+    if seeds < (GARDEN_SKY_SEEDS if garden else cfg["surface_farm_seeds"]):
+        return None
+    if not garden and (room is None or room > 0 or plants_plenty(s, memory, cfg, citizens)):
+        return None
+    have = sum(_n(p.get("tiles")) for p in live if not p.get("underground") and not p.get("dead"))
+    top = max(cfg["surface_farm_tiles"], target // 2) if garden else cfg["surface_farm_tiles"]
+    n = min(top, seeds) - have
+    if n < (SKY_MORE if have else SKY_LEAST):
+        return None
+    return n, (f"{seeds} seeds of brewable surface crops wait"
+               + (" and a Garden fort's fields lie under the sky" if garden else
+                  f", and the plots under the ground have no seeds left to fill them ({seeds_for(s, True)})")
+               + f": lay out {n} tiles of plots under the sky, by the gate where there is room")
+
+
 def searched(why) -> bool:
     """(0.118o) Does this refusal of a farm level say the ground was looked through (lua ai-builder-farms, farm_level_why)? One for want
     of a free project or of a way to the stairs says nothing of the soil."""

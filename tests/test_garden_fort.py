@@ -347,7 +347,7 @@ def _():
         assert not props
         props = []
         G._garden_court_rule(court_state(), CFG, 10, GARDEN, props, [], m, {})      # too small a fort
-        assert not props
+        assert [p.action.get("reserve") for p in props] == [True], props            # (0.119) its ground is kept, nothing built
 
 
 @test("court (r9): a stage waiting for chairs or statues holds the court COURT_WAIT_DAYS at most")

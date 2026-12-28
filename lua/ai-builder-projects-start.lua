@@ -183,6 +183,9 @@ function start_project(params, now, dry_run)
         end
     end
     if not site then
+        local kept = stair_column(stairs[1])      -- (0.119) a level off another staircase leaves the main one its way down
+        for _, r in ipairs(reserved) do table.insert(kept, r) end
+        reserved = kept
         site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)
         local plain = not site and plain_rooms(kind, params) or nil      -- (dev109) as above
         if plain then

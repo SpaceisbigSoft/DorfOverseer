@@ -109,13 +109,41 @@ function canopy_ground(x, y, z, t)
     return false
 end
 
+-- (0.119) The AI's own pasture on this tile with no animal in it, and nothing else there: its id, else nil. The herd's rules
+-- lay pastures ahead of the herd (16 of them, 609 tiles, in the Garden fort of 28 Dec); the court, the keep and a hall by the
+-- fields were refused 67 of 67, mostly for "a stockpile, zone or building".
+function pasture_yields(x, y, z)
+    if building_at(x, y, z) or work_at(x, y, z) then return nil end
+    local ok, id = pcall(function()
+        local found
+        for _, zn in ipairs(dfhack.buildings.findCivzonesAt(xyz2pos(x, y, z)) or {}) do
+            if tostring(zn.name) ~= PASTURE_NAME or #zn.assigned_units > 0 then return nil end
+            found = zn.id
+        end
+        return found
+    end)
+    return ok and id or nil
+end
+
+-- Those pastures under a building's footprint go, each whole.
+function clear_pastures(x1, y1, x2, y2, z)
+    local ids = {}
+    for y = y1, y2 do
+        for x = x1, x2 do
+            local id = pasture_yields(x, y, z)
+            if id then ids[id] = true end
+        end
+    end
+    for id in pairs(ids) do pcall(function() dfhack.buildings.deconstruct(df.building.find(id)) end) end
+end
+
 function keep_tile(x, y, z)
     local t = tile_info(x, y, z)
     if not t or t.liquid or t.feature then return nil end
     if is_tree(t) then return 'tree' end
     if t.shape == 'WALL' then return 'wall' end
     if t.building then return 'planned' end
-    if t.hidden or t.designated or tile_taken(x, y, z) then return nil end
+    if t.hidden or t.designated or tile_taken(x, y, z) and not pasture_yields(x, y, z) then return nil end
     if not t.outside and not canopy_ground(x, y, z, t) then return nil end      -- (0.105.47) a grove is open ground
     if GROUND[t.shape] then return 'ground' end
     return nil
@@ -144,7 +172,7 @@ function keep_tile_why(x, y, z)
     if t.hidden then return 'unseen ground' end
     if not t.outside and not canopy_ground(x, y, z, t) then return 'the fort\'s own rock or rooms (under a roof)' end
     if t.designated then return 'a tile designated for digging' end
-    if tile_taken(x, y, z) then return 'a stockpile, zone or building' end
+    if tile_taken(x, y, z) and not pasture_yields(x, y, z) then return 'a stockpile, zone or building' end
     return ('a %s tile'):format(tostring(t.shape):lower())
 end
 
@@ -245,7 +273,7 @@ KEEP_COURT_LEVELS = 4
 KEEP_COURT_RADII = {4, 5}
 KEEP_COURT_SMALL = {3}       -- (0.105.47) a 5x5 court, only where no 7x7 or 9x9 fits: B and F's hillsides
 KEEP_COURT_SECONDS = 1.5
-KEEP_COURT_CANDIDATES = 400  -- centres checked in full, best first
+KEEP_COURT_CANDIDATES = 900  -- centres checked in full, best first (0.119: 400 of 1,141 left the further ground unseen)
 KEEP_COURT_FARMS = 6         -- fields looked round (the first ones DF lists)
 KEEP_COURT_FARM_REACH = 12   -- tiles round a field
 KEEP_COURT_CLEAR = 3         -- open tiles kept between the court's walls and a way in (the wagons' road)
@@ -325,6 +353,13 @@ function find_keep_court(anchors)
     for i, f in ipairs(farms) do
         if i > KEEP_COURT_FARMS then break end
         table.insert(areas, {x = f.x, y = f.y, z = f.z, z1 = f.z - 1, z2 = f.z + 1, reach = KEEP_COURT_FARM_REACH})
+    end
+    -- (0.119) the garden court's ground (its site is kept from the founding on) is not the keep's
+    local okr, rects = pcall(court_rects)
+    for _, b in ipairs(okr and rects or {}) do
+        for y = b.y1, b.y2 do
+            for x = b.x1, b.x2 do cache[(b.z * 4096 + y) * 4096 + x] = false end
+        end
     end
     local cands, seen = {}, {}
     local deadline = os.clock() + KEEP_COURT_SECONDS
@@ -677,6 +712,7 @@ function place_keep(dry_run)
                 table.insert(cells, {x = p.x, y = p.y, text = door and 'd' or 'Cw'})
             end
         end
+        if not dry_run then clear_pastures(k.x - k.r, k.y - k.r, k.x + k.r, k.y + k.r, k.z) end
         local n, why = keep_apply(cells, k.z, 'the keep\'s walls', dry_run)
         if not n then return {ok = false, error = why} end
         local out = {ok = true, stage = 'walls', walls = n, x = k.x, y = k.y, r = k.r, door = k.door,

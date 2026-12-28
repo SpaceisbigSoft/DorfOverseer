@@ -287,13 +287,14 @@ ACTIONS = {
             return reject('place_garden_court: name is a plain name (letters, spaces, apostrophes; up to 40)')
         end
         if a.paths ~= nil and type(a.paths) ~= 'boolean' then return reject('place_garden_court: paths is true or false') end
+        if a.reserve ~= nil and type(a.reserve) ~= 'boolean' then return reject('place_garden_court: reserve is true or false') end
         local n = 0
         if a.statues ~= nil then
             n = type(a.statues) == 'number' and math.tointeger(a.statues) or nil
             if not n or n < 0 or n > 4 then return reject('place_garden_court: statues is 0-4') end
         end
         return reqscript('ai-builder').place_garden_court(a.dry_run == true,
-            {name = a.name, paths = a.paths == true, statues = n})
+            {name = a.name, paths = a.paths == true, statues = n, reserve = a.reserve == true})     -- (0.119) reserve: its ground kept, nothing built
     end,
     -- (r9 c1) the garden court's meeting area off while danger is about
     -- (its door locked: lock), on again once it has gone: {on, lock, dry_run}

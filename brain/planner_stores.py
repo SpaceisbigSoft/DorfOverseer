@@ -173,8 +173,6 @@ def fields_plan(s: dict, memory, cfg: dict, citizens: int, plots: list, target: 
     rest = set(resting(s, _read(memory).get("rest"), cfg, citizens))
     cap = math.ceil(target * float(conf(cfg, "stores_fields_over")))
     live = [p for p in plots if not p.get("dead")]
-    under = min(target, sum(_n(p.get("tiles")) for p in live if p.get("underground")))
-    room = {True: under, False: min(max(0, cap - under), sum(_n(p.get("tiles")) for p in live if not p.get("underground")))}
     from planner_comfort import clothes_short
     cloth = _n(_d(s.get("stocks")).get("cloth"))
     fibre_due = cloth < citizens or bool(clothes_short(s, cfg))
@@ -185,6 +183,10 @@ def fields_plan(s: dict, memory, cfg: dict, citizens: int, plots: list, target: 
         if c and p.get("sown") is True:                # (set is not sown: no seed, no crop)
             grown[c] = grown.get(c, 0) + _n(p.get("tiles"))
     seeds = {k: _n(c.get("seeds")) + grown.get(k, 0) for k, c in crops.items()}
+    under = min(target, sum(_n(p.get("tiles")) for p in live if p.get("underground")))
+    # (0.119) plots under the ground with no seed to sow take nothing from the field under the sky (28 Dec: 28 of 34 bare)
+    sown = min(under, sum(seeds[k] for k, c in crops.items() if c.get("underground") and k not in rest and c.get("seed") is not False))
+    room = {True: under, False: min(max(0, cap - sown), sum(_n(p.get("tiles")) for p in live if not p.get("underground")))}
     plan = {}
     for season in SEASONS:
         rows = []

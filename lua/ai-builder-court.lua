@@ -31,10 +31,13 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-court'] = '0.110.
 
 COURT_KEY = 'ai-overseer/garden_court'
 COURT_RADII = {5, 4}              -- the bigger first (the inside 9x9, then 7x7)
-COURT_REACH = 14                  -- tiles round a field (or the way in) looked at
+COURT_REACH = 14                  -- tiles round a field looked at
 COURT_LEVELS = 1                  -- levels above and below a field
+-- (0.119) round a way in as far as the keep looks: the new Garden fort of 28 Dec was refused 35 of 35 (14 tiles, no field)
+COURT_REACH_WAY, COURT_LEVELS_WAY = 30, 3
 COURT_SECONDS = 1.5
-COURT_CANDIDATES = 300
+COURT_CANDIDATES = 900
+COURT_KEPT_KEY = 'ai-overseer/garden_court_site'      -- (0.119) ground kept for the court from the founding on
 COURT_CLEAR = 3                   -- tiles kept from the keep, a hall and a way in
 COURT_SOIL_BONUS = 10            -- soil inside counts up to this many tiles nearer (a tile of score per 8 of soil)
 COURT_MAX_TREES_INSIDE = 12       -- standing trees kept inside (more: a wood, not a court)
@@ -91,9 +94,15 @@ local function save_court(d)
     site_put(COURT_KEY, d or {})
 end
 
+-- (0.119) The ground kept for a court not begun yet: {x, y, z, r}, or nil.
+function court_kept()
+    local d = site_get(COURT_KEPT_KEY)
+    return type(d) == 'table' and d.x and d.y and d.z and d.r and d or nil
+end
+
 -- (for the other parts' searches: the hall keeps clear of the court)
 function court_rects()
-    local c = court_data()
+    local c = court_data() or court_kept()
     if not c then return {} end
     return {{x1 = c.x - c.r, y1 = c.y - c.r, x2 = c.x + c.r, y2 = c.y + c.r, z = c.z}}
 end
@@ -140,8 +149,8 @@ local function court_door(cx, cy, z, r, anchors, reach)
 end
 
 -- A site for the court: {x, y, z, r, door, trees (on the ring), kept
--- (trees inside), soil} or nil and why.
-function find_garden_court_site()
+-- (trees inside), soil} or nil and why. kept: that spot alone, looked at again (court_kept).
+function find_garden_court_site(kept)
     local anchors = surface_anchors()
     if #anchors == 0 then return nil, 'no surface entrance or staircase to build the garden court near' end
     local groups = citizen_groups()
@@ -176,10 +185,18 @@ function find_garden_court_site()
     local areas = {}
     for i, f in ipairs(farms) do
         if i > 6 then break end
-        table.insert(areas, {x = f.x, y = f.y, z1 = f.z - COURT_LEVELS, z2 = f.z + COURT_LEVELS})
+        table.insert(areas, {x = f.x, y = f.y, z = f.z, z1 = f.z - COURT_LEVELS, z2 = f.z + COURT_LEVELS, reach = COURT_REACH})
     end
-    if #areas == 0 then
-        for _, a in ipairs(anchors) do table.insert(areas, {x = a.x, y = a.y, z1 = a.z - COURT_LEVELS, z2 = a.z + 1}) end
+    for _, a in ipairs(anchors) do
+        table.insert(areas, {x = a.x, y = a.y, z = a.z, z1 = a.z - COURT_LEVELS_WAY, z2 = a.z + 1, reach = COURT_REACH_WAY})
+    end
+    -- (0.119) no court of any size fits here: such tiles were the nearest 289 of the 300 looked at
+    local near = COURT_RADII[#COURT_RADII] + COURT_CLEAR
+    local function by_way_in(x, y, z)
+        for _, a in ipairs(anchors) do
+            if math.abs(a.z - z) <= 1 and math.abs(a.x - x) <= near and math.abs(a.y - y) <= near then return true end
+        end
+        return false
     end
     local function score_of(x, y, z)
         local best = math.huge
@@ -189,16 +206,18 @@ function find_garden_court_site()
         end
         return best
     end
-    local cands, seen = {}, {}
+    local cands, seen = kept and {{x = kept.x, y = kept.y, z = kept.z, score = 0}} or {}, {}
     local deadline = os.clock() + COURT_SECONDS
     local cut = false
-    for _, ar in ipairs(areas) do
-        for z = ar.z1, ar.z2 do
-            for y = ar.y - COURT_REACH, ar.y + COURT_REACH do
+    local tally = {}                     -- (0.119) what was in the way, counted: the last spot's reason alone was told
+    for _, ar in ipairs(kept and {} or areas) do
+        for _, z in ipairs(levels_near(ar.z, ar.z1, ar.z2)) do
+            for _, y in ipairs(levels_near(ar.y, ar.y - ar.reach, ar.y + ar.reach)) do      -- (the nearest rows first)
                 if os.clock() > deadline then cut = true break end
-                for x = ar.x - COURT_REACH, ar.x + COURT_REACH do
+                for x = ar.x - ar.reach, ar.x + ar.reach do
                     local key = (z * 4096 + y) * 4096 + x
-                    if not seen[key] and kt(x, y, z) == 'ground' and open_above(x, y, z) and reach(x, y, z) then
+                    if not seen[key] and kt(x, y, z) == 'ground' and not by_way_in(x, y, z) and open_above(x, y, z)
+                            and reach(x, y, z) then
                         seen[key] = true
                         table.insert(cands, {x = x, y = y, z = z, score = score_of(x, y, z)})
                     end
@@ -215,7 +234,7 @@ function find_garden_court_site()
         return p.x < q.x
     end)
     local last = ('no open, flat ground the dwarves can reach within %d tiles of the %s'):format(
-        COURT_REACH, #farms > 0 and 'fields' or 'way in')
+        #farms > 0 and COURT_REACH or COURT_REACH_WAY, #farms > 0 and 'fields' or 'way in')
     -- the biggest court that fits (COURT_RADII in turn), nearest the fields
     local best, best_score
     for _, r in ipairs(COURT_RADII) do
@@ -292,14 +311,15 @@ function find_garden_court_site()
                                         soil = soil}, score
                 end
             elseif why then
-                last = why
+                tally[why] = (tally[why] or 0) + 1
+                if tally[why] > (tally[last] or 0) then last = why end
             end
         end
     end
     if best then break end
     end
     if best then return best end
-    local w = 'no site for the garden court: ' .. last
+    local w = 'no site for the garden court: ' .. last .. court_tally(tally, #cands)
     if cut then return nil, 'search cut short: ' .. w, true end
     return nil, w
 end
@@ -509,7 +529,10 @@ end
 -- trees_left, beds, statues, seats, paths, blocks_needed, done}
 function garden_court_status()
     local c = court_data()
-    if not c then return nil end
+    if not c then
+        c = court_kept()                  -- (0.119) no stage yet: the brain asks for the ground once
+        return c and {reserved = true, x = c.x, y = c.y, r = c.r, elevation = ez(c.z)} or nil
+    end
     local out = counts(c)
     out.stage, out.x, out.y, out.r, out.name, out.door = c.stage, c.x, c.y, c.r, c.name, c.door
     out.elevation = ez(c.z)
@@ -597,8 +620,20 @@ function place_garden_court(dry_run, opts)
                     error = ('the garden court: %d %s still to build'):format(n, what)})
     end
     if not c then
-        local site, why, cut = find_garden_court_site()
+        -- (0.119) the ground kept for it first; built over or no longer reached: anywhere
+        local kept = court_kept()
+        if opts.reserve and kept then
+            return {ok = true, reserved = true, x = kept.x, y = kept.y, r = kept.r, elevation = ez(kept.z), dry_run = dry_run or nil}
+        end
+        local site, why, cut
+        if kept then site = find_garden_court_site(kept) end
+        if not site then site, why, cut = find_garden_court_site() end
         if not site then return {ok = false, error = why, timed_out = cut or nil} end
+        if opts.reserve then
+            if not dry_run then site_put(COURT_KEPT_KEY, {x = site.x, y = site.y, z = site.z, r = site.r}) end
+            return {ok = true, reserved = true, x = site.x, y = site.y, r = site.r, elevation = ez(site.z), dry_run = dry_run or nil}
+        end
+        if not dry_run then clear_pastures(site.x - site.r, site.y - site.r, site.x + site.r, site.y + site.r, site.z) end
         c = {x = site.x, y = site.y, z = site.z, r = site.r, door = site.door, stage = 'clearing', name = name,
              paths = opts.paths == true, kept = site.kept, tiles = {}}
         if #site.trees > 0 then
