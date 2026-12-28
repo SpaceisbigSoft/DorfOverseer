@@ -109,7 +109,7 @@ def note_missions(s: dict, memory, cfg=None) -> list[str]:
         del pending[:-JOURNAL_MAX]
         return dep_notes + notes
     import planner_mission_outcomes as OC      # (0.112) who fell, what came of it, how the peoples stand since
-    for line, entry in OC.note_watch(s, memory, cfg):
+    for line, entry in OC.note_late(s, memory, cfg) + OC.note_watch(s, memory, cfg):
         pending.append(entry)
         chronicle.add(memory, s, "mission", line)
         notes.append(line)

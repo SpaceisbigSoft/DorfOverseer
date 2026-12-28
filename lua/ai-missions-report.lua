@@ -168,7 +168,12 @@ function report()
         -- (nil when the armies can't be read); not yet: who it waits on
         if armies then c.departed = armies[c.id] == true end
         if c.departed == false then
+            -- (0.118v) judged by every man of the squads, as travellers() does: three off the map were "set out", seven
+            -- behind a shut gate were never looked at. The report still names three.
+            local most = WAIT_PEOPLE
+            WAIT_PEOPLE = 60
             local okw, w = pcall(waiting_people, R, c, group)
+            WAIT_PEOPLE = most
             if okw and #w > 0 then
                 c.waiting = w
                 -- (0.105.47) every traveller off the map (and no army read yet): gone, set out
@@ -180,6 +185,7 @@ function report()
                 for _, x in ipairs(w) do table.insert(ids, x.unit_id) end
                 local okb, wr = pcall(function() return reqscript('ai-mission-way').way(ids) end)   -- (no reqscript: the tests)
                 if okb and type(wr) == 'table' and wr.known then c.way_blocked = #wr.blocked end
+                for i = #w, most + 1, -1 do w[i] = nil end
             end
         end
         c.epp = c.epp and #c.epp or nil

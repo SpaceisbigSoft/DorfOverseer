@@ -453,7 +453,7 @@ def raid_candidates(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=Non
                     out.append({**r, "policy": "retaliation", "need": need, "ratio": ratio, "_key": (0, r.get("dist") or 0),
                                 "why": f"retaliation for {_attack_words(a)} by {game_text(r.get('civ') or a.get('name') or 'them', 40)}"
                                        f": their nearest reachable site the squads clearly beat ({ratio:.1f}x)"})
-                    break
+                    continue             # (0.118v) the farther ones behind it: DF may refuse the nearest
                 passed.append(f"{_site_words(r)} of an attacker: too strong ({ratio:.1f}x, {need_ratio:.1f}x wanted)")
         # (b) a threat close by: a hostile or ownerless site near, or new within reach
         for r in rows:

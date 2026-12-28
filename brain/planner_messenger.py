@@ -94,6 +94,19 @@ def proven(memory) -> bool:
     return isinstance(seen, dict) and _int(seen.get("proven")) is not None
 
 
+def first_contact_waits(s: dict, memory, cfg=None) -> bool:
+    """(0.118v) The squads stay home until a messenger has been out and home, but not for ever: a fort without the post, with
+    nobody to reach or with the messenger switched off never sent a soldier. A year after the first look, as initial_pending."""
+    if not on("missions_contact_first", cfg) or proven(memory):
+        return False
+    from planner_contact import contact_book
+    rules = player_rules(s)
+    if not (rules["make_contact"] and rules["send_messenger"]):
+        return False
+    first = _int(contact_book(memory).get("first_look"))
+    return first is None or abs_tick(s) - first < int(_d(cfg).get("contact_initial_wait_days", 336)) * TICKS_PER_DAY
+
+
 def mark_controllers(s: dict, memory, cfg=None) -> None:
     """The report's Diplomacy controllers marked `home` (followed out and back)
     or `stale` (set up and never sent), for _messenger_out's callers."""

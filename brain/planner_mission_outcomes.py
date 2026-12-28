@@ -20,7 +20,7 @@ raids of 252 fell on a people whose caravans came every summer stood in no line.
       clearly beats them, more squads if one doesn't, nobody if all of them don't.
 
 The book: memory.missions_seen["outcomes"] = {hard: {site: [n, tick]}, empty: {"goal:site": tick}, sour: {civ: tick},
-watch: [...], dead: n}. Read only while planning.
+watch: [...], late: [...], dead: n}. Read only while planning.
 """
 
 from __future__ import annotations
@@ -30,10 +30,11 @@ from planner_core import TICKS_PER_DAY, TICKS_PER_YEAR, abs_tick
 from planner_messenger import on
 from util import int_or_none as _int
 
-__all__ = ["set_out", "came_home", "note_watch", "need_of", "beats", "rests", "need_factor", "report_of", "WATCH_DAYS"]
+__all__ = ["set_out", "came_home", "note_watch", "note_late", "need_of", "beats", "rests", "need_factor", "report_of", "WATCH_DAYS"]
 
 WATCH_DAYS = 112                      # so long after a mission's return a change of standing is told as "since" it
 WATCH_MAX = 6
+LATE_DAYS = 14                        # (0.118v) a soldier not on the map so long after his mission ended is lost
 REST_DAYS = 336                       # a site that cost dear, a goal that brought nothing, a people soured
 HARD_YEARS = 3                        # ...and how long a dear one counts in what the next must be able to beat
 KEEP = 60
@@ -195,20 +196,68 @@ def report_of(s: dict, goal: str, site, since=None) -> dict:
     return next((x for x in hits if word and word in str(x.get("title")).lower()), hits[0] if hits else {})
 
 
-def _lost(s: dict, t: dict, rep: dict) -> int | None:
-    """The fallen: DF's own count, or how many fewer the squads are (their empty places are not filled while away)."""
-    n = _int(rep.get("dead"))
-    men = _d(t.get("men"))
+def _missing(s: dict, was: dict) -> int:
+    """How many more of these squads are on the roll but nowhere on the map than before they left (`was`); a squad out again counts none."""
     rows = {str(_d(q).get("id")): _d(q) for q in _l(_d(s.get("missions")).get("squads"))}
-    fewer = sum(max(0, m - ((_int(rows[k].get("members")) or 0) - (_int(rows[k].get("gone")) or 0)))
-                for k, m in men.items() if k in rows and isinstance(m, int))
-    if n is None:
-        return fewer if men else None
-    if n or rep.get("full"):                # (a list of events that is full may have left out the last deaths)
-        return max(n, fewer)
-    # DF's report says nobody fell: one out of the squad since is no loss; one still in it and nowhere on the map (taken) is
-    was = _d(t.get("gone"))
-    return sum(max(0, (_int(rows[k].get("gone")) or 0) - g) for k, g in was.items() if k in rows and isinstance(g, int))
+    return sum(max(0, (_int(rows[k].get("gone")) or 0) - (_int(g) or 0)) for k, g in was.items()
+               if k in rows and _int(rows[k].get("controller")) is None)
+
+
+def _lost(s: dict, t: dict, rep: dict) -> tuple:
+    """(the fallen, those off the squads' roll, those on it but not on the map yet). The fallen: DF's own count, or how many
+    fewer the squads are (their empty places are not filled while away). (0.118v) Who isn't on the map yet is no loss: DF ends
+    the mission days before its soldiers have walked in (24 to 27 Dec: 14 of 53 missions told as "9 of 10 did not come home" and the like,
+    DF's report without one dead, the squad whole in the next state): note_late looks again."""
+    n = _int(rep.get("dead"))
+    men, was = _d(t.get("men")), _d(t.get("gone"))
+    if not men:
+        return (n if n else None), 0, 0
+    rows = {str(_d(q).get("id")): _d(q) for q in _l(_d(s.get("missions")).get("squads"))}
+    off = sum(max(0, m + (_int(was.get(k)) or 0) - (_int(rows[k].get("members")) or 0))
+              for k, m in men.items() if k in rows and isinstance(m, int))
+    late = _missing(s, {k: was.get(k) for k in men})
+    if n == 0 and not rep.get("full"):      # DF's report says nobody fell: one out of the squad since is no loss
+        return 0, 0, late                   # (a list of events that is full may have left out the last deaths)
+    lost = max(n or 0, off)
+    return lost, off, max(0, off + late - lost)     # (one of the fallen may still stand on the roll)
+
+
+def _dear(b: dict, sid, goal, lost: int, went: int, now: int) -> list:
+    """A mission that cost a quarter of its soldiers, two at least: its site booked; the words for it."""
+    if lost < max(2, went / 4):
+        return []
+    h = _l(_d(b["hard"]).get(str(sid)))
+    n = h[0] if len(h) == 2 and 0 <= now - h[1] < HARD_YEARS * TICKS_PER_YEAR else 0
+    b["hard"][str(sid)] = [n + 1, now]
+    return ["too dear: the site is left alone for a year, and more are sent if ever again" if goal != "rescue"
+            else "too dear: more are sent the next time"]
+
+
+def note_late(s: dict, memory, cfg=None) -> list:
+    """[(line, journal entry)]: those not on the map as their mission ended looked for again: all in, nothing is said;
+    not in LATE_DAYS after, they are lost."""
+    rows = [x for x in _l(book(memory).get("late")) if isinstance(x, dict)]
+    if not on("missions_outcomes_on", cfg) or not rows:
+        return []
+    b, now, keep, out = book(memory, True), abs_tick(s), [], []
+    for x in rows:
+        still = _missing(s, _d(x.get("gone")))
+        lost, told = max(x["lost"], x["off"] + still), x["lost"]
+        if lost <= told or now < x["since"]:
+            continue
+        if now - x["since"] < LATE_DAYS * TICKS_PER_DAY:
+            keep.append(x)
+            continue
+        from planner_missions_base import MISSION_WORDS
+        b["dead"] = (_int(b.get("dead")) or 0) + lost - told
+        words = [f"{lost} of the {x['went']} sent to {MISSION_WORDS.get(x['goal'], x['goal'])}"
+                 + (f" {x['site']}" if x.get("site") else "") + " never came home"]
+        if told < max(2, x["went"] / 4):
+            words += _dear(b, x["site_id"], x["goal"], lost, x["went"], now)
+        out.append(("; ".join(words), {"event": "missing", "goal": x["goal"], "site": x.get("site"), "site_id": x["site_id"],
+                                       "went": x["went"], "lost": lost}))
+    b["late"] = keep
+    return out
 
 
 def _watch(b: dict, t: dict, now: int) -> None:
@@ -247,18 +296,19 @@ def came_home(s: dict, memory, t: dict, e: dict, cfg=None) -> list:
     ev, words = _d(rep.get("events")), []
     sp = _d(_d(_d(s.get("missions")).get("spoils")).get("last"))
     went = sum(v for v in _d(t.get("men")).values() if isinstance(v, int))
-    lost = _lost(s, t, rep)
+    lost, off, late = _lost(s, t, rep)
     if lost is not None and went:
         e["went"], e["lost"] = went, lost
-        words.append("all of them home" if not lost else f"{lost} of {went} did not come home")
+        words.append(f"{lost} of {went} did not come home" if lost else "all of them home" if not late else "nobody known to have fallen")
+        if late:
+            e["late"] = late
+            words.append(f"{late} not on the map yet")
+            b.setdefault("late", []).append({"goal": goal, "site": t.get("site"), "site_id": sid, "went": went, "lost": lost, "off": off,
+                                             "gone": {k: _int(_d(t.get("gone")).get(k)) or 0 for k in _d(t.get("men"))}, "since": now})
+            del b["late"][:-WATCH_MAX]
         if lost:
             b["dead"] = (_int(b.get("dead")) or 0) + lost
-        if lost >= max(2, went / 4):
-            h = _l(_d(b["hard"]).get(str(sid)))
-            n = h[0] if len(h) == 2 and 0 <= now - h[1] < HARD_YEARS * TICKS_PER_YEAR else 0
-            b["hard"][str(sid)] = [n + 1, now]
-            words.append("too dear: the site is left alone for a year, and more are sent if ever again" if goal != "rescue"
-                         else "too dear: more are sent the next time")
+        words += _dear(b, sid, goal, lost, went, now)
     if ev:
         e["events"] = {game_text(str(k), 40): v for k, v in list(ev.items())[:10]}
     if ev.get("HF_FREED"):
