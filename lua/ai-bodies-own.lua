@@ -99,13 +99,26 @@ local function pets_want(waiting, open, alone)
     return math.max(0, math.min(PET_MAX, waiting - open, alone - KEEP_TOMBS))
 end
 
-local function pet_waits(r, j, safe) return r.place == 'indoors' and not j and (r.days or 0) >= PET_DAYS and safe(r) end
+local function tomb_owners()
+    local ok, owners = pcall(function() return W().tomb_owners() end)
+    return ok and type(owners) == 'table' and owners or {}
+end
+
+local function has_tomb(r, owners)
+    local ok, yes = pcall(function() return owners[r.it.unit_id] end)
+    return ok and yes ~= nil and yes ~= false
+end
+
+-- (one with a tomb of its own and no job: another tomb is no help)
+local function pet_waits(r, j, safe, owners)
+    return r.place == 'indoors' and not j and not has_tomb(r, owners) and (r.days or 0) >= PET_DAYS and safe(r)
+end
 
 -- opens them; returns how many. rows: as push
 function open_pets(rows, safe, ctx, try)
-    local by, waiting = burial_jobs(), 0
+    local by, owners, waiting = burial_jobs(), tomb_owners(), 0
     for _, r in ipairs(rows) do
-        if pet_waits(r, by[r.it.id], safe) and who(r.it, r.kind, ctx) == 'pet' then waiting = waiting + 1 end
+        if pet_waits(r, by[r.it.id], safe, owners) and who(r.it, r.kind, ctx) == 'pet' then waiting = waiting + 1 end
     end
     if waiting == 0 then return 0 end
     local pets, alone = free_tombs()
@@ -119,9 +132,7 @@ end
 
 -- held: {job id = true}, asked for already
 function summary(rows, safe, held, ctx)
-    local by = burial_jobs()
-    local oko, owners = pcall(function() return W().tomb_owners() end)
-    owners = oko and type(owners) == 'table' and owners or {}
+    local by, owners = burial_jobs(), tomb_owners()
     local out = {n = 0, indoors = 0, indoors3 = 0, oldest_days = 0, on_job = 0, taken = 0, first = 0, tomb_no_job = 0, others = 0,
                  outside = 0, outside_tomb = 0, pets = {n = 0, indoors = 0, indoors3 = 0, oldest_days = 0, open = 0, want = 0}, list = {}}
     local waiting = 0
@@ -134,8 +145,7 @@ function summary(rows, safe, held, ctx)
             to.oldest_days = math.max(to.oldest_days, d)
             if d >= 3 then to.indoors3 = to.indoors3 + 1 end
         end
-        local tomb = select(2, pcall(function() return owners[r.it.unit_id] end))
-        tomb = tomb ~= nil and tomb ~= false and type(tomb) ~= 'string'
+        local tomb = has_tomb(r, owners)
         if to == out and r.place == 'outside' and d < FETCH_DAYS and safe(r) then
             out.outside = out.outside + 1
             if tomb then out.outside_tomb = out.outside_tomb + 1 end
@@ -153,7 +163,7 @@ function summary(rows, safe, held, ctx)
                 out.tomb_no_job = out.tomb_no_job + 1
                 pcall(function() row.coffin, row.walk = W().tomb_state_of(r.it) end)
             end
-        elseif w == 'pet' and pet_waits(r, j, safe) then
+        elseif w == 'pet' and pet_waits(r, j, safe, owners) then
             waiting = waiting + 1
         end
         table.insert(out.list, row)
