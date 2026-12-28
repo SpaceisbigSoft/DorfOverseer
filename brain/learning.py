@@ -145,7 +145,9 @@ def subject_of(action: dict) -> str | None:
         return "squad:fill"
     if t == "squad_routine":
         # (sending a squad back to work in a small fort isn't a choice to learn from)
-        return None if "off duty" in str(action.get("routine") or "").lower() else "squad:train"
+        # (0.118v) nor is a month's rest, off duty or on DF's "Ready"
+        from planner_gear_state import is_ready
+        return None if "off duty" in str(action.get("routine") or "").lower() or is_ready(action.get("routine")) else "squad:train"
     if t == "import_orders":
         return f"orders:{action.get('library')}"
     return None
@@ -452,12 +454,16 @@ def _slider_signals(state: dict, memory, traits: dict, now: int) -> list[str]:
         moved = {k: current.get(k, 0) - before.get(k, 0) for k in set(current) | set(before)}
         moved = {k: d for k, d in moved.items() if d}
         # right after an AI action: a move against it is a correction
+        told = set()          # (0.118v) one move is one sign a subject, however often the AI had just done it (two made a lesson for good)
         for a in l["recent_ai"]:
             if a.get("used") or not 0 <= now - a.get("tick", 0) <= SLIDER_WINDOW_DAYS * DAY:
                 continue
             for slider, sign in drivers_of(a["subject"]):
                 if -sign * moved.get(slider, 0) >= SLIDER_MOVE:
                     a["used"] = True
+                    if a["subject"] in told:
+                        break
+                    told.add(a["subject"])
                     verb = "lowered" if moved[slider] < 0 else "raised"
                     out.append(signal(memory, a["subject"], f"you {verb} {TRAIT_WORDS.get(slider, slider)} "
                                                              f"right after the AI did it", state))
