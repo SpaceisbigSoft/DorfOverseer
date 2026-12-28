@@ -171,10 +171,11 @@ def sky_field(s: dict, memory, traits: dict, cfg: dict, citizens: int, live: lis
     if (memory is None or {"farms", "stocks"} & set(_d(s.get("_errors"))) or getattr(memory, "farm_crops_player", False)
             or masterplan.underground_only(traits) or customs.keeps_under(traits) or founding(s) or field_danger(s)):
         return None
+    # (room: 1 to 3 tiles are no field, the rule for those below asks for 4 at least)
     garden, seeds, room = garden_fields(traits, cfg), sky_seeds(s), under_room(s, live)
     if seeds < (GARDEN_SKY_SEEDS if garden else cfg["surface_farm_seeds"]):
         return None
-    if not garden and (room is None or room > 0 or plants_plenty(s, memory, cfg, citizens)):
+    if not garden and (room is None or room > 3 or plants_plenty(s, memory, cfg, citizens)):
         return None
     have = sum(_n(p.get("tiles")) for p in live if not p.get("underground") and not p.get("dead"))
     top = max(cfg["surface_farm_tiles"], target // 2) if garden else cfg["surface_farm_tiles"]

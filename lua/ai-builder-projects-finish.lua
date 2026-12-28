@@ -284,7 +284,7 @@ function prioritize_project(id, pri, dry_run, lower, hurry)
     -- and would turn into a plain dig; the brain no longer asks for wells
     -- (0.119) but a cavern well's stairs, gallery and shaft (way_tiles: never a level held back): the War-hold's stood 299 days at 4
     local shaft = p.dig_done == 'open'
-    if shaft and (lower or type(p.shaft_stairs) ~= 'table') then
+    if shaft and type(p.shaft_stairs) ~= 'table' then
         return {ok = false, rejected = true, error = 'a channel (a well\'s hole) is not raised: nothing to dig in rock'}
     end
     -- (0.104.134) the dig jobs DF made before at the old priority keep it: those
@@ -317,6 +317,7 @@ function prioritize_project(id, pri, dry_run, lower, hurry)
     end
     if lower and #cells == 0 and #way == 0 then
         p.dig_pri = pri
+        if shaft and type(p.params) == 'table' then p.params.pri = pri end
         save_projects(data, true)
     end
     if #cells == 0 and #way == 0 then return {ok = false, rejected = true, error = 'nothing left to dig'} end
@@ -338,11 +339,11 @@ function prioritize_project(id, pri, dry_run, lower, hurry)
 end
 
 -- (0.109) Every level raised above priority `pri` put back to it (ai-werecells
--- others_wait), its unworked jobs renewed at it. A channel (a well's hole) stays.
+-- others_wait), its unworked jobs renewed at it. A channel (a well's hole) stays, a cavern well's shaft doesn't.
 function yield_dig(pri)
     local ids, out = {}, {}
     for _, p in ipairs(load_projects().list) do
-        if p.phase == 'dig' and p.dig_done ~= 'open' and tonumber(p.dig_pri) and p.dig_pri < pri then
+        if p.phase == 'dig' and (p.dig_done ~= 'open' or type(p.shaft_stairs) == 'table') and tonumber(p.dig_pri) and p.dig_pri < pri then
             table.insert(ids, p.id)
         end
     end

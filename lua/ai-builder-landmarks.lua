@@ -363,6 +363,14 @@ local function rock_sites(env, n, deadline, toward, breath)
     if not stairs then stairs = known_stairs() end      -- (0.109) dug far from the wagon the dwarves are still at
     if not stairs then return nil, why end
     local reserved = reserved_boxes()
+    -- (0.119) hung off another staircase it leaves the main one its way down (start_project)
+    local main, okc, col = stairs[1], pcall(stair_column, stairs[1])
+    local function kept_for(stair)
+        if not okc or stair.x == main.x and stair.y == main.y then return reserved end
+        local out = {}
+        for _, l in ipairs({reserved, col}) do for _, r in ipairs(l) do out[#out + 1] = r end end
+        return out
+    end
     local found, used, tried = {}, {}, {}
     local last = 'no place in the rock for a ' .. env.w .. 'x' .. env.h .. 'x' .. env.levels .. ' landmark'
     local out_of_time = false
@@ -382,6 +390,7 @@ local function rock_sites(env, n, deadline, toward, breath)
             local site
             for _, stair in ipairs(list) do
                 if site or out_of_time then break end
+                local kept = kept_for(stair)
                 for _, lv in ipairs(stair_levels(stair, band, false)) do
                     if os.clock() > deadline then out_of_time = true break end
                     local z = lv.z
@@ -394,7 +403,7 @@ local function rock_sites(env, n, deadline, toward, breath)
                         local function below(cand)
                             local areas = {cand.area}
                             for k = 2, env.levels do
-                                local okk, wk, ak = check_site(Ln, {}, cand.anchor.x, cand.anchor.y, z - k + 1, reserved)
+                                local okk, wk, ak = check_site(Ln, {}, cand.anchor.x, cand.anchor.y, z - k + 1, kept)
                                 if not okk then last = wk return nil end
                                 table.insert(areas, ak)
                             end
@@ -403,9 +412,9 @@ local function rock_sites(env, n, deadline, toward, breath)
                         end
                         local s
                         if lv.extend then
-                            s = extend_site(L1, stair, z, d, reserved, deadline, below, breath)
+                            s = extend_site(L1, stair, z, d, kept, deadline, below, breath)
                         else
-                            s = offset_sites(L1, stair, z, reserved, function(good, reason_words, cand)
+                            s = offset_sites(L1, stair, z, kept, function(good, reason_words, cand)
                                 local s = nil
                                 if good then s = below(cand) else last = reason_words or last end
                                 if breath and not s then breath(true) end      -- (offset_sites asks its walking area anew)

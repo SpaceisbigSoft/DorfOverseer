@@ -62,6 +62,8 @@ def seen(asked) -> dict:
     out = {p: set() for p in PARTS}
     for kind, text in asked:
         text = text.replace(": ", ":")
+        if kind == "place_garden_court" and ('"reserve":true' in text or text.endswith("/reserve")):
+            continue                         # (0.119: the ground is kept, nothing stands)
         for t, word, part, words in SEEN:
             if t == kind and word in text:
                 out[part].add(words)

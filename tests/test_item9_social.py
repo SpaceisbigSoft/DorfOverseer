@@ -140,7 +140,7 @@ def _():
 @test("1: wired: planner_society calls the rule; a label; classed with the mind's rules and kinds")
 def _():
     src = (ROOT / "brain" / "planner_society.py").read_text(encoding="utf-8")
-    assert "_social_places_rule(s, cfg, proposals)" in src
+    assert "_social_places_rule(s, cfg, proposals, memory)" in src
     words = (ROOT / "brain" / "overseer_words.py").read_text(encoding="utf-8")
     assert '"social_places":' in words
     hc = (ROOT / "brain" / "hold_classes.py").read_text(encoding="utf-8")

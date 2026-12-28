@@ -51,6 +51,8 @@ def _stood(s: dict, memory, ids: set) -> tuple | None:
         j, w = _d(_d(o).get("jobs")), _d(watch.get(str(_d(o).get("id"))))
         if not _d(o).get("by_ai") or j.get("at_id") not in ids or not j.get("max_skill") or j.get("working"):
             continue
+        if isinstance(j.get("n"), int) and isinstance(j.get("suspended"), int) and 0 < j["n"] <= j["suspended"]:
+            continue                                 # (suspended, for want of stone or wood: no novice could do it)
         at = [w[k] for k in ("since", "worked") if isinstance(w.get(k), int)]
         if at and now - max(at) >= STOOD_DAYS * TICKS_PER_DAY:
             out.append(((now - max(at)) // TICKS_PER_DAY, str(o.get("recipe") or o.get("job"))))

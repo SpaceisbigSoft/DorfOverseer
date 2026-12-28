@@ -331,7 +331,8 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False, ground=
             a = p.action if isinstance(p.action, dict) else {}
             k = f"{p.rule}/{a.get('type')}" + (f"/{a.get('kind')}" if a.get("type") in ("start_project", "place_surface") else
                                                 f"/{a.get('recipe')}" if a.get("type") == "work_order" else
-                                                f"/{a.get('kind')}" if a.get("type") == "place_traps" else "")
+                                                f"/{a.get('kind')}" if a.get("type") == "place_traps" else
+                                                "/reserve" if a.get("reserve") else "")
             q = rows.setdefault(k, {"asked": f.day, "pop": n, "went": None, "n": 0, "why": str(p.reason)[:220]})
             if id(p) in went or any(x.rule == p.rule and x.action.get("type") == a.get("type") for x in allowed):
                 q["n"] += 1
