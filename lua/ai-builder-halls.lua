@@ -868,12 +868,30 @@ end
 -- its stair: a tombs level, a temple and the ruler's library were laid at x99 y160 z163 under it, none ever
 -- dug (unreached_stairs_dropped keeps the column for its walked top). False only for a walk group no citizen
 -- is in; none, or unread: as before.
+-- (0.119, the Garden fort 28 Dec) judged from where most of the fort stands (ai-bridge main_walk_groups): a dining hall was
+-- dug under a cavern well's locked hatch because the mechanic shut in there made it "reached". And never off a cavern
+-- well's own stair from its hatch down: the seal locks that (two dining halls and a suite; no one could walk to them for a year).
 STAIR_REACHED_ON = true
+local function well_stair_top(stair)
+    local top
+    for _, p in ipairs(projects_read_only().list or {}) do
+        local st = p.kind == 'well' and type(p.shaft_stairs) == 'table' and p.shaft_stairs or {}
+        for _, c in ipairs(st) do
+            if c.x == stair.x and c.y == stair.y and (not top or c.z > top) then top = c.z end
+        end
+    end
+    return top
+end
 function stair_reach(stair)
-    local ok, groups = false, nil
-    if STAIR_REACHED_ON then ok, groups = pcall(citizen_groups) end
-    if not ok or type(groups) ~= 'table' or next(groups) == nil then return function() return true end end
+    if not STAIR_REACHED_ON then return function() return true end end
+    local okw, top = pcall(well_stair_top, stair)
+    top = okw and top or -1
+    local okm, _, main = pcall(function() return reqscript('ai-bridge').main_walk_groups() end)
+    local ok, groups = true, okm and main and {[main] = true} or nil
+    if not groups then ok, groups = pcall(citizen_groups) end
+    if not ok or type(groups) ~= 'table' or next(groups) == nil then return function(z) return z > top end end
     return function(z)
+        if z <= top then return false end
         local okg, g = pcall(walk_group, stair.x, stair.y, z)
         return not okg or not g or g == 0 or groups[g] == true
     end

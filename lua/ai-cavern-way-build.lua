@@ -175,7 +175,7 @@ function build_step(a, dry_run, layers)
         return wait('the drawbridge was given up (' .. tostring(st.bridge_given_up.why) .. '): the cavern is not opened without it')
     elseif st.state == 'door' then
         if dry_run then return {ok = true, dry_run = true, stage = 'door'} end
-        if not place('build', 'd', plan.door) then return {ok = false, error = 'the game would not place the door'} end
+        if not reqscript('ai-way-guard').lay_door(plan.door) and not place('build', 'd', plan.door) then return {ok = false, error = 'the game would not place the door'} end
         return {ok = true, stage = 'door_placed'}
     elseif st.state == 'door_building' and st.bridge_up then
         return reqscript('ai-cavern-ways').open_for_door(d, st, set_pieces, dry_run, sealed)
