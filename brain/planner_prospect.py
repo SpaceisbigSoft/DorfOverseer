@@ -50,7 +50,10 @@ beyond the fort's needs, and E's plan was dug out). Here:
     from the last tunnels' ends; they uncover veins for the vein rule and
     prospect, and leave a boulder about every fourth tile for the masons.
     explore_tiles x factor tiles (10-80), every explore_days / factor (a day
-    at least); the reason says why no vein instead.
+    at least); the reason says why no vein instead. (0.119 yearfour) With ore, gems and
+    `ownworks_tunnel_stone` boulders for the masons in store, every ownworks_tunnel_days: the Monastery
+    of 28 Dec dug 1,031 tiles of tunnel in its fourth year beside 377 ore and 150 such boulders;
+    its idle hands go on with the rooms of its type instead (planner_ownworks).
 """
 
 from __future__ import annotations
@@ -59,7 +62,7 @@ from digest import _d
 from planner_core import Proposal, TICKS_PER_DAY, _refused_wait, _traits, abs_tick, factor, mining_plan, young_fort
 from planner_deep import is_adamantine
 
-__all__ = ["vein_dig_cap", "ore_paced", "prospect_target", "_prospect_rule", "explore_size", "_explore_rule"]
+__all__ = ["vein_dig_cap", "ore_paced", "prospect_target", "_prospect_rule", "explore_size", "stores_full", "_explore_rule"]
 
 
 def _mf(s: dict) -> float:
@@ -208,6 +211,17 @@ def _no_vein_why(s: dict, memory, cfg: dict) -> str:
     return "exploratory mining's last vein already given (the next when its pace allows)"
 
 
+def stores_full(s: dict, cfg: dict) -> bool:
+    """(0.119 yearfour) Nothing the tunnels bring is wanted: ore and rough gems over the Mining lines and stone for the
+    masons in store (all told, never guessed). Not in a mining fort (Mining +100): that digs all year."""
+    traits = _traits(s)
+    ore, gems, stone = _d(s.get("industry")).get("ore_stock"), _d(s.get("stocks")).get("rough_gems"), _d(s.get("stone_use")).get("usable")
+    if cfg.get("ownworks_on") is not True or (traits.get("mining", 0) or 0) >= 100 or not all(isinstance(n, int) for n in (ore, gems, stone)):
+        return False
+    return (ore >= mining_plan(traits, cfg)["ore_stock_max"] and gems >= int(cfg.get("prospect_gems_below", 20) * factor(traits, "mining"))
+            and stone >= int(cfg.get("ownworks_tunnel_stone", 100)))
+
+
 def _explore_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     """(r34a) Idle miners with no vein to dig: exploratory tunnels, by the Mining slider."""
     if memory is None:
@@ -220,7 +234,8 @@ def _explore_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         return          # a few miners idle a while: not worth tunnels (a tunnel is one miner's work)
     if any(isinstance(p.action, dict) and p.action.get("type") in DIG_TYPES for p in proposals):
         return          # a vein or a quarry this cycle: that's the miners' work
-    if not _paced(memory, "explore", cfg.get("explore_days", 1) / f, abs_tick(s)):
+    days = cfg.get("ownworks_tunnel_days", 14) if stores_full(s, cfg) else cfg.get("explore_days", 1) / f
+    if not _paced(memory, "explore", days, abs_tick(s)):
         return
     # (r36c) the last answer: every slot held by a tunnel still being dug: wait (quietly)
     if not _paced(memory, "explore_pending", cfg.get("explore_pending_wait_days", 3) / f, abs_tick(s)):
