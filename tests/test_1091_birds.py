@@ -426,11 +426,16 @@ def _():
 TEMPLATES = ["Melee, leather armor", "Melee, metal armor", "Crossbows, leather armor", "Crossbows, metal armor"]
 
 
-def uniforms(squads, birds, m, cfg=CFG, later=0, made=(200,)):
+def full255():
+    """(0.119) ...its crossbow squad full: no second one before that."""
+    return [dict(q, members=10) if q["id"] == 200 else q for q in b255()]
+
+
+def uniforms(squads, birds, m, cfg=CFG, later=0, made=(200,), bows=20, bolts=300):
     s = fort(squads, birds)
     s["date"]["year"] += later
     props = []
-    _ranged_squad_rule(s, {}, squads, TEMPLATES, cfg, props, list(made), False, m, {})
+    _ranged_squad_rule(s, {"crossbows_total": bows, "bolts": bolts}, squads, TEMPLATES, cfg, props, list(made), False, m, {})
     return [(p.action["squad_id"], bool(p.action.get("ranged"))) for p in props if p.rule == "uniform"]
 
 
@@ -439,19 +444,26 @@ def uniforms(squads, birds, m, cfg=CFG, later=0, made=(200,)):
 def _():
     m = Memory()
     made = [q["id"] for q in b255()]
-    assert uniforms(b255(), [bird()], m) == []
-    assert uniforms(b255(), [bird(kills=1)], m, OFF) == []
+    assert uniforms(full255(), [bird()], m) == []
+    assert uniforms(full255(), [bird(kills=1)], m, OFF) == []
     flock = [bird(1), bird(2), bird(3)]
-    assert uniforms(b255(), flock, Memory()) == [(201, True)]
+
+    def gone(squads, birds, m, **kw):                                        # (0.119) nobody changes his arms with them about: once they went
+        assert uniforms(squads, birds, m, **kw) == []
+        return uniforms(squads, [], m, **kw)
+    assert gone(full255(), flock, Memory()) == [(201, True)]
+    # (0.119) the first of 7 in 10 places, or no crossbows or bolts for the second: nobody lays his axe down
+    assert gone(b255(), flock, Memory()) == []
+    assert gone(full255(), flock, Memory(), bows=19) == gone(full255(), flock, Memory(), bolts=199) == []
     m = Memory()
-    assert uniforms(b255(), [bird(kills=1)], m, made=made) == [(201, True)]
+    assert gone(full255(), [bird(kills=1)], m, made=made) == [(201, True)]
     two = b255()
     two[2] = dict(sq(201, 10, 5.0, 12.0, 3))
     assert uniforms(two, [], m, made=[200, 201]) == []                       # the birds gone: kept
     assert uniforms(two[1:4], [], m, made=[200, 201]) == []                  # one squad fewer: kept
     assert uniforms(two, [], m, later=2, made=[200, 201]) == [(201, False)]  # a year on: the second gives back
-    only_vets = [q for q in b255() if q["id"] in (200, 203, 206, 214, 215)]
-    assert uniforms(only_vets, flock, Memory(), made=[200, 203, 206, 214, 215]) == []
+    only_vets = [q for q in full255() if q["id"] in (200, 203, 206, 214, 215)]
+    assert gone(only_vets, flock, Memory(), made=[200, 203, 206, 214, 215]) == []
 
 
 # --- with the defence and the alarm ------------------------------------------------------------------
@@ -568,7 +580,8 @@ def _():
         return [p.action["recipe"] for p in props if p.action.get("type") == "work_order"
                 and "quiver" not in p.action["recipe"]]
     m = Memory()
-    uniforms(b255(), [bird(kills=1)], m)
+    uniforms(full255(), [bird(kills=1)], m)
+    uniforms(full255(), [], m)
     assert m.ext["birds"]["second"] == 201
     assert recipes(150, m) == ["wooden_bolts"], recipes(150, m)
     assert recipes(500, m) == ["wooden_crossbow"]

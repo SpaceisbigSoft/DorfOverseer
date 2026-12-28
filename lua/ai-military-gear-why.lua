@@ -156,6 +156,38 @@ function in_his_hands(u, spec, ctx)
     return nil
 end
 
+-- (0.119) A soldier without a helm on, for the report's `bare_heads`: {n, on = {what is on his head = n}, given = {where the
+-- helm given to him is = n}}. Armies, 28 Dec: 28 to 31 of 44 to 46 wore one, each had one given, every other piece was
+-- worn by all, 91 lay spare; no log told what keeps it off.
+function bare_head(out, u, pos)
+    local b = out.bare_heads or {n = 0, on = {}, given = {}}
+    out.bare_heads = b
+    b.n = b.n + 1
+    local function add(t, k) t[k] = (t[k] or 0) + 1 end
+    local seen = false
+    for _, inv in ipairs(u.inventory) do
+        if inv.item:getType() == df.item_type.HELM then
+            seen = true
+            add(b.on, tostring(inv.item.subtype.id) .. ' ' .. tostring(inv_mode_name(inv.mode)))
+        end
+    end
+    if not seen then add(b.on, 'nothing') end
+    local any = false
+    for _, spec in ipairs(pos.equipment.uniform[df.uniform_category.head]) do
+        for _, id in ipairs(spec.assigned) do
+            any = true
+            local it = df.item.find(id)
+            local who = it and it.flags.in_inventory and dfhack.items.getHolderUnit(it)
+            local x, y, z
+            if it then x, y, z = dfhack.items.getPosition(it) end
+            add(b.given, not it and 'gone' or who and (who.id == u.id and 'on him' or 'on another') or it.flags.forbid and 'forbidden'
+                or it.flags.in_job and 'in a job' or x and not dfhack.maps.canWalkBetween(u.pos, xyz2pos(x, y, z)) and 'no way there'
+                or it.flags.in_inventory and 'in a bin' or 'lying free')
+        end
+    end
+    if not any then add(b.given, 'none') end
+end
+
 local function spec_text(spec)
     local what = '?'
     pcall(function()

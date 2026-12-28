@@ -443,6 +443,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # (0.106.2) a werebeast loose is no brawl among the fort's own: the guard is drafted
     draft_berserk = citizen_berserk(s, cfg) if cfg.get("gear_guard_on", True) else berserk_now
     pace, pace_why, room = draft_pace(s, memory, cfg, rules_, citizens, squads)
+    from planner_archers import alarm, fill_waits
     from planner_draft_fight import draft_hold, fresh_stay, out_ids      # (0.109.1) nobody drafted into a fight
     fresh_stay(s, memory, cfg, squads, proposals)
     fight_why, out_kill = draft_hold(s, memory, cfg, have), out_ids(cfg, squads, proposals)
@@ -531,6 +532,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                             else "on a mission: filled once it is back"))
         elif room is not None and room[False] <= 0 and room["guard"] <= have:
             notes.append(f"{have} soldiers, the fort wants {want}{floor_tag}: {pace_why}")
+        elif room is not None and have >= room["guard"] and (archers_why := fill_waits(s, memory, cfg, squads, want - have)):
+            notes.append(f"{have} soldiers, the fort wants {want}{floor_tag}: {archers_why}")       # (0.119)
         else:
             # (0.97: "Raise and fill squads" governs new squads too; it was
             # appoint_nobles, which said nothing about squads)
@@ -553,6 +556,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                                       (f"the fort wants {want} soldiers{floor_tag} and has no squad" if not squads else
                                        f"{have} soldiers, the fort wants {want}{floor_tag}, and every squad is full")
                                       + ": make a squad and appoint its leader", first_few))
+    more = max(0, want - have) if rules_["fill_squads"] and not fight_why else 0
     g = _d(mil.get("gear"))
     templates = [t for t in _l(mil.get("uniform_templates")) if isinstance(t, str)]
     if rules_["make_gear"] and templates and proposals is not None:
@@ -605,8 +609,9 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                 break
         from planner_defence_floor import peaceful_ranged
         _ranged_squad_rule(s, g, squads, templates, cfg, proposals, getattr(memory, "squads_made", None),
-                           peaceful_ranged(s, traits), memory=memory, traits=traits)
-        _uniform_weapon_rule(s, g, squads, rules_, proposals, memory, cfg)
+                           peaceful_ranged(s, traits), memory=memory, traits=traits, more=more)
+        if not alarm(s, cfg, traits):                  # (0.119) nobody swaps his weapon with an enemy about
+            _uniform_weapon_rule(s, g, squads, rules_, proposals, memory, cfg)
     elif isinstance(g.get("squads"), int) and g["squads"] > (g.get("squads_with_uniform") or 0):
         n_bare = g["squads"] - (g.get("squads_with_uniform") or 0)
         if not rules_["make_gear"]:

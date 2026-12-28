@@ -207,10 +207,10 @@ def _():
     assert soldiers_wanted(s, 11, {**CFG, "gear_guard_soldiers": 0}, floor={"soldiers": 3}) == 0
 
 
-def _mil_rule(peaceful, squads, made):
+def _mil_rule(peaceful, squads, made, bows=20, bolts=300):
     props = []
     s = fort(mil=-50 if peaceful else 0)
-    s["military"].setdefault("gear", {})["ranged_armed"] = 0
+    s["military"].setdefault("gear", {}).update(ranged_armed=0, crossbows_total=bows, bolts=bolts)
     _ranged_squad_rule(s, s["military"]["gear"], squads, ["Crossbow uniform", "Metal"], CFG, props, made, peaceful)
     return props
 
@@ -218,7 +218,10 @@ def _mil_rule(peaceful, squads, made):
 @test("a peaceful fort: every squad the AI made becomes a crossbow squad; the player's squads keep theirs")
 def _():
     sq = [dict(squad(1, 5, 10), ai_uniform="Metal"), dict(squad(2, 5, 10), ai_uniform="Leather"),
-          dict(squad(3, 5, 10), ai_uniform="Crossbow (leather)")]
+          dict(squad(3, 10, 10), ai_uniform="Crossbow (leather)")]
+    # (0.119) the crossbow squad full first, and crossbows for the next one's men
+    half = sq[:2] + [dict(sq[2], members=5)]
+    assert not [x for a in ((half, 20), (sq, 14)) for x in _mil_rule(True, a[0], [2, 3], a[1]) if x.rule == "uniform"]
     p = _mil_rule(True, sq, [2, 3])
     assert [(x.action["squad_id"], x.action.get("ranged")) for x in p if x.rule == "uniform"] == [(2, True)], \
         [x.action for x in p]

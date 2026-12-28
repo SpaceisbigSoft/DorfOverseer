@@ -872,6 +872,7 @@ gear_report_body = function()        -- (the local declared above gear_report)
                                 end
                                 if t == df.item_type.SHIELD and how ~= 'Hauled' then sh = true end
                             end
+                            if not h then pcall(bare_head, out, u, pos) end      -- (0.119)
                             for _, inv in ipairs(u.inventory) do
                                 if inv.item:getType() == df.item_type.WEAPON
                                         and weapon_on(inv.item, inv_mode_name(inv.mode), out.mode) then
