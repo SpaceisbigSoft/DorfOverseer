@@ -276,12 +276,23 @@ def patient_note(s, ctx, proposals, notes) -> None:
 
 # --- 2.9 the wounded ---------------------------------------------------------------------------
 
+OF_WOUND = ("BLEED", "SUFFOCATE", "INFECTION", "THIRST", "HUNGER", "NONE")      # DF's causes that care could have to do with
+
+
+def _hours(r: dict) -> int:
+    """From the first look that saw him hurt to his death, or to the last look that saw him alive."""
+    return max(_num(r.get("hours")) or 0, _num(r.get("lived")) or 0)
+
+
 def lost_why(r: dict) -> str | None:
     """(0.112) Why care came too late for this one of `wounded.lost`, or None: dead within a day of his wound (12 of the 14
-    of the night of 24 Dec that bled or choked: hours after the bird struck), which no hospital would have mended."""
+    of the night of 24 Dec that bled or choked: hours after the bird struck), which no hospital would have mended.
+    (0.118s) Nor who was struck down, drowned or crushed weeks after it. The last look may be days before the death: `lived`."""
+    if r.get("cause") and r["cause"] not in OF_WOUND:
+        return None
     if (_num(r.get("thirst")) or 0) >= 50000 or (_num(r.get("hunger")) or 0) >= 75000:
         return ("thirst" if (_num(r.get("thirst")) or 0) >= 50000 else "hunger") + (" in a hospital bed" if r.get("bed") else ", never in a bed")
-    if (_num(r.get("hours")) or 0) < 24:
+    if _hours(r) < 24:
         return None
     need = str(r.get("need") or "").replace("_", " ")
     what = f"still waiting for {need}" if need else "nothing asked for him"
@@ -294,13 +305,15 @@ FATAL = {"STRUCK_DOWN": "struck down", "SHOT": "shot", "BLEED": "bled to death",
 
 def fate(r: dict) -> str | None:
     """(0.118q) How one of `wounded.lost` ended: "care" (came too late), "fight" (struck down or shot, or dead with his slayer still
-    standing, within two hours of the first look), "wound" (of the wound, within a day); None: an older bridge, nobody can tell.
+    standing, within two hours of the first look), "wound" (of the wound, within a day), "other" (drowned, crushed...); None: an older
+    bridge, nobody can tell.
     134249: of eleven, eight in the fight, three of the wound, none for want of care."""
     if lost_why(r):
         return "care"
     if not r.get("cause"):
         return None
-    return "fight" if r["cause"] in ("STRUCK_DOWN", "SHOT") or r.get("foe") and (_num(r.get("lived")) or 0) <= 2 else "wound"
+    return "fight" if r["cause"] in ("STRUCK_DOWN", "SHOT") or r.get("foe") and (_num(r.get("lived")) or 0) <= 2 else \
+        "wound" if r["cause"] in OF_WOUND else "other"
 
 
 def fate_words(r: dict) -> str:
@@ -308,7 +321,8 @@ def fate_words(r: dict) -> str:
     n = (_num(r.get("hours")) or 0) if n is None else n
     how = FATAL.get(r.get("cause"), str(r.get("cause") or "died").lower().replace("_", " "))
     return (how + (" by an enemy" if r.get("cause") in ("STRUCK_DOWN", "SHOT") else " in the fight" if fate(r) == "fight" else "") + f" {n} hour{'' if n == 1 else 's'} after he was first seen hurt"
-            + (", in a hospital bed" if r.get("bed") else "") + (", out of the shelter" if r.get("out") else ""))
+            + (", in a hospital bed" if r.get("bed") else "") + (", out of the shelter" if r.get("out") else "")
+            + (f", a treatment asked only {r['asked']} hours after" if (_num(r.get("asked")) or 0) > 2 else ""))
 
 
 def fates_line(w: dict, now: int) -> str | None:
@@ -316,8 +330,8 @@ def fates_line(w: dict, now: int) -> str | None:
     for r in _l(w.get("lost")):
         if isinstance(r, dict) and 0 <= now - (_num(r.get("at")) or 0) < 28 * TICKS_PER_DAY:
             n[fate(r)] = n.get(fate(r), 0) + 1
-    said = [f"{n[k]} {words}" for k, words in (("fight", "killed in the fight"), ("wound", "died of the wound within a day"), ("care", "for want of care")) if n.get(k)]
-    return f"the wounded lost in four weeks: {', '.join(said)}" if said and any(k in n for k in ("fight", "wound")) else None
+    said = [f"{n[k]} {words}" for k, words in (("fight", "killed in the fight"), ("wound", "died of the wound within a day"), ("care", "for want of care"), ("other", "of something else")) if n.get(k)]
+    return f"the wounded lost in four weeks: {', '.join(said)}" if said and any(k in n for k in ("fight", "wound", "other")) else None
 
 
 def carry_words(r: dict) -> str:
@@ -349,7 +363,7 @@ def wounded_rule(s, ctx, proposals, notes) -> None:
     if line:
         notes.append(line)
     lost = [(r, lost_why(r)) for r in _l(w.get("lost")) if isinstance(r, dict) and 0 <= ctx.now - (_num(r.get("at")) or 0) < 28 * TICKS_PER_DAY]
-    late = [f"{r.get('name')} ({r.get('hours')} hours after the wound: {why})" for r, why in lost if why]
+    late = [f"{r.get('name')} ({_hours(r)} hours after the wound: {why})" for r, why in lost if why]
     if late:
         notes.append(f"died for want of care: {'; '.join(late[-3:])}")
 
@@ -477,9 +491,11 @@ def record(action, reply, memory, now) -> None:
     planner_minds_worn.record(a, memory, now)
     import planner_minds_pick
     planner_minds_pick.record(a, memory, now)
-    if a.get("type") in ("thirst_patient", "patient_water"):
+    if a.get("type") in ("thirst_patient", "patient_water", "wounded_first"):
         # the bridge's own list where it answers with one: whoever it passed by got nothing
-        rows = [_d(u).get("id") for u in _l(r.get("units")) if _d(u).get("watered")] if a["type"] == "patient_water" and "units" in r else \
+        # (0.118s) wounded_first puts a standing water job first: asked for as well (Udil, Monastery: four times, thirst still rising)
+        rows = [_d(u).get("id") for u in _l(r.get("units")) if _d(u).get("what") == "water"] if a["type"] == "wounded_first" else \
+            [_d(u).get("id") for u in _l(r.get("units")) if _d(u).get("watered")] if a["type"] == "patient_water" and "units" in r else \
             [a.get("unit_id"), a.get("unit")] + _l(a.get("units"))
         for uid in {str(i) for i in rows if i is not None}:
             if uid in _d(book.get("thirst")):

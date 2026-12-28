@@ -12,6 +12,9 @@
 --           (who struck him still stood then), x, y, z, out (out of the alarm's shelter), down (he lay). Fort B, 134249: of eleven
 --           lost eight were killed in the fight itself, and nothing in the rows said so
 --           list rows of one who waits to be carried, untaken: out, reach = the grown of no squad with the labour who can walk to him
+--           (0.118s) asked, fell (list and lost): the hours from that first look until DF was first seen to want a treatment, until
+--           he was first seen lying. Asmel bled 19 hours with no job to carry him, a diagnosis asked at the last look alone:
+--           nothing said whether he stood till then
 --   action wounded_first   the jobs of a bleeding patient (carried in, dressed, stitched, operated) before other work, the
 --                          emptiest of blood first (ai-feat-donow, class wounded); then, behind the cells, the gates and
 --                          the weapons, whoever waits to be carried and doesn't bleed, and a drink for the thirsty in bed (class fallen)
@@ -97,7 +100,8 @@ local function patient_of(j, rank)
     end)
 end
 
--- (0.112) the care jobs that stand, by patient: {[unit id] = {job, taken}}
+-- (0.112) the care jobs that stand, by patient: {[unit id] = {job, taken}}; (0.118s) the one to carry him before any other:
+-- beside a drink on its way it was not told, nor counted
 local function standing()
     local out, link = {}, read(function() return df.global.world.jobs.list.next end)
     while link do
@@ -107,7 +111,8 @@ local function standing()
             local u = patient_of(j, JOBS[name])
             if u then
                 local taken = read(function() return dfhack.job.getWorker(j) ~= nil end) == true
-                if not out[u.id] or taken then out[u.id] = {job = name, taken = taken or nil, id = name == 'RecoverWounded' and j.id or nil} end
+                local carry, was = name == 'RecoverWounded', out[u.id]
+                if not was or carry and not was.id or taken and (carry or not was.id) then out[u.id] = {job = name, taken = taken or nil, id = carry and j.id or nil} end
             end
         end
         link = link.next
@@ -164,6 +169,8 @@ local function watch(st, now, zs, units)
             for _, n in ipairs(NEEDS) do
                 if not rec.need and read(function() return u.health.flags[n] end) == true then rec.need = n:gsub('^rq_', '') end
             end
+            local hours = (now - rec.at) // HOUR
+            rec.asked, rec.fell = old.asked or rec.need and hours or nil, old.fell or rec.down and hours or nil
             care[tostring(u.id)] = rec
         end
     end
@@ -266,7 +273,7 @@ function report()
         if r.bleeding then out.bleeding = out.bleeding + 1 end
         local c = st.care[tostring(r.id)]
         if type(c) == 'table' then r.need, r.job, r.taken, r.carries, r.carrier = c.need, c.job, c.taken, c.carries, c.carrier
-            r.out, r.down = c.out, c.down
+            r.out, r.down, r.asked, r.fell = c.out, c.down, c.asked, c.fell
             if i <= LIST_MAX and c.job == 'RecoverWounded' and not c.taken then r.reach = reach(xyz2pos(r.x, r.y, r.z)) end
         end
         if i <= LIST_MAX then table.insert(out.list, r) end

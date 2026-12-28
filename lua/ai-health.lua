@@ -430,6 +430,15 @@ function survey(txt)
     -- cleaning patients is the CLEAN labour; diagnosis DIAGNOSE (civilians only)
     out.cleaners = labor_count(citizens, 'CLEAN')
     out.diagnosers = labor_count(citizens, 'DIAGNOSE')
+    -- (0.118s) and the doctors whose labour DF's recompute took off a moment ago (DOCTORS): the Merchant city, 26 Dec, read 0,
+    -- and a weaponsmith got the labour while one had it
+    for _, u in ipairs(citizens) do
+        pcall(function()
+            if DOCTORS[u.id] and u.military.squad_id == -1 and dfhack.units.isAdult(u) and not u.status.labors[df.unit_labor.DIAGNOSE] then
+                out.diagnosers = out.diagnosers + 1
+            end
+        end)
+    end
     -- the AI's sleepers: lying in now (undiagnosed), got up for nothing asked
     -- (in the last COOLDOWN_DAYS), and helped (DF asked a treatment)
     out.sleeping = tended.sleeping
@@ -642,7 +651,7 @@ function traction_survey(zones)
     local out = {waiting = 0, in_bed = 0, on_bench = 0, got_up = 0}
     for _, c in ipairs(traction_cands(d)) do
         out.waiting = out.waiting + 1
-        if c.resting and c.on == 'Bed' then out.in_bed = out.in_bed + 1 end
+        if c.resting and c.on == 'Bed' and not c.up then out.in_bed = out.in_bed + 1 end     -- (0.118s: one got up lately is refused)
         if c.on == 'TractionBench' then out.on_bench = out.on_bench + 1 end
         if c.up then out.got_up = out.got_up + 1 end
     end
@@ -961,7 +970,7 @@ end
 
 -- Pure: the kind of bed rest a citizen waits for ('treat', 'rediag') or nil;
 -- with a kind, the bar that keeps him from it (nil if none).
-BED_BARS = {'cursed', 'resting', 'sent', 'down', 'soldier', 'mood', 'tantrum', 'insane', 'restrained', 'thirsty', 'cooldown', 'no_way'}
+BED_BARS = {'cursed', 'resting', 'sent', 'down', 'soldier', 'mood', 'tantrum', 'insane', 'restrained', 'thirsty', 'cooldown', 'no_way', 'tried'}
 function bed_kind(c, rediag)
     local kind
     if #(c.rq or {}) > 0 then kind = 'treat'
@@ -1147,12 +1156,17 @@ function bed_rest(max, dry_run, txt, cap, keep_free, rediag)
     local n = room(max, cap, keep_free, tended.sleeping + others, #beds)
     mark_ways(cands, beds, rediag)
     local picks, kept = bed_picks(cands, n, rediag, tended.trials)
+    local first, left, trials, busy, again = #picks, n, tended.trials, false, nil
     for _, c in ipairs(kept) do
         table.insert(out.kept, {unit_id = c.id, name = (txt or tostring)(dfhack.units.getReadableName(c.unit))})
     end
     local used = {}
+    -- (0.118s) one whose job can't be dropped (his drink, a patient's care) held the one place each time: the next is asked
+    repeat
+    again = false
     for _, c in ipairs(picks) do
         local u = c.unit
+        c.tried, again = true, true
         do
             local bed
             for i, b in ipairs(beds) do
@@ -1164,7 +1178,7 @@ function bed_rest(max, dry_run, txt, cap, keep_free, rediag)
             if bed then
                 if u.job.current_job and not dry_run then      -- (as rest_infected)
                     pcall(U.drop_job, u, true)
-                    if u.job.current_job then goto next_pick end
+                    if u.job.current_job then busy = true goto next_pick end
                 end
                 local done, job_id, rec = dry_run, nil, nil
                 if not dry_run then
@@ -1186,7 +1200,8 @@ function bed_rest(max, dry_run, txt, cap, keep_free, rediag)
                     end
                 end
                 if done then
-                    used[bed] = true
+                    used[bed], c.sent, left = true, true, left - 1
+                    if c.kind == 'rediag' then trials = trials + 1 end
                     local needs = {}
                     for _, k in ipairs(c.rq) do table.insert(needs, (k:gsub('^rq_', ''))) end
                     table.insert(out.sent, {unit_id = u.id, name = (txt or tostring)(dfhack.units.getReadableName(u)),
@@ -1196,6 +1211,9 @@ function bed_rest(max, dry_run, txt, cap, keep_free, rediag)
         end
         ::next_pick::
     end
+    again = again and left > 0
+    if again then picks = bed_picks(cands, left, rediag, trials) end
+    until not again
     if not dry_run then save_state_bed(d) end
     if #out.sent == 0 and not out.healer then
         local why
@@ -1204,11 +1222,11 @@ function bed_rest(max, dry_run, txt, cap, keep_free, rediag)
                    .. 'own patients)'):format(tended.sleeping + others, cap, #beds, keep_free)
         elseif h then
             why = ('the labour to diagnose could not be given to %s, and nobody is sent to bed'):format((txt or tostring)(dfhack.units.getReadableName(h.unit)))
-        elseif #picks == 0 then
+        elseif first == 0 then
             why = #kept > 0 and 'the only one waiting is the last dwarf able to diagnose: kept up'
                   or 'nobody up and working waits for a treatment (or each is barred: thirsty, a soldier, raging...)'
         else
-            why = 'no free hospital bed they can walk to'
+            why = busy and 'each who waits is at a job that is not dropped (a drink, a patient\'s care, smoothing)' or 'no free hospital bed they can walk to'
         end
         return {ok = false, rejected = true, error = why, kept = out.kept}
     end
