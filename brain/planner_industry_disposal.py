@@ -253,6 +253,16 @@ def _unknown_reachable(fb: dict, reason: dict) -> tuple[int, str]:
     return int(n), " and ".join(parts) if parts else "within the fort's reach (not in the caverns)"
 
 
+def own_dead_outside(s: dict, cfg: dict) -> int:
+    """(0.118f) The fort's own dead under the sky a hauler can fetch, no danger by them (bodies.own.outside), a tomb for them standing."""
+    from planner_health_switch import health_on
+    own = _d(_d(s.get("bodies")).get("own"))
+    n, tomb = own.get("outside"), own.get("outside_tomb")
+    if type(n) is not int or n <= 0 or not health_on(cfg, "health_bodies_fetch_on"):
+        return 0
+    return n if _d(s.get("dead")).get("free_tombs") else tomb if type(tomb) is int else 0
+
+
 def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None, rules: dict | None = None) -> None:
     """(0.105.27) Forbidden items (lock symbols) lie about everywhere: the
     game's standing orders forbid used ammo and the dead's things, and what it
@@ -356,6 +366,12 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     okey = _standing_key(st_, "gather_refuse_outside")
     out_marked = dis.get("marked_dump_outside")
     out_n = out_marked if isinstance(out_marked, int) and not isinstance(out_marked, bool) else None
+    # (0.118f) our own dead out there too: with the order off no burial job of one outside was ever seen taken. Fort B had two with a
+    # tomb each and no job for a year; in the games of 26 and 27 Dec, the order on, they were buried within 40 days in every run that lasted
+    fetch = own_dead_outside(s, cfg)
+    marked_n = out_n
+    if fetch:
+        out_n = (out_n or 0) + fetch
     # (0.105.99, merge) only while nothing that can reach the dwarves is about
     # (B, 24 Nov: agitated giant birds and a hoary marmot killed four outside
     # that hour), and set back off by the AI itself once the outside is clear
@@ -402,13 +418,15 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
                                   + ": the game's standing order to gather refuse from outside, which the AI "
                                     "switched on, goes back off (the haulers stay in)", 3))
     elif (okey is not None and not st_.get(okey) and out_n and out_n > 0 and not reach
-            and any(isinstance(z, dict) for z in _l(dis.get("dump_zones")))):
+            and (fetch or any(isinstance(z, dict) for z in _l(dis.get("dump_zones"))))):
         # (merge) after the AI's own switch-off, two days clear before on again: a danger
         # seen and gone each cycle doesn't flip the order every cycle
         if t_on is None or again_out and (t_off is None or t_off < t_on) or (t_off is not None and t_off >= t_on
                             and not 0 <= now - t_off < cfg.get("disposal_outside_rearm_ticks", 600)):
             proposals.append(Proposal("disposal_outside", {"type": "set_standing_orders", "orders": {okey: 1}},
-                                      f"{out_n} items marked for the garbage dump lie outside and the game's "
+                                      (f"{marked_n or 0} items marked for the garbage dump" + (f" and {fetch} of the fort's own dead" if fetch else "")
+                                       if marked_n or not fetch else f"{fetch} of the fort's own dead")
+                                      + " lie outside and the game's "
                                       "standing order to gather refuse from outside is off, so no hauler takes "
                                       "them: switch it on while nothing dangerous is about", 4))   # (0.105.100) 6 was held by the action limit (B, 24 Nov 03:08-03:21)
         elif not 0 <= now - t_on < cfg["disposal_outside_cooldown_ticks"]:

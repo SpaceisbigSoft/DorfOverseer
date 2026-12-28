@@ -266,6 +266,7 @@ PART = {
     "burial_corner_cooldown_ticks": 7 * 1200,
     "burial_coffins_cooldown_ticks": 3 * 1200,
     "slabs_ahead_max": 5,                 # memorial slab orders for the dead nobody can reach, a go
+    "burial_lying_slab_on": True,         # (0.118f) a slab too for a dead one in reach, a month out of any coffin
     "slabs_ahead_cooldown_ticks": 3 * 1200,
     "slabs_ahead_blanks_cooldown_ticks": 3 * 1200,
     "slabs_ahead_place_cooldown_ticks": 2 * 1200,

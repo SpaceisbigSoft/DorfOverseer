@@ -156,6 +156,19 @@ local function dead_key()
     return ok and g or -1
 end
 
+-- (0.118f) Days since a dead one died, by DF's death incident; nil: unread.
+LYING_DAYS = 28
+local function dead_days(u)
+    local ok, d = pcall(function()
+        local inc = df.incident.find(u.counters.death_id)
+        return (U.abs_tick() - U.abs_tick(inc.event_year, inc.event_time)) // 1200
+    end)
+    return ok and tonumber(d) or nil
+end
+
+-- (0.118f) lying: in reach, out of any coffin for LYING_DAYS and with no slab nor an order for one. Stâkud of the Deep mine
+-- (27 Dec) lay 205 days, a tomb his own, and rose as a ghost: he was neither out of reach nor gone, so no slab was made
+-- ahead. They are named in `waiting`, apart from `wanted`: the brain's burial_lying_slab_on asks for them (lying = true).
 -- {unreachable, gone, total (both), without_slab, ordered, wanted = {{hf, id, name, why}}}
 function dead_scan(fresh)
     local now = U.abs_tick()
@@ -169,7 +182,7 @@ function dead_scan(fresh)
 end
 
 function dead_scan_walk()
-    local out = {unreachable = 0, gone = 0, total = 0, without_slab = 0, ordered = 0, wanted = {}}
+    local out = {unreachable = 0, gone = 0, total = 0, without_slab = 0, ordered = 0, wanted = {}, lying = 0, waiting = {}}
     local race, civ = U.fort_race_civ()
     local group
     pcall(function() group = df.global.plotinfo.group_id end)
@@ -198,7 +211,15 @@ function dead_scan_walk()
                 local x, y, z = dfhack.items.getPosition(c)
                 if x and from and not dfhack.maps.canWalkBetween(from, xyz2pos(x, y, z)) then why = 'unreachable' end
             end
-            if not why then return end
+            if not why then
+                if c.flags.in_building or slabs[u.hist_figure_id] or ordered[u.hist_figure_id] then return end
+                if (dead_days(u) or 0) < LYING_DAYS then return end
+                out.lying = out.lying + 1
+                if #out.waiting < WANTED_MAX then
+                    table.insert(out.waiting, {hf = u.hist_figure_id, id = u.id, name = name_of(u), why = 'lying'})
+                end
+                return
+            end
             out[why] = out[why] + 1
             out.total = out.total + 1
             if slabs[u.hist_figure_id] then return end
@@ -277,7 +298,7 @@ function ghost_scan()
     return out
 end
 
-function engrave_memorials(max, dry_run, ghosts)
+function engrave_memorials(max, dry_run, ghosts, lying)
     max = math.max(1, math.min(10, math.tointeger(max) or 5))
     if ghosts then
         local list = ghost_scan()
@@ -308,6 +329,10 @@ function engrave_memorials(max, dry_run, ghosts)
     end
     local scan = dead_scan(true)
     DEAD_CACHE = nil                 -- (r9) the orders placed now: the report walks again
+    if lying then                    -- (0.118f) after those out of reach
+        for _, w in ipairs(scan.waiting) do table.insert(scan.wanted, w) end
+        scan.wanting = scan.wanting + scan.lying
+    end
     if #scan.wanted == 0 then
         return {ok = false, rejected = true, nothing_to_do = true,
                 error = 'every dead citizen out of reach has a memorial slab or an order for one'}
@@ -502,7 +527,7 @@ end
 -- dwarves carry the body to that coffin. Free tombs only: a coffin with no
 -- body, in a tomb zone nobody owns that takes citizens, reachable from the
 -- body. At most `max` a call; the nearest tomb to each body.
-local function tomb_free(z)
+function tomb_free(z)
     local owner = -1
     pcall(function() owner = z.assigned_unit_id end)
     if owner ~= nil and owner >= 0 then return false end
@@ -551,6 +576,34 @@ function tomb_owners()
         end
     end)
     return owned
+end
+
+-- (0.118f) For one who has a tomb and no burial job (B: two outside for a year; the Deep mine of 27 Dec: one for 475 days):
+-- what stands in it ('none': no coffin built, 'empty', 'own': a part of him, 'other': somebody else) and whether one can
+-- walk from the body to it (nil: unread).
+function tomb_state_of(it)
+    local holds, walk = nil, nil
+    pcall(function()
+        for _, z in ipairs(df.global.world.buildings.other.ZONE_TOMB) do
+            if z.assigned_unit_id == it.unit_id then
+                holds = holds or 'none'
+                for _, b in ipairs(z.contained_buildings) do
+                    if b:getType() == df.building_type.Coffin and b:getBuildStage() >= b:getMaxBuildStage() then
+                        holds = 'empty'
+                        for _, ci in ipairs(b.contained_items) do
+                            local t = df.item_type[ci.item:getType()] or ''
+                            if ci.use_mode == 0 and (t == 'CORPSE' or t == 'CORPSEPIECE' or t == 'REMAINS') then
+                                holds = ci.item.unit_id == it.unit_id and 'own' or 'other'
+                            end
+                        end
+                        local x, y, at = dfhack.items.getPosition(it)
+                        if x then walk = dfhack.maps.canWalkBetween(xyz2pos(x, y, at), xyz2pos(b.centerx, b.centery, b.z)) == true end
+                    end
+                end
+            end
+        end
+    end)
+    return holds, walk
 end
 
 function entomb_dead(max, dry_run)
