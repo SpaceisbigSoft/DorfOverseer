@@ -245,6 +245,7 @@ BRIDGE_MODULES = {
     'ai-trade-feel',   -- (0.110.0)
     'ai-goods-piles', 'ai-goods-jobs', 'ai-full-hands', 'ai-minds-ledger',   -- (0.110.0)
     'ai-archers',   -- (0.118) what the range teaches a crossbow squad, and its scene
+    'ai-field-clothes',   -- (0.118q) the clothes armies leave, past what the fort can use
     'ai-bodies-own',   -- (0.118) the fort's own dead lying about, their burials first
     'ai-bush-leaves',   -- (0.117) the bushes a farmer's workshop threshes, and their leaves
     'ai-scenario-beyond', 'ai-meal-stacks',   -- (0.116)

@@ -196,7 +196,7 @@ def _clutter_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None
 # (0.105.27) The rules that dispose of forbidden items, one rule each (each
 # with its own `<rule>_cooldown_ticks` in planner_config)
 DISPOSAL_RULES = ("disposal_unforbid", "disposal_melt", "disposal_dump", "disposal_place_dump",
-                  "disposal_empty", "disposal_orders")
+                  "disposal_empty", "disposal_field", "disposal_orders")
 # the game's own reasons for a forbidden item that are worth storing again
 DISPOSAL_REASON_WORDS = {"used_ammo": "used bolts and arrows", "other_dead": "the enemy's and animals' dead and gear",
                          "own_dead": "the buried dead's belongings", "unknown": "items forbidden for no game reason"}
@@ -447,7 +447,17 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     if player_items:
         why.append("unknown")
     n_un = sum(reason.get(r, 0) for r in why)
-    if n_un >= cfg["disposal_unforbid_min"] and counted_since("disposal_unforbid"):
+    # (0.118q) armies' clothes of no size of ours, by the bridge's own test: gone before the rest is let go for the haulers
+    field = _d(cen.get("items")).get("field_clothes") if fresh else None
+    field = field if level >= 3 and cfg.get("disposal_field_on") is True and type(field) is int else 0
+    field = field if field >= cfg["disposal_field_min"] and counted_since("disposal_field") else 0
+    if field:
+        most = min(cfg["disposal_field_max"], DISPOSAL_ACTION_MAX, field)
+        proposals.append(Proposal("disposal_field", {"type": "empty_dump", "field": True, "max": most},
+                                  f"{field} clothes of other races' make and size lie loose where armies fell, more than the "
+                                  f"fort can use or carry: remove up to {most} of them for good (never metal, fine work or a "
+                                  "squad's; some of each kind stay)", 8))
+    if n_un >= cfg["disposal_unforbid_min"] and counted_since("disposal_unforbid") and not field:
         most = min(cfg["disposal_unforbid_max"], DISPOSAL_ACTION_MAX)
         parts = ", ".join(f"{reason[r]} {DISPOSAL_REASON_WORDS[r]}" for r in why if reason.get(r))
         a = {"type": "unforbid_items", "reasons": why, "max": most}

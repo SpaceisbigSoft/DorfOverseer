@@ -795,13 +795,35 @@ local function keep_spatter(ev)
     return (mt == MUD and ms == SOLID) or (mt == WATER and ms == POWDER)
 end
 
+-- The six levels with the most flowing blocks, most first: {z, n, x, y} (x, y: the first block's corner).
+function fluids_out(fl)
+    if type(fl) ~= 'table' or type(fl.levels) ~= 'table' then return fl end
+    local rows = {}
+    for z, e in pairs(fl.levels) do rows[#rows + 1] = {z = tonumber(z), n = e.n, x = e.x, y = e.y} end
+    table.sort(rows, function(a, b) return a.n > b.n or a.n == b.n and a.z < b.z end)
+    while #rows > 6 do table.remove(rows) end
+    return {blocks = fl.blocks, fort = fl.fort or 0, at = rows}
+end
+
 local function pass_block(p, b, boxes)
     local okf, flowing = pcall(function() return b.flags.update_liquid or b.flags.update_liquid_twice end)
-    if okf and flowing then p.fluids.blocks = p.fluids.blocks + 1 end
-    local s = p.spatter
-    if s.capped then return end
     local okp, bx, by, bz = pcall(function() return b.map_pos.x, b.map_pos.y, b.map_pos.z end)
     local inside = okp and block_in_fort(boxes, bx, by, bz)
+    if okf and flowing then
+        -- (0.118q) and where: B's lake sank from 7 to nothing under its wells in 258, the flowing blocks went from 25 to 303, the
+        -- game from 98 to 78 ticks a second, and no log said on what levels, or whether in the fort
+        local fl = p.fluids
+        fl.blocks = fl.blocks + 1
+        if okp then
+            if inside then fl.fort = (fl.fort or 0) + 1 end
+            fl.levels = fl.levels or {}
+            local e = fl.levels[tostring(bz)]
+            if not e then e = {n = 0, x = bx, y = by} fl.levels[tostring(bz)] = e end
+            e.n = e.n + 1
+        end
+    end
+    local s = p.spatter
+    if s.capped then return end
     local n = 0
     pcall(function()
         for _, ev in ipairs(b.block_events) do
@@ -853,7 +875,7 @@ local function finish_pass(st, p)
         end
     end
     p.items.tracked, p.items.tracked_value, p.units.tracked = st.n_items + st.n_value, st.n_value, st.n_units
-    local out = {tick = p.tick, items = p.items, units = p.units, spatter = p.spatter, fluids = p.fluids,
+    local out = {tick = p.tick, items = p.items, units = p.units, spatter = p.spatter, fluids = fluids_out(p.fluids),
                  groups = p.groups, pass_ms = math.floor(p.t_ms + 0.5), calls = p.calls}
     st.last = out
     st.pass = nil
@@ -971,7 +993,7 @@ function report()
         for k, v in pairs(st.last) do out[k] = v end
     else
         local p = st.pass or new_pass(now_tick())
-        out = {tick = p.tick, items = p.items, units = p.units, spatter = p.spatter, fluids = p.fluids,
+        out = {tick = p.tick, items = p.items, units = p.units, spatter = p.spatter, fluids = fluids_out(p.fluids),
                groups = p.groups, pass_ms = math.floor(p.t_ms + 0.5), calls = p.calls}
         out.partial = true          -- no pass has finished yet: the counts so far
     end

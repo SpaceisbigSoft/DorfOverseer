@@ -135,6 +135,10 @@ PART = {
     "disposal_destroy_min": 150,                 # items lying in the dump before DFHack removes them...
     "disposal_empty_max": 500,                   # ...at most this many a call (<= DISPOSAL_ACTION_MAX)
     "disposal_empty_cooldown_ticks": 7 * 1200,
+    "disposal_field_on": True,                   # (0.118q) the clothes armies leave, no size of ours: removed (level destroy only)...
+    "disposal_field_min": 200,                   # ...from this many, none forbidden thing let go before them, ...
+    "disposal_field_max": 300,                   # ...at most this many a call
+    "disposal_field_cooldown_ticks": 2 * 1200,
     "disposal_orders_cooldown_ticks": 28 * 1200,  # the refuse standing order set at most once a month
     "disposal_again_on": True,          # (0.111) an order of the AI's lost with an older save is switched on again
     "disposal_again_days": 2,

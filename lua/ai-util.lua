@@ -404,7 +404,8 @@ end
 --               that can't be read counts as the fort's)
 --   other_dead  a body or part of another race or civ, or what the dead wore
 --               or carried (DEAD_GEAR) lying on the ground within the 3x3
---               round such a body
+--               round such a body; or (0.118q) come from outside (from_outside)
+--               and lying outside every stockpile, its dead one rotted away
 --   used_ammo   ammo on the ground outside a stockpile (ctx.in_stockpile)
 --   unknown     the rest: maybe the player's
 -- An item that isn't forbidden is 'free'. The second value says whether it
@@ -710,6 +711,14 @@ function near_other_corpse(ctx, x, y, z)
     return false
 end
 
+-- Not made here: DF's own flag (`foreign`: a trader's, a migrant's, an invader's), or another race's work.
+function from_outside(it, ctx)
+    local ok, yes = pcall(function() return it.flags.foreign == true end)
+    if ok and yes then return true end
+    local okr, r = pcall(function() return it.maker_race end)
+    return okr and type(r) == 'number' and r >= 0 and ctx.race ~= nil and r ~= ctx.race
+end
+
 -- Why the item is forbidden (see above): reason, corpse side ('own',
 -- 'other' or nil). kind and x, y, z are read from the item when not given.
 function forbidden_reason(it, ctx, kind, x, y, z)
@@ -731,6 +740,11 @@ function forbidden_reason(it, ctx, kind, x, y, z)
     if ground and DEAD_GEAR[kind or ''] and near_other_corpse(ctx, x, y, z) then return 'other_dead', nil end
     if ground and kind == 'AMMO' and not (ctx.in_stockpile and ctx.in_stockpile(x, y, z)) then
         return 'used_ammo', nil
+    end
+    -- (0.118q) the dead one has rotted (the AI crumbles them itself), its gear still lies there: B, 257-259, census to census
+    -- 1,350 went from other_dead to unknown in one step, none forbidden or let go, and nobody touched them again
+    if ground and DEAD_GEAR[kind or ''] and ctx.in_stockpile and from_outside(it, ctx) and not ctx.in_stockpile(x, y, z) then
+        return 'other_dead', nil
     end
     return 'unknown', nil
 end
