@@ -182,7 +182,10 @@ def load_candidates() -> tuple[list[str], str | None]:
         runs: dict = {}
         for c in backup.copies_of(p.get("world"), p.get("site"), d["save_dir"]):
             runs.setdefault(f"{RESTORE_PREFIX} {c.name}", set()).add((backup.copy_fort(c) or {}).get("run"))
-        restores = [c for c in restores if c.name == d["save_dir"] or c.name not in runs or runs[c.name] & {run, None}]
+        # (0.118p) ... by what the restore itself says of its run first: the copy it was made from may be gone since
+        said = {c.name: load_json(c / RESTORE_MARK, {}).get("run") for c in restores}
+        restores = [c for c in restores if c.name == d["save_dir"] or said[c.name] == run
+                    or not said[c.name] and (c.name not in runs or runs[c.name] & {run, None})]
     cands = [root / d["save_dir"]] + sorted(root.glob("autosave*")) + restores
     cands = [c for i, c in enumerate(cands) if c.is_dir() and c not in cands[:i]]
     cands.sort(key=save_mtime, reverse=True)
@@ -205,6 +208,7 @@ LAST_DAMAGED: list[tuple[str, str]] = []
 
 
 RESTORE_PREFIX = "AI restore"
+RESTORE_MARK = "ai-restore.json"         # (0.118p) in a restored save's own folder: the run whose copy it is
 
 
 def restore_from_backup(log=None) -> str | None:
@@ -254,9 +258,21 @@ def restore_from_backup(log=None) -> str | None:
                 _move_aside(tmp, tmp.parent, log)
             size, free = sum(f.stat().st_size for f in c.rglob("*") if f.is_file()) / 1e9, night_guard.free_gb(tmp.parent)
             if free is not None and free - size < night_guard.BAD_GB:
-                raise OSError(f"{free:.1f} GB free, the copy takes {size:.1f}")
+                # (0.118p) no fault of the copy: it is not counted, and made once there is room (said once)
+                if log and (str(c), "room") not in _COPY_SAID:
+                    _COPY_SAID.add((str(c), "room"))
+                    log(f"Revive: no room for the backup {c} in the game's saves ({free:.1f} GB free, the copy takes {size:.1f}): "
+                        "it waits until there is. Needs you: make room.")
+                raise CopyFailed(f"{free:.1f} GB free, the copy takes {size:.1f}")
             shutil.copytree(c, tmp)
+            run = (backup.copy_fort(c) or {}).get("run")
+            if run:
+                (tmp / RESTORE_MARK).write_text(json.dumps({"run": run}), encoding="utf-8")
+            else:
+                (tmp / RESTORE_MARK).unlink(missing_ok=True)      # (come along from an older restore)
             tmp.rename(dest)
+        except CopyFailed:
+            raise
         except OSError as e:
             # (0.118f) three tries of a copy, not one a minute for days
             n = _COPY_FAILS[str(c)] = _COPY_FAILS.get(str(c), 0) + 1
@@ -333,24 +349,25 @@ def prune_restores(root: Path, keep: str | None = None, log=None) -> list[str]:
 def save_written_within(seconds: float, clock=time.time) -> bool:
     """(0.104.138) True when the fort's save or an autosave folder (or a file
     in one) was written in the last `seconds`: DF is saving, not hung."""
-    try:
+    import pin
+    folders: list[Path] = []
+    # (0.118p) the pinned fort's folder and the last one's: a whole last-fort.json may name another fort of a day's play
+    # (0.118f: a torn one read as "no save under way", and the game was closed in it)
+    for named in (pin.current, last_fort):
         try:
-            d = json.loads(LAST_FORT.read_text(encoding="utf-8"))
+            d = named() or {}
             root = save_root(d["df_path"], d["save_dir"]) or Path(d["df_path"]) / "save"
+            folders += [f for f in [root / d["save_dir"], *sorted(root.glob("autosave*"))] if f not in folders]
         except (OSError, ValueError, KeyError, TypeError):
-            import pin                           # (0.118f) a torn last-fort.json read as "no save under way", and the game was closed in it
-            d = pin.current() or last_fort()
-            root = save_root(d["df_path"], d["save_dir"]) or Path(d["df_path"]) / "save"
-        folders = [root / d["save_dir"]] + sorted(root.glob("autosave*"))
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
+            continue
     now = clock()
     for f in folders:
         try:
             if not f.is_dir():
                 continue
-            newest = max([f.stat().st_mtime] + [c.stat().st_mtime for c in f.iterdir()])
-            if -60 <= now - newest < seconds:        # (0.118f: a clock set back made every save "just written" for hours)
+            # (0.118f: a clock set back made every save "just written" for hours; 0.118p: each file by itself, or one from
+            # before the clock was set back hides those being written now)
+            if any(-60 <= now - p.stat().st_mtime < seconds for p in (f, *f.iterdir())):
                 return True
         except OSError:
             continue
@@ -546,7 +563,7 @@ def kill_command(port: int | None = None, run=None, exe: str | None = None) -> l
 
 
 def _gone(pid: int, wait_s: float = 15) -> bool:
-    """(0.118f) The process ended has left (it takes a moment); can't tell: taken as gone."""
+    """(0.118f) The process ended has left (it takes a moment). (0.118p) Can't tell: not gone, or a wrong fort left open was forgotten."""
     import night_guard
     end = time.monotonic() + wait_s
     try:
@@ -555,7 +572,7 @@ def _gone(pid: int, wait_s: float = 15) -> bool:
                 return False
             time.sleep(0.2)
     except Exception:  # noqa: BLE001
-        pass
+        return False
     return True
 
 
@@ -779,7 +796,8 @@ class Reviver:
                 self._say_hourly("not_closed", now, f"Revive: {why}, but {cmd[-1]}.")
                 return False
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-            if getattr(r, "returncode", 0) or not _gone(int(cmd[-1])):
+            # (0.118p: 128 is taskkill's "no such process": it ended by itself meanwhile)
+            if getattr(r, "returncode", 0) not in (0, 128) or not _gone(int(cmd[-1])):
                 # (0.118f) refused, or still there: until now it counted as closed, and a wrong fort stayed loaded for good
                 self.last_kill = now - HUNG_KILL_EVERY_S + REFUSED_AGAIN_S
                 self._say_hourly("not_closed", now, f"Revive: {why}, but Windows did not end it "

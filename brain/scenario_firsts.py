@@ -383,11 +383,11 @@ def bundle(rundir, feature: str, journal: list[dict]) -> dict:
 
 # --- the judge: (track, rule, final) -> None or (outcome, reasons) -------------------------------------
 
-def lacks(feature: str, row: dict) -> str | None:
+def lacks(feature: str, row: dict, rows=()) -> str | None:
     """Why the save can't show it, or None."""
     f, n = row["f"], row.get("pop")
     if feature == "found":
-        return FO.lacks(row)
+        return FO.lacks(row, rows)
     if feature in ("place", "depot") and _n(n) < MIN_CITIZENS:
         return f"{_n(n)} dwarves, {MIN_CITIZENS} needed"
     if feature == "contact" and "NoContact" not in f["relations"].values():
@@ -525,12 +525,12 @@ def _first(tr, rule, final):
     if not ev.get("start"):
         return ("void", [f"no row of the report was read ({ev.get('unread') or 'no ' + WATCH})"]) if final else None
     a, good = ev["start"], ev["good"]
-    why = lacks(what, a)
+    why = lacks(what, a, good)
     if why:
         return "void", [f"this save will not do: {why}"]
     if what == "found":                           # (its year whole, then its goals one by one)
         if FO.over(tr):                           # (0.118f) no row and no date comes after that: it was a void ("the game stood still")
-            return "fail", [f"nobody is left: {len(tr.deaths)} died, the last on day {max(d['day'] for d in tr.deaths):g}", *FO.so_far(ev)]
+            return "fail", [f"nobody is left: {len(tr.deaths)} died, the last on day {max(d['day'] for d in tr.deaths):g}", *FO.so_far(ev, FO.is_long(rule))]
         got = FO.verdict(good, final, rule.get("days"))
         if got and got[0] == "pass" and FO.is_long(rule) and tr.unknown:
             got = "pass", got[1] + [f"{len(tr.unknown)} citizen(s) vanished and what became of them could not be read (counted with the dead)"]

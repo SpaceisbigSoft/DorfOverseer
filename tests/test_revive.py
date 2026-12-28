@@ -223,6 +223,7 @@ def _():
                                                 else NS() if args[0] == "netstat" else R())
     saving = [True]
     revive.save_written_within = lambda s, clock=None: saving[0]
+    gone, revive._gone = revive._gone, lambda pid: True      # (no Windows here to ask; 0.118p: not told is not gone)
     try:
         revive.os.name = "nt"
         for _ in range(29):
@@ -240,6 +241,7 @@ def _():
     finally:
         revive.os.name, revive.subprocess.run, revive.save_written_within = saved_os, saved_run, saved_sw
         revive.game_exe, revive._exe_pids = exe, pids
+        revive._gone = gone
 
 
 @test("two games (0.105.1): the hung game is found by its port; the other game is never closed")
