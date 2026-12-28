@@ -291,6 +291,8 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
     said = _step(note_shut_in, s, memory, cfg)                  # (0.119) a peaceful fort shut in for a week: its guard may go
     if said:
         notes.append(said)
+    from planner_alarm_walled import tag as tag_held
+    _step(tag_held, s, memory)
     from planner_alarm_held import note as note_alarm_held
     _step(note_alarm_held, s, memory, cfg)                      # (0.109.1) held off since when, far since when
     from planner_lastout import note as note_lastout

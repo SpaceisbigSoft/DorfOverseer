@@ -1,4 +1,4 @@
-"""(0.109) The bait room outside the gates, off by default (brain/planner_bait.py, lua/ai-bait.lua)."""
+"""(0.109) The bait room outside the gates, on since 0.119 (brain/planner_bait.py, lua/ai-bait.lua)."""
 from __future__ import annotations
 
 import planner_bait as _p

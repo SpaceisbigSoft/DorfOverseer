@@ -719,6 +719,10 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
     # (0.118d) all of them inside the fort: twice their strength goes, if the fort has it (even odds: six dead at the way in)
     from planner_military_few import breach_odds
     aim = max(bar, breach_odds(cfg, len(listed))) if key <= inside else bar
+    # (0.119 cross) a pack of trolls at the shut gate, judged at 4.2x with six squads: two went, at 1.3x. Twice their strength here too
+    from planner_beast_gate import mine as beast_gate
+    if beast_gate(memory, key):
+        aim = max(aim, breach_odds(cfg, len(listed)))
     held = bool(on) and _ratio(listed, on, memory) >= aim
     # (0.119) DF named 140, 67 were there: five squads out, and back at 0.5x. The bar is that of all who come
     from planner_army_round import green, lone_green, raised, still_to_come

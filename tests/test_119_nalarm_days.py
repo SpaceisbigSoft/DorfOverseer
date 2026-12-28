@@ -95,9 +95,9 @@ def _():
     assert now.r["danger"] == 0 and now.r["outside"] <= 6, now.r       # (no work outside while it is about)
 
 
-@test("one way held by a hatch alone, or a titan, or one that flies: the alarm stays as before")
+@test("one way held by a hatch alone, a titan too (by bridges alone: test_119_fcross1_beasts), or one that flies: the alarm stays as before")
 def _():
-    for ways, kw in (([BRIDGE, HATCH], {}), ([BRIDGE], {"great_danger": True}), ([BRIDGE], {"flier": True})):
+    for ways, kw in (([BRIDGE, HATCH], {}), ([BRIDGE, HATCH], {"great_danger": True}), ([BRIDGE], {"flier": True})):
         assert days("ettin", ettin(ways, **kw), CFG, most=30).r["alarm"] >= 26, (ways, kw)
 
 

@@ -672,10 +672,10 @@ def reach_raise_held(s: dict, memory, cfg: dict, ids) -> str:
         return ""
     from planner_gates import _lockdown
     new = _lockdown(memory).get("new")
-    from planner_alarm_walled import walled_ids      # (0.119) nor one near but behind the raised bridges
+    from planner_alarm_walled import view, walled_ids      # (0.119) nor one near but behind the raised bridges
     shut = walled_ids(s, cfg)
     loud = [i for i in ids if i not in shut]
-    if not _int(new) or new > capped or reach_near(s, cfg, loud) or reach_never_capped(s, cfg, loud):
+    if not _int(new) or new > capped or reach_near(s, cfg, loud) or reach_never_capped(view(s, cfg), cfg, loud):
         return ""
     return (f"{len(ids)} threat(s) can reach the dwarves, none near them and none new since the alarm came down "
             f"for its maximum time: it stays down (it sounds for one within {_c(cfg, 'reach_alarm_near_tiles')} "
