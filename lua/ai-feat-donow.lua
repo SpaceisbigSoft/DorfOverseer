@@ -58,6 +58,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     mansion = {rank = 8, days = 3, spare = true},      -- (0.118) the bed, door, table or chair of a home being made larger that nobody touched for a week (ai-feat-mansions)
     stores  = {rank = 8, days = 14, spare = true},     -- (0.109.2) likewise: what a hospital, tavern, temple or display was promised (ai-carry)
 }
+PIECES = {pieces = true, pieceturn = true}
 VITAL = 4                         -- ranks up to this one may take the whole ceiling
 VITAL_MAX, REST_MAX = 20, 10
 WORKERS_UNREAD = 8
@@ -192,9 +193,20 @@ local function settle_state(d, t, extra)
                 hungry = hungry or not e.stale and (e.on or not e.off_at or t - e.off_at >= AGAIN_TICKS)
             end
         end
+        -- (0.118y) One of the rest's places is kept for a level's furniture while some waits. 26 and 27 Dec, 25 forts: a piece done first
+        -- stood within one or two days (545 looked for); of 1,860 asked for 700 got a place, behind the orders' jobs and the
+        -- cisterns' buckets, and one a turn in three days made a level of 24 pieces last two months. Never the last place; of two
+        -- places none while a life hangs on what waits (food, a mood, one who can't walk)
+        local kept, pressed = 0, hungry
         for _, w in ipairs(rows) do
             local e = w.e
-            local room = n < (w.r <= VITAL and vital or rest)
+            if PIECES[e.c] and not e.stale and (e.on or not e.off_at or t - e.off_at >= AGAIN_TICKS) then kept = kept + 1 end
+            if (e.c == 'moods' or e.c == 'fallen') and not e.stale then pressed = true end
+        end
+        kept = rest >= (pressed and 3 or 2) and math.min(kept, math.max(1, rest // 4)) or 0
+        for _, w in ipairs(rows) do
+            local e = w.e
+            local room = n < (w.r <= VITAL and vital or PIECES[e.c] and rest or rest - kept)
             if room and not e.on and w.r > VITAL and e.off_at and t - e.off_at < AGAIN_TICKS then room = false end
             if room and e.c == 'food' then fed = true end
             if room and (e.c == 'guard' or e.c == 'parts') then           -- (last: one still resting takes no place of the half)
@@ -204,6 +216,7 @@ local function settle_state(d, t, extra)
             end
             if room then
                 n = n + 1
+                if PIECES[e.c] and kept > 0 then kept = kept - 1 end
                 if not e.on then e.on, e.since, put_on[w.id] = true, t, e end
             elseif e.on then
                 e.on, e.since, e.off_at = nil, nil, t

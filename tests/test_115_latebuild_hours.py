@@ -155,7 +155,7 @@ def _():
 
 
 def fort(**fin):
-    door = {"days": 5, "e": 34, "id": 1410, "kind": "Door", "own": True, "reach": True, "x": 141, "y": 127, "z": 163}
+    door = {"days": 4, "e": 34, "id": 1410, "kind": "Door", "own": True, "reach": True, "x": 141, "y": 127, "z": 163}
     room = dict(door, id=1424, x=66, y=177, e=37)
     return {"date": {"year": 257, "tick": 180_000}, "built_watch": {"n": 2, "list": [door, room], "done": 9},
             "finished": {"mode": True, "pieces": {"1424": {"level": 96, "kind": "temple", "sure": True}}, "closed": 1, "whole": 1, "levels": [], **fin}}
