@@ -91,7 +91,7 @@ def _():
         assert need(**row) == 0, row
 
 
-@test("cistern: a plan made before 0.118w whose tunnel turns round its floodgate is not taken; the new ones are")
+@test("cistern: a plan made before 0.118w whose tunnel turns round its floodgate is not taken with its gate there; the new ones are")
 def _():
     old_bad = new_ok = 0
     try:
@@ -110,8 +110,12 @@ def _():
                 good = good if isinstance(good, bool) else good[0]
                 B.CISTERN_GATE_HOLDS = True
                 r = B.cistern_plan_valid(p)
-                if turns:
-                    assert not holds and good and r is not True and r[0] is False and "corner" in r[1], (seed, r)
+                if turns:             # (its gate further down the tunnel, or no tile holds: test_118y_corner_gate)
+                    assert not holds and good, seed
+                    if r is True:
+                        assert (p.floodgate.x, p.floodgate.y) != (p.tunnel_path[1].x, p.tunnel_path[1].y), seed
+                    else:
+                        assert r[0] is False and "round its floodgate" in r[1], (seed, r)
                     old_bad += 1
                 elif good:
                     assert r is True, (seed, r)
