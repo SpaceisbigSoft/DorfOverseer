@@ -159,7 +159,7 @@ end
 local function called(c) return tostring(c.name or ('unit ' .. tostring(c.id))) end
 
 -- The lock's own tiles above the outer hatch: the gallery past the door, the well's stairs, the corridor tile.
-local function lock_tiles(p, plug)
+function lock_tiles(p, plug)      -- (global: the bench's scene reads it, ai-scenario-fetch)
     local out, door = {}, p.fort_door
     if door.kind == 'door' then
         for _, c in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do

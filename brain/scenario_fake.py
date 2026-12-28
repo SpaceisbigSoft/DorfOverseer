@@ -8,6 +8,7 @@ import scenario_dangers
 import scenario_brook
 import scenario_caverns
 import scenario_defence
+import scenario_fetch
 import scenario_firsts
 import scenario_orders
 import scenario_hatch
@@ -63,7 +64,7 @@ class FakeSlot:
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
         if scenario_scenes.grouped(name):        # (0.111)
             self.s.update(scenario_scenes.fake_script(name, play))
-        if scenario_hatch.grouped(name) or scenario_waited.grouped(name) or scenario_thrower.grouped(name) or scenario_archers.grouped(name) or scenario_brook.grouped(name):         # (0.113)
+        if scenario_hatch.grouped(name) or scenario_waited.grouped(name) or scenario_thrower.grouped(name) or scenario_archers.grouped(name) or scenario_brook.grouped(name) or scenario_fetch.grouped(name):         # (0.113)
             self.s.update(place=True, die=[])
         if name in ("vampire", "thief", "thief_night"):         # (0.110)
             self.s.update(place=True, die=[], gone=99 if play == "fail" or name.startswith("thief") and play == "void" else 2.0, blind_reach=name == "vampire" and play == "void")
@@ -313,7 +314,7 @@ class FakeSlot:
                 "siege": scenario_siegerun.fake(self.play, self.stage_at, t)[0] if self.kind == "siege" and self.stage_at else None,
                 "dangers_told": scenario_dangers.fake(self.name, self.play, self.stage_at, t) if scenario_dangers.grouped(self.name) else
                 scenario_dangers.fake({"thief_night": "thief", "wounded_out": "patient"}.get(self.name, ""), self.play, self.stage_at, t),
-                "scene": next(m for m in (scenario_hatch, scenario_thrower, scenario_archers, scenario_archers, scenario_waited, scenario_brook, scenario_scenes) if m.grouped(self.name) or m is scenario_scenes).fake(self.name, self.play, self.stage_at, t),
+                "scene": next(m for m in (scenario_hatch, scenario_thrower, scenario_archers, scenario_archers, scenario_waited, scenario_brook, scenario_fetch, scenario_scenes) if m.grouped(self.name) or m is scenario_scenes).fake(self.name, self.play, self.stage_at, t),
                 "works_told": scenario_works.fake(self.name, self.play, self.stage_at, t) if scenario_works.grouped(self.name) else None,
                 **({k: {"state": "ready" if self.s.get("room") is not None and self.past_start(self.s["room"]) else "building"}
                     for k in ("refuge", "line", "reserve") if self.name.startswith(k) or k == "line" and self.name == "siege_way"}),

@@ -26,6 +26,7 @@ import scenario_defence as SDE   # (0.111) the refuge and the second line: up, d
 import scenario_brook as SBR    # (0.118) a cistern fed by a brook one tile wide
 import scenario_caverns as SCV  # (0.110) the cavern way finished and shut in time; the Drop
 import scenario_hatch as SHA     # (0.113) a locked hatch, a beast below it
+import scenario_fetch as SFE    # (0.118y) one lost in the caverns fetched through the lock
 import scenario_firsts as SF     # (0.109) built features never seen working in a game
 import scenario_orders as SO    # (0.109.1) what DF does with orders and do-now; birds, the leash
 import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rules and what they follow
@@ -118,6 +119,7 @@ SCENARIOS: dict[str, dict] = {
     **STH.SCENARIOS,
     **SAR.SCENARIOS,
     **SBR.SCENARIOS,
+    **SFE.SCENARIOS,
     **SWO.SCENARIOS,
 }
 
@@ -607,7 +609,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **STH.KINDS, **SAR.KINDS, **SBR.KINDS, **SWO.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **STH.KINDS, **SAR.KINDS, **SBR.KINDS, **SFE.KINDS, **SWO.KINDS}
 
 
 def missing_evidence(tr: Track, evidence: dict) -> list[str]:

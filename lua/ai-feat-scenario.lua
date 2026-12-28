@@ -914,7 +914,7 @@ STAGE.hatch = function(a, dry) return reqscript('ai-scenario-hatch').stage(a, dr
 for _, op in ipairs({'tree_up', 'seal_door', 'lost_below'}) do      -- (0.118) switches that waited for luck
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-waited').stage(op, a, dry, TOOLS) end
 end
-for op, m in pairs({thrower = 'ai-scenario-thrower', archers = 'ai-archers', brook = 'ai-scenario-brook', works = 'ai-scenario-works'}) do
+for op, m in pairs({thrower = 'ai-scenario-thrower', archers = 'ai-archers', brook = 'ai-scenario-brook', works = 'ai-scenario-works', fetch = 'ai-scenario-fetch'}) do
     STAGE[op] = function(a, dry) return reqscript(m).stage(a, dry, TOOLS) end
 end
 STAGE.siege_resume = function(a)
