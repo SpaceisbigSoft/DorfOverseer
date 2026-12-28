@@ -91,6 +91,9 @@ def note_near(got: dict, tr, facts: dict) -> None:
                 tr.note("the beast has the prey in its sight", tiles=r.get("p"))
             k = "seen" if r["sees"] else "unseen"
             n[k] = n.get(k, 0) + 1
+        if r.get("saw") is True and not n.get("saw"):       # (0.119) at the tick the Drop was armed: between two looks here
+            n["saw"] = True
+            tr.note("the beast had the prey in its sight as the trap was armed", tiles=r.get("p"))
         if r.get("way") in (True, False):
             n["open" if r["way"] else "shut"] += 1
 
@@ -104,11 +107,11 @@ def never_in(got: dict, said: str):
     if looks and not n["open"]:
         return "void", [f"the trap was never open to the beast, in {looks} looks: not tested ({n['d']} tile(s) from it at the nearest)"]
     sight = n.get("seen", 0) + n.get("unseen", 0)
-    if sight and not n.get("seen"):
+    if sight and not n.get("seen") and not n.get("saw"):
         return "void", [f"the beast never had the prey in its sight, in {sight} looks: not tested ({n['d']} tile(s) from the trap at the nearest)"]
     return "fail", [f"{said}: {n['d']} tile(s) from it at the nearest look"
                     + (f", its way in open at {n['open']} of {looks} looks" if looks else "")
-                    + (f", the prey in its sight at {n['seen']} of {sight}" if sight else "")]
+                    + (f", the prey in its sight at {n.get('seen', 0)} of {sight}" if sight else "")]
 
 
 def note(tr, f: dict, t: int) -> None:

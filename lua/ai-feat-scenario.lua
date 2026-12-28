@@ -650,8 +650,8 @@ local function beast_cavern(a, dry)
         if a.race == nil and (a.flier == nil or a.flier == r.flier) and (not a.quiet or reqscript('ai-scenario-hurry').quiet(r)) and (not a.deadly or deadly(r)) or a.race == r.id then race = r break end
     end
     if not race then return reject('no such FORGOTTEN_BEAST in this world\'s raws') end
-    local pos, why
-    if a.inside then pos, why = inside_spot() else pos, why = BI.spot(reqscript('ai-spawn').standable, a.far and FAR_MIN or nil, a.far and FAR_MAX or nil, a.near) end
+    local pos, why, _, sees
+    if a.inside then pos, why = inside_spot() else pos, why, _, sees = BI.spot(reqscript('ai-spawn').standable, a.far and FAR_MIN or nil, a.far and FAR_MAX or nil, a.near) end
     if not pos then return reject(why) end
     if not a.inside and not (ig and ig > 0) then return reject('the fort\'s own walk area could not be read: whether the beast can get in would never be known') end
     local names = {}
@@ -661,7 +661,9 @@ local function beast_cavern(a, dry)
     end
     names = #names > 0 and names or nil
     if dry then return {ok = true, dry_run = true, race = race.id, spot = pos, flier = race.flier, beside = names} end
-    return put_beast(race.id, pos, {flier = race.flier, beside = names})
+    local r = put_beast(race.id, pos, {flier = race.flier, beside = names, sees = sees})
+    if r.ok and a.near == 'drop' then pcall(function() reqscript('ai-scenario-prey').wait_armed(r.units[1], pos) end) end      -- (0.119)
+    return r
 end
 
 -- open ground under the sky, far from the depot and from the map's edge, with a way to it

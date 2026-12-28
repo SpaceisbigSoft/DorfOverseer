@@ -257,6 +257,20 @@ function GAME.unit(id)
                 great = dfhack.units.isGreatDanger(u) or dfhack.units.isSemiMegabeast(u)}
     end)
 end
+-- (0.119) who sits in a cage, and where: {{id, x, y, z}}. 28 Dec: a Cyclops was caged on the room's own ground; at the next look
+-- 2 of its 3 traps were loaded and none full: the full cage is no longer among the trap's own items, and the catch was told as one elsewhere. ids: the bench's own, by the tile they stood on too
+function GAME.caged(ids)
+    local mine, out = {}, {}
+    for _, id in ipairs(ids or {}) do mine[id] = true end
+    for _, u in ipairs(df.global.world.units.active) do
+        if u.flags1.caged and not dfhack.units.isDead(u) then
+            local x, y, z = dfhack.units.getPosition(u)           -- (a caged one's: its cage's)
+            if x then table.insert(out, {id = u.id, x = x, y = y, z = z}) end
+            if mine[u.id] then table.insert(out, {id = u.id, x = u.pos.x, y = u.pos.y, z = u.pos.z}) end
+        end
+    end
+    return out
+end
 function GAME.build(text, p, dry)
     return (B().qf_try('build', {{x = 0, y = 0, text = text}}, p.z, p.x, p.y, dry, 1, false))
 end
@@ -413,7 +427,7 @@ local function coming(p)
     return rows
 end
 
-function report()
+function report(ids)
     local d = GAME.load()
     local out = {state = 'none'}
     if type(d.site) ~= 'table' then
@@ -437,20 +451,22 @@ function report()
     out.missing = job.stage == 'traps' and job.cells and #job.cells or nil
     -- (the report is where a catch is written down: DF takes the full cage off the trap later)
     local kept, new = type(d.caught) == 'table' and d.caught or {}, false
+    local function caught(id)
+        for _, k in ipairs(kept) do if k.id == id then return end end
+        local u = GAME.unit(id) or {}
+        table.insert(kept, {id = id, name = u.name, great = u.great or nil, tick = GAME.tick()})
+        while #kept > CATCHES_KEPT do table.remove(kept, 1) end
+        new = true
+    end
+    local caged = try(GAME.caged, ids) or {}
     for _, c in ipairs(p.traps) do
+        for _, r in ipairs(caged) do if r.x == c.x and r.y == c.y and r.z == c.z then caught(r.id) end end
         local t = GAME.look('trap', c)
         if t and t.built then out.traps.built = out.traps.built + 1 end
         if t and t.loaded then out.traps.loaded = out.traps.loaded + 1 end
         if t and t.caught then
             out.traps.full = out.traps.full + 1
-            local known = false
-            for _, k in ipairs(kept) do if k.id == t.caught then known = true end end
-            if not known then
-                local u = GAME.unit(t.caught) or {}
-                table.insert(kept, {id = t.caught, name = u.name, great = u.great or nil, tick = GAME.tick()})
-                while #kept > CATCHES_KEPT do table.remove(kept, 1) end
-                new = true
-            end
+            caught(t.caught)
         end
     end
     if new then d.caught = kept; GAME.save(d) end
@@ -469,7 +485,7 @@ function follow_catch(id)
         if FOLLOW ~= token then return end
         local u = df.unit.find(id)
         if not u or dfhack.units.isDead(u) then return end
-        if u.flags1.caged then pcall(report) return end
+        if u.flags1.caged then pcall(report, {id}) return end
         dfhack.timeout(1, 'ticks', look)
     end
     look()
@@ -477,7 +493,7 @@ end
 
 -- the bench's facts: the report's, and which of these units stand in the room now
 function bench(units)
-    local r = report()
+    local r = report(units)
     local d = GAME.load()
     r.inside = {}
     if type(d.site) ~= 'table' then return r end

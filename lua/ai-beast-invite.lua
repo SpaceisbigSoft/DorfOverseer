@@ -69,7 +69,8 @@ end
 
 -- where it goes: 8-20 tiles from the way's far end, on its walk area, a tile
 -- the spawner can stand a unit on; the nearest such ring first. (0.118g) lo, hi: other tiles than 8-20
--- near (0.118, the bench): 'drop', one with the Drop's bait in its sight before any other
+-- near (0.118, the bench): 'drop', one with the Drop's bait in its sight before any other; (0.119) none 8-20 off: the farthest nearer
+-- one that has it (28 Dec: a beast 8 tiles beside a one-wide tunnel's line saw nothing). The fourth answer: does it see it
 function spot(standable, lo, hi, near)
     lo, hi = lo or NEAR_MIN, hi or NEAR_MAX
     local want = near and try(function() return reqscript('ai-scenario-prey').in_sight(near) end)
@@ -89,13 +90,22 @@ function spot(standable, lo, hi, near)
                     local x, y = p[1], p[2]
                     if standable(x, y, out.z, false) and group(x, y, out.z) == g then
                         local at = {x = x, y = y, z = out.z}
-                        if not want or want(at) then return at, nil, out end
+                        if not want or want(at) then return at, nil, out, want and true or nil end
                         first = first or at
                     end
                 end
             end
         end
     end
+    for r = want and lo - 1 or 0, 1, -1 do
+        for dx = -r, r do
+            for dy = -r, r, math.abs(dx) == r and 1 or 2 * r do
+                local at = {x = out.x + dx, y = out.y + dy, z = out.z}
+                if standable(at.x, at.y, at.z, false) and group(at.x, at.y, at.z) == g and want(at) then return at, nil, out, true end
+            end
+        end
+    end
+    if first and want then return first, nil, out, false end
     if first then return first, nil, out end
     return nil, ('no standable cavern tile %d-%d tiles from the way\'s far end (x%d y%d z%d)'):format(
         lo, hi, out.x, out.y, out.z)

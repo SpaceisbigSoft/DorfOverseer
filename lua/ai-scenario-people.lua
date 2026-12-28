@@ -318,16 +318,35 @@ function hold_result(op)
     HOLD = nil
     if h.q.op == op and ticks() >= h.done_at and ticks() - h.done_at <= HOLD_ASK then return h.done end
 end
+-- (0.119) A way in that the AI opens, its bridge still up and still (somebody stands under it, or no dwarf comes to the lever), is shut as
+-- it is. 28 Dec: gate 3 stood so for ten days, and beast_bait was void after six of them. Its opening is called off, as the watcher
+-- does when a danger comes. `taken`: these are given back with the rest
+local function take(G, e, taken)
+    local was, t = G.GATES.pull_now, G.GATES.reopen_timer
+    if t then pcall(dfhack.timeout_active, t, nil); G.GATES.reopen_timer = nil end      -- (it opens every gate booked shut, each 100 ticks)
+    G.GATES.pull_now = true
+    pcall(G.set_entrance, e, true, true)
+    G.GATES.pull_now = was
+    table.insert(taken, e)
+end
 -- act(): puts them out and answers; run in the tick every one of these stands shut. -> its answer, or nil and why not yet
-function hold_shut(G, list, act)
+-- calls_off: (0.119) for a scene that judges no gate (`alone`): one being opened, but not coming down, is taken. Not for `strand`
+function hold_shut(G, list, act, calls_off)
     local t = ticks()
     if resting(t) then return nil, REST.why end
     if not holding() and giving_back(t) then return nil, 'the gates of the last try are still being opened again' end
     if not holding() then
         local was = {}
         for _, r in ipairs(entrances() or {}) do was[r.id] = r.shut end
-        for _, e in ipairs(list) do if opening(G, e, was[e.id]) then return nil, ('entrance %s is being opened by the fort'):format(tostring(e.id)) end end
-        local h = {q = ASKED or {}, list = list, act = act, began = t, asked = t, beat = t, seen = {}, opened = {}}
+        local taken, held = {}, {}
+        for _, e in ipairs(list) do
+            if opening(G, e, was[e.id]) then
+                if not calls_off or was[e.id] ~= true or moves(e, 'lowering') then return nil, ('entrance %s is being opened by the fort'):format(tostring(e.id)) end
+                table.insert(held, e)
+            end
+        end
+        for _, e in ipairs(held) do take(G, e, taken) end
+        local h = {q = ASKED or {}, list = list, act = act, began = t, asked = t, beat = t, seen = {}, opened = taken}
         for _, r in ipairs(entrances() or {}) do
             for _, e in ipairs(list) do if e.id == r.id and r.shut == false then table.insert(h.opened, e) end end
         end
