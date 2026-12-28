@@ -122,6 +122,7 @@ HISTORY = 20
 DEFAULT_HOURS = 24
 STALE_YEARS = 3           # fort-years on newer versions, in the entry's own forts, without the pattern: stale
 STALE_YEARS_ANY = 10      # ... in all the forts together, for an entry whose own forts no longer run
+RETIRED_DAYS = 7          # (0.118v) ... not watched for so many days while another fort was: it no longer runs
 STALE_DEATHS = 2          # ... times this for a pattern of deaths (rarer)
 YEAR_TICKS = 403200
 WATCH_GAP_TICKS = 100800  # a jump past a season between two rows: another save, not time watched
@@ -422,6 +423,8 @@ def _result_stages(r) -> list:
         for it in v:
             if isinstance(it, dict) and isinstance(it.get("stage") or it.get("state"), str):
                 sub = {x: y for x, y in it.items() if (x == "id" or x.endswith("_id")) and not isinstance(y, (list, dict))}
+                if not sub:               # (0.118v) known by its place: two doors of one answer read as one going to and fro (seal_keep)
+                    sub = {x: it[x] for x in ("door", "x", "y", "z") if isinstance(it.get(x), int)}
                 st = it.get("stage") or it.get("state")
                 was = it.get("was")
                 out.append(({"list": k, **sub}, STAGE_SAME.get(st, st),
@@ -629,13 +632,18 @@ def detect_deaths(cur: dict, prev: dict, covered: dict | None = None) -> list:
 # --------------------------------------------------------------------------- the store
 
 def load(inbox) -> dict:
+    """The store; a new one only where there is none. (0.118v) One that can't be read just now (held by another
+    program) is left alone: read as empty it was written over, every mark and count gone. A broken one is set aside."""
     p = Path(inbox) / "suggestions.json"
     try:
         s = json.loads(p.read_text(encoding="utf-8"))
         if isinstance(s, dict) and isinstance(s.get("entries"), dict):
             return s
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        return {"version": 1, "entries": {}}
+    except ValueError:
         pass
+    os.replace(p, p.with_name(f"suggestions.broken-{datetime.now():%Y%m%d-%H%M%S}.json"))
     return {"version": 1, "entries": {}}
 
 
@@ -771,6 +779,14 @@ def _years_after(store: dict, version: str, forts=None) -> float:
                for v, n in (w.get("years") or {}).items() if v != "?" and _vkey(v) > _vkey(version))
 
 
+def _retired(store: dict, forts) -> bool:
+    """(0.118v) None of these forts was watched in the last RETIRED_DAYS before the newest look at any fort. (One year
+    played on a newer version and then no more kept an entry open for ever: too few of its own, and not none.)"""
+    seen = {f: t for f, w in (store.get("watched") or {}).items() if (t := X._time(w.get("upto")))}
+    own = [seen[f] for f in forts if f in seen]
+    return bool(own) and max(own) < max(seen.values()) - timedelta(days=RETIRED_DAYS)
+
+
 def close_stale(store: dict, now: datetime) -> int:
     """The open entries nobody has seen on newer versions for long enough: "stale" (never deleted)."""
     n = 0
@@ -780,8 +796,9 @@ def close_stale(store: dict, now: datetime) -> int:
             continue
         k = STALE_DEATHS if e.get("detector") == "deaths" else 1
         own, every = _years_after(store, last, e.get("forts") or []), _years_after(store, last)
-        if own >= STALE_YEARS * k or (own == 0 and every >= STALE_YEARS_ANY * k):
-            years, whose = (own, "its forts") if own else (every, "all forts (its own no longer run)")
+        gone = own < STALE_YEARS * k and (own == 0 or _retired(store, e.get("forts") or []))
+        if own >= STALE_YEARS * k or (gone and every >= STALE_YEARS_ANY * k):
+            years, whose = (every, "all forts (its own no longer run)") if gone else (own, "its forts")
             why = f"last seen on {last}; not in {years:.1f} fort-years on newer versions in {whose}"
             e["state"], e["state_time"], e["since_state"], e["why"] = "stale", _iso(now), 0, why
             _note(e, now, "stale: " + why)
@@ -1006,6 +1023,10 @@ def main(argv=None) -> int:
             until = since + timedelta(hours=a.hours) if a.hours is not None else now
         else:
             since, until = now - timedelta(hours=hours), now
+        if store.get("scanned") and forts and not any(f is not None and f.is_dir() for f in forts.values()):
+            # (0.118v) nothing was read: told as a failure, and the inbox keeps the time of its last true look
+            print("suggest_inbox: no fort could be read: the inbox is left as it was", file=sys.stderr)
+            return 1
         hits = scan(forts, keeper, since, until, store)
         st = merge(store, hits, now)
         gone = close_stale(store, now)

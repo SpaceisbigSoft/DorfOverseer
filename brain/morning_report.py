@@ -313,7 +313,7 @@ def packages(forts: list[dict], regs: list[dict]) -> list[dict]:
         asked = sum(sum(r["types"].get(e["action"], 0) for r in f["rules"].values()) for f in on for e in q["effects"])
         if not on:
             verdict = "off everywhere"
-        elif bad or (wrong >= 2 and wrong > 0.2 * judged):
+        elif bad or (wrong >= 2 and wrong > 0.2 * judged) or (wrong and wrong == judged and not good):      # (0.118v: its one deed failed: "met")
             verdict = "not met"
         elif good or judged:
             verdict = "met"
