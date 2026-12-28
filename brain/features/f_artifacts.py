@@ -26,6 +26,8 @@ The camera (lua/ai-camera.lua): each shot it logged goes to the journal (kind
 
 from __future__ import annotations
 
+import re
+
 import planner_artifacts as PA
 from digest import _d, _l, game_text
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, queued, stone_short
@@ -216,9 +218,21 @@ def rest(memory, s, cfg) -> None:
                                    "why": "none ever shown", "at": abs_tick(s)}}
 
 
+def _keep_no(st, item, building, now) -> None:
+    book = st.setdefault("no", {})
+    book[_pair(item, building)] = {"at": now, "wu": None}
+    while len(book) > NO_KEEP:
+        del book[min(book, key=lambda k: book[k]["at"])]
+
+
 def record(action, reply, memory, now) -> None:
     a, r, st = _d(action), _d(reply), ext(memory)
     kind = a.get("type")
+    if kind == "place_display" and not a.get("dry_run") and r.get("ok") is False:
+        # (0.118v) the room is full: it waits and the next one is tried (28 of 30 refusals were one room asked for again)
+        if re.search(r"no free floor|at none of the spots|^no zone|is no location or hall", str(r.get("error") or "")):
+            _keep_no(st, "room", a.get("zone_id"), now)
+        return
     if a.get("dry_run") or kind not in ("show_artifact", "takeout_artifact", "unshow_artifact"):
         return
     ok = r.get("ok") is True
@@ -227,10 +241,7 @@ def record(action, reply, memory, now) -> None:
             st["job"] = {"item": a.get("item_id"), "b": a.get("building_id"), "at": now, "wu": None,
                          "name": game_text(r.get("name") or "an artifact", 40), "bin": r.get("in_container")}
         else:                                           # refused: this pair waits, another display or artifact first
-            book = st.setdefault("no", {})
-            book[_pair(a.get("item_id"), a.get("building_id"))] = {"at": now, "wu": None}
-            while len(book) > NO_KEEP:
-                del book[min(book, key=lambda k: book[k]["at"])]
+            _keep_no(st, a.get("item_id"), a.get("building_id"), now)
         return
     job = st.get("job")
     if not isinstance(job, dict) or job.get("item") != a.get("item_id"):
@@ -311,7 +322,9 @@ def show_rule(s, ctx, proposals, notes) -> None:
         return                                          # one is being built
     if mine and not proved:
         return                                          # one full display and none ever shown: no second one yet
-    room, free = rooms[0], _d(a.get("free"))
+    room, free = next((r for r in rooms if not _refused(st, s, "room", r["zone_id"])), None), _d(a.get("free"))
+    if room is None:
+        return                                          # every room is full: asked again in a week
     proud = _num(_d(traits).get("grandeur")) > 0 or _num(_d(traits).get("caution")) >= 50
     kind = next((k for k in (("case", "pedestal") if proud else ("pedestal", "case")) if int(free.get(k) or 0) > 0), None)
     if kind:

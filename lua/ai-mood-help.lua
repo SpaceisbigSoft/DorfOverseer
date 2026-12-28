@@ -474,6 +474,7 @@ function outside_tile(x, y, z, ids)
     return nil
 end
 
+RELEASE_LOOK = 20              -- items looked at past those wanted, when some can't be set out
 local UNFREE_OK = {forbid = true, dump = true}
 
 -- the hospital's items of a kind (THREAD or CLOTH) and fibre, whole, that no
@@ -504,9 +505,11 @@ end
 local function release(M, tname, n, fibre, whole, dry_run, txt)
     local moved, names, kinds, stuck = 0, {}, {}, 0
     if n <= 0 then return moved, names, kinds, stuck end
-    local items, ids = hospital_items(M, tname, fibre, whole, n)
+    -- (0.118v) more looked at than wanted: the first cloth with no tile beside it hid the next one for the whole mood
+    local items, ids = hospital_items(M, tname, fibre, whole, n + RELEASE_LOOK)
     local spots = {}
     for _, it in ipairs(items) do
+        if moved >= n then break end
         local ok, done = pcall(function()
             local x, y, z = dfhack.items.getPosition(it)
             if not x then return false end
@@ -578,7 +581,8 @@ function act_hospital_release(a, txt)
     local d = hold_get()
     local lowered = 0
     for _, loc in ipairs(locs) do
-        local ok, n = pcall(lower, loc, d, {thread = true, cloth = cloth > 0}, dry)
+        -- (0.118v) thread for the loom (a.weave: the mood wants cloth): what is woven of it goes to him, not into the chests
+        local ok, n = pcall(lower, loc, d, {thread = true, cloth = cloth > 0 or a.weave == true}, dry)
         if ok then lowered = lowered + n end
     end
     local mc, nc, kc, sc = release(M, 'CLOTH', cloth, fibre, CLOTH_WHOLE, dry, txt)

@@ -60,6 +60,7 @@ LANDMARK_MIN_CITIZENS = 20
 LANDMARK_LIST_MAX = 12
 REASONS_MAX = 8
 SITES_KEEP_TICKS = 7 * TICKS_PER_DAY        # the bridge keeps its sites this long
+NOT_NOW_TICKS = TICKS_PER_DAY         # (0.118v) a start the bridge put off is asked again after this
 SITES_N = 4
 PACE_TICKS = {"season": TICKS_PER_YEAR // 4, "year": TICKS_PER_YEAR, "never": None}
 ACTIVE = ("due", "sites", "drawing", "fallback", "building")
@@ -809,6 +810,8 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         return
     if _landmark_waits(s, memory, traits, cfg, e):
         return                        # waits (holds nothing else)
+    if isinstance(e.get("not_now"), int) and 0 <= now - e["not_now"] < NOT_NOW_TICKS:
+        return                        # (0.118v) the bridge said "not now" within the day
     if e.get("by") == "ai":
         if not ai_draws(mode):        # (0.105.47) at Guided the AI's drawing goes one step down
             _fallback(s, e, memory, traits, now, proposals, notes)
@@ -824,6 +827,9 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
                                           f"design: start the landmark {game_text(name, 40)} "
                                           f"(the AI's drawing, site {game_text(site, 4)})", 6))
                 return
+        if drawn:                     # (0.118v) of another landmark, or for a site no longer offered: never built, and no new one asked for
+            lm["drawn"], drawn = None, {}
+            e["asked_at"] = now
         e["status"] = "drawing"
         if not drawn and now - int(e.get("asked_at") or now) >= DESIGN_GRACE_TICKS:
             # no drawing within the grace (no budget, a failed backend): one step down
@@ -1005,16 +1011,20 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
             return out              # unknown: the next report shows it
         e["reasons"] = _reasons(r)
         codes = {x.get("code") for x in e["reasons"]}
+        # (0.109.4) not now (its place taken, a danger): nothing is wrong with the site. (0.118v) Not the ruler's alone: "not now:
+        # 3 invader(s) on the map" used up every site of three halls in two forts (26 and 27 Dec), and a hall with none left is dropped
+        if codes and codes <= {"SLOTS", "TIMES"}:
+            if a.get("ruler") is not True:         # (his is asked for at his own pace, as before)
+                e["not_now"] = now
+            out.append(f"design: {e.get('name')} waits: {reason_text(e['reasons'][0])}")
+            return out
         if a.get("by") == "library":
-            # (0.109.4) the ruler's, not now (his place taken, a danger): nothing is wrong with the site
-            if a.get("ruler") is True and codes and codes <= {"SLOTS", "TIMES"}:
-                out.append(f"design: {e.get('name')} waits: {reason_text(e['reasons'][0])}")
-                return out
             e.setdefault("tried", [])
             if a.get("site") not in e["tried"]:
                 e["tried"].append(a.get("site"))
             if "SITE_GONE" in codes:
-                e["status"] = "due"         # the sites are asked for again
+                # the sites are asked for again (0.118v: the list goes too, else its next one, as old, was tried instead)
+                e["status"], e["tried"], lm["sites"] = "due", [], None
             out.append(f"design: {e.get('name')} refused on site {a.get('site')}: "
                        + "; ".join(reason_text(x) for x in e["reasons"][:3]))
             return out

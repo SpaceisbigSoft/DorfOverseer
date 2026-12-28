@@ -270,7 +270,7 @@ end
 -- The fort's locations and halls whose zone could hold a display:
 -- {{zone_id, location_id, type, visitors, x1, y1, x2, y2, z}}.
 function room_candidates()
-    local out = {}
+    local out, shut = {}, {}
     pcall(function()
         local site = dfhack.world.getCurrentSite()
         for _, loc in ipairs(site and site.buildings or {}) do
@@ -280,7 +280,11 @@ function room_candidates()
                 if not ROOM_TYPES[t] then return end
                 -- (0.110) a tavern dug for visitors, and what an open fort lets them into (ai-feat-taverns)
                 local okn, never = pcall(function() return reqscript('ai-feat-taverns').no_artifacts(loc.id, t) end)
-                if okn and never == true then return end
+                if okn and never == true then
+                    -- (0.118v) its zone is a meeting hall too: not taken for a hall closed to visitors below
+                    for _, bid in ipairs(loc:getContents().building_ids) do shut[bid] = true end
+                    return
+                end
                 local visitors = false
                 pcall(function() visitors = loc.flags.VISITORS_ALLOWED == true end)
                 for _, bid in ipairs(loc:getContents().building_ids) do
@@ -298,7 +302,7 @@ function room_candidates()
     for t, list in pairs(HALL_LISTS) do
         pcall(function()
             for _, z in ipairs(df.global.world.buildings.other[list]) do
-                if not seen[z.id] then
+                if not seen[z.id] and not shut[z.id] then
                     seen[z.id] = true
                     table.insert(out, {zone_id = z.id, type = t, visitors = false,
                                        x1 = z.x1, y1 = z.y1, x2 = z.x2, y2 = z.y2, z = z.z})

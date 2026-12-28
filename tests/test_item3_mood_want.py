@@ -101,7 +101,7 @@ def _():
     mem = memory(s)
     props, notes = [], []
     planner_moods.mood_hospital_rule(s, mem, CFG, props, notes)
-    assert [p.action for p in props] == [{"type": "hospital_release", "thread": 1, "kind": "yarn"}], \
+    assert [p.action for p in props] == [{"type": "hospital_release", "thread": 1, "kind": "yarn", "weave": True}], \
         [p.action for p in props]
     r = {"ok": False, "rejected": True, "error": "nothing of that kind in the hospital that can be taken "
                                                  "(whole, in no job, owned by nobody), and its quotas are 0 already"}

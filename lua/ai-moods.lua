@@ -114,12 +114,27 @@ local function fetched(job, reqs)
     return got, dim
 end
 
+-- (0.118v) He is at the work itself ("has begun a mysterious construction"): nothing is fetched any more. DF is content with one
+-- pile of bones or one bar where it asks 2 or 3: that read as "2 bars missing" to the end (4 of 80 moods, 26 and 27 Dec: ore
+-- smelted, an animal marked, a furnace placed, and each told as a mood that failed). DF's own flag, and something in hand for each.
+function begun(job, reqs, got)
+    local ok, yes = pcall(function() return job.flags.working == true end)
+    if not (ok and yes) then return false end
+    local any = false
+    for idx in ipairs(reqs) do
+        if (got[idx] or 0) <= 0 then return false end
+        any = true
+    end
+    return any
+end
+
 -- The requests not yet met: {index, item, material, flags, quantity}, in
 -- the mood's own order (the first is what the dwarf is fetching now).
 function requests_missing(job, txt)
     txt = txt or tostring
     local reqs = job_requests(job)
     local got, dim = fetched(job, reqs)
+    if begun(job, reqs, got) then return {} end
     local out = {}
     for idx, ji in ipairs(reqs) do
         local left = ji.quantity - (got[idx] or 0)
