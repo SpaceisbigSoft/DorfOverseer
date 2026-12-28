@@ -170,13 +170,17 @@ end
 
 RAISE_AGAIN = 300              -- ticks after a pull before the bridge is judged by its flags again
 local function raise_way_bridges(ids, rec, dry_run)
-    local raised, failed = {}, 0
+    local raised, failed, down = {}, 0, {}
     pcall(function()
         local G = reqscript('ai-gates')
         for _, e in ipairs(type(G.GATES) == 'table' and G.GATES.entrances or {}) do
             local ours = false
             for _, g in ipairs(e.kind == 'cavern' and e.equipment or {}) do
                 if ids[g.id] then ours = true end
+            end
+            -- (0.118y) one that would not rise is asked again though the way's door is broken since
+            for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
+                for _, g in ipairs(list) do if type(rec.unraised) == 'table' and rec.unraised[tostring(g.id)] then ours = true end end
             end
             if ours then
                 for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
@@ -192,12 +196,12 @@ local function raise_way_bridges(ids, rec, dry_run)
                             if b and okr and not up then
                                 local okh, held = pcall(G.bridge_hold, b, true)
                                 if not okh or held then
-                                    failed = failed + 1
+                                    failed, down[tostring(g.id)] = failed + 1, true
                                 elseif dry_run then
                                     raised[g.id] = g.lever_id
                                 else
                                     local okp, done = pcall(G.pull_instant, g.lever_id)
-                                    if okp and done then raised[g.id] = g.lever_id else failed = failed + 1 end
+                                    if okp and done then raised[g.id] = g.lever_id else failed, down[tostring(g.id)] = failed + 1, true end
                                 end
                             end
                         end
@@ -206,7 +210,7 @@ local function raise_way_bridges(ids, rec, dry_run)
             end
         end
     end)
-    return raised, failed
+    return raised, failed, down
 end
 
 -- (item12) The recall alone: a great beast below the fort hasn't seen, one
@@ -646,8 +650,9 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
         local ids = {}
         for id in pairs(found) do ids[id] = true end
         for _, id in ipairs(rec.ids) do ids[tonumber(id) or id] = true end
-        local raised, failed = raise_way_bridges(ids, rec, dry_run)
+        local raised, failed, held_down = raise_way_bridges(ids, rec, dry_run)
         raise_failed = failed
+        if not dry_run then rec.unraised = failed > 0 and held_down or nil end
         for bid, lever in pairs(raised) do
             raised_n = raised_n + 1
             if not dry_run then

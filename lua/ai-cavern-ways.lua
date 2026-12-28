@@ -47,8 +47,9 @@ SURVEY = SURVEY or nil    -- {key, pass, done}
 local STAIR = {STAIR_UP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
 local OPEN_DOWN = {EMPTY = true, RAMP_TOP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
 local BREAKABLE = {'DOOR', 'HATCH', 'FLOODGATE', 'GRATE_WALL', 'GRATE_FLOOR', 'BARS_VERTICAL', 'BARS_FLOOR'}
+local BREAKABLE_TOO = {WINDOW_ANY = 'WINDOW', STATUE = 'STATUE'}      -- the game's list, our word
 local BREAKS = {}
-for _, k in ipairs(BREAKABLE) do BREAKS[k:lower()] = true end
+for _, l in ipairs({BREAKABLE, BREAKABLE_TOO}) do for _, k in pairs(l) do BREAKS[k:lower()] = true end end
 
 local function U() return reqscript('ai-util') end
 local function CW() return reqscript('ai-cavern-way') end
@@ -224,6 +225,14 @@ function breakables(z1, z2)
             if b.z >= z1 and b.z <= z2 then out[#out + 1] = {x = b.centerx, y = b.centery, z = b.z, type = k} end
         end
     end
+    -- (0.118y) what else a beast breaks and nobody walks through: beside the cavern it was on no list at all
+    for k, word in pairs(BREAKABLE_TOO) do
+        pcall(function()
+            for _, b in ipairs(df.global.world.buildings.other[k]) do
+                if b.z >= z1 and b.z <= z2 then out[#out + 1] = {x = b.centerx, y = b.centery, z = b.z, type = word} end
+            end
+        end)
+    end
     return out
 end
 
@@ -285,13 +294,19 @@ function touches(read, x, y, z, t, own)
     return air
 end
 
--- a built, raised drawbridge on a lever: the one building nothing gets through
+-- a built, raised drawbridge on a lever: the one building nothing gets through. (0.118y) At the edge it is raised to alone:
+-- the rest of its span stands open then (over a drop a flier goes up through it), and a retracting one shuts nothing.
+function stands_up(b, x, y)
+    local at = ({[0] = {x, b.x1}, {x, b.x2}, {y, b.y1}, {y, b.y2}})[tonumber(b.direction) or -1]      -- left, right, up, down
+    return at ~= nil and at[1] == at[2]
+end
+
 function raised_bridge(x, y, z)
     if RAISED_FN then return RAISED_FN(x, y, z) end
     local ok, yes = pcall(function()
         local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z))
         if not b or b:getType() ~= df.building_type.Bridge or b:getBuildStage() < b:getMaxBuildStage() then return false end
-        return CW().bridge_up(b) and next(reqscript('ai-gates').lever_links()[b.id] or {}) ~= nil
+        return CW().bridge_up(b) and stands_up(b, x, y) and next(reqscript('ai-gates').lever_links()[b.id] or {}) ~= nil
     end)
     return ok and yes == true
 end
@@ -626,10 +641,23 @@ function verdict(d)
     end
     out.tick = S.done.at
     if S.done.cut then out.why = ('more than %d tiles of the fort open onto the cavern'):format(CONTACTS_MAX - 1) end
+    local unread
     local ok, err = pcall(function()
         local shafts = well_shafts()
-        local own, read = own_tiles(d, shafts), make_reader()
+        local own, raw = own_tiles(d, shafts), make_reader()
         local seen, memo, air_memo = {}, {}, {}
+        local xt, yt = map_blocks()
+        xt, yt = xt * 16, yt * 16
+        -- (0.118y) a tile that can't be read is no wall: the answer is not whole then
+        local function read(x, y, z)
+            local t = raw(x, y, z)
+            if not t and x >= 0 and y >= 0 and x < xt and y < yt then unread = okey(x, y, z) end
+            return t
+        end
+        -- (0.118y) the fort's walk of now: DF numbers its walk areas anew at every door, and by the old numbers a door
+        -- open to the fort was "walled off" (asked by the way's watcher between two reports)
+        local g, gn = fort_groups()
+        if gn > 0 then S.done.groups = g end
         for _, c in ipairs(S.done.contacts) do
             local t = read(c.x, c.y, c.z)
             local k = okey(c.x, c.y, c.z)
@@ -671,7 +699,8 @@ function verdict(d)
     end)
     if not ok then out.why = 'the ways could not be looked at again: ' .. tostring(err):sub(1, 100); return out end
     if S.done.unread then out.why = 'a tile of the map could not be read (' .. S.done.unread .. ')' end
-    out.complete = not S.done.cut and not S.done.unread
+    if unread then out.why = 'a tile of the map could not be read (' .. unread .. ')' end
+    out.complete = not S.done.cut and not S.done.unread and not unread
     if S.done.watch and next(S.done.watch.unread) then       -- (r4) a block that changed since, not read whole yet
         out.complete, out.why = false, 'a tile dug since the last survey could not be read'
     elseif S.done.watch and S.done.watch.error then          -- (0.116e) the last look broke off
@@ -763,6 +792,8 @@ function breach_gate(d, st, set_pieces, dry_run)
         d.bridge_rose = st.bridge.id
         U().site_put(CW().SITE_KEY, d)
     end
+    -- (0.118y) on its way up yet (100 ticks): not seen raised, and nothing opens
+    if st.bridge_up and st.bridge_risen == false then return wait('its drawbridge is still rising') end
     if not st.bridge_up and not (once and d.bridge_rose == st.bridge.id) then
         -- seen raised once before anything opens (a bridge that won't rise is no barrier)
         local okb, by = pcall(function() return CW().beyond(d, false) end)
