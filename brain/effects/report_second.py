@@ -85,6 +85,9 @@ def _furnished(before, now, a, r):
         return None
     if not n or n.get("phase") not in ("furnish", "dig", (b or {}).get("phase")):
         return True
+    if a.get("early") and n.get("phase") == "dig":       # (0.118) a shop of a level still being dug
+        old, new = num(b, "early.done") or 0, num(n, "early.done")
+        return None if new is None else new > old
     old, new = num(b or {}, "furnish.done") or 0, num(n, "furnish.done")
     return None if new is None else new > old or 0 < (num(n, "furnish.placed") or 0) <= new
 

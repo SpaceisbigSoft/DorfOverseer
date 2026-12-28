@@ -687,6 +687,9 @@ end
 function act_furnish_project(a)
     local id = project_id(a)
     if not id then return reject('project_id must be a whole number') end
+    if a.early == true then      -- (0.118) the shops whose rooms are dug, the level still in 'dig'
+        return reqscript('ai-builder').furnish_early(id, plugin_enabled('buildingplan') == true, a.dry_run == true)
+    end
     return reqscript('ai-builder').furnish_project(id, plugin_enabled('buildingplan') == true, a.stalled == true,
                                                     a.now == true)   -- (0.107.2 y2) a filling cistern's well at 3/7
 end

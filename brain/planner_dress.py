@@ -11,6 +11,10 @@ were places nothing was on order for; handed out and not worn, or lying free, we
           bars the bare places need. Pig iron already made still becomes steel: that gives a bar more.
   batch   orders for limbs waited for three pieces' bars: one piece will do while none of its kind is on order.
   copper  limbs in copper waited for every shirt and helm to be there: not when no iron is left at all.
+  uniform (0.118) a squad in leather goes over to metal once shirts and helms are there for all of it, and the pieces its men had
+          been given counted for nothing. DF hands iron mail to a leather place: War-hold's seven (night of 26 Dec) had 16 shirts
+          and 15 helms forged for them, days 171 to 298, before the first shield; the next one's eight stood so at the game's end.
+          `core_metal`: the metal ones on their places, from the bridge.
 `gear_metal_on` False: none of it.
 """
 
@@ -42,6 +46,12 @@ def bare(s: dict) -> dict:
     from planner_armoury import _bare, _gear
     g = _gear(s)
     return {k: max(0, n - free) for k, (n, free) in _bare(g).items() if k in KINDS or k == "weapons"} if g else {}
+
+
+def core_metal(gear: dict, squad: dict, cfg) -> dict:
+    """{"body": n, "helms": n}: the metal shirts and helms given to a squad's men; 0 when not read (an older bridge)."""
+    row = _d(_d(gear.get("core_metal")).get(str(squad.get("id")))) if on(cfg) else {}
+    return {k: max(0, _int(row.get(k)) or 0) for k in ("body", "helms")}
 
 
 def bars_due(s: dict, cfg: dict) -> int:

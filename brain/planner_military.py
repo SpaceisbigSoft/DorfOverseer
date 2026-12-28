@@ -550,6 +550,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         spare = _d(g.get("spare"))
         bars_total = sum(v for v in _d(g.get("bars")).values() if isinstance(v, (int, float)))
         from planner_draft_guard import held_danger
+        from planner_dress import core_metal
         from planner_gear_state import on as gear_switch
         hurry = gear_switch(cfg, "gear_fast_on") and (any_reach or bool(held_danger(s, memory, cfg, 7)))
         # (0.107 x3) metal from the shirts and helms on (3 bars a soldier, the squad as it will be), not only once
@@ -560,10 +561,15 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
             # metal once the armour is there, or once there are bars enough to
             # make it: a leather uniform takes only leather helms and armour, so
             # iron helms made for it lay unused (region2, y52)
-            metal = n > 0 and (((spare.get("body") or 0) >= n and (spare.get("helms") or 0) >= n)
+            goal = max(n, min(want, 10 if len(squads) < 2 else n))
+            # (0.118 q-ore) the mail and helms its men have been given already count (they keep them: keep_given)
+            worn = core_metal(g, q, cfg)
+            have = {k: (spare.get(k) or 0) + worn[k] for k in ("body", "helms")}
+            to_make = (sum(int(cfg["gear_bars"][k]) * max(0, goal - have[k]) for k in have) if any(worn.values())
+                       else core_bars * goal)
+            metal = n > 0 and (all(v >= n for v in have.values())
                                or bars_total >= cfg["metal_kit_bars"] * n
-                               or bool(core_bars and g.get("forges")
-                                       and bars_total >= core_bars * max(n, min(want, 10 if len(squads) < 2 else n))))
+                               or bool(core_bars and g.get("forges") and bars_total >= to_make))
             kind = "metal" if metal else "leather"
             ranged = is_ranged(q)
             if q.get("uniform") is False:

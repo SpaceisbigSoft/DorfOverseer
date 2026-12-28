@@ -710,6 +710,14 @@ function projects_report()
                        ruler = is_ruler(p) or nil,      -- (0.109) built in the ruler's own place
                        dig_done = p.dig_done}
             if p.phase == 'dig' then r.dig = dig_progress(p) end
+            -- (0.118 q-ore) its shops whose own room is dug (furnish_early), and what stands of them
+            if p.phase == 'dig' and p.kind == 'workshops' and r.dig.dug > 0 and r.dig.dug < r.dig.total then
+                pcall(function()
+                    local names, f = {}, type(p.early) == 'table' and furnish_progress(p) or nil
+                    for _, x in ipairs(early_shops(p)) do table.insert(names, x.name) end
+                    r.early = {ready = #names > 0 and names or nil, placed = f and f.placed or 0, done = f and f.done or 0}
+                end)
+            end
             -- (y2 W1) a floor level (layout B): its floor and the new hall tiles it digs first
             -- (its rooms open off them: unreached until they are dug)
             if type(p.floor) == 'table' then
