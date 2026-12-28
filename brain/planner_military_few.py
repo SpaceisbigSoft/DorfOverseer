@@ -36,6 +36,10 @@ CONFIG = {
 }
 
 
+HANDS = "nobody comes near the gate it keeps"      # (0.119) more_hands' words: planner_holdfast's odds don't send them back
+HANDS_CLEAR = 30
+
+
 def breach_odds(cfg: dict, n: int) -> float:
     """(0.118d) The odds wanted against `n` enemies inside the fort (0: one or two of them, the rules as they were)."""
     return float(cfg.get("gear_breach_odds", CONFIG["gear_breach_odds"])) if n > int(cfg.get("lone_intruder_max", 2)) else 0.0
@@ -108,11 +112,43 @@ def guards_in(s: dict, cfg: dict, squads: list, ins: list, threats: dict, recall
         at = matchup(rows, there, inside=True)[0] if there else 0.0
         if at >= max(float(cfg.get("gear_few_odds", 1.0)), many) or (
                 many and there and at >= float(cfg.get("gear_few_odds", 1.0)) and n == len(guards) - 1):
-            return
+            break
         there.append(q)
         proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ins[:50]},
                                   f"{len(ins)} enemies inside the fort ({names}) behind the gate guard: "
                                   f"{q.get('name') or 'the squad'} leaves the gate for them", 0))
+    for q in more_hands(s, cfg, guards, there, rows, threats):
+        proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ins[:50]},
+                                  f"{len(ins)} enemies inside the fort ({names}): {q.get('name') or 'the squad'} goes too, {HANDS}", 0))
+
+
+def more_hands(s: dict, cfg: dict, guards: list, there: list, rows: list, threats: dict) -> list:
+    """(0.119) An army's men are inside and more stand outside: the guards of a gate nobody comes near go as well, whatever
+    the odds of those already sent, one squad stays. One or two inside: the nearest guard, till two squads are on them.
+    28 Dec 16:30, army 4: one squad at 25 to 1 ran after them, three stood 2,100 ticks at another, shut gate; nine civilians
+    died. A squad whose place isn't told, or with an enemy within HANDS_CLEAR tiles, stays."""
+    from planner_army_round import _flat
+    from planner_matchup import _pos
+    ins = {t.get("id") for t in rows}
+    outside = [_pos(t) for i, t in threats.items() if i not in ins and t.get("invader")
+               and not str(t.get("layer") or "").startswith("Cavern")]
+    few = int(cfg.get("lone_intruder_max", 2))
+    if not any(t.get("invader") for t in rows) or len(outside) <= few:
+        return []
+    busy = {q["id"] for q in there}
+    left = [q for q in guards if q["id"] not in busy]
+    where, foes, idle = _d(_d(s.get("muster")).get("where")), [p for p in outside if p], []
+    if len(foes) < len(outside):
+        return []                                 # (somebody unseen may stand at that gate)
+    for q in left:
+        at = _pos({"pos": _d(where.get(str(q["id"])))})
+        if at and all(_flat(at, p) > HANDS_CLEAR for p in foes):
+            near = [_flat(at, _pos(t)) + 3 * abs(at["z"] - _pos(t)["z"]) for t in rows if _pos(t)]
+            idle.append((min(near, default=0), len(idle), q))
+    if len(rows) <= few:
+        n = min(max(0, 2 - len(there)), len(left) - 1)
+        return [q for _d_, _n, q in sorted(idle, key=lambda r: r[:2])[:max(0, n)]]
+    return [q for _d_, _n, q in idle][:max(0, len(left) - 1)]      # (the strongest first: the weakest keeps the gate)
 
 
 def guards_at_beast(cfg: dict, squads: list) -> list:
