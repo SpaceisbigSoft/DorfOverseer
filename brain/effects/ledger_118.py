@@ -169,7 +169,8 @@ def _tended(before, now, a, r):
     w, d = num(now, "wounded.waiting"), [num(x, "wounded.died") or 0 for x in (before, now)]
     if w is None:
         return None
-    if d[1] > d[0]:
+    from effects import health_wounded as EW
+    if d[1] > d[0] and not EW.another_died(before, now, EW._asked(r)):       # (0.118q: another's death says nothing of this order)
         return False
     old, new = ({(q.get("id"), q.get("at")) for q in rows(x, "wounded.waits") or []} for x in (before, now))
     return w == 0 or bool(new - old)
