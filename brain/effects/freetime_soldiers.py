@@ -13,21 +13,22 @@ def _num(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
-def _judged(r):
-    return _num(_d(_d(_d(r).get("freetime")).get("tally")).get("n")) or 0
+def _judged(r, of="tally"):
+    return _num(_d(_d(_d(r).get("freetime")).get(of)).get("n")) or 0
 
 
-def _met(r):
-    return _num(_d(_d(_d(r).get("freetime")).get("tally")).get("met")) or 0
+def _met(r, of="tally"):
+    return _num(_d(_d(_d(r).get("freetime")).get(of)).get("met")) or 0
 
 
 def _need_met(before, now, action, result):
     """One of the leaves judged since met a need (None: called back, nobody taken, or none judged yet)."""
     if action.get("release") or not _d(result).get("added") or not isinstance(_d(now).get("freetime"), dict):
         return None
-    if _judged(now) <= _judged(before):
+    of = "squads" if action.get("squad") is not None else "tally"          # (0.119: a squad's free week is counted by itself)
+    if _judged(now, of) <= _judged(before, of):
         return None
-    return _met(now) > _met(before)
+    return _met(now, of) > _met(before, of)
 
 
 def _share(r):
@@ -58,6 +59,7 @@ EFFECTS = [{"action": "free_days", "what": "a soldier given free days no longer 
 MEASURES = [
     {"name": "free days that met a need, %", "read": _share, "good": ">= 30"},
     {"name": "a soldier on free days: free, praying or in company, %", "read": _idle("leave"), "good": ">= 40"},
+    {"name": "a squad in its free week: free, praying or in company, %", "read": _idle("together"), "good": ">= 50"},
     {"name": "a worker: free, praying or in company, %", "read": _idle("worker"), "good": ">= 10"},
     {"name": "prayers in a week for 100 believers on free days", "read": _prayed("leave"), "good": ">= 50"},
     {"name": "prayers in a week for 100 believers off duty, no free days", "read": _prayed("resting"), "good": ">= 15"},

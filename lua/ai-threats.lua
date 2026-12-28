@@ -459,6 +459,10 @@ local function prisoners_report(txt)
                     if row.outside then out.outside = out.outside + 1 else out.inside = out.inside + 1 end
                 end
             end)
+            pcall(function()            -- (0.119) two goblins' cages lay outside for four seasons beside a cage room, with no haul job: forbidden?
+                local f = dfhack.units.getContainer(u).flags
+                row.forbid, row.in_job = f.forbid or nil, f.in_job or nil
+            end)
             if #out.list < 10 then table.insert(out.list, row) end
         end
     end
