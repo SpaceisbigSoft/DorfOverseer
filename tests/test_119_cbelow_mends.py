@@ -89,6 +89,29 @@ def _():
     assert hatch.locked and not r.unlocked and not r.joined, dict(r)
 
 
+@test("(lua) the upper hatch destroyed, somebody on its step: he is in the lock; the lower hatch stays shut, the door opens for him, a beast near or not")
+def _():
+    for near in (False, True):
+        f, _first, _top = FL.opened()
+        t, foot = f.p.rescue_far.shut_by, f.p.rescue_far.foot
+        f.at(("Fikod", t.x, t.y, t.z), FAR_OFF)
+        if near:
+            FL.danger(f, name="Troll", x=foot.x + 25, y=foot.y, z=137)
+        FL.gone(f, "shut_by")
+        r = f.beat()
+        assert f.low.locked and not f.door.locked and "open for Fikod" in str(r.wait), (near, dict(r))
+
+
+@test("(lua) a stair an older version began, with room for one hatch: given up in peace, no error at every look")
+def _():
+    f = FL.LF.Lock()
+    assert f.start().ok
+    f.dig_new()
+    f.p.rescue_far.blind[2] = None
+    r = f.beat()
+    assert r.stage == "over" and not r.error and not f.door.locked, dict(r)
+
+
 TWO = BT.MAP.replace("if W.second then", "if W.other then wells[#wells + 1] = own2; zones[#zones + 1] = pond2 end\n            if W.gone then table.remove(zones, 1) end\n            if W.second then", 1) \
     .replace("local shore =", """local own2 = well(20, 20, 5)
 W.own2 = own2
@@ -165,6 +188,47 @@ def _():
     g.pick = pick
     r = g.run()
     assert GO.outcomes(r) == {"goblins": "pass", "ambush": "pass"} and s.reloaded == [s.copy], (r["reasons"], GO.outcomes(r), s.reloaded)
+
+
+@test("the lock that loses both hatches is played after all the others, second goes too")
+def _():
+    s = GO.Slot()
+    s.breaks = {"ambush": 1}
+    g = GO.SG.Gauntlet(GO.SB, s, clock=s.clock, sleep=s.sleep, log=lambda *_a: None, names=["cavern_fetch_both", "cavern_fetch_one", "ambush", "goblins"])
+    played, real = [], g.one
+
+    def one(name, *a, **kw):
+        played.append(name)
+        return real(name, *a, **kw)
+    g.one = one
+    g.run()
+    assert played[-1] == "cavern_fetch_both" and played.count("cavern_fetch_both") == 1 and played.count("ambush") == 2, played
+
+
+@test("were_visitor's real time holds the moon more that one bitten may need; no other scene's does")
+def _():
+    for bitten, most in ((True, True), (False, False)):
+        s = GO.SF.LongFake()
+        p = GO.SG.Gauntlet(GO.SB, s, clock=s.clock, sleep=s.sleep, log=lambda *_a: None, names=["goblins"]).Part("goblins")
+        p.sc = {**p.sc, "rule": {**p.sc["rule"], **({"bitten_moon": True} if bitten else {})}}
+        t, began = [0], []
+
+        def clock():
+            return s.clock() + t[0]
+
+        def verdict():
+            if not began:
+                began.append(1)
+                t[0] = 900 + p.days * 90 + 600
+                return None
+            return "pass", ["seen"]
+        p.clock, p.verdict = clock, verdict
+        p.good_at = 1e12
+        try:
+            got = p.watch()[0]
+        except GO.SB.Void as e:
+            got = str(e)
+        assert (got == "pass") is most and (most or "too long" in got), (bitten, got)
 
 
 if __name__ == "__main__":

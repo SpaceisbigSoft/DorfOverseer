@@ -177,6 +177,8 @@ class Gauntlet(SL.Long):
         # (0.118v) while the haulers' refuge still waits for its second go nothing is carried in by hand
         haulers = self.haulers or any(scene(n) == "refuge" for n in own)
         own = [n for n in own if not haulers or scene(n) != "refuge_stocked"] or own
+        # (0.119) the lock that loses both hatches keeps its well's door locked: after all the others
+        own = [n for n in own if scene(n) != "cavern_fetch_both"] or own
         waits = [n for n in own if "ready" in (SCENARIOS.get(scene(n)) or {"when": {}})["when"]]
         if waits:
             if not self.together:
@@ -365,6 +367,7 @@ class Gauntlet(SL.Long):
             second = not todo or todo == ["way_back"] and bool(again)
             # (0.117) the haulers' refuge its second go before the piles are filled by hand: after that it would pass on those
             first = [n for n in again if scene(n) == "refuge"] if all(scene(n) in ("refuge_stocked", "way_back") for n in todo) else []
+            first = first or (again if all(scene(n) in ("cavern_fetch_both", "way_back") for n in todo) else [])
             second = second or bool(first)
             try:
                 self.haulers = any(scene(n) == "refuge" for n in again)

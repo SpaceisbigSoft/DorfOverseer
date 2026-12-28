@@ -104,7 +104,7 @@ import scenario_tail  # noqa: E402
 import scenario_times  # noqa: E402
 from scenario_cli import (BATCH_HELP, CLEAN_HELP, EXIT, Stop, bad_out, parse_args, result_row, say,  # noqa: E402
                           table)
-from scenario_defs import DAY, SCENARIOS, Track, abs_tick, as_list, judge  # noqa: E402
+from scenario_defs import BITTEN_DAYS, DAY, SCENARIOS, Track, abs_tick, as_list, judge  # noqa: E402
 
 POLL_S = 3.0
 UP_S = 300                 # the game at its title screen within this
@@ -940,7 +940,8 @@ class Play:
         staged, f = self.stage(f)
         base_ai["cycles"] = base_ai["cycles"] if self.cycles_then is None else self.cycles_then
         tr = self.track = Track(self.sc, staged, f)
-        wall = self.clock() + 900 + self.days * 90
+        # (0.119) a were's bite may ask for a moon more
+        wall = self.clock() + 900 + (self.days + (BITTEN_DAYS if self.sc["rule"].get("bitten_moon") else 0)) * 90
         self.log(f"Watching for up to {self.days:g} game days")
         said = 0
         while True:
