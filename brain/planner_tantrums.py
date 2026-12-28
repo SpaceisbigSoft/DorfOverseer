@@ -436,6 +436,8 @@ def _craft_wanted(nd: dict) -> bool:
     """(0.118) Is there a Craftsdwarf's workshop the idle may not use yet? (Asked all the same, it was refused each time.)"""
     ic, shops = _d(nd.get("idle_crafting")), nd.get("craft_shops")
     n = ic.get("workshops")
+    if ic.get("held"):                # (0.118y) in a few shops while the goods lie about: planner_idle_brake sees to it
+        return False
     return not n or ic.get("enabled") is False or not isinstance(shops, int) or n < shops
 
 

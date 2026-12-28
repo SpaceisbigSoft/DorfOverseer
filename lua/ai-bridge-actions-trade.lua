@@ -88,7 +88,10 @@ end
 
 -- Recreational crafting turned on at a Craftsdwarf's workshop (lua/ai-society.lua).
 function act_idle_crafting(a)
-    return reqscript('ai-society').idle_crafting(a.dry_run == true)
+    if a.shops ~= nil and (math.type(a.shops) ~= 'integer' or a.shops < 1) then
+        return {ok = false, rejected = true, error = 'shops: a whole number from 1 up'}
+    end
+    return reqscript('ai-society').idle_crafting(a.dry_run == true, a.shops)
 end
 
 -- (0.105.38) the map's width (at least 80): a far source's reach at most

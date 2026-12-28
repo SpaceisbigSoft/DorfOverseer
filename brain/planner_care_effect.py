@@ -37,7 +37,7 @@ ONLY = {"give_trinkets": "needs_trinkets"}
 
 def kind_of(a: dict) -> str | None:
     t = a.get("type")
-    if a.get("release"):
+    if a.get("release") or t == "idle_crafting" and a.get("shops"):      # (0.118y: the brake on it is no care)
         return None
     if t == "work_order":
         return "lavish" if a.get("recipe") == "prepare_lavish_meal" else None

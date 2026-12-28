@@ -620,7 +620,7 @@ def _need_care(s: dict, cfg: dict, x: dict, near: bool, proposals: list, memory=
         elif need == "CraftObject":
             ic = _d(nd.get("idle_crafting"))
             if _has_shop(b, "Craftsdwarfs") and nd.get("idle_crafting") is not None \
-                    and (not ic.get("workshops") or ic.get("enabled") is False) \
+                    and (not ic.get("workshops") or ic.get("enabled") is False) and not ic.get("held") \
                     and "idle_crafting" not in kinds:
                 p = Proposal("stress_care", {"type": "idle_crafting"},
                              f"{who}, missing making something most: let idle dwarves craft at the "
@@ -1087,7 +1087,8 @@ def _needs_rules(s: dict, cfg: dict, proposals: list, rules_: dict | None = None
     ic = _d(nd.get("idle_crafting"))
     craft = unmet(s, "CraftObject")
     shops = nd.get("craft_shops")
-    if (craft >= cfg["needs_note_at"] and _has_shop(b, "Craftsdwarfs") and nd.get("idle_crafting") is not None
+    # (0.118y) held: planner_idle_brake keeps it in a few shops while the goods lie about; it asks for more itself
+    if (craft >= cfg["needs_note_at"] and _has_shop(b, "Craftsdwarfs") and nd.get("idle_crafting") is not None and not ic.get("held")
             and (not ic.get("workshops") or ic.get("enabled") is False or (isinstance(shops, int) and ic.get("workshops", 0) < shops))):
         proposals.append(Proposal("needs_craft", {"type": "idle_crafting"},
                                   f"{craft} dwarves are distracted for want of making something: "
@@ -1103,7 +1104,7 @@ def _needs_rules(s: dict, cfg: dict, proposals: list, rules_: dict | None = None
     # (0.104.141) past the open-level cap while many want to craft or to own
     # (Teacheroar: 11 wanted, 8 stood, never asked: 4 levels open of 2)
     extra_slots = 2 if max(craft, unmet(s, "AcquireObject")) >= 2 * cfg["craft_shops_at"] else 0
-    if (isinstance(shops, int) and craft >= cfg["craft_shops_at"] and shops < want_shops and not young
+    if (isinstance(shops, int) and craft >= cfg["craft_shops_at"] and shops < want_shops and not young and not ic.get("held")
             and len(open_) < (_d(s.get("projects")).get("max_open") or 2) + extra_slots
             and not _workshops_busy(open_)):
         k = want_shops - shops
