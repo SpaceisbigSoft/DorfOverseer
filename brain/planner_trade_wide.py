@@ -141,6 +141,8 @@ def good_terms(s: dict, cfg: dict, memory, traits: dict) -> dict:
     feel = _ext(memory)["feel"] if memory is not None else {}
     ranks = [r for r in (rank(_l(feel.get(c))[0] if _l(feel.get(c)) else None) for c in here(s)) if r is not None]
     share, profit = GOOD_UNKNOWN if not ranks else GOOD_WELL if min(ranks) >= len(GOOD) else GOOD[min(ranks)]
+    from planner_trade_feel import home_profit                 # (0.118) our own people, whom no envoy wins back
+    profit = home_profit(s, cfg, memory, profit)
     # a grasping fort gives less over the price, a generous one more
     f = max(0.3, min(1.15, 1 - (_d(traits).get("greed", 0) or 0) / 200))
     from planner_slider_deeds import goodwill                  # (0.111 7.2) Trade focus +50
