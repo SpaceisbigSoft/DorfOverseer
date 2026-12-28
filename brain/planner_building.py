@@ -156,6 +156,16 @@ def customs_pass(proposals: list, memory, traits: dict, citizens: int) -> None:
             p.action = b
 
 
+def jail_small(s: dict, cfg: dict, citizens: int) -> bool:
+    """(0.118e) A small fort fed and watered may have its jail. The Deep mine of 27 Dec counted as young with 17 dwarves for
+    fifteen months (food 13 to 16 a head, 40 asked), and its sheriff and captain of the guard fretted over the want of
+    chains every week: 19,180 stress on the captain, who ended unhappy. In all three forts of that day it stopped with the
+    jail. Fifteen dwarves whatever Justice says: a harsher fort's sooner jail waits until it is grown, as before."""
+    return (bool(cfg.get("jail_small_on", True)) and citizens >= cfg["min_dwarves_for_jail"]
+            and food_per_dwarf(s) >= cfg.get("jail_small_food", 10)
+            and (_d(s.get("stocks")).get("drink") or 0) >= citizens * cfg.get("jail_small_drink", 10))
+
+
 def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     s.pop("_character_slot", None)          # (0.105.10) this plan's own (normalize may hand back the same dict)
     pr = s["projects"]
@@ -710,7 +720,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     need_action, need_reason = action, reason
     action, reason = None, ""
     if True:
-        if (allow["jail"] and not young and jail_plan(traits, cfg, citizens)
+        if (allow["jail"] and (not young or jail_small(s, cfg, citizens)) and jail_plan(traits, cfg, citizens)
               and citizens >= jail_plan(traits, cfg, citizens)["min_dwarves"] and justice_held(s)
               and zones.get("Dungeon", 0) == 0 and "jail" not in kinds_open):
             cells = jail_plan(traits, cfg, citizens)["cells"]
