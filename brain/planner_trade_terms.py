@@ -38,7 +38,7 @@ DEFAULTS = {
     "trade_margin_cap": 2.0,            # never more than this many times what is bought
     "trade_margin_wins": 3,             # deals in a row closed at the first offer before a civ's margin comes down...
     "trade_margin_down": 0.1,           # ...by this much
-    "trade_food_plenty_per_dwarf": 6,   # (0.119) with this many a dwarf at home no food is bought at all (some nine months' meals)
+    "trade_food_plenty_per_dwarf": 6,   # (0.119) with this many a dwarf at home no food is wanted, one stack at most fills a deal (some nine months' meals)
     "trade_food_short_per_dwarf": 10,   # food is bought only under this many a dwarf (meals and raw food)...
     "trade_drink_short_per_dwarf": 8,   # ...drink under this many
     "trade_sell_meals": True,           # surplus prepared meals are goods to sell
@@ -324,11 +324,11 @@ def food_plenty(s: dict, cfg: dict, memory, citizens: int) -> bool:
 
 def fallback_wants(cfg: dict, wants: list, plenty: bool = False) -> list[dict]:
     """What any fort can use, when nothing it lacks is on sale: food and drink
-    last; no food with plenty at home (0.119)."""
-    have = {w["key"] for w in wants} | ({"FOOD"} if plenty else set())
-    out = [{"key": k, "count": int(n)} for k, n in (_d(cfg.get("h5_trade_fallback_wants"))).items()
-           if int(n) > 0 and k not in have]
-    return sorted(out, key=lambda w: w["key"] in ("FOOD", "DRINK"))
+    last. (0.119) With plenty of food at home one stack of it, the very last: a deal never fails for want of something to buy."""
+    have = {w["key"] for w in wants}
+    out = [{"key": k, "count": min(int(n), 5) if plenty and k == "FOOD" else int(n)}
+           for k, n in (_d(cfg.get("h5_trade_fallback_wants"))).items() if int(n) > 0 and k not in have]
+    return sorted(out, key=lambda w: (w["key"] in ("FOOD", "DRINK"), plenty and w["key"] == "FOOD"))
 
 
 # --- what to sell -----------------------------------------------------------------------------
