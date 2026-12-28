@@ -26,7 +26,7 @@ from util import is_int as _int
 
 __all__ = ["CONFIG", "leave_ids", "keep_off", "keep_off_drop", "gallery_alone"]
 
-CONFIG = {"bait_leave_on": True, "bait_leave_days": 3}      # (nothing to do while bait_on is off)
+CONFIG = {"bait_leave_on": True, "bait_leave_days": 3}      # (nothing to do without a bait room)
 LEAVE_FOLK, FIGHT_FOLK = 20, 14           # tiles from the beast to the nearest of ours it can walk to
 NEAR, GONE = 25, 40                       # tiles from the room's mouth: on its way, no more
 CHOKE_HOLD = TICKS_PER_DAY // 4           # the hatch shuts and opens by itself while the squad changes: no order in that gap

@@ -6,7 +6,9 @@ whole time (seven places on record, z161 to z170, both gates' bridges up; never 
 held-off rule nor the cap could end the alarm, and `unfought` kept it for "inside the fort near the dwarves", which it was not.
 
   walled   it can't walk to anybody, every way in is shut by the AI, and none of them hangs on a door or hatch alone (a raised
-           bridge is the one thing it doesn't break). Not a flier, a fire breather, DF's great dangers, or one hidden
+           bridge is the one thing it doesn't break). Not a flier, a fire breather, or one hidden. One of DF's great dangers only
+           once planner_beast_gate has said that nobody goes out at it (`tag`): a titan too strong kept everybody in the shelter
+           as long as it stood there, and with nobody at a forge or in training the squads it waited for never came
   down     planner_alarm_held.held_over, by its own days (two with everybody in, longer after each time), and with no squad on it
   up       at once when any of that ends: a way opened, a walk to a dwarf, inside; for a new enemy; and before a squad goes out at it
 
@@ -17,7 +19,17 @@ from __future__ import annotations
 from digest import _d, _l
 from util import conf_get as _c, is_int as _int
 
-__all__ = ["walled_ids", "view", "raise_for_squads"]
+__all__ = ["walled_ids", "view", "raise_for_squads", "tag"]
+KEY = "beast_held"
+
+
+def tag(s: dict, memory) -> None:
+    """First of note_cycle's: the great beasts nobody goes out at, by the last cycle's word."""
+    from planner_beast_gate import held_ids
+    s.pop(KEY, None)
+    ids = held_ids(memory)
+    if ids:
+        s[KEY] = sorted(ids)
 
 
 def _bridged(s: dict) -> bool:
@@ -37,10 +49,12 @@ def walled_ids(s: dict, cfg: dict) -> set:
     if not _c(cfg, "alarm_walled_on") or not isinstance(s.get("others_on_map"), dict):
         return set()
     inside = set(_l(_d(s.get("entrances")).get("intruders_inside")))
+    waited = set(_l(s.get(KEY)))
     out = {t["id"] for t in _l(s["others_on_map"].get("threats")) if isinstance(t, dict) and _int(t.get("id"))
-           and t.get("destroyer") and t.get("can_reach_dwarves") is False and t.get("layer") == "upper_levels"
+           and (t.get("destroyer") or t.get("great_danger")) and t.get("can_reach_dwarves") is False and t.get("layer") == "upper_levels"
            and t["id"] not in inside and t.get("inside") is not True and t.get("in_fort") is not True
-           and not any(t.get(k) for k in ("great_danger", "flier", "hidden", "ambush", "were_curse", "transformed"))
+           and not any(t.get(k) for k in ("flier", "hidden", "ambush", "were_curse", "transformed"))
+           and (not t.get("great_danger") or t["id"] in waited)
            and not fire_breather(t)}
     return out if out and _bridged(s) else set()
 
@@ -56,7 +70,7 @@ def view(s: dict, cfg: dict) -> dict:
     if not ids or _on_them(s, ids):
         return s
     o = s["others_on_map"]
-    return dict(s, others_on_map=dict(o, threats=[dict(t, destroyer=None) if isinstance(t, dict) and t.get("id") in ids else t
+    return dict(s, others_on_map=dict(o, threats=[dict(t, destroyer=None, great_danger=False) if isinstance(t, dict) and t.get("id") in ids else t
                                                   for t in _l(o.get("threats"))]))
 
 
