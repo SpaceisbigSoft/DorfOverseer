@@ -35,8 +35,11 @@ def make(key: str, run, cfg: dict | None = None, folder: str | None = None, port
     if not sep:
         head, site = str(key), ""
     want = cfg.get(KEY) if isinstance(cfg, dict) else None
+    if sep and want is not None:
+        # (0.119) a bench copy's key has its run in it ("<world>@<run>#<site>", overseer.fort_key): twins were none there
+        head = head.partition("@")[0] or head
     if type(want) in (int, float) and want == 0:
-        return key
+        return f"{head}{sep}{site}" if sep else key
     if type(want) in (int, float, str) and _word(want):
         return f"{head}~{_word(want)}{sep}{site}"
     if folder is None:

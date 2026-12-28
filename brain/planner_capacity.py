@@ -313,7 +313,8 @@ def wants(s: dict, cfg: dict, memory=None) -> list[Want]:
         for user, maker in PRODUCER.items():
             if has(b, user) and not has(b, maker):
                 out.append(Want(maker, 0, 1, f"a {user} stands and no {maker} makes its material", 1, True))
-    if (not young or has_farms(s)) and trio_ready(s, cfg):          # (as _industry_rules: a young fort with farms too)
+    from planner_metal_later import waits as metal_waits            # (0.119) in year one rooms and goods to sell come first
+    if (not young or has_farms(s)) and trio_ready(s, cfg) and not metal_waits(s, memory, cfg):          # (as _industry_rules: a young fort with farms too)
         for x in trio_missing(s):
             out.append(Want(x, 0, 1, "ore and something to burn are in reach", 1, True))
     dry = brew_first(s, memory, cfg)
@@ -453,7 +454,8 @@ def trio_rule(s: dict, cfg: dict, proposals: list, notes: list) -> bool:
 
 def shape_levels(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     """The filter over every rule's proposals (module docstring)."""
-    metal = trio_ready(s, cfg)
+    from planner_metal_later import waits as metal_waits
+    metal = trio_ready(s, cfg) and not metal_waits(s, memory, cfg)
     needed = [w for w in asks(s, cfg, memory) if age_days(s, memory, w.shop) < 2 * conf(cfg, "benches_overdue_days")]
     unmet = [w for w in wants(s, cfg, memory)
              if not needs_anvil(s, w.shop) and age_days(s, memory, w.shop) < 2 * conf(cfg, "benches_overdue_days")]

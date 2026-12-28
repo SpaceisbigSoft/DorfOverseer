@@ -299,6 +299,8 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False, ground=
     import planner
     from planner_core import Memory
     from planner_never import gate
+    for k in filter(None, os.environ.get("DFAI_PLAY_OFF", "").split(",")):       # (0.119) switches out, to play a year as it was without them
+        planner.PLANNER_CONFIG[k] = False
     random.seed(0)
     answers = json.loads(gzip.decompress(ANSWERS.read_bytes()))
     f, m, ids = ground(read_state(state)) if ground else Fort(read_state(state), bare), Memory(), [90000]
