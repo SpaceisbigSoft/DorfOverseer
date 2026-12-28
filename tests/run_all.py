@@ -59,9 +59,20 @@ def hide_lupa() -> str:
     return str(d)
 
 
+def own_temp() -> str:
+    """(0.118) Each file its own temp folder, beside the code and not in the shared one: a save some test left there
+    turned nine files red (a result is never written under a folder that holds saves, and theirs stood in it)."""
+    home = HERE.parent.parent / "dfai-t"
+    try:
+        home.mkdir(exist_ok=True)
+        return tempfile.mkdtemp(dir=home)
+    except OSError:
+        return tempfile.mkdtemp(prefix="dfai-t-")
+
+
 def run_one(path: Path, shard: tuple[int, int] | None) -> dict:
     tmp = tempfile.mkdtemp(prefix="dfai-test-logs-")
-    own = tempfile.mkdtemp(prefix="dfai-t-")       # (0.118) each file its own temp folder: a save one test left in the shared one turned nine files red
+    own = own_temp()
     env = dict(os.environ, DFAI_LOG_DIR=tmp, PYTHONIOENCODING="utf-8", TMPDIR=own, TEMP=own, TMP=own)
     if NO_LUPA:
         env["PYTHONPATH"] = os.pathsep.join([NO_LUPA[0]] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
