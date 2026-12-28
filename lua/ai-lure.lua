@@ -825,14 +825,14 @@ function lure_open(key, dry_run)
         return {ok = false, rejected = true, nothing_to_do = true, error = 'its beast is caught, shut in or gone'}
     end
     if not row.built then return {ok = false, rejected = true, error = 'the pocket is not finished'} end
-    if not rec.immune and row.traps > 0 and row.traps_loaded == 0 then       -- (0.118v) after a catch the traps stand empty
-        return {ok = false, rejected = true, waiting = true, error = 'no cage trap of the pocket holds an empty cage yet'}
-    end
     -- (0.109) a cage pocket made for another beast, or before the building breakers were read: only a
     -- door stands between it and the fort
     local beast = unit_of(rec.beast)
     if not rec.immune and beast and destroyer(beast) then
         return {ok = false, rejected = true, error = 'this beast breaks doors, and the pocket\'s inner gate is one'}
+    end
+    if not rec.immune and (row.traps or 0) > 0 and row.traps_loaded == 0 then       -- (0.118v) after a catch the traps stand empty
+        return {ok = false, rejected = true, waiting = true, error = 'no cage trap of the pocket holds an empty cage yet'}
     end
     local cave = cavern_citizens()
     if cave.n > 0 then
