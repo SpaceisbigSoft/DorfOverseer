@@ -36,6 +36,10 @@ SCENARIOS = {"found": {
              "nobody hungry or thirsty, nobody sent away by the first hands, one dead at most",
     "stage": None, "when": {"day": 0}, "days": 340 + 336 * (_years() - 1), "save": "early",
     "rule": {"kind": "first", "feature": "found", "deaths_max": 1 if _years() == 1 else 4 * _years()}}}
+STAND_LONG_S = 900                      # (0.118f) longer than the keeper needs to replace a hung overseer (600 s without a heartbeat)
+if _years() > 1:                        # (0.118f) the years are wanted whole: the 17th death in the third does not end them, a lost fort does (over)
+    SCENARIOS["found"]["rule"]["to_end"] = ("fail",)
+    SCENARIOS["found"]["stand_s"] = STAND_LONG_S
 FIELD = "founding.stairs, buildings.workshops, buildings.other.Bed and TradeDepot, trade.goods, stocks, missions.controllers"
 # (key, days after the first look, in words, what the four forts did: day of the year)
 GOALS = (
@@ -117,12 +121,48 @@ def told(good: list[dict]) -> tuple[list, list, list]:
     return missed, reached, unseen
 
 
+def is_long(rule: dict) -> bool:
+    return rule.get("feature") == "found" and "to_end" in rule
+
+
+def over(tr) -> bool:
+    """(0.118f) Nobody of the fort is left: its citizens read, none among them, some dead, nobody on a mission or lost from sight."""
+    last = getattr(tr, "last", None)
+    c = last.get("citizens") if isinstance(last, dict) else None
+    return isinstance(c, list) and not c and bool(tr.deaths) and not tr.unknown and not (tr.missions & tr.gone)
+
+
+def years_told(good: list[dict]) -> list[str]:
+    """(0.118f) A run of several years: each year's dwarves and its least drink and food a head."""
+    out, start = [], good[0]["tick"]
+    for y in range(_n((good[-1]["tick"] - start) / DAY) // 336 + 1):
+        rows = [r for r in good if (r["tick"] - start) // (336 * DAY) == y and r["tick"] - start >= FED_FROM * DAY]
+        if rows and (y or _years() > 1):
+            low = {k: min(r["f"][k] for r in rows) for k in ("drink", "food")}
+            out.append(f"year {y + 1}: {_n(rows[0].get('pop'))} to {_n(rows[-1].get('pop'))} dwarves, least drink {low['drink']:g} and food {low['food']:g} a head")
+    return out
+
+
+def so_far(ev) -> list[str]:
+    """(0.118f) What the rows show beside a verdict that is none of theirs (too many dead, a crash in year 3). Never raises."""
+    try:
+        good = _l(_d(ev).get("good"))
+        if len(good) < 2 or lacks(_d(ev)["start"]):
+            return []
+        missed, reached, _ = told(good)
+        days = (good[-1]["tick"] - good[0]["tick"]) / DAY
+        return [f"until day {days:.0f}: " + "; ".join((["missed: " + ", ".join(missed)] if missed else []) + reached + years_told(good))]
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return []
+
+
 def verdict(good: list[dict], final: bool):
     if not final:
         return None
     if len(good) < 2:
         return "void", ["too few rows of the report were read"]
     missed, reached, unseen = told(good)
+    reached += years_told(good) if _years() > 1 else []
     gap = max(b["tick"] - a["tick"] for a, b in zip(good, good[1:]))
     end = good[-1]["tick"] - good[0]["tick"]
     if not missed and (unseen or gap > GAP_MAX * DAY or end < (SCENARIOS["found"]["days"] - GAP_MAX) * DAY):      # (what nobody saw is no pass)

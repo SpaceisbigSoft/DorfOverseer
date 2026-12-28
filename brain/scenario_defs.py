@@ -619,9 +619,12 @@ def missing_evidence(tr: Track, evidence: dict) -> list[str]:
         bad.append("the overseer's error log could not be read")
     # (0.117) a staged one is followed by his own row: a vampire sent away is no citizen any more, and still there
     followed = {r.get("id") for r in as_list(tr.last.get("staged")) if r.get("found") is True} & set(tr.staged)
+    long_found = SF.FO.is_long(tr.rule)               # (0.118f) one lost from sight, or 40 s without an answer, voids no four years
+    if long_found and len(tr.deaths) + len(tr.unknown) <= tr.rule["deaths_max"]:
+        followed = followed | tr.unknown
     if tr.unknown - followed:
         bad.append(f"{len(tr.unknown - followed)} citizen(s) vanished and what became of them could not be read")
-    if tr.max_gap > GAP_DAYS * DAY and not tr.sc.get("solo"):        # (solo: the game measured it itself)
+    if tr.max_gap > (SF.FO.GAP_MAX if long_found else GAP_DAYS) * DAY and not tr.sc.get("solo"):        # (solo: the game measured it itself)
         bad.append(f"no facts for {tr.max_gap / DAY:.1f} game days")
     return bad
 
@@ -655,7 +658,7 @@ def judge(tr: Track, evidence: dict, final: bool = False):
             return None
         return "fail", [why, f"its own question all the same: {own[0]}: " + "; ".join(own[1])]
     if got is None and why:
-        got = ("fail", [why])
+        got = ("fail", [why, *(SF.FO.so_far(getattr(tr.more, "first", None)) if SF.FO.is_long(rule) and (final or SF.FO.over(tr)) else [])])
     if got is None and "errors_max" in rule:
         n = evidence.get("errors")
         if isinstance(n, int) and n > rule["errors_max"]:
@@ -664,7 +667,7 @@ def judge(tr: Track, evidence: dict, final: bool = False):
             got = ("fail", [f"the overseer was restarted {evidence['restarts']} time(s)"])
     if got is None:
         got = KINDS[rule["kind"]](tr, rule, final)
-    if got and not final and got[0] in rule.get("to_end", ()):
+    if got and not final and got[0] in rule.get("to_end", ()) and not (SF.FO.is_long(rule) and SF.FO.over(tr)):
         return None                              # (0.107.1) the days are wanted whole
     if got and got[0] == "pass" and rule["kind"] == "threat" and rule.get("floor"):
         got = SR.floor(tr, rule) or got

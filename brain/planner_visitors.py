@@ -517,6 +517,16 @@ def _residency_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) ->
     if _petition_danger(s, cfg):
         notes.append(f"{len(pending)} petition(s) to stay wait: answered once no threat can reach the dwarves")
         return
+    # (0.118f) he who was told no asks again the next day under a new number (27 Dec: two hunters, 88 answers in half a year): his next no
+    # waits, and while it waits he asks nothing new. One who has left or died is cleared at once, as before
+    told = {e.get("unit") for e in _l(pt.get("answered")) if isinstance(e, dict) and e.get("ok") is False and isinstance(e.get("unit"), int)
+            and isinstance(e.get("tick"), int) and 0 <= now - e["tick"] < cfg.get("residency_no_again_days", 14) * TICKS_PER_DAY}
+    rest = [e for e in pending if _d(e.get("applicant")).get("on_map") and not _d(e.get("applicant")).get("dead") and _d(e.get("applicant")).get("unit") in told]
+    if rest:
+        pending = [e for e in pending if e not in rest]
+        notes.append(f"{len(rest)} petition(s) to stay from visitors told no in the last {cfg.get('residency_no_again_days', 14):g} days wait")
+        if not pending:
+            return
     # (r10 p1) why the AI doesn't agree itself, as it stands in this fort
     cant = ("DF's standing orders take in everybody of a kind, so only a fort open to strangers uses them"
             if _code.on(cfg) and not any(_code.read(pt.get("orders"), memory, cfg).get(k) == 1 for k in PETITION_KINDS[:-1])

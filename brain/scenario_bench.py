@@ -690,8 +690,8 @@ class Play:
             raise Void("the game's date went back: another save was loaded")
         if t != self.tick or self.moved_at is None:
             self.tick, self.moved_at = t, now
-        elif now - self.moved_at > STAND_S:
-            raise Void(f"the game stood still for {STAND_S} s" + (": it was paused, and nothing set it going" if f.get("paused") is True else ""))
+        elif now - self.moved_at > self.sc.get("stand_s", STAND_S):
+            raise Void(f"the game stood still for {self.sc.get('stand_s', STAND_S)} s" + (": it was paused, and nothing set it going" if f.get("paused") is True else ""))
         return f
 
     def first_cycle(self) -> dict:
@@ -943,6 +943,11 @@ class Play:
         except Exception as e:  # noqa: BLE001  (a run that broke is no evidence)
             import traceback
             out["reasons"], out["traceback"] = [f"{type(e).__name__}: {e}"], traceback.format_exc()
+        if out["outcome"] == "void" and self.track is not None and self.sc["rule"].get("feature") == "found":
+            try:                                               # (0.118f) four years broken off in the third: what was seen of them
+                out["reasons"] = list(out["reasons"]) + scenario_firsts.FO.so_far(s.first())
+            except Exception:  # noqa: BLE001
+                pass
         try:
             signal.signal(signal.SIGINT, signal.SIG_IGN)       # a second Ctrl-C must not leave the game behind
         except ValueError:
