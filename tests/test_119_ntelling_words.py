@@ -99,7 +99,7 @@ def _():
 @test("a meeting screen just opened is no Needs you; one open for two minutes is; the next one starts afresh")
 def _():
     m = Memory()
-    s = {"date": {"year": 254, "tick": 12000}, "wall_time": 1000.0, "meetings": {"screen": "dwarfmode/Diplomacy/Default"},
+    s = {"date": {"year": 254, "tick": 12000}, "wall_time": 1000.0, "unattended": True, "meetings": {"screen": "dwarfmode/Diplomacy/Default"},
          "world": {"meeting": {"open": True, "buttons": []}}}
 
     def look(at, st=s):
@@ -111,6 +111,9 @@ def _():
     assert any("can't press its buttons" in n for n in look(1121.0))
     look(1130.0, {"date": s["date"]})
     assert not any("can't press" in n for n in look(5000.0))
+    look(5010.0, {"date": s["date"]})
+    assert any("can't press" in n for n in look(5020.0, {**s, "unattended": False})), "somebody at the game: the AI doesn't answer it"
+    assert any("can't press" in n for n in look(5021.0, {**s, "meeting_cant": True})), "it tried and can't: at once"
 
 
 @test("a messenger out for 11 days who gets on from look to look is on his way; standing still, or never on a mission, he is lost")

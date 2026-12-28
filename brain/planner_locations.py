@@ -455,7 +455,8 @@ def _meeting_notes(s: dict, notes: list, memory=None) -> None:
             notes.append(f"DF's meeting screen is open ({who}) and asks for a barony's holder, which the AI "
                          "can't pick: it leaves the screen after 2 minutes so the game goes on")
             return
-        if memory is not None:
+        # (only where the main loop answers it, nobody being at the game, and hasn't found that it can't: else asked at once)
+        if memory is not None and s.get("unattended") is True and s.get("meeting_cant") is not True:
             # (0.119) the night of 28 Dec: four such Needs you, each answered by the AI 5 to 7 seconds later. The buttons are
             # learned as the screen is read, and the game stands still meanwhile: the wall clock counts, not the game's
             from planner_switch import wall_now
