@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "brain"))
 from harness import finish, test  # noqa: E402
 
 from planner import PLANNER_CONFIG  # noqa: E402
-import planner_building as PB  # noqa: E402
+import planner_jail_small as PB  # noqa: E402
 
 
 @test("brain: 17 dwarves with 13 food and 29 drink a head may have a jail; hungry, dry, 14 dwarves or switched off: not")

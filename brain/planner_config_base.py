@@ -141,7 +141,6 @@ PART = {
     "min_dwarves_for_tavern": 15,
     "urgent_jail_tantrums": 5,           # (0.104.31) tantrums in 28 days that bring the jail ahead of the levels
     "min_dwarves_for_jail": 15,          # a jail once the fort has a sheriff and this many dwarves
-    "jail_small_on": True, "jail_small_food": 10, "jail_small_drink": 10,   # (0.118e) ...a "young" fort too, with this much a head
     "dwarves_per_cell": 25,              # a jail cell per this many dwarves (2 to 8)
     "min_dwarves_for_library": 40,
     "mood_claim_days": 2,          # days before "hasn't claimed a workshop" is said
