@@ -252,7 +252,8 @@ local function target(way, d)
         if x.great and not best then best = {id = x.id, name = x.name, d = x.d} end
     end
     local f = not best and d and d.hatch and d.hatch.why == 'fight' and d.fight
-    if f and GAME.tick() - (tonumber(f.near) or 0) < HOLD then
+    -- (0.118q) looked at again: never one that breathes, whatever is written down
+    if f and GAME.tick() - (tonumber(f.near) or 0) < HOLD and try(GAME.breathes, f.id) == false then
         local x = try(GAME.below, f.id, way)
         if x then best = {id = x.id, name = x.name, d = x.d, held = true} end
     end
@@ -418,7 +419,7 @@ function beat()
             local x, bad = target(way, d)
             over = x == nil or bad ~= nil
             pcall(tally, d, way, x)
-            if x and not x.held and (not d.fight or d.fight.id ~= x.id or GAME.tick() - d.fight.near >= DAY // 4) then
+            if x and not bad and not x.held and (not d.fight or d.fight.id ~= x.id or GAME.tick() - d.fight.near >= DAY // 4) then
                 d.fight = {id = x.id, near = GAME.tick()}
                 GAME.save(d)
             end

@@ -176,7 +176,7 @@ function report()
                 row.hatches_free, row.hatches_reserved = parts.hatches, parts.hatches_res
             end
         end)
-        pcall(brook_row, row, wk)          -- (0.111)
+        pcall(brook_row, row, wk, st)          -- (0.111)
         if wk.kind == 'mist' then pcall(mist_row, row, wk) end      -- (0.109 u2) its own facts over these
         out.works[id] = row
     end

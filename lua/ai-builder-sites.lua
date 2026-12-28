@@ -222,10 +222,12 @@ function clear_orphan_stairs(stairs)
                 table.insert(marks, z)
                 z = z - 1
             end
-            for _, mz in ipairs(shut and marks or {}) do
+            -- (0.118q) the lowest first: one that stays leaves no gap over it, so the next time finds them all
+            for i = shut and #marks or 0, 1, -1 do
+                local mz = marks[i]
                 pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'i'}}, mz, st.x, st.y, 'undo')
                 local t = tile_info(st.x, st.y, mz)
-                if t and t.designated then break end                 -- (not taken off: the rest waits for the next time)
+                if not t or t.designated then break end              -- (not taken off: the rest waits for the next time)
                 n = n + 1
             end
         end

@@ -797,6 +797,7 @@ function act_work_order(a)
     end
     -- (0.118e) work that burns fuel, for the magma shop of its kind (brain/planner_magma_orders.py)
     local at_magma, magma_why
+    pcall(function() reqscript('ai-magma-orders').loosen(data.ids) end)      -- (0.118q)
     if type(a.magma) == 'string' then
         local ok, g = pcall(function() return reqscript('ai-magma-orders').give(all[#all - 1], a.magma, a.share == true) end)
         at_magma, magma_why = ok and g.shop or nil, not ok and tostring(g):sub(1, 160) or ok and g.why or nil

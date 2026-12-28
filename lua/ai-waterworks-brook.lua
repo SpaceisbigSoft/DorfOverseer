@@ -283,15 +283,22 @@ end
 -- plot, and under one that stands. `ready`: as much dry mud lies bare as is still wet: planted now, so the rest comes in
 -- a few patches. Never while the room is to be watered once more. `late`: no tile dried in IRR_DRY_DAYS. `over`: planted,
 -- and nothing more to wait for: every tile has its plot (so each was dry once: the gate is tight), or half of them have
--- and the last film lies on
+-- and the last film lies on (0.118q: 1/7, no more: deeper is water coming in)
 function dry_look(p, wk, st)
     local r, d = p.room, {bare = {}, planted = 0, built = 0, tiles = 0}
+<<<<<<< HEAD
     local watered, left = 0, 0
     d.units, d.wet = room_water(p)
+=======
+    local watered, left, deep = 0, 0, 0
+    d.wet = select(2, room_water(p))
+>>>>>>> q118-a
     for x = r.x1, r.x2 do for y = r.y1, r.y2 do
         if not (x == r.x1 and y == r.y1) then            -- (the stair)
             d.tiles = d.tiles + 1
-            local wet, muddy = depth_at({x = x, y = y, z = r.z}) > 0, mud(x, y, r.z)
+            local depth = depth_at({x = x, y = y, z = r.z})
+            local wet, muddy = depth > 0, mud(x, y, r.z)
+            deep = math.max(deep, depth)
             if wet or muddy then watered = watered + 1 end
             local b = building(x, y, r.z, 'FarmPlot')
             if b then d.planted, d.built = d.planted + 1, d.built + (b.built and 1 or 0)
@@ -300,16 +307,28 @@ function dry_look(p, wk, st)
         end
     end end
     local again = wk.doses and wk.doses < DOSES_MAX and watered * 2 < d.tiles and not (st and st.watch_off) and not wk.planted
-    d.ready = #d.bare > 0 and #d.bare >= left and not again
     d.late = now() - math.max(wk.dry_low_at or 0, wk.since or now()) > IRR_DRY_DAYS * DAY
-    d.over = wk.planted and #d.bare == 0 and (left == 0 or d.late and d.planted * 2 >= d.tiles) or false
+    d.ready = #d.bare > 0 and (#d.bare >= left or d.late and wk.planted ~= nil) and not again
+    d.over = wk.planted and #d.bare == 0 and (left == 0 or d.late and d.planted * 2 >= d.tiles) and deep <= 1 or false
     return d
+end
+
+-- (0.118q) the fewest wet tiles so far and when they last grew fewer: kept here, for the step isn't asked meanwhile
+function dry_clock(wk, t)
+    if wk.kind ~= 'irrigation' or wk.stage ~= 'drying' or not wk.plan.room then return false end
+    local _, wet = room_water(wk.plan)
+    local spreads = t - (wk.since or t) < 2 * DAY          -- (what came in still runs out over the floor: no clock yet)
+    if wk.dry_low and (wet == wk.dry_low or wet > wk.dry_low and not spreads) then return false end
+    if wk.dry_low and not spreads then wk.dry_low_at = t end
+    wk.dry_low = wet
+    return true
 end
 
 local AFTER = {drying = true, finishing = true, done = true}
 -- ticks until the next look at this work, or nil: nothing more to watch
 local function beat_one(id, wk, S, t, save)
     local p = wk.plan
+    if dry_clock(wk, t) then save() end
     local g = wk.lever_id and building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate')
     local m = gate_state(g)
     if not m then return wk.stage ~= 'retired' and wk.lever_id and WATCH_TICKS.idle or nil end
@@ -422,16 +441,23 @@ function works_watch_resume(st)
     end
 end
 
-function brook_row(row, wk)
+function brook_row(row, wk, st)
     row.dose, row.doses, row.shut_seen, row.leak = wk.dose, wk.doses, wk.shut_seen, wk.leak
     row.gate_items = wk.gate_items
     row.trial = type(wk.plan) == 'table' and wk.plan.kind ~= 'mist' and wk.plan.trial or nil
     if wk.kind == 'irrigation' and wk.stage == 'held' and wk.dose then row.units, row.wet = room_water(wk.plan) end
     if wk.kind == 'irrigation' and wk.stage == 'drying' then
         -- (0.118e) read now, not at the last step; `dry_wait`: a step would only say "still wet"
+<<<<<<< HEAD
         local d = dry_look(wk.plan, wk)
         row.wet, row.units, row.planted = d.wet, d.units, d.planted
         row.dry_wait = d.wet > 0 and not d.ready and not d.over and not d.late or nil
+=======
+        -- (0.118q: with no watcher the step itself keeps the clock)
+        local d = dry_look(wk.plan, wk, st)
+        row.wet, row.planted = d.wet, d.planted
+        row.dry_wait = d.wet > 0 and not d.ready and not d.over and not d.late and not (st and st.watch_off) or nil
+>>>>>>> q118-a
     end
     local S = dfhack[WATCH_KEY]
     if type(S) == 'table' then row.watch_error = S.error end

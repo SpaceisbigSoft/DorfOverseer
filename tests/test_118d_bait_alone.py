@@ -180,7 +180,8 @@ def _():
     s = state([ROW], [{"id": 5, "ai_orders": 1, "orders": 1, "kill_ids": [900]}, {"id": 6, "ai_orders": 1, "orders": 1, "kill_ids": [900, 7]},
                       {"id": 8, "ai_orders": 0, "orders": 1, "kill_ids": [900]}])
     acts, notes = run(s, memory(), kill=((1, [900]), (2, [900, 7])))
-    assert acts == [{"type": "squad_orders", "squad_id": 2, "kill": [7]}, {"type": "squad_orders", "squad_id": 5, "clear": True}], acts
+    assert acts == [{"type": "squad_orders", "squad_id": 2, "kill": [7]}, {"type": "squad_orders", "squad_id": 5, "clear": True},
+                    {"type": "squad_orders", "squad_id": 6, "kill": [7]}], acts
     assert "left to the bait room" in notes[0]
 
 

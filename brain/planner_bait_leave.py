@@ -67,7 +67,13 @@ def leave_ids(s: dict, memory, cfg: dict, now: int) -> dict:
             since = now if since is None else since
             out[r["id"]] = (str(r.get("name") or "a great beast"), "the bait room")
         if go or since is not None:
-            new[str(r["id"])] = {"on": go, "since": since, "at": now if go != on else at}
+            new[str(r["id"])] = {"on": go, "since": since, "at": now if go != on else at, "seen": now}
+    # (0.118q) one the report doesn't tell of for a moment keeps its days: else its three began anew at each gap
+    unread = not _part(s, "bait")
+    for k, b in book.items():
+        seen = _d(b).get("seen")
+        if k not in new and _int(seen) and now >= seen and (unread or now - seen < AGAIN):
+            new[k] = b
     if new:
         ext["leave"] = new
     else:
@@ -78,21 +84,33 @@ def leave_ids(s: dict, memory, cfg: dict, now: int) -> dict:
 def keep_off(s: dict, ctx, proposals: list, notes: list) -> None:
     """The bait room's (run before the muster gathers anybody, and once more last)."""
     if _part(s, "bait").get("coming") or _d(ctx.memory.ext.get("bait")).get("leave"):
-        _strike(s, leave_ids(s, ctx.memory, ctx.cfg, ctx.now), proposals, notes)
+        left = leave_ids(s, ctx.memory, ctx.cfg, ctx.now)
+        _strike(s, left, proposals, notes, set(_drops(s, ctx)))
 
 
-def keep_off_drop(s: dict, ctx, proposals: list, notes: list) -> None:
-    """The armed Drop's."""
+def _drops(s: dict, ctx) -> dict:
+    """The armed Drop's beast, as `leave_ids` gives the bait room's."""
+    if not ctx.cfg.get("drop_on", True):
+        return {}
     from planner_killer_hold import live_killers
     d = _part(s, "drop")
     beast = _d(d.get("beast"))
     i = beast.get("id")
-    if d.get("state") == "armed" and _int(i) and i not in {t.get("id") for t in live_killers(s, ctx.memory)}:
-        _strike(s, {i: (str(beast.get("name") or "a great beast"), "the armed Drop")}, proposals, notes)
+    if d.get("state") != "armed" or not _int(i) or i in {t.get("id") for t in live_killers(s, ctx.memory)}:
+        return {}
+    return {i: (str(beast.get("name") or "a great beast"), "the armed Drop")}
 
 
-def _strike(s: dict, left: dict, proposals: list, notes: list) -> None:
-    """The kill orders on these beasts taken out of the plan, the AI's squads on them called back."""
+def keep_off_drop(s: dict, ctx, proposals: list, notes: list) -> None:
+    """The armed Drop's."""
+    told = {r.get("id") for r in _l(_part(s, "bait").get("coming")) if isinstance(r, dict)} if ctx.cfg.get("bait_on") else set()
+    book = _d(_d(ctx.memory.ext.get("bait")).get("leave")) if ctx.memory is not None else {}
+    _strike(s, _drops(s, ctx), proposals, notes, {i for i in told if _d(book.get(str(i))).get("on") is True})
+
+
+def _strike(s: dict, left: dict, proposals: list, notes: list, also=frozenset()) -> None:
+    """The kill orders on these beasts taken out of the plan, the AI's squads on them called back; (0.118q) one with others
+    on its list keeps those. `also`: the beasts left to the other trap, which no new list names either."""
     if not left:
         return
     for i in sorted(left):
@@ -115,7 +133,14 @@ def _strike(s: dict, left: dict, proposals: list, notes: list) -> None:
         if not isinstance(q, dict) or not q.get("ai_orders") or (q.get("orders") or 0) > q["ai_orders"] or q.get("id") in named:
             continue
         kill = {i for i in _l(q.get("kill_ids")) if _int(i)}
-        if kill and kill <= set(left):
-            i = min(kill)
+        if kill & set(left):
+            i = min(kill & set(left))
+            idle = {x for k in ("kill_dead", "kill_spared") for x in _l(q.get(k)) if _int(x)}
+            rest = sorted(kill - set(left) - set(also) - idle)
+            if rest:                      # (the bridge puts the new list in the old one's place)
+                proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": rest},
+                                          f"{left[i][0]} is left to {left[i][1]}: {q.get('name') or 'the squad'} goes on "
+                                          "against the others", 1))
+                continue
             proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
                                       f"{left[i][0]} is on its way to {left[i][1]}: {q.get('name') or 'the squad'} comes back", 0))

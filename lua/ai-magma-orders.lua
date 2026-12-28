@@ -40,7 +40,7 @@ end
 
 function reached(s)
     local gs = GAME.groups()
-    return gs == nil or each(s, 0, function(x, y, z) local g = GAME.group(x, y, z) return g and g ~= 0 and gs[g] == true end)
+    return gs ~= nil and each(s, 0, function(x, y, z) local g = GAME.group(x, y, z) return g and g ~= 0 and gs[g] == true end)
 end
 
 -- why this shop can't work now, or nil
@@ -74,4 +74,15 @@ function give(order, kind, share)
     if share and n >= SHARE_MAX then return {why = 'it has orders enough, and there is fuel'} end
     order.workshop_id = s.id
     return {shop = s.id}
+end
+
+-- (0.118q) the AI's orders (mine: {[id as text] = true}) at a magma shop that can't work any more are anyone's again: they
+-- stood there until the stuck orders were cleared, 28 days. Looked at with each new order; how many
+function loosen(mine)
+    local n, why = 0, {}
+    for _, s in ipairs(GAME.shops()) do why[s.id] = idle_why(s) end
+    for _, o in ipairs(GAME.orders()) do
+        if why[o.workshop_id] and mine[tostring(o.id)] then o.workshop_id = -1; n = n + 1 end
+    end
+    return n
 end
