@@ -97,7 +97,7 @@ def facing(s: dict, memory, cfg: dict, group: list, rows: list, squads: list) ->
 
 def met_by(s: dict, memory, cfg: dict, rows: list, rest: list, squads: list) -> list:
     """An order at one or two: those of the army (`rest`) near them, near the gate or near the way are met too."""
-    return rows + [t for t in facing(s, memory, cfg, rows, rest, squads) if t in rest] if rest else rows
+    return facing(s, memory, cfg, rows, rest, squads) if rest else rows        # (each once: one counted twice made two thieves an army)
 
 
 # --- the army still arriving ---------------------------------------------------------------
@@ -128,10 +128,10 @@ def note_arrived(s: dict, memory, now: int) -> None:
 
 def still_to_come(s: dict, memory, cfg: dict, rows: list | None = None) -> int:
     """How many of the army DF announced nobody has seen yet; 0 from nine in ten on, or once the days are over. `rows`: those an
-    order is about; with nobody of an army among them (a cave beast, a wolf) none are to come."""
+    order is about; with nobody of an army among them (a cave beast, a wolf, a thief) none are to come."""
     if conf(cfg, "army_round_on") is False:
         return 0
-    if rows is not None and not any(t.get("invader") and not str(t.get("layer") or "").startswith("Cavern") for t in rows):
+    if rows is not None and not any(t.get("invader") and not t.get("thief") and not str(t.get("layer") or "").startswith("Cavern") for t in rows):
         return 0
     from planner_core import TICKS_PER_DAY, abs_tick
     rec = _d(_d(getattr(memory, "holdfast", None)).get("coming")) if memory is not None else {}
