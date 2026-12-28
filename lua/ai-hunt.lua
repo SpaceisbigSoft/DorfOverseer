@@ -186,6 +186,13 @@ local function outside_at(p)
     return okc and canopy == true
 end
 
+-- (0.119) in the roofed tunnel before a gate held shut: outside. 28 Dec, army 7: a goblin there was "inside the fort", and a
+-- squad left the gate's guard for him, out by another way
+local function before_shut(p)
+    local ok, yes = pcall(function() return reqscript('ai-gates').before_shut(p) end)
+    return ok and yes == true
+end
+
 local function group_at(p)
     local ok, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(p.x, p.y, p.z))
     return (ok and g) or 0
@@ -433,7 +440,7 @@ function report(txt, opts)
         if yes then
             pos = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
             layer = layer_at(pos, layers)
-            region = region_of(layer, outside_at(pos))
+            region = region_of(layer, outside_at(pos) or before_shut(pos))
             if f.great_hidden and region ~= 'cavern' then yes = false end      -- (r2h7) the caverns' only
         end
         if yes then
