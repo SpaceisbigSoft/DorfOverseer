@@ -364,6 +364,7 @@ WAITS = {
     "stores_bins": ("occasion", "a full pile of single goods and 3 empty bins: never both (empty 0 in 50 reports)", "110_stores_plan"),
     "stores_cheese": ("shadowed", "`dairy` makes the cheese order (207 in the night forts); this one raises its number", "110_stores_plan"),
     "stores_cull": ("settled", "every grazer has its grass", "110_stores_plan"),
+    "stores_idle": ("occasion", "new in 0.118y, unplayed: 100 goods in the shops or full goods piles, as fort B has", "118y_idlecraft_brake"),
     "taverns_asks": ("occasion", "a petition for an artifact or a service", "112_open_fort"),
     "taverns_drink": ("off", "the Rules line Taverns: private; follows taverns_public", "110_taverns_public"),
     "taverns_goblets": ("off", "as taverns_drink", "110_taverns_public"),
