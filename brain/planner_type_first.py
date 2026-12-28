@@ -121,7 +121,7 @@ def level(s: dict, traits: dict, cfg: dict, memory, allow: dict, open_: list) ->
         if not a["shops"]:
             return None
     from planner_core import Proposal, _refused_wait
-    if _refused_wait(memory, Proposal("build", a, "", 6), abs_tick(s), s.get("bridge_version")) is not None:
+    if _refused_wait(memory, Proposal("build", a, "", 6), abs_tick(s), s.get("bridge_version"), s) is not None:
         return None                                     # (one the game keeps refusing holds nothing up)
     what = ", ".join(a["shops"]) if shops else {"barracks": "the barracks", "storage": "the stores, with rooms to spare", "library": "a library"}[kind]
     return a, f"{WORDS[slider]} ({slider.capitalize()} {_slider(traits, slider):+.0f}): {what} before the spare tombs"
