@@ -900,6 +900,14 @@ function well_miners()
     return ok and out or nil
 end
 
+-- (0.119) ...and why those levels wait, when the way down to them is locked (the caverns' seal)
+local function way_down_locked(p)
+    local d = type(p.fort_door) == 'table' and p.fort_door or nil
+    local ok, f = pcall(function() return dfhack.buildings.findAtTile(xyz2pos(d.x, d.y, d.z)).door_flags.forbidden end)
+    return ok and f == true and ('; the %s over its stair (x%d y%d elevation %d) is locked, no miner gets down')
+        :format(tostring(d.kind), d.x, d.y, ez(d.z)) or ''
+end
+
 -- Why a well level's channel isn't dug: {cause, text, x, y, elevation} or
 -- nil. cause: 'no_designation' (gone and no job), 'wrong_designation' (a
 -- dig of another kind on the floor), 'marked' (marker only), 'no_miners',
@@ -919,7 +927,7 @@ function well_dig_check(p, jobs)
     local job = jobs[x .. ',' .. y .. ',' .. z]
     if not job and not t.designated and well_up_waits(p, x, y, z) then
         -- (0.105.47) dug from the bottom up: the top channel comes last
-        return out('held', 'the shaft is dug from the bottom up: its top waits for the levels under it')
+        return out('held', 'the shaft is dug from the bottom up: its top waits for the levels under it' .. way_down_locked(p))
     end
     if not job and not t.designated then
         return out('no_designation', 'its channel designation is gone and no job is on it')
@@ -991,7 +999,7 @@ function renew_well_dig(id, pri, dry_run)
     if p.phase ~= 'dig' then return {ok = false, rejected = true, error = 'project is not being dug'} end
     local a = anchor_of(p)
     if well_up_waits(p, a.x, a.y, p.z) then      -- (0.105.47)
-        return {ok = false, rejected = true, error = 'the shaft is dug from the bottom up: its top waits for the levels under it'}
+        return {ok = false, rejected = true, error = 'the shaft is dug from the bottom up: its top waits for the levels under it' .. way_down_locked(p)}
     end
     local t = tile_info(a.x, a.y, p.z)
     -- (0.118) a gallery well's top is rock till its channel is dug, the last of the shaft

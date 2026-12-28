@@ -685,12 +685,36 @@ local function well_of_door(o, data)
 end
 
 -- (0.119) Is a danger near this well's shaft, by the shaft watch's own ranges (as for a shut gate)? Unread: yes.
-function door_danger(o, data)
+-- shut false: the ranges of an open gate, nearer by its margin (a door that stands open is not shut and opened in turns)
+function door_danger(o, data, shut)
     local p = well_of_door(o, data)
     if not p then return true end
     local g = geom(p)
-    local ok, t = pcall(function() return builder().shaft_threats({{x = g.x, y = g.y, z = g.top, hz = g.hz, id = p.id, shut = true}}) end)
+    local ok, t = pcall(function() return builder().shaft_threats({{x = g.x, y = g.y, z = g.top, hz = g.hz, id = p.id, shut = shut ~= false}}) end)
     return not ok or type(t) ~= 'table' or next(t) ~= nil
+end
+
+-- (0.119 wellstall, B's save, 28 Dec) Dwarves still have to go down this well's stair: its last level was let go to dig
+-- (`released`) and it is not dug yet, or the hatch at its bottom not linked. The seal locked the way down 26 to 80 seconds
+-- before or after that word: no miner took the job on the stair for 28 days and more in four games (8 of 17 tiles, 3 of 17).
+local GATE_WORK = {no_hatch = true, building = true, unlinked = true, linking = true, no_lever = true}
+local function work_below(p)
+    if p.released ~= true or type(p.held) == 'table' then return false end
+    if p.phase == 'dig' then return true end
+    if p.phase ~= 'furnish' then return false end
+    local ok, g = pcall(builder().shaft_gate_state, p)
+    return ok and type(g) == 'table' and GATE_WORK[g.state] == true
+end
+
+-- (0.119) A danger has come near a well whose door stands open for the work below it: the seal looks at once (ai-feat-seal beat)
+function work_in_danger(data)
+    for _, p in ipairs(data.list or {}) do
+        local d = is_cavern_well(p) and type(p.fort_door) == 'table' and p.fort_door or nil
+        if d and work_below(p) then
+            local b = building_on(d.x, d.y, d.z)
+            if b and b.built and not b.locked and door_danger(d, data, false) then return p.id end
+        end
+    end
 end
 
 -- (0.119, the Garden fort 28 Dec) Why the seal lets go of a well's door it holds locked, or nil. who: one of ours in the
@@ -700,7 +724,9 @@ function door_let_go(o, who, data)
     local p = well_of_door(o, data)
     if not p then return nil end
     local why
-    if door_seal_skip(o, data) and shaft_closed(p) then why = 'its shaft is not open to the cavern yet'
+    local skip = door_seal_skip(o, data)
+    if skip and shaft_closed(p) then why = 'its shaft is not open to the cavern yet'
+    elseif skip and work_below(p) then why = 'its miners and mechanics go down by it, and no danger is near its shaft'
     elseif who and not door_danger(o, data) then why = tostring(who) .. ' is shut in beyond it and no danger is near its shaft' end
     if why then
         log('let_out', ('cavern well %d: the seal lets go of its %s (x%d y%d z%d): %s'):format(p.id, tostring(p.fort_door.kind), o.x, o.y, o.z, why),
@@ -722,6 +748,12 @@ function door_seal_skip(o, data)
             if top and (not tt or tt.shape == 'STAIR_DOWN' or tt.shape == 'STAIR_UPDOWN')
                 and not (lid and lid.type == 'Hatch' and lid.built and lid.locked) then return nil end
             if shaft_closed(p) then return ('cavern well %d: its shaft is not open to the cavern yet, nothing to shut out'):format(p.id) end      -- (0.119)
+            if work_below(p) then                                        -- (0.119) locked only while a danger is near its shaft
+                local b = building_on(d.x, d.y, d.z)
+                if not door_danger(o, data, b ~= nil and b.locked == true) then
+                    return ('cavern well %d: still dug from its stair, no danger near its shaft'):format(p.id)
+                end
+            end
             if d.kind ~= 'door' then return nil end
             local okg, g = pcall(builder().shaft_gate_state, p)
             local st = okg and type(g) == 'table' and g.state or nil
