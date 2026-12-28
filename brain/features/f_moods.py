@@ -85,8 +85,11 @@ def glass_mine_rule(s, ctx, proposals, notes) -> None:
     if not (MK.on(ctx.cfg) and MK.opt(ctx.cfg, "moods_glass_mine_on") and n[0] > n[1] and n[2] > n[3] and n[4] >= 20
             and s.get("civ_alert") is False and glass_short(s, ctx.cfg)):
         return
+    if g.get("free") == 0:                             # (0.119) all of them soldiers, nobles or kept to a bench: the bridge has nobody to give the pick
+        notes.append(f"{n[0] - n[1]} glassmaker(s) and no raw glass for the strange mood of one, and none of them is free to dig: that danger stands")
+        return
     proposals.append(Proposal("moods_glass_mine", {"type": "glass_mine"},
-                              f"{n[0] - n[1]} glassmaker(s) and no raw glass for the strange mood of one: a pick lies free, he digs "
+                              f"{g['free'] if type(g.get('free')) is int else n[0] - n[1]} glassmaker(s) and no raw glass for the strange mood of one: a pick lies free, he digs "
                               "too (the mood is of the best craft, and a miner's asks for stone)", 6))
 
 

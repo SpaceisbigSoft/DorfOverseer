@@ -228,6 +228,9 @@ def _explore_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
     if _wanted_first(s, cfg, notes):
         return
     n, t = explore_size(miners, f, cfg)
+    still = _d(s.get("labor")).get("explore_open")
+    if isinstance(still, int) and still >= t:
+        return          # (0.119) as many tunnels are still being dug: the game would only say so
     proposals.append(Proposal(
         "explore", {"type": "explore_dig", "count": n, "tunnels": t},
         f"{miners} miners with only {dig} tiles to dig and {_no_vein_why(s, memory, cfg)}: "

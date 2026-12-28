@@ -509,6 +509,12 @@ function walls_up(rec, dry)
                     local s = tile_state(p, r)
                     local asked = tonumber(d.asked[key]) or r and tonumber(r.asked)
                     if s == 'built' then built = built + 1
+                    elseif s == 'waits' and r and t - (tonumber(r.tick) or t) >= 7 * AGAIN then
+                        -- (0.119) the armies' game of 28 Dec: the third wall of a hatch, a corner behind the first two, was ordered for
+                        -- three years, and the row said no more than `walling`
+                        local way = false
+                        for dy = -1, 1 do for dx = -1, 1 do way = way or (dx ~= 0 or dy ~= 0) and GAME.group(p.x + dx, p.y + dy, p.z) == main end end
+                        if not way then row.no_way = {x = p.x, y = p.y, z = p.z} end
                     elseif s == 'gone' and not dry and not man and (not asked or t < asked or t - asked >= AGAIN) then
                         r = r or {x = p.x, y = p.y, z = p.z, door = id, tick = t, n = 0}
                         r.asked, r.n, r.plan = t, (r.n or 0) + 1, nil

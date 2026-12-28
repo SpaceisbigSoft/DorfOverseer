@@ -10,6 +10,8 @@ PART_VERSION = '0.110.0'
 --     (0.114) prayer: of so many believers, how many badly miss it now, and how many times one of them prayed in the week
 --     (his need for a god rose: DF only lets it fall otherwise). `pray`: a soldier who badly misses prayer is not put in the
 --     tavern's corner, a burrow without a temple (`prays_first`); he waits for his free days.
+--     (0.119) can = {n, need = {[need] = n}}: soldiers off duty who could have free days now, by what they badly miss; word: the days since
+--     the brain's last word. free_days needs = {names}: only for these is a leave given; hold with nobody on leave: the word alone.
 --     (0.116) others = {n, met, need}: the same tally of the soldiers off duty who badly missed something and got no free
 --     days (no place left, `watch`). week.jobs = {leave|resting = {[job] = looks}}: the five they were at most; (0.118) worker: the twelve.
 -- No burrow holds them: they go where they like, to any temple. Care of the hurt and the dead stays with them. A squad
@@ -220,6 +222,32 @@ function ensure()
     guard_saved(d, now, halted and 'halted' or stale(d, now) and 'nobody asks' or nil, anew)
 end
 
+-- (0.119) the soldiers of resting squads a leave could go to now: {{u, bad, worst}}, and how many by need. The night of 28 Dec: 278 of 556
+-- asks found nobody, for no report said so.
+local function candidates(d, elsewhere)
+    local rows, rests, need = {}, {}, {}
+    for _, u in ipairs(GAME.units()) do
+        local sid, id = u.military.squad_id, tostring(u.id)
+        if sid ~= -1 and not d.list[id] and not d.out[id] and not elsewhere[u.id] then
+            if rests[sid] == nil then rests[sid] = squad_rests(sid) end
+            if rests[sid] then
+                local ok, bar = pcall(GAME.bar, u)
+                local bad, worst = missed(u)
+                if ok and not bar and worst then
+                    table.insert(rows, {u = u, bad = bad, worst = worst})
+                    for k in pairs(bad) do need[k] = (need[k] or 0) + 1 end
+                end
+            end
+        end
+    end
+    return rows, need
+end
+
+-- those asked not to be again whose time is over, off the list
+local function out_over(d, now)
+    for id, t in pairs(d.out) do if now >= (tonumber(t) or 0) or (tonumber(t) or 0) - now > 2 * AGAIN_DAYS * DAY then d.out[id] = nil end end
+end
+
 function free_days(a)
     local most = a.release and 0 or math.tointeger(a.most)
     local days = math.tointeger(a.days or 7)
@@ -253,29 +281,26 @@ function free_days(a)
         for i = 1, over_most do finish(d, on[i].id, on[i].u, now, 'fewer places') end
     end
     have = have - over_most
-    for id, t in pairs(d.out) do if now >= (tonumber(t) or 0) or (tonumber(t) or 0) - now > 2 * AGAIN_DAYS * DAY then d.out[id] = nil end end
-    local elsewhere, rows, rests = GAME.elsewhere(), {}, {}
-    for _, u in ipairs(GAME.units()) do
-        local sid, id = u.military.squad_id, tostring(u.id)
-        if sid ~= -1 and not d.list[id] and not d.out[id] and not elsewhere[u.id] then
-            if rests[sid] == nil then rests[sid] = squad_rests(sid) end
-            if rests[sid] then
-                local ok, bar = pcall(GAME.bar, u)
-                local bad, worst = missed(u)
-                if ok and not bar and worst then table.insert(rows, {u = u, bad = bad, worst = worst}) end
-            end
-        end
+    out_over(d, now)
+    local rows, only = candidates(d, GAME.elsewhere()), nil
+    if type(a.needs) == 'table' and next(a.needs) ~= nil then
+        only = {}
+        for _, k in pairs(a.needs) do only[k] = true end
     end
     table.sort(rows, function(x, y) if x.worst ~= y.worst then return x.worst < y.worst end return x.u.id < y.u.id end)
     local added = {}
     for _, r in ipairs(rows) do
         if have >= most or a.hold then break end
-        have = have + 1
-        table.insert(added, dfhack.df2utf(dfhack.units.getReadableName(r.u)))
-        if not a.dry_run then
-            d.list[tostring(r.u.id)] = {since = now, squad = r.u.military.squad_id, bad = names_of(r.bad), off = {}}
-            d.watch[tostring(r.u.id)] = nil
-            pcall(function() reqscript('ai-feat-friends').unwatch(tostring(r.u.id)) end)      -- (0.116) nor `left at his work` in the friends' count
+        local cured = only == nil                    -- (0.119) misses he something free days are known to help, or not yet known not to?
+        for k in pairs(r.bad) do cured = cured or only[k] == true end
+        if cured then
+            have = have + 1
+            table.insert(added, dfhack.df2utf(dfhack.units.getReadableName(r.u)))
+            if not a.dry_run then
+                d.list[tostring(r.u.id)] = {since = now, squad = r.u.military.squad_id, bad = names_of(r.bad), off = {}}
+                d.watch[tostring(r.u.id)] = nil
+                pcall(function() reqscript('ai-feat-friends').unwatch(tostring(r.u.id)) end)      -- (0.116) nor `left at his work` in the friends' count
+            end
         end
     end
     for _, r in ipairs(a.dry_run and {} or rows) do
@@ -284,6 +309,7 @@ function free_days(a)
     end
     if have == 0 then                   -- (nobody given, nobody on leave: no success; `waiting`: asked again in two days)
         if not a.dry_run then U.site_put(KEY, d) end
+        if a.hold then return {ok = true, members = 0, kept = true, dry_run = a.dry_run or nil} end      -- (0.119: `prays_first` stands)
         return {ok = false, rejected = true, waiting = true, error = 'no soldier off duty may have free days now', dry_run = a.dry_run or nil}
     end
     if a.dry_run then return {ok = true, dry_run = true, added = added, members = have, released = over_most > 0 and over_most or nil} end
@@ -410,6 +436,12 @@ function section()
     local d, now = state(), GAME.tick()
     pcall(look, d, now)
     local out = {out = {}, week = TOLD, tally = d.tally.n and d.tally or nil, others = d.others.n and d.others or nil, why = next(d.why) ~= nil and d.why or nil}
+    pcall(function()
+        out_over(d, now)                                       -- (this copy only)
+        local rows, need = candidates(d, GAME.elsewhere())
+        out.can = {n = #rows, need = next(need) and need or nil}
+    end)
+    out.word = tonumber(d.ticked) and now >= d.ticked and (now - d.ticked) // DAY or nil
     for id, e in pairs(d.list) do
         local u = GAME.unit(tonumber(id))
         table.insert(out.out, {id = tonumber(id), name = u and dfhack.df2utf(dfhack.units.getReadableName(u)) or nil,

@@ -8,7 +8,8 @@
 --   clothes(a)   {units = {ids}}: a man just sent home who wears no shoes, trousers or shirt owns a free one; no units (0.118):
 --                any citizen in no squad who wears none. One who has his own put away is made to look for it (TOLD_TICKS)
 --   bare_row(out, u, has)  (0.118) who goes bare, for the clothing census: out.civil, out.squad by kind; out.own: civilians who own such
---                a piece in their walk and don't wear it
+--                a piece in their walk and don't wear it; (0.119) out.ask: those clothes() can do something for now; out.told: told
+--                lately to look for their own; out.none: nothing for them lies in reach (out.who: six of these by name, and why)
 --   report()     the section `soldiers` (reads only)
 --@module = true
 
@@ -181,24 +182,6 @@ local function walk_of(u)
     return x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0
 end
 
-function bare_row(out, u, wears)
-    local civil = u.military.squad_id == -1
-    local row, own, group = civil and out.civil or out.squad, false, nil
-    for _, kind in ipairs(PARTS) do
-        if not wears[kind] then
-            row[WORD[kind]] = (row[WORD[kind]] or 0) + 1
-            if civil then
-                group = group or walk_of(u)
-                own = own or group > 0 and (has(u, kind, group)) > 0
-            end
-        end
-    end
-    if own then out.own = out.own + 1 end
-end
-
--- DF makes his list of what to put on anew (as ai-gear-far does for the soldiers)
-local function look_again(u) return (pcall(function() u.uniform.pickup_flags.update = true end)) end
-
 -- on the floor, or in a bin that stands there (`in_inventory` is set on a binned thing too)
 local function lies_free(it)
     if it.flags.on_ground then return not it.flags.in_inventory end
@@ -224,6 +207,58 @@ local function free_piece(kind, u, group, taken, mate)
         end
     end
 end
+
+-- was he made to look for his own a short while ago?
+local function told_lately(id, now)
+    local at = TOLD[id]
+    return at and now >= at and now - at < TOLD_TICKS or false
+end
+
+-- (0.119) why clothes() has nothing for him. The Monastery, 28 Dec: one went bare from 20 Obsidian 251 to the end beside up to 33
+-- free pieces a kind, 16 asks of 16 refused, and no line said who or why.
+local function why_none(u, group)
+    if u.flags1.caged then return 'in a cage' end
+    if u.flags1.chained then return 'on a chain' end
+    if group == 0 then return 'where nobody can walk to' end
+    if u.race ~= df.global.plotinfo.race_id then
+        local ok, name = pcall(function() return df.creature_raw.find(u.race).name[0] end)
+        return ('a %s: no clothes of that make lie free'):format(ok and tostring(name) or 'dweller of another race')
+    end
+    return 'nothing free lies where he can walk'
+end
+
+function bare_row(out, u, wears)
+    local civil = u.military.squad_id == -1
+    local row, own, group = civil and out.civil or out.squad, false, nil
+    local gives = false
+    for _, kind in ipairs(PARTS) do
+        if not wears[kind] then
+            row[WORD[kind]] = (row[WORD[kind]] or 0) + 1
+            if civil then
+                group = group or walk_of(u)
+                local n = group > 0 and (has(u, kind, group)) or 0
+                own = own or n > 0
+                gives = gives or group > 0 and n == 0 and free_piece(kind, u, group, {}) ~= nil
+            end
+        end
+    end
+    if own then out.own = out.own + 1 end
+    if not civil or group == nil then return end
+    if gives or own and not told_lately(u.id, U.abs_tick and U.abs_tick() or 0) then out.ask = (out.ask or 0) + 1
+    elseif own then out.told = (out.told or 0) + 1
+    else
+        out.none = (out.none or 0) + 1
+        out.who = out.who or {}
+        if #out.who < 6 then
+            local okn, name = pcall(U.name_of_raw, u, dfhack.df2utf)
+            local okw, why = pcall(why_none, u, group)
+            table.insert(out.who, {id = u.id, name = okn and name or nil, why = okw and why or nil})
+        end
+    end
+end
+
+-- DF makes his list of what to put on anew (as ai-gear-far does for the soldiers)
+local function look_again(u) return (pcall(function() u.uniform.pickup_flags.update = true end)) end
 
 -- everybody in no squad (0.118): the men sent home, and whoever came or lost his clothes since
 local function civilians()
@@ -255,8 +290,7 @@ function clothes(a)
                     if ok and r ~= false then got = true; table.insert(out, {unit_id = u.id, item_id = it.id, kind = kind}) end
                 end
             end
-            local at = TOLD[u.id]
-            puts = puts and not (at and now >= at and now - at < TOLD_TICKS)
+            puts = puts and not told_lately(u.id, now)
             if got or puts then
                 local looks = a.dry_run or look_again(u)
                 if looks and not a.dry_run then TOLD[u.id] = now end

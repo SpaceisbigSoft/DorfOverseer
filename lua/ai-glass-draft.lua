@@ -85,9 +85,18 @@ end
 -- How long he needs is not known (no log has a glassmaker's level): report() is the measure.
 local function mines(u) return u.status.labors[df.unit_labor.MINE] == true end
 
--- {n, digging, list = {{id, glass, mining}}}: whose mood would be a glassmaker's (six at most in the list)
+-- (0.119) may he be made a miner: no soldier, no noble, none kept to other work. One test for the count and the deed: 44 of 48 asks of
+-- the night of 28 Dec were for a glassmaker who was a soldier or a bench's hand
+local function may_dig(u, rec, bench)
+    return not mines(u) and u.mood < 0 and u.military.squad_id < 0 and not rec[u.id] and not bench[u.id]
+        and #(dfhack.units.getNoblePositions(u) or {}) == 0      -- (nil for one without an office)
+end
+
+-- {n, digging, free (0.119: who may be made a miner now), list = {{id, glass, mining}}}: whose mood would be a glassmaker's (six at most in the list)
 function report()
     local out = {n = 0, digging = 0, list = {}}
+    local okl, rec, bench = pcall(function() local L = reqscript('ai-labor') return L.rec_member_ids(), L.bench_ids() end)
+    if okl then out.free = 0 end
     for _, u in ipairs(U.citizens(true)) do
         if dfhack.units.isAdult(u) and risk(u) then
             local r = {id = u.id, glass = 0, mining = 0}
@@ -97,6 +106,10 @@ function report()
             end
             out.n = out.n + 1
             if mines(u) then out.digging = out.digging + 1 end
+            if okl then
+                local okf, yes = pcall(may_dig, u, rec, bench)
+                if okf and yes then out.free = out.free + 1 end
+            end
             if #out.list < 6 then table.insert(out.list, r) end
         end
     end
@@ -108,8 +121,7 @@ function to_mine(a)
     local L = reqscript('ai-labor')
     local rec, bench = L.rec_member_ids(), L.bench_ids()
     for _, u in ipairs(U.citizens(true)) do
-        if dfhack.units.isAdult(u) and risk(u) and not mines(u) and u.mood < 0 and u.military.squad_id < 0
-                and not rec[u.id] and not bench[u.id] and #(dfhack.units.getNoblePositions(u) or {}) == 0 then      -- (nil for one without an office)
+        if dfhack.units.isAdult(u) and risk(u) and may_dig(u, rec, bench) then
             if a.dry_run ~= true and not L.give_labor(u, 'MINE') then
                 return {ok = false, error = 'the game did not give the glassmaker the mining labour'}
             end

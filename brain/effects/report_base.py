@@ -3,7 +3,7 @@ A package that names one of these actions takes its place (BASE)."""
 
 from __future__ import annotations
 
-from effects._ways import at, book, down, num, row, rows, share, since, up
+from effects._ways import at, book, down, num, row, rows, share, since, up, no_goods
 
 PACKAGE = "1.6"
 SWITCH = None
@@ -314,9 +314,10 @@ def _worked(before, now, a, r):
         return None
     q = next((o for o in rs if o.get("id") == i), None)
     if q is None:
-        return i not in since(now, "cancelled")            # (0.111) taken off by the AI itself: nothing came of it
+        return None if no_goods(now, None, i) else i not in since(now, "cancelled")      # (0.111) taken off by the AI itself: nothing came of it
     left, total = q.get("amount_left"), q.get("amount_total")
-    return (at(q, "jobs.working") or 0) > 0 or (isinstance(left, int) and isinstance(total, int) and left < total)
+    got = (at(q, "jobs.working") or 0) > 0 or (isinstance(left, int) and isinstance(total, int) and left < total)
+    return None if not got and no_goods(now, q, i) else got
 
 
 def _e(action, what, days, check, cls, **more):

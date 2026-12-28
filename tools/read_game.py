@@ -542,6 +542,7 @@ def _speed(rows: list, out: dict) -> None:
 # the first report to the last, and the same save under the same code was quick again two minutes later: the machine.
 
 PACE_SLOW, PACE_ALIKE, PACE_CLOCKS, PACE_ROWS = 1.4, 0.7, 4, 3      # times slower; share of the timers that must be; timers and rows needed
+BY_DESIGN = {"arrivals_leash", "scan_entrances", "dismiss_alerts"}     # (0.119) drawn anew every few days, done each time: no word on the page
 FPS_LOW = 0.6                                                       # of the cap
 
 
@@ -954,7 +955,7 @@ def page(g: dict, long: bool = False) -> str:
           + (f", {r['in_a_row']} in a row" if r["in_a_row"] > 1 else "") + ": " + cut("; ".join(f"{w}" + (f" ({n}x)" if n > 1 else "") for w, n in r["why"][:2]), 190)
           for r in g["refusals"] if r["refused"] or r["waits"] > 2), 12)
 
-    same = sorted(((q, r) for r in g["runs"] for q in r["same"]), key=lambda x: (-bool(x[0]["to"]), -x[0]["n"]))
+    same = sorted(((q, r) for r in g["runs"] for q in r["same"] if q["action"] not in BY_DESIGN), key=lambda x: (-bool(x[0]["to"]), -x[0]["n"]))
     if same:
         say("\nDONE OVER AND OVER (the very same order, taken each time)")
         some((f"  {q['action']} {cut(q['target'], 90)}: {q['n']}x" + (f" to {q['to']}" if q["to"] else "") + (f", {q['nothing']} with nothing to do" if q["nothing"] else "")

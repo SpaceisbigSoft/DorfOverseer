@@ -69,6 +69,23 @@ local function explore_ends()
     return out
 end
 
+-- (r35b) a tunnel whose end is still marked for digging: so many (reach(x, y, z): dug and walked to already; two months on, a
+-- tunnel nobody reaches gives its slot up)
+local function open_now(reach)
+    local n, okn, nowt = 0, pcall(now_tick)
+    nowt = okn and math.tointeger(nowt) or nil
+    for _, e in ipairs(explore_ends()) do
+        local fl = dfhack.maps.getTileFlags(e.x, e.y, e.z)
+        local fresh = not (nowt and math.tointeger(e.tick) and nowt - e.tick > EXPLORE_PENDING_TICKS)
+        if fresh and fl and fl.dig ~= df.tile_dig_designation.No and not reach(e.x, e.y, e.z) then n = n + 1 end
+    end
+    return n
+end
+
+-- (0.119) the same for the report (labor.explore_open): 180 of 567 calls of the night of 28 Dec only heard that they were still open.
+-- A tile still marked is rock, so nobody walks on it
+function still_open() return open_now(function() return false end) end
+
 function explore(count, tunnels, dry_run)
     local a = area()
     if not a then return {ok = false, error = 'no citizens'} end
@@ -124,17 +141,7 @@ function explore(count, tunnels, dry_run)
     -- (r35b) a tunnel whose end is still marked for digging holds its slot: the miners
     -- finish it before new faces are opened (B, D, E 26 Nov: a fresh set of stubs every
     -- game day, continued 0, since an end is gone on from only once it is dug)
-    local pending = 0
-    local okn, nowt = pcall(now_tick)
-    nowt = okn and math.tointeger(nowt) or nil
-    for _, e in ipairs(explore_ends()) do
-        local fl = dfhack.maps.getTileFlags(e.x, e.y, e.z)
-        -- (two months on, a tunnel nobody reaches gives its slot up)
-        local fresh = not (nowt and math.tointeger(e.tick) and nowt - e.tick > EXPLORE_PENDING_TICKS)
-        if fresh and fl and fl.dig ~= df.tile_dig_designation.No and not ground(e.x, e.y, e.z) then
-            pending = pending + 1
-        end
-    end
+    local pending = open_now(ground)
     if pending >= tunnels then
         return {ok = true, tiles = 0, tunnels = 0, continued = 0, veins = 0, pending = pending,
                 waiting = ('%d exploratory tunnel(s) still being dug: no new ones until they are'):format(pending),

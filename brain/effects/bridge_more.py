@@ -88,7 +88,12 @@ def _near(before, now, a, r):
 def _replaced(before, now, a, r):
     """None of the pieces placed again still waits. (The list tells the longest waiting only while it is cut.)"""
     ids, q = (r or {}).get("placed"), rows(now, "built_watch.list")
-    return None if q is None or not isinstance(ids, list) or not ids else not {x.get("id") for x in q} & set(ids)
+    if q is None or not isinstance(ids, list) or not ids:
+        return None
+    left = [x for x in q if x.get("id") in ids]
+    # (0.119) placed again a piece stands last in buildingplan's queue, and the one it had goes to another: of 25 "never" of the night of
+    # 28 Dec 21 of the 22 pieces that a season's report shows waited for a piece not made yet. That is the orders' word (work_order), not this one's
+    return None if left and all(x.get("wants") for x in left) else not left
 
 
 def _benches(before, now, a, r):

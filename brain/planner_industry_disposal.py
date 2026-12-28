@@ -464,7 +464,10 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
                                   f"{field} clothes of other races' make and size lie loose where armies fell, more than the "
                                   f"fort can use or carry: remove up to {most} of them for good (never metal, fine work or a "
                                   "squad's; some of each kind stay)", 8))
-    if n_un >= cfg["disposal_unforbid_min"] and counted_since("disposal_unforbid") and (apart or not held):
+    import planner_unforbid
+    if (n_un >= cfg["disposal_unforbid_min"] and counted_since("disposal_unforbid") and (apart or not held)
+            and planner_unforbid.worth(memory, n_un, now, cfg["disposal_unforbid_min"])):
+        planner_unforbid.asked(memory, n_un)
         most = min(cfg["disposal_unforbid_max"], DISPOSAL_ACTION_MAX)
         parts = ", ".join(f"{reason[r]} {DISPOSAL_REASON_WORDS[r]}" for r in why if reason.get(r))
         a = {"type": "unforbid_items", "reasons": why, "max": most}

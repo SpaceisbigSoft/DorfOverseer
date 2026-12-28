@@ -220,7 +220,11 @@ def clothes_rule(s, ctx, proposals, notes) -> None:
         lack = {k: _n(v) for k, v in who["civil"].items() if _n(v) and k in CLOTHES}
         lie = max((_n(_d(_d(cl.get("wearable")).get(k)).get("stockpile")) for k in lack), default=0)
         own = _n(who.get("own"))
-        if lack and (own or lie):
+        for x in _l(who.get("who")) if lack else ():       # (0.119) nothing to be done for them: said by name, not asked for
+            if isinstance(x, dict):
+                notes.append(f"{x.get('name') or 'number ' + str(x.get('id'))} goes without " + ", ".join(CLOTHES[k] for k in lack)
+                             + f" and no free piece can become theirs ({x.get('why') or 'no word why'})")
+        if lack and (own or lie) and who.get("ask") != 0:  # (0: all were told lately, or nothing in reach fits. 97 of 257 asks were refused)
             proposals.append(Proposal("clothes_home", {"type": "clothes_home"},
                                       f"{max(lack.values())} in no squad go without " + ", ".join(CLOTHES[k] for k in lack)
                                       + (f" beside {lie} free ones" if lie else "") + (f" ({own} have their own put away)" if own else "")

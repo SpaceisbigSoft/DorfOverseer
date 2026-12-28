@@ -25,7 +25,7 @@ def _walled(before, now, action, result):
         n = _sec(now).get("walls")
         return _sec(now)["on"] is False and n == 0 if "on" in _sec(now) and isinstance(n, int) else None
     rows = _rows(now)
-    want = {x.get("door") for x in result.get("doors") or [] if isinstance(x, dict) and x.get("state") in OWED} if isinstance(result, dict) else set()
+    want = {x.get("door") for x in result.get("doors") or [] if isinstance(x, dict) and x.get("state") in OWED and not x.get("no_way")} if isinstance(result, dict) else set()
     if rows is not None and want:
         rows = [x for x in rows if x.get("door") in want]           # (a door gone from the record parts nothing any more)
         if not rows:                                                # (0.113) none of them told: no word, no success
@@ -36,7 +36,7 @@ def _walled(before, now, action, result):
 def _owes(action, result):
     """(0.113) A wall is on its way at one of the doors, or could be. B y257: 6 of 6 "never", every door told with the reason
     why no wall goes there (a building beside it, a stair up through it, the fort's own ground on both sides)."""
-    return action.get("on") is False or any(isinstance(x, dict) and x.get("state") in OWED for x in result.get("doors") or [])
+    return action.get("on") is False or any(isinstance(x, dict) and x.get("state") in OWED and not x.get("no_way") for x in result.get("doors") or [])
 
 
 def _down(before, now, action, result):

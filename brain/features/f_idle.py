@@ -37,6 +37,8 @@ def _known(s, ctx, proposals, notes) -> None:
 def _record(action, reply, memory, now) -> None:
     from planner_loop_rests import record
     record(action, reply, memory, now)
+    from planner_unforbid import record as unforbid_record
+    unforbid_record(action, reply, memory, now)
 
 
 FEATURE = {

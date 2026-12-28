@@ -37,13 +37,19 @@ def _stuck(cfg: dict, c: dict) -> bool:
     return _n(c.get("came")) == 0 and _n(c.get("gone")) >= _n(cfg.get("carry_first_trial", 9)) > 0
 
 
-def _shops(cfg: dict, c: dict, goods: dict, proposals: list, notes: list) -> bool:
+def _full(s: dict) -> bool:
+    """(0.119) No "do now" place for ordinary work: the War-hold, 28 Dec, 214 of 348 asks for the workshops' goods got none."""
+    d = _d(s.get("do_now"))
+    return type(d.get("on")) is int and type(d.get("cap_rest")) is int and d["on"] >= d["cap_rest"]
+
+
+def _shops(cfg: dict, c: dict, goods: dict, proposals: list, notes: list, full: bool = False) -> bool:
     """(0.111) Goods lie in the workshops with tiles free (B, 25 Dec: 296): their haul jobs before other work too, behind
     what was promised. True: asked, for both. Every day anew: DF drops these jobs after 1,000 ticks and makes others."""
     b = _d(c.get("shop"))
     stuck = _stuck(cfg, c)                      # (the promised things don't move: the workshops' alone, or they'd fill all places)
     held = _n(b.get("held"))
-    if (not cfg.get("carry_shops_on", True) or _n(b.get("waiting")) < SHOP_FROM or held >= SHOP_PLACES - PLACES
+    if (full or not cfg.get("carry_shops_on", True) or _n(b.get("waiting")) < SHOP_FROM or held >= SHOP_PLACES - PLACES
             or not stuck and held + _n(c.get("held")) >= SHOP_PLACES):
         return False
     if not _n(b.get("came")) and _n(b.get("gone")) >= 4 * SHOP_PLACES:
@@ -64,7 +70,7 @@ def carry_rule(s, ctx, proposals, notes) -> None:
         return
     meals = _d(_d(c.get("shop")).get("meals"))
     others, said = [], []
-    _others(cfg, c, others, said)
+    _others(cfg, c, others, said, _full(s))
     if cfg.get("carry_shops_on", True) and _n(meals.get("held")) < min(MEAL_PLACES, _n(meals.get("waiting"))) \
             and not (meals.get("last") is True and others):
         # (0.116) before cups and instruments: DF hauls a meal like any other thing, and it rots in the kitchen after 16 days.
@@ -79,10 +85,10 @@ def carry_rule(s, ctx, proposals, notes) -> None:
     notes += said
 
 
-def _others(cfg: dict, c: dict, proposals: list, notes: list) -> None:
+def _others(cfg: dict, c: dict, proposals: list, notes: list, full: bool = False) -> None:
     """What was promised to a hospital, tavern, temple or display, and the workshops' goods."""
     goods = promised({"carry": c}, HOSPITAL_GOODS + ("goblets", "instruments")) or {}
-    if _shops(cfg, c, goods, proposals, notes):
+    if _shops(cfg, c, goods, proposals, notes, full):
         return
     n, show, held = sum(goods.values()), _n(c.get("show")), _n(c.get("held"))
     if n + show <= 0:

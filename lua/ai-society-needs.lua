@@ -972,7 +972,7 @@ function clothing_census(units)
                  without = {shoes = 0, legs = 0, body = 0}, tattered_wearers = 0}
     -- (0.118) who they are: 66 soldiers cut to 51 (day 86486 of games 7 and 8) and 5 to 14 in a hundred went bare for four weeks
     -- beside 94 pairs of trousers; whether those sent home or those kept, no log could say
-    local bare = {civil = {shoes = 0, legs = 0, body = 0}, squad = {shoes = 0, legs = 0, body = 0}, own = 0}
+    local bare = {civil = {shoes = 0, legs = 0, body = 0}, squad = {shoes = 0, legs = 0, body = 0}, own = 0, ask = 0}
     local oks, SO = pcall(reqscript, 'ai-soldiers')
     oks = oks and type(SO) == 'table' and type(SO.bare_row) == 'function'
     local mode = worn_mode()
