@@ -137,6 +137,61 @@ end
 KIT_GIVE = {{'body', 'ARMOR', 'armor', 1}, {'head', 'HELM', 'helm', 1}, {'pants', 'PANTS', 'pants', 1},
             {'shield', 'SHIELD', 'shield', 1}, {'gloves', 'GLOVES', 'gloves', 2}, {'shoes', 'SHOES', 'shoes', 2}}
 
+-- (0.119) The metal cap a soldier's head entry holds covers half a head, a helm the whole one (28 Dec, the armies' forts: "31 of 43 with
+-- helms", 10 of the 12 others in a metal cap DF had given them, 199 spare). Each such entry gets the nearest free metal helm of
+-- no worse a metal, the cap goes back on DF's list; SWAPS_MOST a hand-out, none under a civilian alert (he walks to the store).
+SWAPS_MOST = 5
+local function is_cap(it)
+    local ok, yes = pcall(function() return it.subtype.armorlevel == 0 end)
+    return ok and yes == true
+end
+
+local function metal_rank(it)
+    local m = metal_token(it)
+    for i, name in ipairs(GEAR_METALS) do if name == m then return i end end
+    return nil
+end
+
+local function caps_for_helms(eq, pool, dry_run, most)
+    local oka, alert = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end)
+    if not oka or alert or not M.gear_mode() then return 0 end
+    local n = 0
+    for _, sq in ipairs(fort_squads()) do
+        for _, pos in ipairs(sq.positions) do
+            pcall(function()
+                local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
+                local u = hf and df.unit.find(hf.unit_id)
+                local ux, uy, uz
+                if u then ux, uy, uz = dfhack.units.getPosition(u) end
+                for _, spec in ipairs(ux and pos.equipment.uniform[df.uniform_category.head] or {}) do
+                    local cap = n < most and #spec.assigned == 1 and df.item.find(spec.assigned[0])
+                    local rank = cap and is_cap(cap) and metal_rank(cap)
+                    local best, bd
+                    for i, c in ipairs(rank and pool or {}) do
+                        local r = not is_cap(c.it) and metal_rank(c.it)
+                        if r and r <= rank and item_fits(spec, c.it, false) then
+                            local d = math.abs(c.pos.x - ux) + math.abs(c.pos.y - uy) + 3 * math.abs(c.pos.z - uz)
+                            if (not bd or d < bd) and dfhack.maps.canWalkBetween(xyz2pos(ux, uy, uz), c.pos) then best, bd = i, d end
+                        end
+                    end
+                    if best then
+                        local helm = table.remove(pool, best).it
+                        n = n + 1
+                        if not dry_run then
+                            spec.assigned:erase(0)
+                            vec_remove(pos.equipment.assigned_items, cap.id)
+                            vec_remove(eq.items_assigned.HELM, cap.id)
+                            vec_add(eq.items_unassigned.HELM, cap.id)
+                            put_piece(eq, pos, spec, helm)
+                        end
+                    end
+                end
+            end)
+        end
+    end
+    return n
+end
+
 function assign_kit(dry_run, limit)
     local eq = equipment_lists()
     if not eq then return {ok = false, rejected = true, error = "this DF keeps its equipment lists elsewhere"} end
@@ -223,6 +278,7 @@ function assign_kit(dry_run, limit)
                                     end
                                     if not took[i] and side_ok and item_fits(spec, c.it, false) then
                                         local d = math.abs(c.pos.x - ux) + math.abs(c.pos.y - uy) + 3 * math.abs(c.pos.z - uz)
+                                        if list_name == 'HELM' and is_cap(c.it) then d = d + 10000 end      -- (0.119) a cap only where no helm is
                                         if (not bd or d < bd) and dfhack.maps.canWalkBetween(upos, c.pos) then
                                             best, bd = i, d
                                         end
@@ -249,6 +305,13 @@ function assign_kit(dry_run, limit)
                         end
                     end
                 end
+            end
+        end
+        if list_name == 'HELM' then          -- (0.119) after the empty places
+            local swapped = caps_for_helms(eq, pool, dry_run, dry_run and 50 or math.min(SWAPS_MOST, limit - done))
+            if swapped > 0 then
+                done, given = done + swapped, given + swapped
+                table.insert(out, ('%d metal cap(s) changed for a helm'):format(swapped))
             end
         end
         given = given + (own_by[flag] or 0)

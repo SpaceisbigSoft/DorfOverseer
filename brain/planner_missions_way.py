@@ -59,7 +59,10 @@ def departure_words(s: dict, c: dict, cfg: dict = PLANNER_CONFIG) -> str:
 
 def _note_waiting(s: dict, seen: dict, c: dict, days: int) -> None:
     """(0.119) Where the messenger is and what he does, once a day while his mission waits: three missions of one messenger never
-    left (Monastery 252 and 253), others waited 30 to 80 days, and no log told whether he ever walked towards the map's edge."""
+    left (Monastery 252 and 253), others waited 30 to 80 days, and no log told whether he ever walked towards the map's edge.
+    28 Dec: 13 of the armies' 18 waited past day 14, 11 of them left in the end (20 to 73 days), 2 still waited; he works, eats and
+    sleeps meanwhile, then is at the edge within a week;
+    `ctl` tells whether DF has given him the mission by then (lua/ai-missions.lua unit_doing)."""
     w = _d((_l(c.get("waiting")) or [None])[0])
     said = _d(seen.get("wait_said"))
     if not w or said.get(str(c["id"])) == days:
@@ -68,7 +71,7 @@ def _note_waiting(s: dict, seen: dict, c: dict, days: int) -> None:
     seen.setdefault("journal", []).append(
         {"event": "waits", "messenger": True, "goal": "diplomacy", "site": game_text(c.get("site"), 40) if c.get("site") else None,
          "site_id": c.get("site_id"), "days": days, "way_blocked": c.get("way_blocked"),
-         **{k: w.get(k) for k in ("unit_id", "on_map", "x", "y", "z", "job", "path_goal") if w.get(k) is not None}})
+         **{k: w.get(k) for k in ("unit_id", "on_map", "x", "y", "z", "job", "path_goal", "ctl", "squad", "acts") if w.get(k) is not None}})
 
 
 def note_departures(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> list:
@@ -104,7 +107,8 @@ def note_departures(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> list:
             c["left_once"] = True                    # (0.118v) DF drops the army days before the mission: they have been and gone
         elif c.get("departed") is False:
             days = _age_days(s, c)
-            if c.get("goal") == "DIPLOMACY" and days is not None and days >= cfg.get("mission_depart_wait_days", 14) and not c.get("stale"):
+            if c.get("goal") == "DIPLOMACY" and days is not None and (days in (2, 7) or days >= cfg.get("mission_depart_wait_days", 14)) \
+                    and not c.get("stale"):      # (days 2 and 7: those who leave at once, to compare)
                 _note_waiting(s, seen, c, days)
             if cid in late:
                 continue

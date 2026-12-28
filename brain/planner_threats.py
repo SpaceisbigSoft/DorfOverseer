@@ -309,6 +309,13 @@ def _prisoners(s, cfg, t, rules, proposals, notes):
         proposals.append(Proposal("prisoners", {"type": "prisoner_room"},
                                   f"{n} prisoner(s) in cages and no cage room inside the fort: an animal stockpile "
                                   "for the full cages, inside", 5))
+    else:      # (0.119) 28 Dec: every caught enemy lay forbidden on his trap's tile till the next siege had some of them loose
+        left = [r for r in _l(p.get("list")) if isinstance(r, dict) and r.get("forbid") and r.get("outside") and not r.get("in_job")]
+        if left and not (reachable_threats(s, _traits(s), cfg) or s.get("civ_alert")):
+            names = ", ".join(str(r.get("name") or r.get("id")) for r in left[:3])
+            proposals.append(Proposal("prisoners", {"type": "prisoner_room", "let_in": True},
+                                      f"{len(left)} full cage(s) lie forbidden outside ({names}): let go, so the haulers "
+                                      "bring them to the cage room before the next siege", 4))
     choice = rules["prisoners"]
     if isinstance(_d(s.get("captives")).get("list"), list):
         return          # (item6) the captives rule says each one's outcome (planner_captives)

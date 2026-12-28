@@ -8,6 +8,7 @@
 if not PART_LOCALS then qerror('ai-threats-actions is a part of ai-threats; run ai-threats') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-actions'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
+local report_units, outside_at = PART_LOCALS.report_units, PART_LOCALS.outside_at      -- (0.119) cages_in
 local U, report_citizens, now_tick, name_of, save_state, unkey, is, citizens, fire_points, each_job, changed, okey, watcher_held, lure_open_ids = PART_LOCALS.U, PART_LOCALS.report_citizens, PART_LOCALS.now_tick, PART_LOCALS.name_of, PART_LOCALS.save_state, PART_LOCALS.unkey, PART_LOCALS.is, PART_LOCALS.citizens, PART_LOCALS.fire_points, PART_LOCALS.each_job, PART_LOCALS.changed, PART_LOCALS.okey, PART_LOCALS.watcher_held, PART_LOCALS.lure_open_ids   -- (r8) the hub's and earlier parts' locals
 
 -- --- actions ---------------------------------------------------------------------
@@ -157,6 +158,31 @@ function prisoner_room(dry_run)
         local b = dfhack.buildings.findAtTile(xyz2pos(spot.x, spot.y, z))
         if b and b:getType() == df.building_type.Stockpile then b.name = 'AI prisoners' end
     end)
+    return out
+end
+
+-- (0.119) The full cages lying outside forbidden, let go: the haulers bring them to the cage room. 28 Dec, the armies' forts: every
+-- caught enemy lay on his trap's tile forbidden and without a job for one to four seasons, a cage room ready inside; the next
+-- siege had one of them loose and in the fort (Utes, 24 Granite 258; Aban, Sandstone 258). No code of the AI forbids them.
+CAGES_IN_MAX = 9
+function cages_in(dry_run)
+    local out = {ok = true, n = 0, cages = {}, dry_run = dry_run or nil}
+    for _, u in ipairs(report_units()) do
+        if out.n >= CAGES_IN_MAX then break end
+        pcall(function()
+            if not u.flags1.caged or not dfhack.units.isActive(u) or dfhack.units.isDead(u) or dfhack.units.isCitizen(u)
+                    or not (dfhack.units.isInvader(u) or dfhack.units.isDanger(u)) then return end
+            local cage = dfhack.units.getContainer(u)
+            local f = cage.flags
+            if not f.forbid or f.in_building or f.in_inventory or f.in_job or f.dump or f.trader then return end
+            local x, y, z = dfhack.items.getPosition(cage)
+            if not x or not outside_at(x, y, z) then return end
+            if not dry_run then f.forbid = false end
+            out.n = out.n + 1
+            table.insert(out.cages, {unit = u.id, item = cage.id, x = x, y = y, z = z})
+        end)
+    end
+    if out.n == 0 then return {ok = false, rejected = true, error = 'no full cage lies forbidden outside'} end
     return out
 end
 

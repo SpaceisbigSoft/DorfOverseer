@@ -309,6 +309,11 @@ local function unit_doing(R, uid)
     end)
     pcall(function() e.on_map = not u.flags1.inactive end)
     pcall(function() e.x, e.y, e.z = dfhack.units.getPosition(u) end)      -- (0.119) where he waits: planner_missions_way note_waiting
+    -- (0.119) has DF given him the mission yet: the controller on the man himself (28 Dec: he worked, ate and slept for up to 73 days,
+    -- then was at the map's edge within a week)
+    pcall(function() if u.enemy.army_controller_id >= 0 then e.ctl = int(u.enemy.army_controller_id) end end)
+    pcall(function() if u.military.squad_id >= 0 then e.squad = int(u.military.squad_id) end end)
+    pcall(function() if #u.social_activities > 0 then e.acts = #u.social_activities end end)
     return e
 end
 

@@ -388,6 +388,8 @@ def short(a: dict) -> str:
     if t == "relieve_haulers" and a.get("cooks") is not None:     # (0.105.119 item33)
         return ("give the kept cooks their hauling back" if a.get("back") else
                 "keep the best cooks at the kitchen (the cooking labour on, hauling off)")
+    if t == "prisoner_room" and a.get("let_in"):      # (0.119)
+        return "let the haulers bring the full cages in from the traps"
     words = SHORT_WORDS.get(t)
     if words is not None:
         return words
