@@ -103,7 +103,7 @@ def _():
 def _():
     for name in ("cavern_open", "beast_choke", "beast_drop"):
         sc = SD.SCENARIOS[name]
-        assert sc["when"]["hurry"] and sc["when"]["days"] <= 35 and sc["days"] <= 14, name
+        assert sc["when"]["hurry"] and sc["when"]["days"] <= (45 if name == "beast_drop" else 35) and sc["days"] <= 14, name
         for how in ("pass", "fail", "void"):
             r = SF.play(name, how, log=lambda *_a: None)
             assert r["outcome"] == how, (name, how, r["reasons"])

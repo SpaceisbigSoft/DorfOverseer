@@ -85,6 +85,7 @@ BRIDGE_WORDS = {"bridge": "a drawbridge in its tunnel (a forgotten beast breaks 
 BRIDGE_STATES = ("bridge", "bridge_building", "bridge_lever", "bridge_lever_building", "bridge_link",
                  "bridge_linking")
 GREAT_KINDS = ("forgotten beast", "titan", "megabeast", "demon", "cave dragon")
+STORE_SILK = "the silk cloth kept"       # (planner_mood_help.silk_wanted: for the store, not for a mood that waits now)
 JOB_WORDS = {"silk": "the silk webs", "hunt": "a hunt in the caverns", "lure": "the lure pocket behind its door",
              "logging": "the cavern trees", "stranded": "the citizens beyond it to come back"}
 
@@ -562,6 +563,11 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                      "stands guarded by its door only (a forgotten beast breaks a door), tried again later")
     # --- built: the gate --------------------------------------------------------------
     jobs = way_jobs(s, cfg, memory, w) if on else ({"stranded": "a citizen is beyond the gate"} if beyond else {})
+    if str(jobs.get("silk")).startswith(STORE_SILK):
+        from planner_cavern_choke import has_turn
+        if has_turn(s, cfg, memory, now):           # (0.119)
+            del jobs["silk"]
+            notes.append("the cavern way is not open for silk while the gallery beside it is built (the store's silk, no mood's)")
     from planner_cavern_ways import unguarded
     if unguarded(cfg, w):
         # (0.106) a plug only planned (or none) shuts nothing: opened to let someone back in, for no job

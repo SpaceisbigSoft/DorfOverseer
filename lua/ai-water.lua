@@ -925,6 +925,8 @@ function scan_step(now_tick, seconds)
 end
 
 function scanning() return JOB ~= nil end
+-- (0.119) a survey under way thrown away, the next call begins anew: the bench has laid water on levels it had read already
+function rescan() JOB = nil end
 
 -- (0.105.38 third review) The report's copy of the last scan ({none} when
 -- none): the save's fields but the river's blocks (kept in the save only)

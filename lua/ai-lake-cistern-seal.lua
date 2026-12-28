@@ -223,14 +223,20 @@ function step(K)
         elseif top and top.shape == 'FLOOR' and not at_top then
             if not dry then L.take_up(p.stair, p.zw) end
             return K.wait('the floor over its stair is taken up')
-        elseif at_top then return K.wait('a stair is built down to its landing') end
+        elseif at_top then
+            if not dry then L.work_first(at_top) end
+            return K.wait('a stair is built down to its landing')
+        end
         if not dry and not L.mark({{x = p.stair.x, y = p.stair.y, text = 'Cd'}}, p.zw, 'build') then
             return K.refused('the game would not build a stair down to its landing')
         end
         return {ok = true, stage = stage, stair = true, dry_run = dry or nil}
     end
     if stage == 'wall' then
-        if work then return K.wait('the way to the lake is being walled up') end
+        if work then
+            if not dry then L.work_first(work) end
+            return K.wait('the way to the lake is being walled up')
+        end
         if not dry and not L.mark({{x = seal.x, y = seal.y, text = 'Cw'}}, p.zr, 'build') then
             return K.refused('the game would not place the wall towards the lake')
         end

@@ -288,9 +288,10 @@ def _():
 def _():
     new = {"state": "none"}
     assert ask(fort(new)) == [("caverns_choke_build", {"step": "build"})]
-    way = fort(new)["cavern_way"]
-    for s in (fort(new, [{**BOWS, "power": {"armed": 6, "ranged": 0}}]), fort(new, civ_alert=True), fort(new, civ_alert=None),
-              fort(new, cavern_way={**way, "dangers": [{"id": 1, "d": 9}]}), fort(new, cavern_way={**way, "gate": "open"}),
+    way, dig = fort(new)["cavern_way"], {"state": "building", "stage": "dig"}      # (0.119: its place is chosen whatever is about)
+    assert len(ask(fort(dig))) == 1
+    for s in (fort(new, [{**BOWS, "power": {"armed": 6, "ranged": 0}}]), fort(dig, civ_alert=True), fort(dig, civ_alert=None),
+              fort(dig, cavern_way={**way, "dangers": [{"id": 1, "d": 9}]}), fort(dig, cavern_way={**way, "gate": "open"}),
               fort(new, cavern_way={**way, "guard": "plug"}), fort({"state": "refused", "retry_ticks": 9, "why": "x"}), fort({"state": "building", "stage": "spoilt"})):
         assert ask(s) == [], s
     assert ask(fort(new), caverns_choke_min_citizens=99) == []

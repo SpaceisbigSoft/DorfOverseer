@@ -283,5 +283,6 @@ function bench()
     -- (0.118d) what its doorway waits for, for the bench's void
     local free
     if st.state == 'door' or st.state == 'door_building' then pcall(function() free = C.CAVERN_WAY_LOCALS.free_doors() end) end
-    return {state = st.state == 'ready' and not held and 'no drawbridge' or st.state, shut = shut, beyond = C.beyond(d, shut).n, doors_free = free}
+    return {state = st.state == 'ready' and not held and 'no drawbridge' or st.state, shut = shut, beyond = C.beyond(d, shut).n, doors_free = free,
+            gate = st.gate, open_for = d.open_for}
 end

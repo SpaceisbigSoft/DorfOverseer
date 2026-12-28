@@ -140,10 +140,37 @@ def choke(s: dict, ctx, proposals: list, notes: list) -> None:
         _build(s, ctx, c, squads, proposals, notes, _shoots)
 
 
+TURN_DAYS, TURN_REST_DAYS = 21, 28        # (0.119) the way kept shut for the gallery so long at most, then so long not
+
+
+def _unbuilt(c: dict, w: dict | None) -> bool:
+    return bool(c["state"] in ("none", "refused", "building") and w and w.get("state") == "ready" and w.get("guard") == "bridge")
+
+
+def has_turn(s: dict, cfg: dict, memory, now: int) -> bool:
+    """(0.119) The silk kept in store for moods waits while the gallery is built: its builders need the way shut and its drawbridge up.
+    28 Dec, beast_choke: the place chosen on 19 Galena, the way opened for silk in that same cycle for 8 days, then for 4 more: the
+    first tile was marked on 7 Limestone. Three weeks at most; a mood that wants silk now is never held up (the caller sees to it)."""
+    from planner_cavern_way import cavern_way
+    from planner_cavern_ways import switched
+    from planner_siege import _shoots
+    c = section(s)
+    if c is None or memory is None or cfg.get("caverns_choke_on") is not True or not switched(cfg, "caverns_choke_on") \
+            or not _unbuilt(c, cavern_way(s)) or c["state"] == "refused" or c.get("stage") == "spoilt" or young_fort(s, cfg) \
+            or (_d(s.get("dwarves")).get("total") or 0) < cfg["caverns_choke_min_citizens"] \
+            or not any(_shoots(q) for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)):
+        return False
+    m = memory.ext.setdefault("caverns", {})
+    at = m.get("choke_turn")
+    if not _is_int(at) or not 0 <= now - at < (TURN_DAYS + TURN_REST_DAYS) * TICKS_PER_DAY:
+        at = m["choke_turn"] = now
+    return now - at < TURN_DAYS * TICKS_PER_DAY
+
+
 def _build(s, ctx, c, squads, proposals, notes, shoots) -> None:
     from planner_cavern_way import cavern_way, way_danger
     cfg, w = ctx.cfg, cavern_way(s)
-    if c["state"] not in ("none", "refused", "building") or not w or w.get("state") != "ready" or w.get("guard") != "bridge":
+    if not _unbuilt(c, w):
         return
     if c["state"] == "refused" and (c.get("retry_ticks") or 0) > 0:
         notes.append(f"no place for a gallery by the cavern way ({game_text(c.get('why'), 100)})")
@@ -153,10 +180,15 @@ def _build(s, ctx, c, squads, proposals, notes, shoots) -> None:
         return
     if young_fort(s, cfg) or (ctx.citizens or 0) < cfg["caverns_choke_min_citizens"] or not any(shoots(q) for q in squads):
         return
-    if way_danger(s, cfg, w, None)[0] or s.get("civ_alert") is not False:
-        return
-    if not c.get("hatch") and w.get("gate") != "closed":
-        return                              # (open for silk or a hunt: that first)
+    # (0.119) its place is chosen on the map alone, nobody is sent: whatever is about. And what its digging waits for is told: on 28 Dec
+    # it was not begun for 14 days with the way ready, and no log could say why
+    if c["state"] == "building":
+        why = way_danger(s, cfg, w, None)[0] or ("the alarm is up" if s.get("civ_alert") is not False else "")
+        if not why and not c.get("hatch") and w.get("gate") != "closed":
+            why = f"the way is open ({w.get('open_for') or 'its own work'}, {w.get('beyond') or 0} beyond it)"      # (a hunt, or somebody to come back: that first)
+        if why:
+            notes.append(f"the cavern gallery's next step ({c.get('stage')}) waits: {game_text(why, 120)}")
+            return
     m = ctx.memory.ext.setdefault("caverns", {})
     if c.get("wait"):
         last = m.get("choke_asked")

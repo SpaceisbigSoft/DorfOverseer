@@ -132,6 +132,11 @@ function act_survey_water(a)
     if a.dry_run then return {ok = true, dry_run = true} end
     local W = reqscript('ai-water')
     local now = abs_tick()
+    if a.anew == true then              -- (0.119) what is under way read the map as it was: thrown away (the bench's brook)
+        WATER_PLAN = nil
+        W.rescan()
+        pcall(function() reqscript('ai-slices').HUNTS.cistern_survey = nil end)
+    end
     if not WATER_PLAN and a.cistern == true and not W.scanning() and W.last() then WATER_PLAN = {i = 1, only = true} end
     if not WATER_PLAN then
         -- (r2h1) the brain's slice length while scanning (capped in ai-water)
