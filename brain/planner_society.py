@@ -1457,6 +1457,12 @@ def _dead_notes(s: dict, notes: list, proposals: list | None = None, rules_: dic
                                           f"{d['ghosts']} ghost(s){who} walk the fort and {ms} engraved memorial "
                                           "slab(s) lie unbuilt" + (f" ({mine})" if mine else "")
                                           + ": put them up so the dead rest", 3 if gs != 0 else 4))
+                # (0.118y) a ghost with no slab yet wants a blank all the same: another's slab that finds no place held it back
+                if (isinstance(un, int) and not isinstance(un, bool) and isinstance(slabs, int) and slabs < un
+                        and queued(s, {"stone_slab"}) == 0 and not stone_short(s, 1) and not masons_jammed(s)):
+                    proposals.append(Proposal(
+                        "slabs_ahead_blanks", {"type": "work_order", "recipe": "stone_slab", "amount": un - slabs},
+                        f"{un} ghost(s) have no memorial slab and {slabs} blank one(s) lie in store: make {un - slabs}", 3, True))
             elif (proposals is not None and isinstance(slabs, int) and slabs < need
                     and queued(s, {"stone_slab"}) == 0 and stone_short(s, 1)):
                 # (0.104.14) no stone the masons may use: an order would only
@@ -1506,7 +1512,10 @@ def _dead_notes(s: dict, notes: list, proposals: list | None = None, rules_: dic
                                   f"{d['unburied']} dead unburied and {d['free_tombs_no_citizens']} of the "
                                   f"{d.get('free_tombs')} free tombs have automatic burial of citizens off: switch "
                                   "it on in the AI's tombs", 2))
-    if d.get("unburied") and d.get("free_tombs") and why:
+    # (0.118y) or a tomb given already and still empty: with every tomb given, the owner's own body stayed forbidden for good
+    given = _d(_d(s.get("bodies")).get("own")).get("tomb_no_job")
+    given = given if isinstance(given, int) and not isinstance(given, bool) else 0
+    if d.get("unburied") and (d.get("free_tombs") or given) and why:
         # (0.105.27) the bridge reads the standing order right now (it read
         # false always before): with "forbid your dead" on, the game forbids
         # each body as it falls and the AI unforbids the ones with a free tomb,
@@ -1524,7 +1533,8 @@ def _dead_notes(s: dict, notes: list, proposals: list | None = None, rules_: dic
         if forbidden_reach > 0 and proposals is not None:
             proposals.append(Proposal("burial", {"type": "unforbid_dead", "max": 20},
                                       f"{fr if told else why['forbidden']} of the fort's {d['unburied']} unburied dead lie forbidden "
-                                      f"where the dwarves can walk and {d['free_tombs']} tomb(s) stand free: "
+                                      f"where the dwarves can walk and {d.get('free_tombs') or given} tomb(s) stand "
+                                      f"{'free' if d.get('free_tombs') else 'given and empty'}: "
                                       "unforbid them so they are buried (none by a danger)"
                                       + (" (the game's standing order \"forbid your dead\" forbids each body as "
                                          "it falls)" if order_on else ""), 3))
