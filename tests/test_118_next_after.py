@@ -209,5 +209,19 @@ def _():
             A.folders, A.list_all = was
 
 
+@after_test("(0.118y) a void tells why and what the drill had come to; a restart that waits for a calm moment goes within the run's year")
+def _():
+    with World() as w:
+        out = w.t / "drill"
+        (out / "batch").mkdir(parents=True)
+        (out / "batch" / "result.json").write_text(json.dumps({
+            "outcome": "void", "why": "1.5 game years played, the drill is not over", "years": 1.5, "deaths": 0,
+            "drill": [{"fault": "game", "outcome": "pass", "back_s": 170}]}))
+        settled, good, words = note(out, 2)
+        assert settled is False and good is None and "the drill is not over" in words and "game pass (170 s)" in words, words
+        much = {n: m for n, _f, _d, m, *_r in A.LONG}["restart"]["config"]
+        assert much["fresh_start_hours"] + much["fresh_start_max_wait_hours"] <= 1, much
+
+
 if __name__ == "__main__":
     finish()
