@@ -763,11 +763,11 @@ function add_work_boxes(list)
 end
 
 -- (0.118v) The way planned from the depot hall to the fort, till its passage is dug or given up: it was drawn when the hall
--- was, and the levels dug before the gate stood were put across it. A year at most.
+-- was, and the levels dug before the gate stood were put across it. A year at most. (0.119c) Also while a dig in its way ends.
 DEPOT_WAY_TICKS = 403200
 function depot_way(list)
     local d = deep_depot_data()
-    if not d or d.stage == 'no_road' or d.passage or d.no_passage or type(d.way_boxes) ~= 'table' then return list end
+    if not d or d.stage == 'no_road' or d.passage or (d.no_passage and not d.no_passage_soon) or type(d.way_boxes) ~= 'table' then return list end
     local t = df.global.cur_year * 403200 + df.global.cur_year_tick - (tonumber(d.tick) or 0)
     if t < 0 or t >= DEPOT_WAY_TICKS then return list end
     for _, b in ipairs(d.way_boxes) do
