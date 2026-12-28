@@ -9,7 +9,7 @@
 --     the stores stay as they are: nobody may go out. Then all food and drink of the fort is deleted, and what is made or brought in
 --     afterwards too, until a squad is out. (Food and drink both: a fort with a well is dry by its food alone.)
 --     From there on everything is the fort's own: the alarm, the orders, the levers.
--- The record: {phase = 'fed' | 'emptying' | 'dry', placed_at, dry_at, removed, fed_sent, fed_out, in_at (on the fort's own floor before
+-- The record: {phase = 'fed' | 'emptying' | 'dry', placed_at, none_at (no food or no drink left that the AI counts), dry_at (nothing at all), removed, fed_sent, fed_out, in_at (on the fort's own floor before
 --   anybody was sent), alarm, gates, sent_at, sent_alarm, opened_at, out_at, out (soldiers, the most at a time), squads (with an
 --   order on it, the most at a time), ready (squads with READY fit men or more as the first was sent), stayed (their ids never sent),
 --   near (tiles from a soldier outside, the least), dead_at}
@@ -35,12 +35,16 @@ local function flat(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.
 GAME = {}
 function GAME.now() return df.global.cur_year * 403200 + df.global.cur_year_tick end
 -- everything of ours on these lists, the forbidden too (the AI lets forbidden stores go); no trader's goods. `drink`: is it one?
+-- `lost`: there, but not in the report's count (ai-bridge-report flags_usable), so nothing to the AI
 function GAME.stores()
     local out = {}
     for _, name in ipairs(LISTS) do
         for _, it in ipairs(df.global.world.items.other[name]) do
             local f = it.flags
-            if not (f.trader or f.removed or f.garbage_collect or f.in_building or f.artifact) then out[#out + 1] = {it = it, drink = name == 'DRINK'} end
+            if not (f.trader or f.removed or f.garbage_collect or f.in_building or f.artifact) then
+                out[#out + 1] = {it = it, drink = name == 'DRINK',
+                                 lost = f.forbid or f.rotten or f.dump or f.hostile or f.on_fire or f.encased or f.spider_web or f.owned or f.construction or nil}
+            end
         end
     end
     return out
@@ -146,8 +150,19 @@ local function surface(T)
     if n > 0 then return open and 'open' or 'shut' end
 end
 
+-- the fort's food and drink as the report counts them
+local function counted(all)
+    local food, drink = 0, 0
+    for _, r in ipairs(all) do
+        if not r.lost then if r.drink then drink = drink + 1 else food = food + 1 end end
+    end
+    return food, drink
+end
+
 local function empty(s, t)
     local all = GAME.stores()
+    local food, drink = counted(all)
+    if food == 0 or drink == 0 then s.none_at = s.none_at or t end      -- (the AI's own clock may run from here, thousands of items before the last)
     for i = 1, math.min(#all, CHUNK) do if GAME.remove(all[i].it) then s.removed = s.removed + 1 end end
     if #all <= CHUNK and #GAME.stores() == 0 then
         s.phase = 'dry'
@@ -209,8 +224,7 @@ function stage(a, dry, T)
     if not fed or fed < 0 or fed > 12000 then return reject('dry_gate: fed is 0 to 12000 ticks') end
     local kind = race(T, a.race)
     if not kind then return reject('no creature that walks and breaks buildings in this world\'s raws') end
-    local food, drink = 0, 0
-    for _, r in ipairs(GAME.stores()) do if r.drink then drink = drink + 1 else food = food + 1 end end
+    local food, drink = counted(GAME.stores())
     if food == 0 or drink == 0 then return reject('the fort has no food or no drink already: that nobody goes while there is some could not be seen') end
     local any = false
     for _, m in ipairs(GAME.soldiers()) do any = any or m.fit end
