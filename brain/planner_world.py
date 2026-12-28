@@ -461,7 +461,13 @@ def _messenger_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     rules = player_rules(s)
     # (0.105.47) with the messenger sent by the World screen (send_messenger),
     # a young fort appoints one too: Make contact waits for nobody else
-    if not rules["make_contact"] or not rules["appoint_nobles"] or (young_fort(s, cfg) and not rules["send_messenger"]):
+    if not rules["appoint_nobles"]:
+        return
+    if not rules["make_contact"] or (young_fort(s, cfg) and not rules["send_messenger"]):
+        # (0.118w) no messenger is wanted, but the manager's or the broker's post held by one who left is freed all the same
+        st = {k: v for k, v in _stale_readings(s).items() if k != "MESSENGER"}
+        if st:
+            _stale_rule(dict(s, offices={"stale": st}), cfg, proposals, notes, memory)
         return
     offices = _d(s.get("offices"))
     if _stale_rule(s, cfg, proposals, notes, memory):
@@ -676,8 +682,9 @@ def _contact_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
                               "itself): the messenger stays home and the AI tries again in a year; a mission sent "
                               "while python brain\\probe_missions.py --watch runs records the steps for it")
         return
-    site = _contact_site(s, memory, last_tick if on("missions_retry", cfg) and last.get("result") in ("stopped", "error")
-                         and last.get("reason") not in ("inaccessible", "unavailable") else None)
+    # (0.118w) DF's no to one site ends that send's own wait too: the next site was named 14 days later at the soonest
+    site = _contact_site(s, memory, last_tick if last.get("result") in ("stopped", "error")
+                         and (on("missions_retry", cfg) or last.get("reason") in ("inaccessible", "unavailable")) else None)
     if site is None:
         # (r10 p3) why the messenger stays home (the character, nothing to do)
         held = contact_plan(s, memory, cfg).get("held")
