@@ -575,7 +575,7 @@ dwarves, in quiet times, one step a call:
 6. **The depot outside goes** once the wagons are proven (the game's
    `accessible`; a wagon that unloaded with the way still clear; or our wagon
    check clear for a year, 28 days where the game's flag can't be read), a
-   caravan has traded at the one inside (0.119) and none is about. Should one
+   caravan has traded at the one inside (0.119; or 168 days after it was joined) and none is about. Should one
    come while the order stands, the order is called off. With several depots outside none is taken down.
 
 A guard looks every 100 ticks, with or without the brain: when the bridge, its

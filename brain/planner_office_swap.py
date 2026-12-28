@@ -79,6 +79,9 @@ def _messenger_busy(s: dict, ms: dict) -> str | None:
     return None
 
 
+WALK_DAYS = 28            # as long as planner_far_rescue holds a mission's traveller for on his way
+
+
 def _never_left(s: dict, ms: dict, holder, last) -> dict | None:
     """(0.119) The mission DF has not sent this messenger on in missions_stale_days (planner_messenger.mark_controllers), set up
     since the post last changed hands; None while he is away or another mission is on the road. DF ties a messenger's mission to
@@ -91,6 +94,13 @@ def _never_left(s: dict, ms: dict, holder, last) -> dict | None:
     rows = [c for c in _l(raw.get("controllers")) if isinstance(c, dict) and c.get("goal") == "DIPLOMACY"]
     if any(c.get("departed") is not False and c.get("home") is not True and riders(c) != 0 for c in rows):
         return None
+    # (cross-check) another mission of his set up within WALK_DAYS: he may be on his way to the map's edge for it
+    now = abs_tick(s)
+    for c in rows:
+        since = _d(c.get("since"))
+        if c.get("home") is not True and riders(c) != 0 and isinstance(now, int) and all(isinstance(since.get(k), int) for k in ("year", "tick")) \
+                and 0 <= now - since["year"] * TICKS_PER_YEAR - since["tick"] < WALK_DAYS * TICKS_PER_DAY:
+            return None
     for c in rows:
         since = _d(c.get("since"))
         if c.get("stale") is not True or c.get("home") is True or c.get("left_once") or not all(isinstance(since.get(k), int) for k in ("year", "tick")):

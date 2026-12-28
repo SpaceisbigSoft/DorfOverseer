@@ -284,6 +284,15 @@ function traded_at(b)
     save(d)
 end
 
+-- (0.119 cross-check) Is the old one to wait for that deal still? Which of two depots DF sends a caravan to is not known: if always to the
+-- older, the inside one would never trade and both stood for good. So TRY_DAYS from the joining on the proof of the way is enough again, as
+-- before; a caravan about still calls the taking-down off (spare_old).
+TRY_DAYS = 168
+local function untried(d)
+    local since = tonumber(d.joined)
+    return not d.traded and not (since and now() - since >= TRY_DAYS * DAY)
+end
+
 local function starts_now()
     local out = {}
     for _, p in ipairs(B().citizen_positions()) do table.insert(out, {x = p.x, y = p.y, z = p.z}) end
@@ -707,7 +716,7 @@ function next_step(d)
         local ok, why, note = proven(d, true)
         if not ok then return {step = 'move', wait = not note, why = why} end
         if caravan_about() then return {step = 'move', wait = true, why = 'a caravan is about'} end
-        if not d.traded then return {step = 'move', wait = true, why = NOT_TRADED} end
+        if untried(d) then return {step = 'move', wait = true, why = NOT_TRADED} end
         if danger(d) then return {step = 'move', wait = true, why = 'a danger is about'} end
         return {step = 'move', why = 'proven by ' .. why}
     end
@@ -854,7 +863,7 @@ function DO.move(d, dry)
     if not dry then B().DEEP_CHECK = {} end        -- (the road looked at anew, not the day's reading)
     local ok, by = proven(d, dry)
     if not ok then return wait(by, 'move') end
-    if not d.traded then return wait(NOT_TRADED, 'move') end
+    if untried(d) then return wait(NOT_TRADED, 'move') end
     -- (looked at again here: the brain's report is a cycle old)
     if caravan_about() or danger(d) then return wait('a caravan or a danger is about', 'move') end
     local old = old_depots(d)

@@ -129,7 +129,7 @@ function set_down(it, taken, dry)
                 local d = math.max(math.abs(tx - x), math.abs(ty - y)) + 5 * math.abs(sp.z - z)
                 if not far or d < far then
                     local des, occ = dfhack.maps.getTileFlags(tx, ty, sp.z)
-                    if des and des.pile and not des.outside and occ and not occ.item and not taken[tx .. ',' .. ty .. ',' .. sp.z]
+                    if des and des.pile and try(dfhack.buildings.containsTile, sp, tx, ty) ~= false and not des.outside and occ and not occ.item and not taken[tx .. ',' .. ty .. ',' .. sp.z]
                             and try(dfhack.maps.getWalkableGroup, xyz2pos(tx, ty, sp.z)) == g then
                         best, far = xyz2pos(tx, ty, sp.z), d
                     end
