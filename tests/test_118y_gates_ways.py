@@ -20,6 +20,7 @@ from harness import finish, need_lua, test  # noqa: E402
 harness.finish = lambda *a: None
 need = need_lua
 import test_109_shutout_replay as TR  # noqa: E402
+import test_109_x2_shutout as TX  # noqa: E402
 import test_111_gatekeep_race as RA  # noqa: E402
 import test_r47_surface_dangers as SD  # noqa: E402
 import test_r47_way_out as WO  # noqa: E402
@@ -91,6 +92,61 @@ def _():
     r = SD.py(env.status(None))
     assert r["far_total"] == 14 and len(r["far"]) == 12
     assert [f["id"] for f in r["far"] if not f.get("member") and not f.get("skip")] == [14], r["far"]
+
+
+@test("way_out: a beast shut in the caverns behind their gate is no great danger to the surface's; the AI stopping still counts it")
+def _():
+    L, env = WO.way_world()
+    L.execute("G.GATES.closed[2] = true; DANGERS = {{pos = {x = 5, y = 5, z = 0}, great = false, great_below = true, sealed = true}}")
+    L.execute("G.distance_to = function() return math.huge end")
+    assert env.report().cause.great == 0
+    r = env.leave(False)
+    assert not r.ok and r.enemy, dict(r)
+
+
+@test("a troll or a great danger over 60 tiles off ends no race; near it does")
+def _():
+    for far, held in ((90, True), (50, False)):
+        for what in ("smash", "great"):
+            E, G, F, R = RA.rig(own=13, foe=40)
+            RA.beast(G, RA.HATCH + far, great=False, invader=True, i=2)
+            vis = RA.seen(E)
+            for d in vis.values():
+                if d.pos.x == RA.HATCH + far:
+                    d[what] = True
+            assert R.hold(E, E.GATES.entrances[1], vis) is held, (far, what)
+
+
+@test("the first one in does not end the wait of the others called to the gate")
+def _():
+    E, G, F, C = TX.shut_out(308)
+    key = next(iter(C.CALLS.keys()))
+    G.citizens[1].pos = TX.t({"x": 110, "y": 149, "z": 171})
+    G.citizens[3] = TX.TG.LUA.eval("{id = 5, name = 'the other', pos = {x = 140, y = 149, z = 171}, flags1 = {}, flags2 = {}, "
+                                   "enemy = {}, military = {squad_id = -1}}")
+    C.CALLS[key].ids[5] = True
+    G.advance(60)
+    assert F.ST.pulse is not None
+    G.citizens[1].pos = TX.t({"x": 100, "y": 100, "z": 170})
+    G.advance(40)
+    assert F.ST.pulse is None and F.ST.wait[key] is not None and C.CALLS[key] is not None
+    G.citizens[3].pos = TX.t({"x": 100, "y": 100, "z": 170})
+
+
+@test("a closing pull that was not made (one waits at the lever) is no pull: asked again at the next look, not 1000 ticks on")
+def _():
+    import test_116b_gates_lying as BL
+    E, G, W = BL.world()
+    BL.groups(E, {})
+    E.GATES.closed, E.GATES.mine, E.GATES.repulled = BL.t({1: True}), BL.t({9: True}), BL.t({})
+    BL.goblin(G, 1)
+    real = E.dfhack.run_command_silent
+    E.dfhack.run_command_silent = BL.LUA.eval("function() return '', 1 end")      # (the game would not take it)
+    BL.look(E, W)
+    assert not BL.up(G) and E.GATES.repulled[9] is None, E.GATES.repulled[9]
+    E.dfhack.run_command_silent = real
+    BL.look(E, W)
+    assert BL.up(G)
 
 
 finish()

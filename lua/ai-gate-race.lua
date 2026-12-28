@@ -50,10 +50,10 @@ local function enemy(G, F, e, vis)
     local best = math.huge
     for _, d in ipairs(vis) do
         if not d.sealed then
-            if d.great or d.smash then return nil end
             local dd = F.reach_distance(G, e, d.pos)
             if not dd then return nil end
             if dd <= (G.WIDE or 60) then
+                if d.great or d.smash then return nil end       -- (0.118: near, as said above; one troll anywhere ended every race)
                 local u = df.unit.find(d.id)
                 if not u or u.enemy.caste_flags.FLIER ~= false then return nil end
             end

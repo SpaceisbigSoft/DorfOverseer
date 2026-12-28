@@ -381,7 +381,9 @@ end
 -- The dangers in sight, as the watcher counts them: {invaders, great,
 -- nearest (to any surface entrance), seen}. (0.105.152) unknown: true when
 -- the dangers, or how far one is, couldn't be read (never taken as none).
-function cause(G)
+-- all (0.118): for the AI stopping, whose open_all opens the caverns' gates too. In the report such a beast was "a great
+-- danger in sight" for good, and the brain never opened a surface gate of a sealed fort
+function cause(G, all)
     local out = {invaders = 0, great = 0, seen = 0}
     if not G then return out end
     local okv, vis, unread = pcall(G.visible_dangers)
@@ -390,7 +392,7 @@ function cause(G)
     local nearest = math.huge
     -- (0.109.1) a beast shut in the caverns counts while the watcher holds a cavern's gate shut (open_all would open it)
     local cave_held = false
-    for _, e in ipairs((G.GATES or {}).entrances or {}) do
+    for _, e in ipairs(all and (G.GATES or {}).entrances or {}) do
         if e.kind == 'cavern' and G.GATES.closed and G.GATES.closed[e.id] then cave_held = true end
     end
     for _, d in ipairs(vis) do
@@ -716,7 +718,7 @@ local function leave_gates(dry_run)
         local okr, r = pcall(G.open_all)
         return {ok = okr, unmapped = true, opened = okr and type(r) == 'table' and r.opened or 0}
     end
-    local c = cause(G)
+    local c = cause(G, true)
     if c.unknown or c.invaders > 0 or c.great > 0 or (c.nearest and c.nearest <= (G.WIDE or 60)) then
         return stay_shut(G, c, dry_run)
     end

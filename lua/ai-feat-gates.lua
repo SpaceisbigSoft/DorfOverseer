@@ -893,7 +893,14 @@ pulse_look = function()
             log('pulse', text, {spot = P.key, came_in = came, still_out = #out})
             announce(text, came > 0)
             local w = ST.wait[P.key]
-            if #out > 0 then
+            -- (0.118) others called to this gate and on their way still: the first one in ended the wait and their call
+            local rest = {}
+            pcall(function()
+                local c = reqscript('ai-gate-call').CALLS[P.key]
+                for id in pairs(c and c.ids or {}) do table.insert(rest, id) end
+                rest = still_outside(G, rest) or rest
+            end)
+            if #out > 0 or #rest > 0 then
                 w = w or {id = e.id, spot = P.key, since = t, tries = 0, ['until'] = t + WAIT_TIME}
                 w.not_before = t + WAIT_AGAIN
                 ST.wait[P.key] = w
