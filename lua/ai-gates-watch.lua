@@ -340,7 +340,8 @@ function bridge_watch(b, but)          -- but: {[unit id]}, not looked at
                                 local okt, tame = pcall(function()
                                     return not dfhack.units.isGreatDanger(u) and u.enemy.caste_flags.FLIER == false
                                 end)
-                                if not okt or not tame then w.fierce = true end
+                                local okb, level = pcall(function() return df.creature_raw.find(u.race).caste[u.caste].misc.buildingdestroyer end)
+                                if not okt or not tame or okb and type(level) == 'number' and level > 0 then w.fierce = true end
                             end
                         end
                     elseif own then
@@ -357,7 +358,8 @@ function bridge_watch(b, but)          -- but: {[unit id]}, not looked at
                         if dz == 0 and d == 0 then CROSSING[b.id .. ':' .. tostring(u.id)] = nil     -- (there: the next way over is a new one)
                         elseif not lies and crosses() then
                             w.cross, w.near = true, true        -- (each one's own clock runs)
-                            w.walk = math.min(w.walk or steps, steps)
+                            local oka, beast = pcall(function() return dfhack.units.isAnimal(u) end)      -- (a cat is not waited for)
+                            if not (oka and beast == true) then w.walk = math.min(w.walk or steps, steps) end
                         end
                     elseif trader_unit(u) then
                         -- (0.109) a merchant, a pack animal or a wagon on it or beside it; (0.115) or on its way over it
@@ -403,12 +405,26 @@ end
 -- (0.119) 28 Dec, armies, 23 and 24 Sandstone 258: two soldiers stepped on the wagon road's bridge between the signal and
 -- its move 105 ticks later. With an enemy within 12 tiles only who stood ON it was waited for. Now also one so near that he
 -- would be on it as it moves, and nearer than every enemy by AHEAD_MARGIN. Never for long, nor with a pack at the gate, a
--- great beast or a flier, nor with an enemy within AHEAD_NEVER tiles.
-AHEAD_STEPS, AHEAD_MARGIN, AHEAD_NEVER, AHEAD_PACK, AHEAD_FOR, AHEAD_REST = 10, 4, 5, 3, 100, 1200
+-- great beast, one that breaks doors or a flier, nor with an enemy within AHEAD_NEVER tiles. The pack: those within
+-- AHEAD_BEHIND tiles more too (the wait and the move take 200 ticks: an army's first three let the rest in behind them).
+AHEAD_STEPS, AHEAD_MARGIN, AHEAD_NEVER, AHEAD_PACK, AHEAD_FOR, AHEAD_REST, AHEAD_BEHIND = 10, 4, 5, 3, 100, 1200, 20
 AHEAD = AHEAD or {}         -- [bridge id] = the tick such a wait began
+local function a_pack(b)               -- (counted only once all else says wait)
+    local n, far = 0, (IMMINENT or 12) + AHEAD_BEHIND
+    for _, u in ipairs(df.global.world.units.active) do
+        local ok, foe = pcall(function()
+            local p = u.pos
+            return math.max(b.x1 - p.x, p.x - b.x2, b.y1 - p.y, p.y - b.y2) <= far and math.abs(p.z - b.z) <= 10
+                and (dfhack.units.isDanger(u) or dfhack.units.isInvader(u)) and not dfhack.units.isDead(u)
+                and not u.flags1.caged and not u.flags1.chained
+        end)
+        if ok and foe then n = n + 1 end
+    end
+    return n > AHEAD_PACK
+end
 function ours_ahead(b, w)
     if not (w.enemy and w.walk and w.foe) or w.fierce or w.foes > AHEAD_PACK or w.walk > AHEAD_STEPS
-            or w.foe <= AHEAD_NEVER or w.walk + AHEAD_MARGIN > w.foe then return false end
+            or w.foe <= AHEAD_NEVER or w.walk + AHEAD_MARGIN > w.foe or a_pack(b) then return false end
     local t = now_tick_abs()
     if not t then return false end
     local since = AHEAD[b.id]
@@ -416,10 +432,20 @@ function ours_ahead(b, w)
     return t - since < AHEAD_FOR
 end
 
+-- (0.119) A raise that waits with an enemy at the gate is asked again 10 ticks on, whoever asked and whatever for: he was
+-- ahead, now he is ON it, and the next look was the watcher's, up to 100 ticks later, or a dwarf's pull taken off for good
+local function wait_near(b, why)
+    pcall(function() reqscript('ai-span-safe').ask_again(b.id) end)
+    return true, why
+end
+
 function bridge_hold(b, close, but)
     local w = bridge_watch(b, but)
-    if w.on and (w.person or not (close and w.enemy)) then return true, 'own on it' end
-    if close and ours_ahead(b, w) then return true, 'own ahead of the enemy' end
+    if w.on and (w.person or not (close and w.enemy)) then
+        if close and w.enemy then return wait_near(b, 'own on it') end
+        return true, 'own on it'
+    end
+    if close and ours_ahead(b, w) then return wait_near(b, 'own ahead of the enemy') end
     if not w.blind and not (close and w.enemy) then
         if w.near or w.lies and not close then return true, 'own near' end
         -- (0.109) a caravan rolling over the inside depot's gate: it waits a look,
@@ -477,6 +503,7 @@ function bridge_pull_hold(lever_id, urgent)
         end
         if not why and not enemy and up and bridge_occupied(b) then why = 'occupied' end
         if why then
+            if enemy and close then wait_near(b) end
             GATES.pulls_refused = (GATES.pulls_refused or 0) + 1
             return true, why
         end
@@ -627,10 +654,8 @@ local function set_bridge(g, b, close, pulled, at_once)
     -- read, unless it is a close with an enemy within IMMINENT (bridge_hold)
     if not (ok and c ~= close and not (okm and moving) and g.lever_id and #b.jobs == 0) then return false end
     if pulled[g.lever_id] then return false end
-    local held, why = bridge_hold(b, close)
-    if held then
+    if bridge_hold(b, close) then
         GATES.bridge_holds = (GATES.bridge_holds or 0) + 1
-        if why == 'own ahead of the enemy' then pcall(function() reqscript('ai-span-safe').ask_again(g.id) end) end
         return false
     end
     pulled[g.lever_id] = true

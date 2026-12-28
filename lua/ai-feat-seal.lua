@@ -765,12 +765,24 @@ function off() return load_state().off == true end
 -- A danger near it: the watcher's full seal in this very beat (else every 600 ticks)
 WORK_EVERY = 100
 WORK = WORK or {}
+-- ...and one let go for somebody shut in beyond it (LET_OUT): that door too stood open up to 600 ticks behind a beast come near
+local function let_in_danger(data)
+    local WS = reqscript('ai-well-safety')
+    for key, at in pairs(load_state().let) do
+        local x, y, z = tostring(key):match('^(%d+),(%d+),(%d+)$')
+        local t, o = GAME.tick(), x and {x = tonumber(x), y = tonumber(y), z = tonumber(z)}
+        if o and tonumber(at) and t >= at and t - at < LET_OUT then
+            local b = WS.building_on(o.x, o.y, o.z)
+            if b and b.built and not b.locked and WS.door_danger(o, data) then return true end
+        end
+    end
+end
 local function work_look(t)
     if WORK.tick and t >= WORK.tick and t - WORK.tick < WORK_EVERY then return end
     WORK.tick = t
     pcall(function()
-        local id = reqscript('ai-well-safety').work_in_danger(reqscript('ai-builder').watch_projects(WORK))
-        if id then T().SEAL_WATCH.full = nil end
+        local data = reqscript('ai-builder').watch_projects(WORK)
+        if reqscript('ai-well-safety').work_in_danger(data) or let_in_danger(data) then T().SEAL_WATCH.full = nil end
     end)
 end
 
