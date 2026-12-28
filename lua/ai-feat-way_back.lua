@@ -41,9 +41,9 @@ STEPS = {
     -- squad of which a few train, one without its barracks, children off their chores
     {what = 'soldiers on free days', held = function() return size(site('ai-overseer/freetime').list) end,
      undo = function(dry) return act('ai-feat-freetime', 'free_days')({release = true, dry_run = dry or nil}) end},
-    {what = 'soldiers called to a gate, one by one', held = function() return size(site('ai-overseer/muster-call')) + size(site('ai-overseer/muster-march')) end,
+    {what = 'soldiers called to a gate, one by one', held = function() return size(site('ai-overseer/muster-call')) + size(site('ai-overseer/muster-march')) + size(site('ai-overseer/gate-soldier')) end,
      undo = function(dry)
-        if not dry then reqscript('ai-muster-call').set(false); reqscript('ai-muster-march').stop(true) end
+        if not dry then reqscript('ai-muster-call').set(false); reqscript('ai-muster-march').stop(true); pcall(function() reqscript('ai-gate-soldier').stop(true) end) end
         return {ok = true}
     end},
     {what = 'squads of which only some train', held = function() return size(site('ai-overseer/squad-share')) end,

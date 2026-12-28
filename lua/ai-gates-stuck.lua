@@ -698,6 +698,7 @@ function open_entrance(id, dry_run, cavern_ok, spot)
         if F then pcall(F.wait_for, e, r, cavern_ok) end
         return r
     end
+    if F then pcall(function() reqscript('ai-gate-soldier').opened(_ENV, e, out_ids) end) end      -- (0.118, on trial)
     local let = (tonumber(done) or 0) > 0 and call_in(out_ids) or nil
     return {ok = true, entrance = id, opened = done, let_in = let, brief = judged and judged.pulse or nil, still_shut = GATES.closed[e.id] and true or nil,
             nearest = nearest < math.huge and nearest or nil}

@@ -183,6 +183,17 @@ function let_go(sid)
     return n
 end
 
+-- (0.118, ai-gate-soldier) this one alone let go: he is called to a gate
+function leave(id)
+    local marks = U.site_get(KEY, {})
+    local r = marks[tostring(id)]
+    if r then lift(r); marks[tostring(id)] = nil; U.site_put(KEY, marks) end
+end
+local function at_gate(id)
+    local ok, yes = pcall(function() return reqscript('ai-gate-soldier').has(id) end)
+    return ok and yes == true
+end
+
 local function give(u, sid, i, pos, t)
     local o = df.squad_order_movest:new()
     o.pos.x, o.pos.y, o.pos.z = t.x, t.y, t.z
@@ -226,7 +237,7 @@ function look()
                     if r and r.sid ~= sid then lift(r); r = nil; marks[id] = nil; moved = true end
                     local st = Mu.soldier_state(u)
                     if not x or G.GATES.inside[G.key(x, y, z)] or st.ready or Mu.needy(u)
-                            or reqscript('ai-gate-call').has(u.id) or Mu.has_own_order(sq, pos) then return end
+                            or reqscript('ai-gate-call').has(u.id) or at_gate(u.id) or Mu.has_own_order(sq, pos) then return end
                     if not dangers then
                         dangers = {}
                         for _, d in ipairs((G.visible_dangers())) do table.insert(dangers, {x = d.pos.x, y = d.pos.y, z = d.pos.z}) end

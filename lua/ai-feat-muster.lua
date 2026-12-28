@@ -194,7 +194,7 @@ end
 
 -- The other parts that give one soldier an order of his own; each has ours(o, unit id) and
 -- let_go(squad id). A squad sent out: theirs come off first, so no soldier is claimed twice.
-OWNERS = {'ai-past-beast', 'ai-mood-guard', 'ai-muster-call', 'ai-muster-march'}
+OWNERS = {'ai-past-beast', 'ai-mood-guard', 'ai-muster-call', 'ai-muster-march', 'ai-gate-soldier'}
 
 local function another_owns(o, pos)
     for _, name in ipairs(OWNERS) do
@@ -541,6 +541,7 @@ FEATURE = {
         -- a stay order from before the save: watched again, never left standing
         if next(U.site_get(STAY_KEY, {})) ~= nil then arm() end
         pcall(function() reqscript('ai-muster-call').let_go() end)      -- (0.111) the brain calls anew where it is wanted
+        pcall(function() reqscript('ai-gate-soldier').stop(true) end)      -- (0.118) called anew by the gates' own looks
         pcall(function() local R = reqscript('ai-muster-march'); R.stop(true) end)      -- (0.113) they go as the squad's order says
     end,
     on_unload = function(reason)
@@ -548,5 +549,6 @@ FEATURE = {
         disarm()
         pcall(function() reqscript('ai-muster-call').stop(reason == 'removed') end)
         pcall(function() reqscript('ai-muster-march').stop(reason == 'removed') end)
+        pcall(function() reqscript('ai-gate-soldier').stop(reason == 'removed') end)
     end,
 }
