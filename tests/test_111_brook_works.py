@@ -142,8 +142,8 @@ def _():
     g.W.lying[gate.pos] = True
     g.W.advance(1500)
     w = g.wk("irrigation")
-    assert gate.closed is True and any("kept the gate open" in v for v in g.W.log.values()), list(g.W.log.values())
-    assert 300 <= w.shut_seen.after <= 600, w.shut_seen.after
+    assert gate.closed is True and any("lay in the closing gate" in v for v in g.W.log.values()), list(g.W.log.values())
+    assert w.shut_seen.after <= 300, w.shut_seen.after          # (0.118e: 300 to 600 before)
     # opened by anybody after the work is done: shut again
     g.run("irrigation", days=60)
     assert w.stage == "done"

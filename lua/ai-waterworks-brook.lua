@@ -32,7 +32,7 @@ TRIAL_TRIES = 8         -- trials a call while a site is looked for (the chosen 
 HEAD_TILES = 20000      -- tiles of a body of water walked to find its highest level (0.117: 1,500 before a bigger one was refused:
                         -- fort B's cavern lake has 4,446, and every farm room by such a lake was given up for good)
 MOAT_SPLASH = 4         -- wet tiles of ground beside the moat that are no flood
-JAM_TICKS = 300         -- a gate told to shut and still open so long: what lies on its tile is moved off
+JAM_TICKS = 300         -- a gate to be shut before its plug is dug and still open so long: what lies on its tile is moved off
 DOSE = 8                -- sevenths in the farm room at which its gate is shut (it takes its time: more comes in)
 DOSES_MAX = 3           -- the farm room watered so often at most
 WATCH_TICKS = {open = 10, run = 50, idle = 100}
@@ -287,7 +287,7 @@ end
 function dry_look(p, wk, st)
     local r, d = p.room, {bare = {}, planted = 0, built = 0, tiles = 0}
     local watered, left = 0, 0
-    d.wet = select(2, room_water(p))
+    d.units, d.wet = room_water(p)
     for x = r.x1, r.x2 do for y = r.y1, r.y2 do
         if not (x == r.x1 and y == r.y1) then            -- (the stair)
             d.tiles = d.tiles + 1
@@ -318,15 +318,20 @@ local function beat_one(id, wk, S, t, save)
         if m == 'closed' then
             if S.from[id] then
                 wk.shut_seen, S.from[id] = {tick = t, after = t - S.from[id]}, nil
+                if p.room then wk.shut_seen.units, wk.shut_seen.wet = room_water(p) end      -- (0.118e) more later: a leak
                 save()
             end
             return wk.stage ~= 'retired' and WATCH_TICKS.idle or nil
         end
         S.from[id] = S.from[id] or t
         gate_shut(wk.lever_id, g)
-        if t - S.from[id] > JAM_TICKS then
-            local n = gate_clear(p)
-            if n > 0 then log_line(('%s: %d item(s) kept the gate open: moved off its tile'):format(id, n)) end
+        -- (0.118e) at every look from the first, not after 300 ticks: works_step's gate took 470 to shut where others took
+        -- 90 and 110, and every tile of its farm room stayed wet for 28 days
+        local n = gate_clear(p)
+        if n > 0 then
+            wk.gate_items = (wk.gate_items or 0) + n
+            save()
+            log_line(('%s: %d item(s) lay in the closing gate: moved off its tile'):format(id, n))
         end
         return WATCH_TICKS.open
     end
@@ -419,11 +424,13 @@ end
 
 function brook_row(row, wk)
     row.dose, row.doses, row.shut_seen, row.leak = wk.dose, wk.doses, wk.shut_seen, wk.leak
+    row.gate_items = wk.gate_items
     row.trial = type(wk.plan) == 'table' and wk.plan.kind ~= 'mist' and wk.plan.trial or nil
+    if wk.kind == 'irrigation' and wk.stage == 'held' and wk.dose then row.units, row.wet = room_water(wk.plan) end
     if wk.kind == 'irrigation' and wk.stage == 'drying' then
         -- (0.118e) read now, not at the last step; `dry_wait`: a step would only say "still wet"
         local d = dry_look(wk.plan, wk)
-        row.wet, row.planted = d.wet, d.planted
+        row.wet, row.units, row.planted = d.wet, d.units, d.planted
         row.dry_wait = d.wet > 0 and not d.ready and not d.over and not d.late or nil
     end
     local S = dfhack[WATCH_KEY]
