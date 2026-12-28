@@ -250,6 +250,18 @@ def _court_meeting_rule(s: dict, cfg: dict, traits: dict, st: dict | None, propo
                      + (f" ({max(0, left) // 50} hour(s) to go)" if isinstance(left, int) else ""))
 
 
+def _reserve_ground(s: dict, cfg: dict, traits: dict, proposals: list, memory, why: str) -> None:
+    """(0.119) The court's ground is kept as soon as there is a way in: the Garden fort of 28 Dec asked first on day 293, when
+    pastures and piles lay on every flat place near it, and was refused 35 of 35. Before the first pasture (priority 3)."""
+    from dig_keepers import founding
+    st = s.get("garden_court")
+    if "garden_court" in _d(s.get("_errors")) or (isinstance(st, dict) and (st.get("reserved") or st.get("error"))) or founding(s):
+        return
+    proposals.append(Proposal("garden_court", {"type": "place_garden_court", "reserve": True,
+                                               **court_opts(s, traits, cfg, memory)},
+                              f"{why}: keep the ground for a garden court, before pastures and piles lie on it", 2))
+
+
 def _garden_court_rule(s: dict, cfg: dict, citizens: int, traits: dict, proposals: list, notes: list,
                        memory=None, rules_: dict | None = None) -> None:
     """(0.105.47) The garden court, one stage a call (see the module)."""
@@ -264,6 +276,9 @@ def _garden_court_rule(s: dict, cfg: dict, citizens: int, traits: dict, proposal
     if not why:
         return
     if st and (st.get("done") or st.get("stage") == "done"):
+        return
+    if not st and (young_fort(s, cfg) or citizens < cfg["garden_court_min_citizens"]):
+        _reserve_ground(s, cfg, traits, proposals, memory, why)       # (0.119) nothing is built: no wait for a quiet time
         return
     from planner_construct import construct_quiet, hall_open, keep_open
     quiet = construct_quiet(s, memory, traits, cfg, rules_)

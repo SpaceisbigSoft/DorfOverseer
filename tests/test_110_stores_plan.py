@@ -77,6 +77,7 @@ def _():
     got = []
     PF._farm_rule(s, mem(), {}, 105, cfg(stores_fields_on=False), got, [])
     assert not got, got
+    s["farms"]["crops"]["MUSHROOM_HELMET_PLUMP"]["seeds"] = 200      # (0.119) no more plots than seeds for them
     PF._farm_rule(s, mem(), {}, 105, cfg(stores_fields_on=False, stores_sown_on=False), got, [])
     assert got and got[0].rule == "farms", "0.109.5 laid more here"
 

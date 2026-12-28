@@ -38,6 +38,8 @@ def _surface_farm_rule(farms: dict, seeded: dict, drink: int, citizens: int, cfg
     surface_brew = sum(int(v.get("seeds") or 0) for k, v in seeded.items()
                        if v.get("brews") and not v.get("underground"))
     plots_under = int(farms.get("plots_underground") or 0)
+    if any(p.rule == "surface_farm" for p in proposals):
+        return                       # (0.119) asked already this cycle (planner_newfields.sky_field)
     if (int(farms.get("plots_surface") or 0) == 0 and surface_brew >= cfg["surface_farm_seeds"]
             and under_brew < plots_under * cfg["seeds_per_plot"]):
         n = min(cfg["surface_farm_tiles"], surface_brew)
@@ -771,6 +773,10 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
     # plots of a farm level still being dug aren't buildings yet
     coming = sum(int(_d(p.get("summary")).get("farm_tiles") or 0) for p in levels if p.get("phase") == "dig")
     want = farm_target(s, traits, citizens, cfg)
+    sky = _fy.sky_field(s, memory, traits, cfg, citizens, live, want)         # (0.119) fields follow the seeds
+    if sky and not any(p.rule == "surface_farm" for p in proposals):
+        proposals.append(Proposal("surface_farm", {"type": "farm_plots", "tiles": sky[0], "dig": False, "outside": True,
+                                                   "surface": True}, sky[1], 4))
     if under_need:
         want = max(want, min(under_seeds, cfg["under_farm_tiles"]))
     # (0.105.23, 14.1 step 4b) a thirsty fort farms more for its stills
@@ -823,6 +829,11 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
     # (a farm level gets one more slot than other levels: food comes first)
     dig = not levels and len(open_) < (pr.get("max_open") or 2) + 1
     n = max(4, min(400, want - have - coming))
+    room = _fy.under_room(s, live)
+    if room is not None and not sky_last:       # (0.119) no more plots under the ground than seeds for them
+        if room - coming < 4:
+            return
+        n = min(n, room - coming)
     action = {"type": "farm_plots", "tiles": n, "dig": dig}
     first = not has_farms(s)
     # (0.115) seeds of underground crops alone: no plots under the sky, where nothing of them grows
@@ -841,7 +852,7 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
         action.pop("outside", None)
     proposals.append(Proposal(
         "farms", action,
-        f"{have} farm tiles" + (f" (+{idle_surface} on the surface with nothing to sow)" if idle_surface else "")
+        f"{have} farm tiles" + (f" (+{idle_surface}{'' if any(p.get('dead') and p.get('underground') for p in live) else ' on the surface'} with nothing to sow)" if idle_surface else "")
         + (f" (+{coming} being dug)" if coming else "")
         + f" for a fort heading to {want} tiles: lay out {n} more on soil or muddy floor"
         + (", or dig a farm level in soil" if dig else "")

@@ -107,15 +107,10 @@ def surface_field(s: dict, memory, cfg: dict) -> dict | None:
     """The farm_plots action for a field under the sky where the brewable surface
     crops the fort has seeds of grow, or None."""
     from planner_farms import crops_owned, farm_plots_live
-    fm = _d(s.get("farms"))
     if not on(cfg) or not crops_owned(s, memory, cfg):
         return None
-    # a crop of this season or the next (the bridge's own test, surface_grows)
-    names = ("spring", "summer", "autumn", "winter")
-    i = names.index(fm["season"]) if fm.get("season") in names else 0
-    soon = {names[i], names[(i + 1) % 4]}
-    seeds = sum(_n(v.get("seeds")) for v in _d(fm.get("crops")).values()
-                if isinstance(v, dict) and v.get("brews") and not v.get("underground") and soon & set(_l(v.get("seasons"))))
+    from planner_newfields import sky_seeds
+    seeds = sky_seeds(s)
     have = sum(_n(p.get("tiles")) for p in farm_plots_live(s, cfg) if not p.get("underground") and not p.get("dead"))
     want = min(int(conf(cfg, "farms_booze_tiles")), seeds) - have
     if seeds < conf(cfg, "farms_booze_seeds") or want < 9:

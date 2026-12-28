@@ -607,7 +607,7 @@ end
 -- grazes inside its own pasture only, so several small zones that add up to
 -- enough grass feed nobody (bridge 0.38 made those).
 -- (13c) Out of time: nil, 'search cut short: ...', true.
-function find_pasture_rect(want, reserved, until_clock)
+function find_pasture_rect(want, reserved, until_clock, any_shape)
     local anchors = pasture_anchors()
     if #anchors == 0 then return nil, 'no surface entrance or staircase to start from' end
     local groups = {}
@@ -697,6 +697,35 @@ function find_pasture_rect(want, reserved, until_clock)
             if g >= want then return {x = x0, y = y0, z = c.z, w = side, h = side, grass = g} end
         end
     end
+    -- (0.119) any_shape, no square found: a rectangle grown side by side from a tile. The Garden fort of 28 Dec was refused 20 times for one
+    -- animal that needs 44 tiles, its grass cut up by 16 pastures.
+    local function grown(c)
+        local x1, y1, x2, y2, grass = c.x, c.y, c.x, c.y, 1
+        local more = true
+        while more and grass < want do
+            more = false
+            for _, d in ipairs({{1, 0}, {0, 1}, {-1, 0}, {0, -1}}) do
+                local w, h = x2 - x1 + 1, y2 - y1 + 1
+                if grass < want and (d[1] ~= 0 and w or h) < PASTURE_BIG_SIDE then
+                    local g
+                    if d[1] ~= 0 then g = rect(d[1] > 0 and x2 + 1 or x1 - 1, y1, c.z, 1, h)
+                    else g = rect(x1, d[2] > 0 and y2 + 1 or y1 - 1, c.z, w, 1) end
+                    if g then
+                        x1, x2 = math.min(x1, x1 + d[1]), math.max(x2, x2 + d[1])
+                        y1, y2 = math.min(y1, y1 + d[2]), math.max(y2, y2 + d[2])
+                        grass, more = grass + g, true
+                    end
+                end
+            end
+        end
+        local w, h = x2 - x1 + 1, y2 - y1 + 1
+        if grass >= want and math.min(w, h) >= PASTURE_MIN_SIDE then return {x = x1, y = y1, z = c.z, w = w, h = h, grass = grass} end
+    end
+    for _, c in ipairs(any_shape and cands or {}) do
+        if os.clock() > deadline then cut = true break end
+        local r = grown(c)
+        if r then return r end
+    end
     return nil, (cut and 'search cut short: ' or '')
         .. ('no single patch near the fort with %d tiles of grass the dwarves can reach'):format(want), cut
 end
@@ -727,8 +756,10 @@ function make_pasture(params, dry_run)
         for _, r in ipairs(reserved) do table.insert(taken, r) end
         while got < want and #spots < PASTURE_MAX_ZONES do
             if os.clock() > stop then cut = true break end
-            local r, _, cut_r = find_pasture_rect(need, taken, stop)
+            local r, why_r, cut_r = find_pasture_rect(need, taken, stop)
+            if not r and #spots == 0 then r, why_r, cut_r = find_pasture_rect(need, taken, nil, true) end
             if cut_r then cut = true end
+            why_big = why_r or why_big              -- (0.119) the refusal names the smallest size looked for
             if not r then break end
             table.insert(spots, r)
             table.insert(taken, {x1 = r.x, y1 = r.y, x2 = r.x + r.w - 1, y2 = r.y + r.h - 1, z = r.z})

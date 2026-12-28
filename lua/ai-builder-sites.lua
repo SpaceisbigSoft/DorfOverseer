@@ -30,7 +30,7 @@ function check_site(L, extra, ax, ay, z, reserved, skip, exempt)
         return false, 'too close to the map edge'
     end
     for _, r in ipairs(reserved or {}) do
-        if overlaps(area, r) then return false, r.why or 'overlaps another AI project' end   -- (r3 g2) a floor's kept box says so
+        if overlaps(area, r) and not (r.stair_x == ax and r.stair_y == ay and r.stair_x) then return false, r.why or 'overlaps another AI project' end   -- (r3 g2) a floor's kept box says so
     end
     local function dug(x, y) return has(L.tiles, x, y) or has(extra, x, y) end
     local function check(x, y)
@@ -151,6 +151,21 @@ function mark_bad_extension(sx, sy, why)
     local okt, now = pcall(now_tick)
     d[('%d,%d'):format(sx, sy)] = {tick = (okt and math.tointeger(now)) or 0, why = tostring(why):sub(1, 120)}
     pcall(site_put, BAD_STAIRS_KEY, d)
+end
+
+-- (0.119) The rock right under the main staircase, kept for its way down: boxes for a site search, which a level centred on that
+-- staircase itself may cross. The Garden fort of 28 Dec hung a suite off a well's stair two tiles away, across that column at
+-- elevation 33: its main stair ended at 34 for good, and in year four 9 levels and 10 quarries found no rock. None where the
+-- way down is shut already (dug, wet, refused by the game), nor below that.
+function stair_column(stair)
+    local out = {}
+    if not stair or bad_extension(stair.x, stair.y) then return out end
+    for z = stair.z_bottom - 1, math.max(1, stair.z_bottom - MAX_LEVELS_BELOW), -1 do
+        if not natural_wall(info(stair.x, stair.y, z)) then break end
+        table.insert(out, {x1 = stair.x - 1, y1 = stair.y - 1, x2 = stair.x + 1, y2 = stair.y + 1, z = z, stair_x = stair.x,
+                           stair_y = stair.y, why = 'the main staircase\'s way down is kept there'})
+    end
+    return out
 end
 
 -- Can the staircase at (sx, sy) be extended from its bottom (zb) down to z?
