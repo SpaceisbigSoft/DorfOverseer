@@ -31,8 +31,15 @@ def _():
 
 @test("peaceful fort: its only melee squad is never turned to crossbows")
 def _():
+    # (0.119) by what it does, not by its text: a new squad of one unarmed dwarf is no melee squad either
+    from planner_archers import keeps_melee
+    ten = {"id": 1, "members": 10, "ai_uniform": "Melee, metal armor", "power": {"armed": 10}}
+    assert not keeps_melee([ten], ten)
+    assert not keeps_melee([ten, {"id": 2, "members": 1, "power": {"armed": 0}}], ten)
+    assert not keeps_melee([ten, {"id": 2, "members": 10, "ai_uniform": "Crossbows, metal armor"}], ten)
+    assert keeps_melee([ten, dict(ten, id=2)], ten)
     src = py_family_src("planner_military")      # (r7) the module and its parts
-    assert "if len([q for q in manned if not is_ranged(q)]) <= 1:" in src
+    assert "AR.keeps_melee(manned, q)" in src
 
 
 @test("hiding: a dust-breathing great beast is hidden from like a fire breather")
