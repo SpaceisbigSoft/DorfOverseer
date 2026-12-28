@@ -25,6 +25,8 @@ share of the civilians):
     who don't haul put on the AI's own hauling detail, a few at a time;
   * hauling_back: stalled, short and nobody left to add: the specialists the
     AI relieved given hauling back; and any it relieved who are no longer key;
+  * (0.118y) twenty jobs or more that have waited a day or longer, one of them a week (hauling_standing):
+    the most haulers any backlog can want are wanted, not one for eight jobs;
   * hauling_relieve: no stall, and enough haulers without them: the key
     specialists taken off hauling, a few at a time; (0.109.4) never below
     hauling_max_share of the civilians and the margin, the most a backlog can
@@ -52,7 +54,7 @@ import math
 from digest import _d, _l
 from planner_core import Proposal, TICKS_PER_DAY, TICKS_PER_YEAR
 
-__all__ = ["hauling_report", "haulers_wanted", "hauling_stalled", "_hauling_labor_rule", "hauling_line",
+__all__ = ["hauling_report", "haulers_wanted", "hauling_stalled", "hauling_standing", "_hauling_labor_rule", "hauling_line",
            "note_hauling", "hauling_surplus"]
 
 
@@ -86,6 +88,19 @@ def hauling_stalled(h: dict, cfg: dict) -> bool:
     return (_int(b.get("waiting")) >= cfg["hauling_backlog_min"]
             and _int(b.get("oldest_days")) >= cfg["hauling_wait_days"]
             and _int(hs.get("idle_any")) <= cfg["hauling_idle_max"])
+
+
+STANDING_DAYS = 7
+
+
+def hauling_standing(h: dict, cfg: dict) -> bool:
+    """(0.118y) A stall that stays: as many jobs as a backlog has wait a day or more, the oldest a week. Fort B, 257-259: 21 to 73 of them in every
+    season's report, the oldest up to 196 days, nobody idle, 19 to 27 of some 42 civilians hauling and 9 to 16 "wanted", as
+    one is asked for eight jobs: so nobody was added, and up to 11 key workers were kept off hauling. A queue that doesn't
+    get shorter has too few haulers, whatever its length."""
+    b = _d(h.get("backlog"))
+    return (hauling_stalled(h, cfg) and _int(b.get("old")) >= cfg["hauling_backlog_min"]
+            and _int(b.get("oldest_days")) >= STANDING_DAYS)
 
 
 def _now(s: dict) -> int:
@@ -139,6 +154,8 @@ def _hauling_labor_rule(s: dict, cfg: dict, citizens: int, proposals: list, note
     relievable, relieved, stale = _int(hs.get("relievable")), _int(hs.get("relieved")), _int(hs.get("relieved_stale"))
     want = haulers_wanted(civilians, waiting, cfg)
     stalled = hauling_stalled(h, cfg)
+    if hauling_standing(h, cfg):                     # (the relief below leaves this many too: no to and fro)
+        want = max(want, math.floor(civilians * cfg["hauling_max_share"]))
     mode = _d(h.get("detail")).get("mode")
     kinds = _kinds(b)
     jobs = f"{waiting} haul job(s) wait" + (f" ({kinds})" if kinds else "") + \

@@ -169,7 +169,10 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
         _fuel_trim_rule(s, cfg, proposals)
     from planner_dress import smelter_goes_on
     farmless = young_fort(s, cfg) and not has_farms(s)
-    if not (ores or dug) or farmless and not smelter_goes_on(s, cfg):
+    # (0.118y) nor do the smelter's coke, charcoal and steel want ore: with the last of it smelted a fort with bars made no fuel
+    # for its forge and no steel. What needs ore asks for it below
+    stands = _d(_d(s.get("buildings")).get("furnaces"))
+    if not (ores or dug or stands.get("Smelter") or stands.get("MagmaSmelter")) or farmless and not smelter_goes_on(s, cfg):
         return
     b = s["buildings"]
     missing = [w for w in INDUSTRY_SHOPS if not _has_shop(b, w)]
