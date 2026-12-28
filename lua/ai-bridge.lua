@@ -841,8 +841,10 @@ local function cmd_memory(args)
         -- text, undecoded: DFHack's Lua JSON decoder took 14 s on Enxah's
         -- 200 KB at each keeper start, the game frozen meanwhile; Python reads it
         local raw_file
+        local held = false      -- (0.118) the save holds something of this kind
         pcall(function()
             local okr, raw = pcall(dfhack.persistent.getSiteDataString, MEMORY_KIND_PREFIX .. kind)
+            held = not okr or type(raw) == 'string' and #raw > 8
             if want_raw and okr and type(raw) == 'string' and #raw > 20000 and raw:sub(1, 1) == '{' then
                 dfhack.filesystem.mkdir_recursive(OUT_DIR)
                 local path = OUT_DIR .. '/memory-from-save.' .. kind .. '.json'
@@ -872,6 +874,9 @@ local function cmd_memory(args)
                 end)
             end
             out.kinds[kind] = file and {fort = v.fort, file = file} or {fort = v.fort, text = v.text}
+            present = true
+        elseif held and not raw_file then
+            out.kinds[kind] = {unread = true}      -- (there, but not to be read: not an empty save)
             present = true
         end
     end

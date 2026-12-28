@@ -318,10 +318,21 @@ class Bridge:
         return state
 
     def load_memory(self) -> dict | None:
-        """The overseer's memory as stored in the loaded save, or None."""
+        """The overseer's memory as stored in the loaded save, or None. A kind that is in the save and could not be
+        read comes as {"unread": true} (0.118: left out, it was taken for one the save lacks, and written over); one
+        such answer is asked for a second time first."""
+        data = self._load_memory()
+        kinds = data.get("kinds") if isinstance(data, dict) else None
+        if isinstance(kinds, dict) and any(isinstance(v, dict) and v.get("unread") for v in kinds.values()):
+            data = self._load_memory()
+        return data
+
+    def _load_memory(self) -> dict | None:
         reply = self._call("memory", "raw", timeout=60)   # (0.104.62) long kinds undecoded
-        if not reply.get("present"):
+        if reply.get("present") is False:
             return None
+        if not isinstance(reply.get("file"), str):
+            raise BridgeError("the memory's answer names no file and does not say that there is none")
         data = json.loads(Path(reply["file"]).read_text(encoding="utf-8", errors="replace"))
         # (0.104.44) long texts come in files of their own
         kinds = data.get("kinds") if isinstance(data, dict) else None
@@ -336,10 +347,13 @@ class Bridge:
                     if isinstance(got, dict) and isinstance(got.get("text"), str):
                         kinds[k] = {"fort": got.get("fort"), "text": got["text"]}
                     else:
-                        del kinds[k]
+                        kinds[k] = {"unread": True}
                     continue
                 if isinstance(v, dict) and isinstance(v.get("file"), str) and "text" not in v:
-                    v["text"] = Path(v["file"]).read_text(encoding="utf-8", errors="replace")
+                    try:
+                        v["text"] = Path(v["file"]).read_text(encoding="utf-8", errors="replace")
+                    except OSError:
+                        kinds[k] = {"unread": True}
         return data
 
     def save_memory(self, data: dict) -> bool:
