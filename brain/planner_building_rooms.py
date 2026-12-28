@@ -543,7 +543,7 @@ def room_size(traits: dict) -> int:
     return 2 if size <= -50 else 4 if size >= 50 else 3
 
 
-def more_temple(s: dict, traits: dict, cfg: dict):
+def more_temple(s: dict, traits: dict, cfg: dict, most: int | None = None):
     """(0.102.1) The god most of the fort's distracted dwarves pray to with
     no temple of their own, for a devout fort that has its first temple:
     (name, deity hf id, dwarves), or None. At most one temple per 50 Piety
@@ -558,7 +558,7 @@ def more_temple(s: dict, traits: dict, cfg: dict):
     nd = _d(s.get("needs"))
     ids = _d(nd.get("deity_ids"))
     temples = [e for e in _l(_d(s.get("locations")).get("list")) if isinstance(e, dict) and e.get("type") == "TEMPLE"]
-    if len(temples) >= 1 + int(piety // 50):
+    if len(temples) >= (1 + int(piety // 50) if most is None else most):          # (0.119 yearfour) most: its caller's own line
         return None
     # (0.105.23) a god served by a religion's temple has one too
     have = {e.get("deity_hf") for e in temples} | {h for e in temples for h in _l(e.get("religion_deities"))}

@@ -179,6 +179,23 @@ the six had 15 to 20 dwarves and 15 to 26 meals a head, and since 0.116 a small 
   in the second year, which nobody has played yet. Monastery, War-hold and Hermit hold asked for an ore vein and were told, all but once, that none opens onto their ground.
 - Switches: `type_work_on`, `type_fuel_on`.
 
+## Year four and later (0.119)
+
+The night of 28 Dec: once a fort has its 100 dwarves nobody lacks a bed, and nothing asked for more. The Monastery began 7 levels in its
+fourth year (20 to 24 in each year before) and dug 1,031 tiles of search tunnels beside full stores. Now the free hands go on with the
+rooms of their type, one at a time, about six weeks apart or more:
+
+| Type | Goes on with |
+|---|---|
+| Monastery | a crypt (12 free graves for 100 dwarves), a temple for each god most follow, once six larger cells for its unhappy |
+| Garden fort | statue gardens, one more round hall while there are under 60 tables for 100 dwarves |
+| War-hold | a barracks for each ten soldiers, a hall for its fallen. Its armoury is in every barracks; walls and gates have rules of their own |
+
+- **It waits** while anything needed is to be dug, 16 pieces of furniture or more are still to come, someone has no room, danger is
+  about, or the masons have under 60 boulders. Pieces and boulders are named in the notes.
+- **Search tunnels** come once a fortnight while ore, gems and stone are in store. The Deep mine digs on all year as before.
+- Modelled, not played. Merchant city, Hermit hold and Deep mine have nothing of this kind yet. Switch: `ownworks_on`.
+
 ## What each type gets
 
 Soldiers / at work / workers at leisure, for a calm, healthy fort (from `python tools/fort_types.py`; reckoned, not played):
