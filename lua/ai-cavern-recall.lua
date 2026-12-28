@@ -182,6 +182,8 @@ function call_up(units, dry_run, txt)
                                   soldier = soldier(u), patient = patient(u),
                                   mood = okm and type(mood) == 'number' and mood >= 0,
                                   held = okk and held == true})
+        -- (0.118) on the list, but out of the burrow behind its back (the player deleted it: made anew): in again, or nothing calls him
+        if v == 'keep' and b and not mine and not dry_run and not pcall(dfhack.burrows.setAssignedUnit, b, u, true) then v = 'lost' end
         if v == 'add' or v == 'keep' then
             recallable = recallable + 1
             if near and not dry_run then

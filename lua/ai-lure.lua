@@ -479,7 +479,7 @@ end
 -- The great dangers loose or caged, none in the underworld: {{id, name, kind,
 -- caged, immune, destroyer, cavern, x, y, z}}
 function great_beasts()
-    local out = {}
+    local out, shut = {}, 0        -- (0.118) ten in cages filled the list, and one loose was none: only the caged are counted off
     local ok, units = pcall(function()
         if U.REPORT_CTX and U.units_active then return U.units_active() end
         return df.global.world.units.active
@@ -495,10 +495,12 @@ function great_beasts()
                 local okn, name = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end)
                 local caged = false
                 pcall(function() caged = (u.flags1.caged or u.flags1.chained) and true or false end)
-                table.insert(out, {id = u.id, name = okn and name or kind, kind = kind, caged = caged or nil,
-                                   immune = trap_immune(u), destroyer = destroyer(u),
-                                   cavern = on_cavern(p) or nil, x = p.x, y = p.y, z = p.z})
-                if #out >= 10 then break end
+                shut = shut + (caged and 1 or 0)
+                if not caged or shut <= 10 then
+                    table.insert(out, {id = u.id, name = okn and name or kind, kind = kind, caged = caged or nil,
+                                       immune = trap_immune(u), destroyer = destroyer(u),
+                                       cavern = on_cavern(p) or nil, x = p.x, y = p.y, z = p.z})
+                end
             end
         end
     end
