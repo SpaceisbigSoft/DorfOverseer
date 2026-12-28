@@ -446,7 +446,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
             r_every = _ratio(rows, on + every, memory)
             ao = all_out(s, memory, cfg, r_every, key)
             if ao:
-                if r_every >= all_out_floor(s, cfg):
+                if r_every >= all_out_floor(s, cfg, memory):
                     party, r_all = every, r_every
                     how = f"all-out, every squad: {ao}"
             if how is None:
@@ -527,11 +527,15 @@ def _standing_lost(s, memory, cfg, squads: dict, proposals: list, notes: list) -
     return proposals + add
 
 
-def all_out_floor(s: dict, cfg: dict) -> float:
+def all_out_floor(s: dict, cfg: dict, memory=None) -> float:
     """The odds an all-out attack needs at least. (0.118y) None once the fort itself has no drink and no water, or no food:
-    behind the gate they die for certain (the owner: then all go)."""
-    from planner_siege_hold import fort_dry
-    return 0.01 if fort_dry(s, cfg) else float(cfg.get("all_out_min_ratio", 0.25))
+    behind the gate they die for certain (the owner: then all go). (0.118z) Nor in the day that reason stands on with squads
+    out for it (planner_siege_hold.worn_on): one meal cooked, and 0.25x called all of them back half way."""
+    from planner_siege_hold import DRY, fort_dry
+    w = _d(_d(_d(getattr(memory, "holdfast", None)).get("siege")).get("worn"))
+    stands = w.get("why") in DRY and _int(w.get("t")) is not None and 0 <= abs_tick(s) - w["t"] < TICKS_PER_DAY and any(
+        q.get("ai_orders") and _kill_set(q) for q in _squads(s))
+    return 0.01 if stands or fort_dry(s, cfg) else float(cfg.get("all_out_min_ratio", 0.25))
 
 
 def _asked(proposals: list) -> set:
@@ -763,7 +767,7 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
             r_every = _ratio(rows, on + every, memory)
             ao = all_out(s, memory, cfg, r_every, key)
             if ao:
-                lo = all_out_floor(s, cfg)
+                lo = all_out_floor(s, cfg, memory)
                 # (0.109.4) all of them or none: the squads that hold the gate are not free, and the one or two
                 # let off it to drink (planner_parley.drink_rule) went at the whole army as "every squad"
                 # (archers behind their fortifications are not waited for)
