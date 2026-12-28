@@ -60,6 +60,8 @@ def wildlife_threats(s: dict, cfg: dict | None = None) -> list:
 # Marmot 39 tiles from the nearest of them. A lone animal the bridge knows to be
 # neither a large predator nor agitated (`grazer`) is at grips with a dwarf only
 # within `alarm_grips_tiles` of one; anything unread counts as at grips.
+# (0.118y) 8 tiles, not 25: of 126 alarms of 24 to 27 Dec 13 were for a lone deer, marmot, hamster or giant
+# coyote, each 9 to 25 tiles from the nearest dwarf, none beside one (a deer: War-hold shut in 18 days of a year).
 def _is_cavern(layer) -> bool:
     return str(layer or "").startswith("Cavern")
 
@@ -174,7 +176,7 @@ def wild_pack(s: dict, cfg: dict | None = None) -> dict:
     out["ratio"], out["fight"] = round(ratio, 2), win
     name = str(big[0].get("name") or "a wild animal")
     inside = [r for r in big if r.get("inside")]
-    lim = cfg.get("alarm_grips_tiles", 25)   # (0.106.2) f_alarm's; 0: at grips at any distance, as before
+    lim = cfg.get("alarm_grips_tiles", 8)   # (0.106.2) f_alarm's; 0: at grips at any distance, as before
 
     def far_grazer(r: dict) -> bool:
         d = r.get("distance_to_nearest_dwarf")
