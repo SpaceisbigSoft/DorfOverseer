@@ -943,7 +943,17 @@ function fell_tree(a)
     if not okp or not plant then return {ok = false, rejected = true, error = 'the tree could not be found'} end
     local at = {x = plant.pos.x, y = plant.pos.y, z = plant.pos.z}
     local okm, marked = pcall(dfhack.designations.isPlantMarked, plant)
-    if okm and marked then return {ok = true, already = true, tree = at, up = p.up} end
+    if okm and marked then
+        -- (0.118) marked by another hand (autochop's), far out: in the book all the same, or the leash let no cutter go there
+        -- (B, 258: 52 and 44 days up two trees past its 30 tiles)
+        if a.dry_run ~= true then
+            local known = false
+            for _, r in ipairs(G.fell_spots()) do if r.x == at.x and r.y == at.y and r.z == at.z then known = true end end
+            if not known then G.fell_book({x = at.x, y = at.y, z = at.z, unit = id, tick = now(), stuck = stuck, other = true}) end
+            pcall(G.fell_watch)
+        end
+        return {ok = true, already = true, tree = at, up = p.up}
+    end
     local okk, can = pcall(dfhack.designations.canMarkPlant, plant)
     if okk and can == false then return {ok = false, rejected = true, tree = at, error = 'that tree cannot be marked for felling'} end
     if a.dry_run == true then return {ok = true, dry_run = true, tree = at, up = p.up} end

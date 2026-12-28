@@ -151,6 +151,21 @@ local function each_box_tile(b, boxes, on, keep)
     return n
 end
 
+-- (0.118) The trees marked for one of ours who can't climb down, and the stairs built up to him, that lie past the
+-- burrow: with no cutter free no member could take the job (a captain ten days up a tree, marked three times).
+local function tree_boxes(b)
+    local out = {}
+    local function add(x, y, z1, z2)
+        for z = z1, z2 do
+            local ok, has = pcall(dfhack.burrows.isAssignedTile, b, xyz2pos(x, y, z))
+            if ok and not has then table.insert(out, {x - 2, y - 2, x + 2, y + 2, z}) end
+        end
+    end
+    pcall(function() for _, r in ipairs((gate_module()).fell_spots()) do add(r.x, r.y, r.z - 1, r.z + 1) end end)
+    pcall(function() for _, r in ipairs(reqscript('ai-tree-stair').report().list) do add(r.x, r.y, r.z, r.z + r.up) end end)
+    return out
+end
+
 local function gate_points()
     local N = mod('ai-near-gates')
     local _, GT = gate_module()
@@ -419,7 +434,7 @@ function sweep(S)
     if not b then return end
     if L.soldiers then S.off_duty = soldiers_step(b, true) end
     local A, T = mod('ai-society'), mod('ai-tantrums')
-    local out, hurt = {}, {}
+    local out, hurt = {}, tree_boxes(b)
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         if lies_wounded(u) then                                  -- where nobody leashed could fetch him: his place joins
             local x, y, z = u.pos.x, u.pos.y, u.pos.z
@@ -500,6 +515,7 @@ function leash(on, radius, wood, dry_run, birds, guard, soldiers)
     end
     local boxes = reasons(N, gates, radius, soldiers)
     if not r.drawn then each_box_tile(b, d.leash.boxes, false, {gates, radius}) end
+    for _, r in ipairs(tree_boxes(b)) do table.insert(boxes, r) end
     each_box_tile(b, boxes, true)
     local exempt = {}
     if wood then

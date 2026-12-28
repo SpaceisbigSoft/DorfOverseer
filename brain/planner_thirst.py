@@ -489,6 +489,14 @@ def _stranded_step(r: dict, s: dict, cfg: dict, ex: dict, lad: dict) -> tuple | 
                       "(a column from 3 tiles of the gate allowed)"), None
     if ex.get("gate_acts"):
         return None
+    # (0.118; B, 258: three digs asked for a captain up a tree) no stair can start from a tree, the water or a cavern: the tries
+    # are kept for when they stand on the ground
+    from planner_gates_open import off_ground, up_tree
+    row = next((x for x in _l(_d(s.get("entrances")).get("stranded")) if _d(x).get("id") == r["id"]), {})
+    if up_tree(row, cfg):
+        return None, "up a tree: no way in helps them; the gates rules have the tree felled", None
+    if off_ground(row, cfg) or _d(row).get("in_cavern"):
+        return None
     st = _d(r.get("stranded"))
     if st.get("by_ai") and st.get("cause") in ("gate_shut", "lockdown"):
         return None                         # the AI's own gate: the stranded rule opens it
