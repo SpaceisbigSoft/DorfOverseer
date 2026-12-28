@@ -251,6 +251,11 @@ def _short(s: dict, memory, cfg: dict) -> bool:
     return bool(on(cfg) and fort_short(s, memory, cfg))
 
 
+def _floor(s: dict, cfg: dict) -> float:
+    from planner_holdfast import all_out_floor
+    return all_out_floor(s, cfg)
+
+
 def _party(s: dict, memory, cfg: dict, rows: list, bar: float, every: bool = False) -> tuple[list, float]:
     """(the strongest squads, as few as reach the bar; their odds), by the weapons they hold. every: all of them,
     the thirsty too."""
@@ -294,7 +299,7 @@ def _note_sortie(s: dict, memory, cfg: dict, g: dict, now: int) -> None:
         if _unread(s) and now - since < _c(cfg, "alarm_sortie_ticks"):
             return
         short = rec.get("short") is True
-        keep = _c(cfg, "all_out_min_ratio" if short else "alarm_sortie_keep_ratio")
+        keep = _floor(s, cfg) if short else _c(cfg, "alarm_sortie_keep_ratio")
         over = not ids or now - since >= _c(cfg, "alarm_sortie_ticks") or bool(rows and _party(
             s, memory, cfg, rows, keep, short)[1] < keep)
         if over:
@@ -309,7 +314,7 @@ def _note_sortie(s: dict, memory, cfg: dict, g: dict, now: int) -> None:
         bar = _c(cfg, "alarm_sortie_ratio")
         short = _party(s, memory, cfg, rows, bar)[1] < bar and _short(s, memory, cfg)
         if short:
-            bar = _c(cfg, "all_out_min_ratio")
+            bar = _floor(s, cfg)
         if all(t.get("invader") for t in want) and _party(s, memory, cfg, rows, bar, short)[1] >= bar:
             g["sortie"] = dict({"since": now, "ids": [t["id"] for t in want][:50]}, **({"short": True} if short else {}))
     g["sortie_tried"] = tried
@@ -332,7 +337,7 @@ def sortie_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> set
         return set()
     ids = [t["id"] for t in rows]
     short = rec.get("short") is True
-    party, r = _party(s, memory, cfg, rows, _c(cfg, "all_out_min_ratio" if short else "alarm_sortie_ratio"), short)
+    party, r = _party(s, memory, cfg, rows, _floor(s, cfg) if short else _c(cfg, "alarm_sortie_ratio"), short)
     out = {q["id"] for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("ai_orders")
            and set(_l(q.get("kill_ids"))) & set(ids)}
     names = ", ".join(sorted({str(t.get("name") or "?") for t in rows}))[:60]
