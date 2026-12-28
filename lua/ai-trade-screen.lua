@@ -931,8 +931,10 @@ function open_screen(dry_run, txt)
         end
         -- (0.118p) before a known place is judged too: on a sheet not drawn yet it counted as a miss, or was clicked on the map
         local spot, found, rows, n = find_depot_trade()
-        if not spot and looks < OPEN_LOOKS and (found == 'blank' or found == 'none' and not sheet_drawn(rows)) then
-            return again()
+        if not spot and (found == 'blank' or found == 'none' and not sheet_drawn(rows)) then
+            if looks < OPEN_LOOKS then return again() end
+            -- (0.118q) never drawn: a shown place, which needs no word to be clicked, isn't clicked on the map (a guess is judged below)
+            if b and not b.default then b = nil end
         end
         local how = b and (b.default and 'guess' or 'shown') or nil
         local refused
