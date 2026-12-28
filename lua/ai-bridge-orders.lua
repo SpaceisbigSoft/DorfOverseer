@@ -472,6 +472,11 @@ function order_jobs(ids)
                             local okw, wt = pcall(function() return df.workshop_type[b.type] end)
                             e.at = (okw and wt) and (bt .. ':' .. wt) or bt
                             e.at_id = b.id
+                            -- (0.118) a dwarf at another job there: this one stands in line (the shops' own rows list their
+                            -- jobs only from five on, and no furnace has a row)
+                            for _, o in ipairs(b.jobs) do
+                                if dfhack.job.getWorker(o) then e.at_busy = true break end
+                            end
                             -- (0.104.125) the workshop's worker profile: Teacheroar's
                             -- rope and cloth jobs waited 41 days with 175 dwarves
                             -- holding the labour (who may work there?)

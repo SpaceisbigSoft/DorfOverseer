@@ -8,7 +8,7 @@ PART_VERSION = '0.110.0'
 -- (as the digging crew, ai-feat-dig_crew, and the halls' finishers, ai-feat-showhalls; never the same dwarves).
 -- Nobody else loses the work: a crew is there besides, and grows skilled at it.
 --
---   action bench_crew  {smith = 0-3, mason, cook, weaver, crafter, farmhand, hauler, dry_run}: how many of each; 0 lets them go
+--   action bench_crew  {smith = 0-3, mason, cook, weaver, carpenter, crafter, farmhand, hauler, dry_run}: how many of each; 0 lets them go
 --   (0.111) A mason no longer smooths: STONECUTTER is DF 53's smoothing too, 3,000 tiles of it stood open and two of three
 --   places went to it. New: a crafter (wooden and bone bolts), a farmhand (milking, shearing, milling, cheese) and haulers,
 --   who only haul: 127 haul jobs waited, 9 were taken, and none of the 25 who may haul was free (fort B, 25 Dec 2026).
@@ -34,12 +34,13 @@ TRADES = {
     cook = {labors = {'COOK', 'BREWER'}, skills = {'COOK', 'BREWING'}},
     weaver = {labors = {'WEAVER', 'CLOTHESMAKER', 'PROCESS_PLANT', 'LEATHER', 'TANNER', 'SPINNER'},
               skills = {'WEAVING', 'CLOTHESMAKING', 'LEATHERWORK', 'TANNER'}},
+    carpenter = {labors = {'CARPENTER'}, skills = {'CARPENTRY'}},        -- (0.118)
     crafter = {labors = {'WOOD_CRAFT', 'BONE_CARVE'}, skills = {'WOODCRAFT', 'BONECARVE'}},
     farmhand = {labors = {'MILK', 'SHEARER', 'MILLER', 'MAKE_CHEESE'}, skills = {'MILK', 'SHEARING', 'MILLING', 'CHEESEMAKING'}},
     hauler = {labors = {'HAUL_STONE', 'HAUL_WOOD', 'HAUL_BODY', 'HAUL_FOOD', 'HAUL_REFUSE', 'HAUL_ITEM', 'HAUL_FURNITURE',
                         'HAUL_ANIMALS', 'HAUL_TRADE', 'HAUL_WATER'}, skills = {}},     -- (no skill: he whom no bench misses)
 }
-ORDER = {'cook', 'smith', 'mason', 'weaver', 'crafter', 'farmhand', 'hauler'}
+ORDER = {'cook', 'smith', 'mason', 'weaver', 'carpenter', 'crafter', 'farmhand', 'hauler'}
 KEEPS = {DIAGNOSE = true, SURGERY = true, BONE_SETTING = true, SUTURING = true, DRESSING_WOUNDS = true,
          FEED_WATER_CIVILIANS = true, RECOVER_WOUNDED = true, PULL_LEVER = true}
 VITAL = {'BREWER', 'PLANT', 'COOK'}
