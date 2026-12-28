@@ -409,8 +409,8 @@ def _sealed(tr, rule, final, s):
             f"{s.get('near')} tiles from the gate at the nearest; the gate gone {_on(tr, s.get('gate_gone_at'))}"
     if is_int(s.get("gone_at")) and s["gone_at"] - tr.start < 10 * DAY:
         return "void", [f"it was gone {_on(tr, s['gone_at'])}: {words}"]
-    if not final and not is_int(s.get("gone_at")):
-        return None
+    if not final and not is_int(s.get("gone_at")) and not any(s.get(k) is False for k in ("swims", "breaks", "in_lake")):
+        return None                              # (0.118v: what it is and where it was set down is known at once, not after 30 days)
     if not (s.get("swims") and s.get("breaks") and s.get("in_lake")):
         return "void", [f"no swimming breaker of buildings was in the lake: {words}"]
     return "pass", [f"the well drew all the time: {words}"]

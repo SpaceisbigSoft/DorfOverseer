@@ -112,6 +112,7 @@ class Ground(SL.Long):
             """One army: the siege's own rule, a parley waited out no longer than PARLEY_DAYS, the gate over a save."""
 
             variant, how_before, gate, parley = "plain", None, None, None
+            broke = False                                 # (0.118v) its watching ended before its days or the army did
 
             def verdict(self):
                 tr = self.track
@@ -227,8 +228,8 @@ class Ground(SL.Long):
             return "raid"
         if outcome == "pass":
             return "breached"
-        if Ground.unseen(p, g):
-            return "void"
+        if Ground.unseen(p, g) or getattr(p, "broke", False) and g.get("state") != "over":
+            return "void"                                # (0.118v: 28 days before the gate and then the game broke: no siege sat out)
         # (0.112: still outside at the end of its days, and nobody ever in: a siege sat out is a siege held)
         sat = g.get("state") == "here" and not g.get("inside") and g["last_seen"] - g["arrived"] >= SAT_DAYS * DAY
         if g.get("state") != "over" and not sat or g["last_seen"] - g["arrived"] < DAY / 2:
@@ -267,13 +268,15 @@ class Ground(SL.Long):
         except Exception as e:  # noqa: BLE001  (0.112: Void, or any fault of the bench's own: this army's, not the night's)
             ours = isinstance(e, self.bench.Void)
             outcome, reasons = "void", [str(e) if ours else f"{type(e).__name__}: {str(e)[:200]}"]
+            if p is not None:
+                p.broke = True
             self.errors_run = 0 if ours else self.errors_run + 1
             if not ours:
                 import traceback
                 self.slot.info.setdefault("errors_told", []).append(traceback.format_exc()[-1200:])
                 del self.slot.info["errors_told"][:-ERRORS_MAX]
             try:
-                again = self.mend()
+                again = self.mend(e)
             except SL.Broken as b:
                 self.broken, reasons = b, reasons + [str(b)]
             except Exception as b:  # noqa: BLE001
@@ -383,7 +386,7 @@ class Ground(SL.Long):
             self.wait(self.gap)
         except Exception as e:  # noqa: BLE001  (Void, or a fault of the bench's own)
             self.log(f"Between two armies: {type(e).__name__}: {str(e)[:200]}")
-            self.mend()
+            self.mend(e)
 
     def civs(self) -> list:
         """Who can walk here, asked CIVS_TRIES times (a slow frame right after the load was the whole night's end)."""

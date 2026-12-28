@@ -122,6 +122,8 @@ def slot_class(bench):
         def writable(self, folder: Path) -> bool:
             """An autosave a long game of the bench made, and nobody has written over since."""
             d = self._mark(folder)
+            if self.source is not None and folder.resolve() == Path(self.source).resolve():
+                return False                             # (0.118v) left by a broken-off run and named as the source: deleted at the end, "untouched"
             try:
                 return d.get("copy") == folder.name and str(d.get("run_id")).startswith("scn-") and d.get("sav") == self._stamp(folder)
             except OSError:
@@ -524,19 +526,27 @@ class Long:
             if c not in keep:
                 self.slot.drop(c, closed=True)
 
-    def mend(self) -> bool:
-        """After a part that broke off: is there still a game and an overseer? Else they are brought back, or Broken.
+    def mend(self, broke: Exception | None = None) -> bool:
+        """After a part that broke off (`broke`: by what): is there still a game and an overseer? Else they are brought back, or Broken.
         True: from a save, so whoever the broken part staged, cursed or lost is as he was before it."""
-        if self.slot.game_ok():
+        # (0.118v) a game that hangs is still there: every part after it was void too, 12 to 15 minutes each
+        stuck = isinstance(broke, self.bench.Stuck)
+        if not stuck and self.slot.game_ok():
             if not self.slot.ai_alive():
                 self.log("The keeper is gone: started again")
                 self.slot.start_ai()
             return False
-        if self.last_save is None or self.reloads >= RELOADS_MAX:
-            raise Broken("the game is gone" + ("" if self.last_save else " and there is no save of this run to go on from"))
-        self.reloads += 1
-        self.log(f"The game is gone: opened again from {self.last_save}")
-        self.slot.reload(self.last_save)
+        gone = "the game hangs" if stuck else "the game is gone"
+        while True:
+            if self.last_save is None or self.reloads >= RELOADS_MAX:
+                raise Broken(gone + ("" if self.last_save else " and there is no save of this run to go on from"))
+            self.reloads += 1
+            self.log(f"{gone[0].upper() + gone[1:]}: opened again from {self.last_save}")
+            try:
+                self.slot.reload(self.last_save)
+                break
+            except Exception as e:  # noqa: BLE001  (0.118v: one start that failed ended the whole long game)
+                gone = f"the game could not be opened again ({type(e).__name__}: {str(e)[:160]})"
         self.tick = None
         self.people = set()
         return True
