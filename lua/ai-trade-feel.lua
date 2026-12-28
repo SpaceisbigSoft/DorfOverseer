@@ -7,7 +7,7 @@
 -- The history is walked a slice a look, both ways from where the last look stood; the sums are kept in the save.
 --@module = true
 
-PART_VERSION = '0.118.0'
+PART_VERSION = '0.110.0'
 
 local U = reqscript('ai-util')
 
