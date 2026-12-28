@@ -599,11 +599,13 @@ function release_locks(st, guarded, now, dry, claimed)
         if free or forget then
             -- unlocked only when it was unlocked before the AI's lock (always,
             -- as the guard locks no locked door; a `before` from an odd record kept)
+            local kept = false
             if free and not dry and l.before ~= true then
-                U.lock_door(b, false, 'insane') -- (0.105.47) ai-util: the walk map redone
+                local _, done = U.lock_door(b, false, 'insane') -- (0.105.47) ai-util: the walk map redone
+                kept = done == false       -- (0.118y) refused (another rule holds it now): ours still, tried again; forgotten it stayed locked for good
             end
-            if free then released = released + 1 end
-            if not dry then
+            if free and not kept then released = released + 1 end
+            if not dry and not kept then
                 st.locks[key] = nil
                 changed = true
             end

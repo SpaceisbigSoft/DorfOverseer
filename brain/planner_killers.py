@@ -585,14 +585,17 @@ def _now(s: dict):
     return abs_tick(s) if isinstance(d.get("year"), int) and isinstance(d.get("tick"), int) else None
 
 
-def _stress_of(r: dict | None, t: dict | None):
+def _stress_of(r: dict | None, t: dict | None, c: dict | None = None):
     """'miserable', 'very_unhappy', ... from the killer row's stress category
-    (0 miserable, 1 very unhappy) or the tantrum ledger row's word."""
+    (0 miserable, 1 very unhappy), the tantrum ledger row's word, or (0.118y) his
+    cell's row: an old killing is on no list, and one who threw no tantrum in no ledger."""
     v = _d(r).get("stress")
     if isinstance(v, int) and not isinstance(v, bool):
         return STRESS_WORDS.get(v, "calmer")
     w = _d(t).get("stress")
-    return w if isinstance(w, str) and w else None
+    if isinstance(w, str) and w:
+        return w
+    return _stress_of(c, None) if c else None
 
 
 def _kept_holds(s: dict, cfg: dict, memory, held: dict, cell_ids: list) -> dict:
@@ -625,7 +628,7 @@ def _kept_holds(s: dict, cfg: dict, memory, held: dict, cell_ids: list) -> dict:
         if not k and not (t and int(t.get("year") or 0) >= int(cfg.get("chronic_tantrums", 3))):
             continue
         who = (r or t or {}).get("name") or k.get("name") or f"unit {i}"
-        stress = _stress_of(r, t)
+        stress = _stress_of(r, t, held[i])
         if k:
             days = (now - k["last"]) // TICKS_PER_DAY if isinstance(k.get("last"), int) else None
             why = ("is in a tantrum" if _d(t).get("now") else f"is {stress.replace('_', ' ')}" if stress in UNHAPPY
