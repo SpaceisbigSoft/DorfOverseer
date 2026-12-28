@@ -475,7 +475,8 @@ function report()
     -- (r3) nor longer than a day: in an alert nobody is sent for a body, and what was overdue in the later parts lay on
     if p.next then
         if not STOOD or STOOD.from ~= FROM or now < STOOD.at then STOOD = {from = FROM, at = now} end
-        if out.unmark + out.mark + out.first + out.rot + (out.own and out.own.first or 0) == 0 or now - STOOD.at >= DAY then FROM, STOOD = p.next, nil end
+        local own = out.own and out.own.first + out.own.pets.want or 0
+        if out.unmark + out.mark + out.first + out.rot + own == 0 or now - STOOD.at >= DAY then FROM, STOOD = p.next, nil end
     end
     if now > 0 and changed(p.seen, st.seen) then
         st.seen = p.seen
