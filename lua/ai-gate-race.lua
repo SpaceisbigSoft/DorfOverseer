@@ -328,7 +328,9 @@ function futile(G, e, vis)
         local t, prev = now(), G.GATES.danger_prev_tick
         local steps = G.danger_steps(vis, G.GATES.danger_prev, prev and t > prev and t - prev or nil)
         local _, lead = G.lead_distance(e, vis, steps, G.GATES.danger_prev)
-        if lead > G.IMMINENT then return false end
+        -- (0.119) opened at 13, shut at 12, twice up and down in a day: with a bridge in it, which takes 100 ticks each way, not
+        -- with an enemy within SLOW tiles more than it shuts at (but for one ahead of the enemy, or a squad out there: below)
+        if lead > G.IMMINENT + slow(e) then return false end
         for _, d in ipairs(vis) do if d.great then return false end end      -- (the brief opening's own judgement)
         -- (0.118: a gate `hold` would keep open behind a squad out there is no opening for nothing)
         return #ahead(G, e, vis, nil, t) == 0 and #sent(G, e, vis) == 0

@@ -525,7 +525,7 @@ function add_facts(t, u)
             local map = G.GATES and G.GATES.scanned and G.GATES.inside
             if map and map[G.key(u.pos.x, u.pos.y, u.pos.z)] then
                 local okw, way = pcall(function() return reqscript('ai-siege-way').between(u.pos.x, u.pos.y, u.pos.z) end)
-                t.in_fort = not (okw and way) or nil                -- (0.114: on a siege's one open way, before its raised bridge)
+                t.in_fort = not (okw and way) and not (G.before_shut and G.before_shut(u.pos)) or nil      -- (0.114: on a siege's one open way, before its raised bridge)
             end
         end)
     end

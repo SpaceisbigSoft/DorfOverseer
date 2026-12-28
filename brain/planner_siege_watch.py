@@ -55,6 +55,7 @@ HEADING_CYCLES = 2      # (R32 d) an enemy's walk projected this many brain cycl
 HEADING_STEP_MAX = 40   # (R32 d) tiles a cycle at most (a fast or teleported unit's leap is not a heading)
 GATE_REACH = 3          # an atlas event this near an entrance (same level) is that gate's (defence.REACH)
 JOURNAL_MAX = 10
+SHUTTING = 200          # (0.119) ticks: a gate read shut so lately let them in before it was (a bridge takes 100)
 
 
 # (r6 c2) kept local: unlike util's helpers (WATCH_CONFIG)
@@ -151,6 +152,7 @@ def note_siege_watch(s: dict, memory, cfg: dict | None = None) -> None:
     for e in _l(_d(s.get("entrances")).get("entrances")):
         if not isinstance(e, dict) or _int(e.get("id")) is None or not all(_int(e.get(k)) is not None for k in "xyz"):
             continue
+        known = str(e["id"]) in gates
         g = gates.setdefault(str(e["id"]), {"x": e["x"], "y": e["y"], "z": e["z"], "kind": e.get("kind")})
         ds = [d for d in (_cheb(p, e) for p in pos) if d is not None]
         near = min(ds) if ds else None
@@ -161,6 +163,8 @@ def note_siege_watch(s: dict, memory, cfg: dict | None = None) -> None:
         # it (ai-gates `closed_near`, read at its look) is the record's, the
         # brain's cycle comes up to a day later (A 26 Nov: "0 tiles off")
         if e.get("closed"):
+            if known and not g.get("now"):
+                g["shut_tick"] = now            # (0.119) each time it shuts, read open before: _breach
             if not g.get("closed"):
                 g["closed"], g["closed_tick"] = True, now
                 wn = _int(e.get("closed_near"))
@@ -239,6 +243,11 @@ def _breach(s: dict, h: dict, w: dict, inv: list, now: int) -> None:
         return
     ways = [e for e in _l(_d(s.get("entrances")).get("entrances")) if isinstance(e, dict) and e.get("kind") != "cavern"]
     shut = bool(ways) and all(e.get("closed") is True and (_l(e.get("equipment")) or _l(e.get("outer"))) for e in ways)
+    # (0.119) armies, 28 Hematite 258: read shut for the first time in the very look that saw one inside: he slipped in as it shut
+    # (the gates' own rows are written after this: one not read shut before has no `now`)
+    book = {str(e.get("id")): _d(_d(w.get("gates")).get(str(e.get("id")))) for e in ways}
+    rushed = shut and any(g and not g.get("now") or 0 <= now - (_int(g.get("shut_tick")) or -SHUTTING) <= SHUTTING for g in book.values())
+    shut = shut and not rushed
     ids = {t["id"] for t in within}
     after = sum(1 for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and ids & set(_l(q.get("kill_ids"))))
     first = min(within, key=lambda t: t["id"])
@@ -248,7 +257,9 @@ def _breach(s: dict, h: dict, w: dict, inv: list, now: int) -> None:
     where = f" at x{p.get('x')} y{p.get('y')} z{p.get('z')}" if _int(p.get("x")) is not None else ""
     _queue(h, {"what": "siege_breach", "tick": now, "ids": sorted(ids)[:20], "gates_shut": shut, "squads_on_them": after,
                "text": f"BREACH: {len(within)} invader(s) inside the fort, first {first.get('name') or first['id']}{where}; "
-                       + ("every gate is shut: they dug, broke or built a way in" if shut else "a gate or another way in stands open")
+                       + ("every gate is shut: they dug, broke or built a way in" if shut
+                          else "the gates are shut now: in before that, or as a gate was shutting" if rushed
+                          else "a gate or another way in stands open")
                        + (f"; {after} squad(s) are ordered on them" if after else "; no squad is ordered on them yet")})
 
 

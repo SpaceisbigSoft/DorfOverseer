@@ -190,7 +190,7 @@ function look(S, now, c)
     for _, id in ipairs(B.list) do
         local u = df.unit.find(id)
         if u and c.invader(u) and not is('isHidden', u) and map[G.key(u.pos.x, u.pos.y, u.pos.z)]
-                and not (okw and WAY.between(u.pos.x, u.pos.y, u.pos.z)) then
+                and not (okw and WAY.between(u.pos.x, u.pos.y, u.pos.z)) and not (G.before_shut and G.before_shut(u.pos)) then
             inside[id] = true
             table.insert(ids, id)
             first = first or u

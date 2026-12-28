@@ -116,8 +116,10 @@ local function look_lever(lever_id, r)
             local way = up and 'raised' or 'lowered'
             if #m.on > 0 then
                 DONE.over = DONE.over + 1
-                note(('the bridge at %d,%d,%d was %s %d ticks after its signal with %s on its tiles %d ticks before'):format(
-                    b.x1, b.y1, b.z, way, t - m.start, names(m.on), t - m.seen), b)
+                local okf, foe = pcall(function() return g.bridge_watch(b).foe end)
+                note(('the bridge at %d,%d,%d was %s %d ticks after its signal with %s on its tiles %d ticks before; %s'):format(
+                    b.x1, b.y1, b.z, way, t - m.start, names(m.on), t - m.seen,
+                    okf and foe and ('the nearest enemy %d tiles off'):format(foe) or 'no enemy within 12 tiles'), b)
             elseif DONE.told < TOLD_MAX then
                 DONE.told = DONE.told + 1
                 note(('the bridge at %d,%d,%d was %s %d ticks after its signal, nobody on it'):format(b.x1, b.y1, b.z, way, t - m.start), b)
@@ -161,6 +163,27 @@ function follow(lever_id)
     start()
 end
 
+-- (0.119) A gate kept down for one of ours ahead of the enemy (ai-gates-watch ours_ahead): the watcher looks every 100 ticks,
+-- too late with an enemy 12 tiles off. Asked again every AGAIN ticks until it goes up, or nobody wants it shut any more.
+AGAIN = 10
+ASKING = ASKING or {}    -- [bridge id] = tick of the next asking
+function ask_again(id)
+    local t = now()
+    if ASKING[id] and t <= ASKING[id] and ASKING[id] - t <= AGAIN then return end
+    ASKING[id] = t + AGAIN
+    dfhack.timeout(AGAIN, 'ticks', function()
+        ASKING[id] = nil
+        ;(dfhack.ai_watched or pcall)(function()
+            local g, F = G(), feat()
+            local e = F and select(1, g.entrance_of_piece(id))
+            local b = df.building.find(id)
+            if not e or not b or not g.GATES.armed or not g.GATES.closed[e.id] or (g.GATES.opening or {})[e.id] then return end
+            local up, moving = flags(b)
+            if up == false and not moving then F.set_now(g, e, true) end
+        end, 'span_safe')
+    end)
+end
+
 if dfhack.onStateChange then      -- (another fort's bridges bear the same numbers)
-    dfhack.onStateChange['ai-span-safe'] = function(sc) if sc == SC_MAP_UNLOADED then FOLLOW, TIMER = {}, {} end end
+    dfhack.onStateChange['ai-span-safe'] = function(sc) if sc == SC_MAP_UNLOADED then FOLLOW, TIMER, ASKING = {}, {}, {} end end
 end
