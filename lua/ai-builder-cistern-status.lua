@@ -310,6 +310,29 @@ function cistern_leak_at(p)
     return nil
 end
 
+-- (0.119) The game told that water may move again at the plug and the gate. dig-now wakes the plug's own map block (16x16) alone:
+-- 28 Dec 2026, plug x64, its brook x63 in the next block, still water: gate open, 7/7 beside an empty plug, 0/7 for 68 days.
+function cistern_wake(p)
+    pcall(function()
+        local W, zi = reqscript('ai-waterworks'), p.intake_z or p.cistern.z
+        W.wake_flow(p.plug.x, p.plug.y, zi)
+        W.wake_flow(p.floodgate.x, p.floodgate.y, zi)
+    end)
+end
+
+-- (0.119) Days a filling cistern under CISTERN_LEVEL_MIN has not risen though its gate is open and water stands by its plug,
+-- counted from the first waking at most (an older save's is woken before it is judged); nil: it rises, or can't be told.
+CISTERN_STALL_DAYS = 28
+function cistern_stalled(d, depth, gate)
+    local p = d.plan
+    local seen, woken = math.tointeger(d.depth_tick), math.tointeger(d.woken_at)
+    if d.stage ~= 'filling' or not seen or not woken or d.depth_seen ~= depth or depth >= CISTERN_LEVEL_MIN
+            or not (gate and gate.built and not gate.closed) then return nil end
+    local src = tile_info(p.water.x, p.water.y, p.intake_z or p.cistern.z)
+    if not (src and src.liquid) or src.material == 'FROZEN_LIQUID' then return nil end
+    return math.max(0, (game_tick() - math.max(seen, woken)) // 1200)
+end
+
 -- How it stands: stage, depth in the cistern's middle, the floodgate's state.
 function cistern_status()
     local d = cistern_data()
@@ -354,6 +377,11 @@ function cistern_status()
     if d.stage == 'filling' or d.stage == 'plug' then
         local okp, path = pcall(cistern_path, p)
         out.path = okp and path or nil
+        local oks, days = pcall(cistern_stalled, d, out.depth, gate)
+        if oks and days then
+            out.stalled = days
+            out.stall_dead = days >= CISTERN_STALL_DAYS or nil      -- (0.119) the brain retires it, as one whose source is gone
+        end
     end
     -- (0.104.145, review) every report while water can come in: still closed?
     -- (a dig beside the shaft or tunnel later floods that level)
