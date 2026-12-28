@@ -118,7 +118,7 @@ local function split_one(G, it)
     if it.phase == 'shut' then
         -- (halted too: opening what it shut itself is a release, as the watcher's own looks do)
         -- (during a pulse the danger is the pulse's to judge: it shuts and books the gate at its next look)
-        if ST.pulse and entrance_holding(G, ST.pulse.piece) == e and pulse_danger(G, e, ST.pulse.lead) then return end
+        if ST.pulse and entrance_holding(G, ST.pulse.piece) == e and pulse_danger(G, e, ST.pulse.lead, ST.pulse.inner) then return end
         if sealed or is_hot() then
             -- an enemy came while it was shut: left shut, and booked as the AI's so that it is opened again
             G.GATES.closed = G.GATES.closed or {}
