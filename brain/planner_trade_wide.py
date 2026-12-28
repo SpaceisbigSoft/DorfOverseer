@@ -147,7 +147,8 @@ def good_terms(s: dict, cfg: dict, memory, traits: dict) -> dict:
     f = max(0.3, min(1.15, 1 - (_d(traits).get("greed", 0) or 0) / 200))
     from planner_slider_deeds import goodwill                  # (0.111 7.2) Trade focus +50
     f *= goodwill(traits, cfg)
-    return {"wide": True, "good_share": round(min(share * f, max(share, 0.7)), 2), "good_profit": round(profit * f, 3)}
+    return {"wide": True, "good_share": round(min(share * f, max(share, 0.7)), 2),
+            "good_profit": round(min(profit * f, 0.3), 3)}         # (0.118t) lua GOOD_PROFIT_MAX: over it the terms never matched, sent every cycle
 
 
 def first_margin(memory, civ, margin: float, cfg: dict) -> float:
@@ -308,7 +309,8 @@ def export_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 def record(action, reply, memory, now) -> None:
     a = _d(action)
-    if a.get("type") == "work_order" and a.get("recipe") in (*EXPORTS.values(), *WARES) and _d(reply).get("ok") and not a.get("dry_run"):
+    if a.get("type") == "work_order" and a.get("recipe") in (*EXPORTS.values(), *WARES) and _d(reply).get("ok") and not a.get("dry_run") \
+            and _d(reply).get("_rule") in (None, "export_stock", *CRAFT_RULES):      # (0.118t) a tavern's mugs and the dwarves' rings held the goods up a month
         _ext(memory)["export"] = now
 
 

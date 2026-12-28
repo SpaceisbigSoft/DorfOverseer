@@ -894,7 +894,7 @@ function open_screen(dry_run, txt)
     -- seen on the next cycle (the trade report's screen.open)
     local x, y
     if b then x, y = button_at(b) end
-    OPEN_CLICKED_AT, OPENED_FOR = os.time(), nil
+    OPEN_CLICKED_AT, OPENED_FOR = nil, nil
     local looks, shut, look = 0, nil, nil
     local function again() dfhack.timeout(OPEN_LOOK_FRAMES, 'frames', look) end
     look = function()
@@ -969,7 +969,9 @@ function open_screen(dry_run, txt)
             x, y, how = spot.x, spot.y, 'found'
             if n and n > 1 then how = 'found (nearest of ' .. n .. ')' end
         end
+        OPEN_CLICKED_AT = os.time()          -- (0.118t) at the click: a try given up left it, and a screen the player opened was the AI's
         local okc, err = pcall(click, x, y)
+        if not okc then OPEN_CLICKED_AT = nil end
         LAST_OPEN = {clicked = okc, error = not okc and tostring(err) or nil, opened = trade.open,
                      guessed = (how == 'guess') or nil, how = how, at = {x, y}, sheet = sample, looks = looks}
         if trade.open then

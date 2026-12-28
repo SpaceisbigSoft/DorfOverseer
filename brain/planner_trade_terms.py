@@ -467,7 +467,8 @@ def goods_wait(s: dict, tr: dict, cfg: dict, memory) -> str:
     if here == 0:                    # (0.118) opened with nothing to pay with, the visit was used up as the goods came in
         return f"{coming} of the fort's goods are still on their way to the depot, and none is there yet"
     import planner_trade_city as CITY
-    if coming > here and now - since < days * TICKS_PER_DAY or CITY.wait(s, cfg, memory, here, coming, now - since):
+    # (0.118t) nine in ten there, as the city: at half, up to half of the load came in after the visit's one deal
+    if coming * 9 > here and now - since < days * TICKS_PER_DAY or CITY.wait(s, cfg, memory, here, coming, now - since):
         return f"{coming} of the fort's goods are still on their way to the depot ({here} there)"
     return ""
 
