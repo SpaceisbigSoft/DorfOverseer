@@ -40,7 +40,7 @@ def reach(r):
     return 0 if w.get("plugin") is False and not w.get("armed") else None
 
 
-EFFECTS = [{"action": "trade_deal", "what": "the goods given count as sold for a barony", "within_days": 3, "check": counted}]
+EFFECTS = [{"action": "trade_deal", "what": "the goods given count as sold for a barony", "within_days": 40, "check": counted}]      # (0.119) DF adds them when the caravan has left: 26 to 35 days after the deal
 MEASURES = [{"name": "goods still to be sold for a barony", "read": left, "good": "0"},
             {"name": "the depot within the wagons' reach", "read": reach, "good": "1"}]
 DONE = "a fort of 20 with 100,000 made has sold 10,000 by its fourth autumn, and the liaison offers the barony"

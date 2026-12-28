@@ -260,6 +260,30 @@ local function coming_down(b)
     end) == true
 end
 
+-- (0.119) The old one's taking-down, ordered by the AI, is called off while a caravan is about: War-hold y251, it stood 165
+-- days under the order and the merchants went there; no goods could be brought, three caravans went home with nothing.
+function spare_old(d)
+    local list = {}
+    for _, b in ipairs(d.moved and old_depots(d) or {}) do if coming_down(b) then table.insert(list, b) end end
+    if #list == 0 or not caravan_about() then return false end
+    for _, b in ipairs(list) do
+        local jobs = {}
+        for _, j in ipairs(b.jobs) do if j.job_type == df.job_type.DestroyBuilding then table.insert(jobs, j) end end
+        for _, j in ipairs(jobs) do pcall(dfhack.job.removeJob, j) end
+    end
+    d.moved = nil
+    save(d)
+    return true
+end
+
+-- (0.119) A deal was made at this depot (ai-trade-screen): the one inside is proven by it.
+function traded_at(b)
+    local d = B().deep_depot_data()
+    if not (b and d and d.depot) or d.traded or b.z ~= d.depot.z or b.x1 > d.depot.x or b.x2 < d.depot.x or b.y1 > d.depot.y or b.y2 < d.depot.y then return end
+    d.traded = now()
+    save(d)
+end
+
 local function starts_now()
     local out = {}
     for _, p in ipairs(B().citizen_positions()) do table.insert(out, {x = p.x, y = p.y, z = p.z}) end
@@ -419,7 +443,7 @@ function wagons_seen(units, dep)
     for _, u in ipairs(units) do
         try(function()
             if u.flags1.merchant and not u.flags1.inactive and not dfhack.units.isDead(u)
-                    and df.creature_raw.find(u.race).creature_id == 'WAGON' then out.here = out.here + 1 end
+                    and df.creature_raw.find(u.race).creature_id:find('WAGON$') then out.here = out.here + 1 end     -- (0.119) EQUIPMENT_WAGON
         end)
     end
     try(function()
@@ -520,6 +544,7 @@ end
 function guard()
     local d = B().deep_depot_data()
     if not (d and d.passage) then return nil end
+    spare_old(d)
     local open, marked, job = plug(d)
     local works, br, lv = gate_works(d)
     local up = br ~= nil and br.kind == 'Bridge' and br.raised and not (br.b and br.b.gate_flags.lowering)
@@ -606,6 +631,8 @@ end
 
 -- == the next step ==
 
+local NOT_TRADED = 'the wagons\' way is clear, but no caravan has traded at the depot inside yet: the one outside stays till then'
+
 local function link_job(lv)
     for _, j in ipairs(lv.b.jobs) do if j.job_type == df.job_type.LinkBuildingToTrigger then return j end end
 end
@@ -680,6 +707,7 @@ function next_step(d)
         local ok, why, note = proven(d, true)
         if not ok then return {step = 'move', wait = not note, why = why} end
         if caravan_about() then return {step = 'move', wait = true, why = 'a caravan is about'} end
+        if not d.traded then return {step = 'move', wait = true, why = NOT_TRADED} end
         if danger(d) then return {step = 'move', wait = true, why = 'a danger is about'} end
         return {step = 'move', why = 'proven by ' .. why}
     end
@@ -826,12 +854,22 @@ function DO.move(d, dry)
     if not dry then B().DEEP_CHECK = {} end        -- (the road looked at anew, not the day's reading)
     local ok, by = proven(d, dry)
     if not ok then return wait(by, 'move') end
+    if not d.traded then return wait(NOT_TRADED, 'move') end
     -- (looked at again here: the brain's report is a cycle old)
     if caravan_about() or danger(d) then return wait('a caravan or a danger is about', 'move') end
     local old = old_depots(d)
     if dry then return {ok = true, dry_run = true, depots = #old} end
     local n = 0
-    for _, b in ipairs(old) do if not coming_down(b) and take_down(b) then n = n + 1 end end
+    for _, b in ipairs(old) do
+        if not coming_down(b) and take_down(b) then
+            n = n + 1
+            pcall(function()                       -- (0.119) before other work: it stood 165 days in a fort of 12 workers
+                local jobs = {}
+                for _, j in ipairs(b.jobs) do if j.job_type == df.job_type.DestroyBuilding then table.insert(jobs, j) end end
+                if #jobs > 0 then reqscript('ai-feat-donow').want('renewal', jobs) end
+            end)
+        end
+    end
     d.moved, d.proven_by = now(), by
     save(d)
     return {ok = n > 0, removed = n, proven_by = by}

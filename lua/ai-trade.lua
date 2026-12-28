@@ -64,15 +64,19 @@ function bound_for(depots)
 end
 
 local function depot()
-    local first, n = nil, 0
+    -- (0.119) never one coming down: the game takes no goods to it (markForTrade says no; War-hold y251, three caravans in vain)
+    local up = {}
     for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
-        if b:getBuildStage() >= b:getMaxBuildStage() then first, n = first or b, n + 1 end
+        local _, down = pcall(function()
+            for _, j in ipairs(b.jobs) do if j.job_type == df.job_type.DestroyBuilding then return true end end
+            return false
+        end)
+        if down ~= true and b:getBuildStage() >= b:getMaxBuildStage() then table.insert(up, b) end
     end
-    if n < 2 then return first end
+    if #up < 2 then return up[1] end
     -- (0.109) two stand while the inside one is proven: the one the merchants are at
-    for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
+    for _, b in ipairs(up) do
         local ok, here = pcall(function()
-            if b:getBuildStage() < b:getMaxBuildStage() then return false end
             for _, u in ipairs(df.global.world.units.active) do
                 if u.flags1.merchant and not dfhack.units.isDead(u) and u.pos.z == b.z and u.pos.x >= b.x1
                         and u.pos.x <= b.x2 and u.pos.y >= b.y1 and u.pos.y <= b.y2 then return true end
@@ -83,13 +87,12 @@ local function depot()
     end
     -- (0.112) still on their way: the one they walk to (the goods went to the depot outside while the
     -- merchants came down the road to the one inside)
-    local to = bound_for and bound_for(df.global.world.buildings.other.TRADE_DEPOT)
+    local to = bound_for and bound_for(up)
     if to then return to end
     -- nobody at either: the one a caravan just left, its trader still called or the fort's goods in it
     -- (else nobody ends the call or takes the goods out until the other depot is gone)
-    for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
+    for _, b in ipairs(up) do
         local ok, left = pcall(function()
-            if b:getBuildStage() < b:getMaxBuildStage() then return false end
             if b.trade_flags.trader_requested or b.trade_flags.anyone_can_trade then return true end
             for _, ci in ipairs(b.contained_items) do
                 if ci.use_mode == df.building_item_role_type.TEMP then return true end
@@ -98,7 +101,7 @@ local function depot()
         end)
         if ok and left then return b end
     end
-    return first
+    return up[1]
 end
 
 -- Caravans coming or at the depot: {{civ, state}}.
@@ -354,7 +357,7 @@ function overstays(txt, dep)
                         and not u.flags1.inactive
                 end)
                 if okm and mine then
-                    if creature_id(u) == 'WAGON' then
+                    if tostring(creature_id(u)):find('WAGON$') then        -- (0.119) DF's own is EQUIPMENT_WAGON
                         o.wagons = o.wagons + 1
                     else
                         o.merchants = o.merchants + 1
