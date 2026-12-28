@@ -142,8 +142,25 @@ end
 -- and starts it.
 IC_KEY = 'idle-crafting'
 
+IC_BRAKE_KEY = 'ai-overseer/idle-brake'      -- (0.118y) {held, at, was, set}: shops held to, since when, the tool's thresholds before and under it
+
+IC_DISTRACTED = 1000
+
 local function ic_state()
     return U.site_get(IC_KEY, {})
+end
+
+-- (0.118y) saves the tool's state and has it read it; what went wrong, with the old state back on record, or nil
+local function ic_start(old, new)
+    dfhack.persistent.saveSiteData(IC_KEY, new)
+    local handler, why = dfhack.onStateChange[IC_KEY], 'idle-crafting is not loaded'
+    if handler then
+        local okh, err = pcall(handler, SC_MAP_LOADED)
+        if okh then return nil end
+        why = 'idle-crafting did not start: ' .. tostring(err):sub(1, 160)
+    end
+    dfhack.persistent.saveSiteData(IC_KEY, old)          -- (0.118) not started: not on record as if it were, or nobody asks again
+    return why
 end
 
 function idle_crafting_status()
@@ -153,12 +170,83 @@ function idle_crafting_status()
         local ok, b = pcall(function() return df.building.find(tonumber(id)) end)
         if not ok or b then n = n + 1 end
     end
-    return {enabled = d.enabled == true, workshops = n}
+    -- (0.118y) held: in so many shops only, while the goods lie about (brain/planner_idle_brake.py); since: days since that changed
+    local k = U.site_get(IC_BRAKE_KEY, {})
+    local since
+    if type(k.at) == 'number' then
+        local okn, now = pcall(U.abs_tick)
+        if okn and now >= k.at then since = (now - k.at) // 1200 end
+    end
+    return {enabled = d.enabled == true, workshops = n, held = k.held, since = since}
 end
 
-function idle_crafting(dry_run)
+-- (0.118y) The shops idle-crafting can use, the best first: marked already, within the dwarves' walk, not tied to piles (there it
+-- stops when they are bare), the fewest things lying in it. (One that allows none of its three crafts is struck off by the tool.)
+local function ic_shops(allowed)
+    local out, groups = {}, nil
+    pcall(function() groups = reqscript('ai-bridge').main_walk_groups() end)
+    if type(groups) ~= 'table' or next(groups) == nil then groups = nil end
+    for _, b in ipairs(df.global.world.buildings.other.WORKSHOP_ANY) do
+        local okt, is = pcall(function()
+            return b:getType() == df.building_type.Workshop and b.type == df.workshop_type.Craftsdwarfs
+                and b:getBuildStage() >= b:getMaxBuildStage() and #b.profile.permitted_workers == 0
+        end)
+        local okb, shut = pcall(function()
+            local l = b.profile.blocked_labors
+            return l[df.unit_labor.STONE_CRAFT] and l[df.unit_labor.BONE_CARVE] and l[df.unit_labor.CLOTHESMAKER]
+        end)
+        if okt and is and not (okb and shut) then
+            local r = {id = b.id, bad = 0, on = allowed[tostring(b.id)] ~= nil, n = 0}
+            pcall(function() if groups and not groups[dfhack.maps.getWalkableGroup(xyz2pos(b.centerx, b.centery, b.z))] then r.bad = 2 end end)
+            pcall(function() if #b.profile.links.take_from_pile > 0 then r.bad = r.bad + 1 end end)
+            pcall(function() r.n = #b.contained_items end)
+            out[#out + 1] = r
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.bad ~= b.bad then return a.bad < b.bad end
+        if a.on ~= b.on then return a.on end
+        if a.n ~= b.n then return a.n < b.n end
+        return a.id < b.id
+    end)
+    return out
+end
+
+-- (0.118y) Marked in `want` shops and no more, and while it is so only for those the need distracts (-1,000: the tool's own
+-- list starts at -500). The list keeps its length: the tool walks it beside one it made at its last weekly look.
+local function idle_hold(dry_run, want)
+    local d, k = ic_state(), U.site_get(IC_BRAKE_KEY, {})
+    local was = type(d.allowed) == 'table' and d.allowed or {}
+    local list, allowed, n, change = ic_shops(was), {}, 0, d.enabled ~= true or not k.held
+    for i = 1, math.min(want, #list) do
+        allowed[tostring(list[i].id)] = -1
+        n = n + 1
+        if not list[i].on then change = true end
+    end
+    for id in pairs(was) do if not allowed[id] then change = true end end
+    if n == 0 then return {ok = false, rejected = true, error = 'no Craftsdwarf\'s workshop free for it'} end
+    if not change then return {ok = false, rejected = true, error = 'it is in those workshops already'} end
+    if dry_run then return {ok = true, dry_run = true, workshops = n} end
+    local old, new = {}, {}
+    for key, v in pairs(d) do old[key], new[key] = v, v end
+    local rec = {held = n, at = U.abs_tick(), was = k.was, set = k.set}
+    if not k.held then
+        rec.was, rec.set = type(d.thresholds) == 'table' and d.thresholds or nil, {}
+        for i, v in ipairs(rec.was or {10000, 1000, 500}) do rec.set[i] = math.max(v, IC_DISTRACTED) end
+        new.thresholds = rec.set
+    end
+    new.allowed, new.enabled = allowed, true
+    local why = ic_start(old, new)
+    if why then return {ok = false, error = why} end
+    U.site_put(IC_BRAKE_KEY, rec)
+    return {ok = true, workshops = n, held = n}
+end
+
+function idle_crafting(dry_run, want)
     local ok = pcall(reqscript, 'idle-crafting')
     if not ok then return {ok = false, rejected = true, error = 'DFHack has no idle-crafting script'} end
+    if want then return idle_hold(dry_run, want) end
+    local k = U.site_get(IC_BRAKE_KEY, {})
     -- every finished Craftsdwarf's workshop not kept for certain workers
     -- and not already allowed (one served a hundred dwarves poorly: Oct 23)
     local d = ic_state()
@@ -173,22 +261,19 @@ function idle_crafting(dry_run)
         if okt and is and d.allowed[tostring(b.id)] == nil then table.insert(picks, b) end
     end
     -- (0.118) switched off with its workshops still on record: it starts again
-    if #picks == 0 and (d.enabled == true or next(d.allowed) == nil) then return {ok = false, rejected = true, error = 'no Craftsdwarf\'s workshop free for it'} end
+    if #picks == 0 and not k.held and (d.enabled == true or next(d.allowed) == nil) then return {ok = false, rejected = true, error = 'no Craftsdwarf\'s workshop free for it'} end
     local pick = picks[1] or {}
     if dry_run then return {ok = true, dry_run = true, workshop = pick.id, workshops = #picks} end
-    local was = {enabled = d.enabled, allowed = {}}
-    for k, v in pairs(d.allowed) do was.allowed[k] = v end
-    local function failed(why)                 -- (0.118) not started: not on record as if it were, or nobody asks again
-        dfhack.persistent.saveSiteData(IC_KEY, was)
-        return {ok = false, error = why}
-    end
-    for _, b in ipairs(picks) do d.allowed[tostring(b.id)] = -1 end
-    d.enabled = true
-    dfhack.persistent.saveSiteData(IC_KEY, d)
-    local handler = dfhack.onStateChange[IC_KEY]
-    if not handler then return failed('idle-crafting is not loaded') end
-    local okh, err = pcall(handler, SC_MAP_LOADED)
-    if not okh then return failed('idle-crafting did not start: ' .. tostring(err):sub(1, 160)) end
+    local old, new = {}, {}
+    for key, v in pairs(d) do old[key], new[key] = v, v end
+    old.allowed, new.allowed, new.enabled = {}, {}, true
+    for id, v in pairs(d.allowed) do old.allowed[id], new.allowed[id] = v, v end
+    for _, b in ipairs(picks) do new.allowed[tostring(b.id)] = -1 end
+    if k.held and type(k.set) == 'table' and type(d.thresholds) == 'table'
+            and table.concat(k.set, ',') == table.concat(d.thresholds, ',') then new.thresholds = k.was end      -- (the player's own since: left)
+    local why = ic_start(old, new)
+    if why then return {ok = false, error = why} end
+    if k.held then U.site_put(IC_BRAKE_KEY, {at = U.abs_tick()}) end
     return {ok = true, workshop = pick.id, added = #picks}
 end
 
