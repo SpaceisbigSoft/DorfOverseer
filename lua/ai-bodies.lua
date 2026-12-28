@@ -395,8 +395,8 @@ local function to_push(r, j, ctx)
     return j and not j.taken and not flag(j.job.flags, 'suspend') and r.place == 'indoors' and not dry(r.it, r.kind) and safe(ctx, r)
 end
 
--- (0.118e) Cooked meals about to rot, or rotten, in a workshop indoors with no job on them. The new Deep mine of 27 Dec lost 17
--- stacks in its kitchen with 53 pile tiles free and no haul job for them; each smelled for days (a shop's rot is marked only
+-- (0.118e) Cooked meals about to rot, or rotten, in a workshop indoors with no job on them. The new Deep mine of 27 Dec lost 13
+-- stacks and more in its kitchen (56 of 108 pile tiles free at the end) with no haul job for most; each smelled for days (a shop's rot is marked only
 -- once it smells, and goes a day after). DF's counter stood at 162 to 199 at the look before, looks 1 to 3 days apart, 12 a
 -- day; so from SPOIL_AT on they go. Not while the other meals are fewer than one a head: they are eaten first.
 SPOIL_AT = 160
