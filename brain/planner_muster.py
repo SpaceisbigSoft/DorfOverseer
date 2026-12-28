@@ -57,7 +57,7 @@ CONFIG = {
     "muster_far_ticks": 1200,      # ...again this often, or after a quarter of it when his job or order changed
     "muster_lone_kill_teaches": False,   # one dwarf's finishing blow teaches that the beast is weak
 }
-ARMY = 10         # (0.118d) this many invaders are an army (_outdoor)
+ARMY = 4          # (0.118d) this many invaders are an army (_outdoor); (0.118y) was 10: five with one under a tree, nobody gathered
 RULES = {"squad_attack": "attack", "wild_hunt": "wild_hunt", "caravan_guard": "caravan_guard"}
 
 
