@@ -195,7 +195,7 @@ def note(s: dict, memory, cfg: dict) -> None:
         if gone:
             rec.setdefault("out", now)
         over = never or not any(hard(th[i]) for i in ids) or not gone and not fit(s, cfg, ids)
-        rec["ids"] = ids[:80]
+        rec["ids"] = sorted(ids, key=lambda i: not hard(th[i]))[:80]        # (of a great army: the beast never cut off)
         if "out" not in rec and _read(s) and not why:
             over = True                         # nobody had left yet, and it is not completely gone any more
         elif "out" in rec and not over and now - rec["out"] >= hold and stores_back(s, cfg) and (
@@ -209,7 +209,7 @@ def note(s: dict, memory, cfg: dict) -> None:
     elif (foes and why and not never and now - rec["dry"] >= _c(cfg, "lastout_dry_ticks") and s.get("civ_alert_ready") is True
           and now - rec.get("off", now - hold) >= hold and ai_gates_shut(s, memory) and fit(s, cfg, [t["id"] for t in foes])
           and not (army(s, cfg) and _taken(s, memory, [t["id"] for t in foes]))):
-        rec["on"], rec["ids"] = now, [t["id"] for t in foes][:80]
+        rec["on"], rec["ids"] = now, [t["id"] for t in sorted(foes, key=lambda t: not hard(t))][:80]
         rec.pop("back", None)
     if "back" in rec and not out_on(s, _l(rec.get("ids"))):
         rec.pop("back")

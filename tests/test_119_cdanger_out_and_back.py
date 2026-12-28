@@ -59,4 +59,11 @@ def _():
     assert f.out() == 0 and f.shut and len([1 for d, now, _a, _s in f.log if "kill" in now]) <= 6, f.log
 
 
+@test("a dry fort, ninety goblins and a titan named last in the report: the titan is among those they go at")
+def _():
+    rows = [dict(t, id=9000 + n) for n, t in enumerate(T.SC.army(90, 60, reach=False))] + [T.beast(60)]
+    f = T.Fort(power=3.0).days(0, 1, rows).days(1, 3, rows, **T.DRY)
+    assert T.LO.targets(f.m) and 8000 in T.LO.targets(f.m), (T.LO.targets(f.m)[:3], f.log[-1])
+
+
 finish()
