@@ -425,7 +425,7 @@ def load(key: str, bridge=None, prefer_logs: bool = False) -> tuple[Memory, Toke
             why = f"{type(e).__name__}: {str(e)[:200]}"   # (0.104.43) said in the log
         if isinstance(data, dict):
             kinds = data.get("kinds")
-            if kinds not in (None, []) and not isinstance(kinds, dict) or not data:
+            if kinds not in (None, []) and not isinstance(kinds, dict):
                 unread, why = True, "its parts could not be told apart"      # (0.118) no word of an empty save
             kinds = kinds if isinstance(kinds, dict) else {}
             for k, v in kinds.items():

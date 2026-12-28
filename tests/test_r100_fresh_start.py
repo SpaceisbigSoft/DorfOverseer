@@ -506,7 +506,8 @@ def _():
     import health_check
     lines = ["[t] Fresh start: 3.0 h since the game loaded, calm: saving, closing and reopening.",
              "[t] Revive (planned): Dwarf Fortress wasn't running for 15 s: started it again (x).",
-             "[t] Revive (planned): the game sat at the title screen; loading the save 'region1'."]
+             "[t] Revive (planned): the game sat at the title screen; loading the save 'region1'.",
+             "[t] Fresh start: done: the fort is loaded again, 110 s after the planned close (the save 'region1')."]
     flags, plain = health_check.log_flags(lines)
     assert flags == [], flags
     assert "revive: DF started again" not in plain[0] and "revive: save loaded" not in plain[0], plain

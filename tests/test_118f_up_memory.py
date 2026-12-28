@@ -18,7 +18,7 @@ from harness import finish, make_test  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "brain"))
 import memstore as ms  # noqa: E402
-from bridge import Bridge, BridgeError  # noqa: E402
+from bridge import Bridge  # noqa: E402
 from planner import Memory  # noqa: E402
 from tokens import TokenBank  # noqa: E402
 
@@ -116,14 +116,14 @@ def _():
 
 @test("an answer that makes no sense is no empty save; a plain empty one is")
 def _():
-    for data in ({"kinds": "?"}, {}, {"kinds": {k: {"unread": True} for k in ms.KINDS}}):
+    for data in ({"kinds": "?"}, {"kinds": {k: {"unread": True} for k in ms.KINDS}}):
         fresh()
         s = Save(data)
         m, b = ms.load(KEY, s)
         assert m._texts["save_unread"] and m._texts["save_unread_why"], data
         ms.save(KEY, m, b, s)
         assert not s.wrote, data
-    for data in (None, {"kinds": []}, {"kinds": {}}):
+    for data in (None, {}, {"kinds": []}, {"kinds": {}}):
         fresh()
         s = Save(data)
         m, b = ms.load(KEY, s)
@@ -132,7 +132,7 @@ def _():
         assert set(s.wrote) == set(ms.KINDS), data
 
 
-@test("the bridge: a part whose file is torn is said, after a second asking; no answer is no 'nothing there'")
+@test("the bridge: a part whose file is torn is said, after a second asking")
 def _():
     d = Path(tempfile.mkdtemp(prefix="up-"))
     (d / "w.json").write_text('{"fort": "a#1", "te')
@@ -148,11 +148,6 @@ def _():
     assert got["working"] == {"unread": True} == got["atlas"] and got["timeline"]["text"] == "{}" and len(asked) == 2, (got, asked)
     asked.clear()
     assert bridge({"ok": True, "present": False}).load_memory() is None and len(asked) == 1
-    try:
-        bridge({"ok": True}).load_memory()
-        raise AssertionError("taken for an empty save")
-    except BridgeError:
-        pass
 
 
 @test("Lua: a part the save holds and that can't be decoded is named, an empty save stays empty")

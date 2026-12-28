@@ -1137,7 +1137,7 @@ def _():
     b._call = lambda *a, timeout=None: {"present": True, "file": str(d / "from.json")}
     m = b.load_memory()
     assert m["kinds"]["working"] == {"fort": "Enxah", "text": big} and m["kinds"]["atlas"]["text"] == "short"
-    assert "chronicle" not in m["kinds"], "a raw file that can't be read is dropped, not half-read"
+    assert m["kinds"]["chronicle"] == {"unread": True}, "a raw file that can't be read is said (0.118), not half-read"
 
 
 @test("0.104.119: a recipe that names a material (green glass) matches only orders in it")

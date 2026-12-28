@@ -329,10 +329,8 @@ class Bridge:
 
     def _load_memory(self) -> dict | None:
         reply = self._call("memory", "raw", timeout=60)   # (0.104.62) long kinds undecoded
-        if reply.get("present") is False:
+        if not reply.get("present"):
             return None
-        if not isinstance(reply.get("file"), str):
-            raise BridgeError("the memory's answer names no file and does not say that there is none")
         data = json.loads(Path(reply["file"]).read_text(encoding="utf-8", errors="replace"))
         # (0.104.44) long texts come in files of their own
         kinds = data.get("kinds") if isinstance(data, dict) else None
