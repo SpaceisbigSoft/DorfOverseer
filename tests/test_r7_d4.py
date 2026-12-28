@@ -161,7 +161,8 @@ NAMES_AT_6298B4A["planner_building"] = """
     "unstored_cups", "update_idle", "usable_wells", "waiting_shops", "watch_since", "water_summary",
     "water_zones_usable", "well_parts_plan", "wild_pack", "wild_rows", "wildlife_threat", "wildlife_threats",
     "winter_cistern_action", "winter_factor", "winter_water_need", "winter_wells", "wool_route", "young_fort",
-    "zone_full_days"
+    "zone_full_days",
+    "tables_ahead"
 """
 # (item6, 26 Nov) planner_wells gained CISTERN_PULL_DAYS, CISTERN_PULL_KEY, _cistern_pull_wait (B's cistern shut every cycle)
 NAMES_AT_6298B4A["planner_wells"] = """
