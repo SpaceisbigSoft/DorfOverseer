@@ -473,8 +473,9 @@ def _free_squads(s: dict, cfg: dict, proposals: list, big: bool = False, shooter
     if big and rows:
         # (0.105.54) a big one: the squad that beats it alone at about even
         # odds (planner_matchup.fight_bar; was `wild_big_power`, set for 2x)
-        from planner_matchup import fight_bar, matchup
-        bar = fight_bar(rows, cfg)["bar"]
+        # (0.119) ...at the owner's 1.25x where it is outside, as planner_holdfast judges the order: picked at even odds it was refused each time
+        from planner_matchup import fight_bar, full_go, matchup
+        bar = fight_bar(rows, cfg)["bar"] if any(r.get("inside") for r in rows) else full_go(rows, cfg)[0]
         free = [q for q in free if _num(_d(q.get("power")).get("power")) and matchup(rows, [q])[0] >= bar]
     elif big:
         free = [q for q in free if _num(_d(q.get("power")).get("power"))

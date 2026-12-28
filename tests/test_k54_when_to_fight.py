@@ -146,12 +146,14 @@ def _():
 
 # --- the sortie at about even odds -------------------------------------------------------------
 
-@test("even odds: ten goblins (100) and one squad of 110: it goes (the 2x bar kept it home); the note says why")
+@test("even odds: ten goblins (100) and one squad of 130: it goes (the 2x bar kept it home); the note says why; 0.119, the owner: from 1.25x, 120 stay")
 def _():
-    s = fort([goblin(8000 + i, x=60 + i) for i in range(10)], [sq(10, 110), sq(11, 40)])
+    s = fort([goblin(8000 + i, x=60 + i) for i in range(10)], [sq(10, 130), sq(11, 40)])
     props, notes = plan(s, Memory())
     assert sent(props) == [10], (sent(props), [n for n in notes if "goblin" in n])
-    assert "even odds" in attacks(props)[0].reason, attacks(props)[0].reason
+    assert "1.25x to go out" in attacks(props)[0].reason, attacks(props)[0].reason
+    s = fort([goblin(8000 + i, x=60 + i) for i in range(10)], [sq(10, 80), sq(11, 40)])
+    assert not attacks(plan(s, Memory())[0])
 
 
 @test("even odds short: 20 goblins (200) and squads of 120: no sortie, said with the bar's reason")
@@ -161,7 +163,7 @@ def _():
     note_cycle(s, m)
     props, notes = plan(s, m)
     assert not attacks(props), sent(props)
-    assert any("no sortie" in n and "even odds" in n for n in notes), [n for n in notes if "enem" in n]
+    assert any("no sortie" in n and "1.25x to go out" in n for n in notes), [n for n in notes if "enem" in n]
 
 
 # --- openings ----------------------------------------------------------------------------------
@@ -186,16 +188,16 @@ def _():
     assert 11 not in sent(props) and 10 not in recalled(props), (sent(props), recalled(props))
 
 
-@test("opening: a wounded rearguard is struck at below even odds (x0.8); hale, not")
+@test("opening: a wounded rearguard is struck at from 1.25 x 0.8 (0.119; from 0.8 before); hale, not")
 def _():
     body = [goblin(8000 + i, x=60 + i % 10, y=60 + i // 10) for i in range(20)]
     rear = [goblin(8100 + i, x=130 + i, y=60) for i in range(4)]                     # need 40
-    s = fort(body + rear, [sq(10, 34), sq(11, 1)])                                   # 0.85x of them
+    s = fort(body + rear, [sq(10, 43), sq(11, 1)])                                   # 1.07x of them
     m = Memory()
     note_cycle(s, m)
     assert 10 not in sent(plan(s, m)[0])
     hurt = [dict(t, blood_lost=0.5) for t in rear]
-    s = fort(body + hurt, [sq(10, 34), sq(11, 1)])
+    s = fort(body + hurt, [sq(10, 43), sq(11, 1)])
     note_cycle(s, m)
     props, _ = plan(s, m)
     att = [p for p in attacks(props) if p.action["squad_id"] == 10]
@@ -304,19 +306,19 @@ def _():
     assert not attacks(props), [p.action for p in attacks(props)]
 
 
-@test("great danger at about even odds: a titan at 1.2x is fought (the 2x bar hid from it); a wounded one at "
-      "0.85x too")
+@test("great danger at about even odds: a titan at 1.3x is fought (the 2x bar hid from it), at 1.2x not (0.119); a wounded one at "
+      "1.05x too")
 def _():
     t = titan()
     need = PM.judge([t], [sq(1, 1)])["need"]
-    s = fort([t], [sq(10, need * 0.6), sq(11, need * 0.6)])
+    s = fort([t], [sq(10, need * 0.65), sq(11, need * 0.65)])
     fight, why = fight_or_hide(s, Memory(), CFG, [t], s["military"]["squads"])
-    assert fight and "even odds" in why, why
-    s = fort([t], [sq(10, need * 0.425), sq(11, need * 0.425)])
+    assert fight and "1.25x to go out" in why, why
+    s = fort([t], [sq(10, need * 0.6), sq(11, need * 0.6)])
     assert not fight_or_hide(s, Memory(), CFG, [t], s["military"]["squads"])[0]
     hurt = titan(blood_lost=0.3, facts=1)
     need_h = PM.judge([hurt], [sq(1, 1)])["need"]
-    s = fort([hurt], [sq(10, need_h * 0.425), sq(11, need_h * 0.425)])
+    s = fort([hurt], [sq(10, need_h * 0.525), sq(11, need_h * 0.525)])
     fight, why = fight_or_hide(s, Memory(), CFG, [hurt], s["military"]["squads"])
     assert fight and "wounded" in why, why
 
@@ -378,7 +380,7 @@ def _():
 @test("fliers: crossbows only (a melee squad strong enough stays home, the crossbow squad goes)")
 def _():
     bats = [goblin(8000 + i, x=60 + i, flier=True, name="goblin on a giant bat") for i in range(4)]
-    bows = dict(sq(11, 60), power={"power": 60, "armed": 7, "melee_power": 10, "ranged_power": 50},
+    bows = dict(sq(11, 60), power={"power": 75, "armed": 7, "melee_power": 10, "ranged_power": 65},
                 ai_uniform="AI crossbow")
     s = fort(bats, [sq(10, 200), bows])
     m = Memory()
@@ -389,20 +391,21 @@ def _():
 
 # --- wildlife ------------------------------------------------------------------------------------
 
-@test("wild pack: the free squads beat it at about even odds now (fight True at 1.2x)")
+@test("wild pack: the free squads beat it at about even odds now (fight True at 1.3x, not at 1.2x: 0.119)")
 def _():
     pack = [{"id": 7000 + i, "name": "giant dingo", "animal": True, "agitated": True, "invader": False,
              "great_danger": False, "size": 30000, "can_reach_dwarves": True, "layer": "upper_levels",
              "distance_to_nearest_dwarf": 20, "levels_from_nearest_dwarf": 0,
              "pos": {"x": 50 + i, "y": 50, "z": 170}} for i in range(4)]
     need = PM.judge(pack, [sq(1, 1)])["need"]
-    s = fort(pack, [sq(10, need * 1.2)])
+    assert not wild_pack(fort(pack, [sq(10, need * 1.2)]), CFG)["fight"]
+    s = fort(pack, [sq(10, need * 1.3)])
     wp = wild_pack(s, CFG)
     assert wp["danger"] and wp["fight"], wp
 
 
 
-@test("wild hunt: a big beast (2,500,000, ~21) goes to a squad of 25 that beats it alone at about even odds (the "
+@test("wild hunt: a big beast (2,500,000, ~21) goes to a squad of 27 that beats it alone at 1.25x (0.119) (the "
       "40 of wild_big_power was set for 2x); a squad of 15 stays")
 def _():
     def case(power):
@@ -423,8 +426,8 @@ def _():
                                           stationed={k: st[0][k] for k in "xyz"})
         note_cycle(s, m)
         return [p for p in plan(s, m)[0] if p.rule == "wild_hunt" and p.action.get("kill") == [7100]]
-    assert case(25), "a squad of 25 hunts it"
-    assert not case(15)
+    assert case(27), "a squad of 27 hunts it"
+    assert not case(25) and not case(15)
 
 
 if __name__ == "__main__":

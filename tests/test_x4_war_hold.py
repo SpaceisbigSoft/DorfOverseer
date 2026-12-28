@@ -221,14 +221,14 @@ def long_alarm(rows, squads, days=31, inside=()):
 
 
 @test("S2 unfought: 0.4x against a beast out in the fort's reach (not among the dwarves): no all-out attack "
-      "(was: at 0.25x); about even odds: it goes")
+      "(was: at 0.25x); from 1.25x (0.119): it goes")
 def _():
     s, m = long_alarm([beast()], [xbows(8.0)])
     uf = wh.unfought(s, m, CFG, [20001])
-    assert uf["mode"] == "lift" and 0.3 < uf["ratio"] < 0.5 and "1x at least" in uf["why"], uf
+    assert uf["mode"] == "lift" and 0.3 < uf["ratio"] < 0.5 and "1.25x at least" in uf["why"], uf
     s, m = long_alarm([beast()], [xbows(30.0)])
     uf = wh.unfought(s, m, CFG, [20001])
-    assert uf["mode"] == "fight" and uf["ratio"] >= 1.0, uf
+    assert uf["mode"] == "fight" and uf["ratio"] >= 1.25, uf
 
 
 @test("S2 unfought: a fire breather wants a clear win (2x); inside among the dwarves the bar is halved")

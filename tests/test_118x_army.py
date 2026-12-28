@@ -112,16 +112,18 @@ def _():
 @test("squads out while the odds fall: they fight on at 0.9x, come back under 0.75x, and don't go again for half a day")
 def _():
     base, f = strength(HORDE), Fight()
-    f.look(HORDE, power=1.1 / base)
+    f.look(HORDE, power=1.3 / base)
     out = {i: [t["id"] for t in HORDE[:50]] for i in f.kills}
     assert out
     f.look(HORDE, power=0.9 / base, out=out)
     assert not f.back, (f.back, f.notes)
     f.look(HORDE, power=0.6 / base, out=out)
     assert f.back == set(out) and not f.kills, (f.back, f.kills, f.notes)
-    f.look(HORDE, power=1.05 / base)
-    assert f.kills == {}, "one look at 1.05x, and out again"
-    f.look(HORDE, power=1.05 / base, after=DAY // 2)
+    f.look(HORDE, power=1.3 / base)
+    assert f.kills == {}, "one look at 1.3x, and out again"
+    f.look(HORDE, power=1.2 / base, after=DAY // 2)
+    assert f.kills == {}, "(0.119) the owner: from 1.25x"
+    f.look(HORDE, power=1.3 / base)
     assert f.kills, f.notes
 
 
@@ -131,9 +133,9 @@ def _():
     base = strength(HORDE)
     for k in range(10):
         was = set(out)
-        f.look(HORDE if k % 2 else HORDE[:140], power=1.05 / base, out=out)
+        f.look(HORDE if k % 2 else HORDE[:140], power=1.3 / base, out=out)
         if k % 2:
-            f.look(HORDE + foes(20, 5000, (140, 54, 165)), power=1.05 / base, out=out)
+            f.look(HORDE + foes(20, 5000, (140, 54, 165)), power=1.3 / base, out=out)
         out.update({i: [t["id"] for t in HORDE[:50]] for i in f.kills})
         for i in f.back:
             out.pop(i, None)

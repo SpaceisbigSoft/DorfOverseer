@@ -171,6 +171,12 @@ def mustering(memory) -> set:
     return {i for r in m.values() for i in _nums(_d(r).get("squads"))}
 
 
+def gathering(memory, ids) -> bool:
+    """(0.119) A muster for one of these enemies is under way: decided at the owner's 1.25x, it is given up under even odds, not at 1.24x."""
+    m = _d(_d(_d(getattr(memory, "ext", None)).get("muster")).get("m"))
+    return any(set(_l(_d(r).get("kill"))) & set(ids) for r in m.values())
+
+
 def _rows(s: dict) -> dict:
     fw = _d(s.get("field_watch"))
     out = {}

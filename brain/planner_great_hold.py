@@ -93,14 +93,14 @@ def hold_bar(s: dict, memory, cfg: dict, great: list, bar: float, why: str, info
     """(bar, why, held) for fight_or_hide: held as too strong and outside the
     fort, the full bar (fight_bar), not one lowered for a moment. `info`
     (when given) is filled with {army, need, ratio, bar, held, inside}."""
-    from planner_matchup import fight_bar
+    from planner_matchup import full_go
     inside = great_inside(s, great)
     held = bool(great_held(memory, great)) and not inside
     if held:
-        fb = fight_bar(great, cfg)
-        if float(fb["bar"]) > bar:
-            bar = float(fb["bar"])
-            why = f"{fb['why']}; judged too strong before: the full bar to go out at it"
+        full, full_why = full_go(great, cfg)       # (0.119)
+        if full > bar:
+            bar = full
+            why = f"{full_why}; judged too strong before: the full bar to go out at it"
     if info is not None:
         info.update(army=army, need=need, ratio=ratio, bar=bar, held=held,
                     inside=sorted(i for i in inside if isinstance(i, int)))

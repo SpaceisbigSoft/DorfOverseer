@@ -168,10 +168,11 @@ def wild_pack(s: dict, cfg: dict | None = None) -> dict:
     out["rows"] = big
     if not big:
         return out
-    from planner_matchup import judge, fight_bar
+    from planner_matchup import judge, fight_bar, full_go
     squads = _wild_free_squads(s, cfg, {r["id"] for r in big})
     ratio = judge(big, squads)["ratio"] if squads else 0.0
-    bar = fight_bar(big, cfg)["bar"]          # (0.105.54) about even odds (the player: "fight back")
+    # (0.105.54) about even odds inside; (0.119) out from the gate the owner's 1.25x
+    bar = fight_bar(big, cfg)["bar"] if any(r.get("inside") for r in big) else full_go(big, cfg)[0]
     win = ratio >= bar
     out["ratio"], out["fight"] = round(ratio, 2), win
     name = str(big[0].get("name") or "a wild animal")

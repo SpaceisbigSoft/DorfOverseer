@@ -55,7 +55,7 @@ def _():
 def _():
     army = [beast()] + foes(40)
     assert Fight().look(army, power=0.6 / strength(army)).kills == {}
-    assert set(Fight().look(army, power=1.2 / strength(army)).kills) == set(ALL)
+    assert set(Fight().look(army, power=1.27 / strength(army)).kills) == set(ALL)
 
 
 @test("a beast inside, an army outside: they go at the beast alone, and an order that is so already isn't given again")
@@ -134,12 +134,12 @@ def _():
         assert f.kills or f.back or H._ratio(army, mine, None) >= 0.75, (w, H._ratio(army, mine, None), f.notes)
 
 
-@test("an attack agreed to that nobody is out on: a new army is judged from even odds, not from 0.75x")
+@test("an attack agreed to that nobody is out on: a new army is judged from the full bar (0.119: 1.25x), not from 0.75x")
 def _():
     army = foes(160)
-    f = Fight().look(army, power=1.1 / strength(army))
+    f = Fight().look(army, power=1.3 / strength(army))
     assert f.kills
-    f.look(army, power=0.85 / strength(army))
+    f.look(army, power=1.1 / strength(army))
     assert f.kills == {}, f.notes
 
 

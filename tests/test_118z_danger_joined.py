@@ -56,8 +56,8 @@ def _():
     army = [W.beast()] + foes(30)
     f = Fight().look(army, power=0.6 / strength(army))
     assert f.kills == {}, f.notes
-    assert f.look(army, power=1.1 / strength(army)).kills == {}, f.notes
-    assert set(f.look(army, power=1.1 / strength(army), after=DAY // 2 + 100).kills) == set(ALL), f.notes
+    assert f.look(army, power=1.3 / strength(army)).kills == {}, f.notes
+    assert set(f.look(army, power=1.3 / strength(army), after=DAY // 2 + 100).kills) == set(ALL), f.notes
 
 
 @test("forty, all on the list, and strays apart: who loses at the main body is called back though another squad takes the strays")
