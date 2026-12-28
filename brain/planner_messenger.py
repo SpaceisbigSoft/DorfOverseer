@@ -188,6 +188,8 @@ def envoy_plan(s: dict, memory, cfg: dict) -> dict | None:
                      for r in _l(_d(ms.get("raid_sites")).get("rows"))
                      if isinstance(r, dict) and _int(r.get("site_id")) is not None and r.get("relation") in HOSTILE
                      and _int(r.get("civ_id")) is not None and r["site_id"] not in gone and r["site_id"] not in have]
+    from planner_trade_feel import home_rows          # (0.118) the fort's own people's halls, on trial
+    rows += [x for x in home_rows(s, cfg) if x["id"] not in gone and x["id"] not in {y["id"] for y in rows}]
     rows.sort(key=lambda x: (_int(x.get("dist")) if _int(x.get("dist")) is not None else 999, x["id"]))
     # (0.110) nobody has seen what an enemy does with an envoy: by the errands' switch alone, trade only
     peace_ok = asked or ((on("missions_other_goals", cfg) or on("missions_peace_envoy", cfg)) and raid_stance(s, cfg)[0] != "aggressive" and player_rules(s)["peace"] != "refuse")

@@ -446,6 +446,7 @@ function survey(txt)
     local dep = depot()
     local out = {depot = dep ~= nil, caravans = caravans(txt)}
     pcall(forget_gone)
+    pcall(function() out.feel = reqscript('ai-trade-feel').report() end)      -- (0.118 4.2) what DF holds against the fort
     pcall(function() out.home_caravan = home_caravan() end)
     pcall(function() out.home_civ = df.global.plotinfo.civ_id end)            -- (0.110 4.2)
     pcall(function()       -- (0.106) the terms in force, for the brain; false: none set

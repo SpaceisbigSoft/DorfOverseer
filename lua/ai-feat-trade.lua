@@ -134,7 +134,11 @@ FEEL_SCAN = 1500
 -- Pure: the civilisation's own name and the word, from DF's line, or nil:
 -- "A caravan from Tumamshorast has arrived.  Overall trade sentiments are lukewarm."
 function feeling_of(text)
-    local name, word = tostring(text):match('caravan from (.-) has arrived%.%s+Overall trade sentiments are ([^%.]+)%.')
+    -- (0.118) with a word before it the line went unread, and with it every people an envoy had won over ("Trade relations
+    -- remain strengthened by recent negotiations.  However, overall trade sentiments are lukewarm.")
+    local name, rest = tostring(text):match('caravan from (.-) has arrived%.(.*)$')
+    local word = rest and rest:match('[Oo]verall trade sentiments are ([^%.]+)%.')
+    if not word then return nil end
     return name, word
 end
 

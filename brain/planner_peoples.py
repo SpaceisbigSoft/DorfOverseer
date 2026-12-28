@@ -121,6 +121,8 @@ def note_errands(s: dict, memory, cfg=None) -> None:
     ms = _d(s.get("missions"))
     owner = {_d(r).get("site_id"): _d(r).get("civ_id") for r in _l(_d(ms.get("raid_sites")).get("rows"))}
     owner.update({_d(r).get("id"): _d(r).get("owner_civ") for r in _l(_d(ms.get("sites")).get("nearest"))})
+    from planner_trade_feel import home_owner
+    owner.update(home_owner(s))
     for g in GOALS:
         o = _d(_d(_d(ms.get("send")).get("last_by_goal")).get(g))
         t, civ = _int(o.get("tick")), owner.get(o.get("site_id"))
