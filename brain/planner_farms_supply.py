@@ -367,8 +367,9 @@ def containers_rule(s, ctx, proposals, notes) -> None:
     # ten brews with none to go into covered the target, so nobody made any
     owed, more = min(max(0, -free), plants) if gap + opened > 0 else 0, max(0, more)
     short = more + owed - max(0, free) - queued(s, CONTAINER_RECIPES)
-    if short < 5:
+    if short < (1 if pd < conf(cfg, "farms_brew_line") else 5):       # (0.118t) a small fort is never short of five
         return
+    short = max(short, 3)                                             # (_dry_containers makes no fewer)
     wood = int(_num_at(sup, "wood_reach") if _num_at(sup, "wood_reach") is not None else _num_at(st, "wood") or 0)
     recipe, what, n = _dry_containers(s, cfg, None, "", min(20, short), wood, int(_num_at(st, "boulders") or 0))
     if recipe is None:

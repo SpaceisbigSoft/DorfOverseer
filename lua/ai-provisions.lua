@@ -824,7 +824,9 @@ function cavern_farm(o, dry_run)
     local B = builder()
     local dangers = cavern_dangers(B)
     local t = B.tile_info(ax, ay, az)
-    if not t or not t.feature_global then
+    local okc, cits = pcall(function() return B.citizen_groups() end)
+    -- (0.118t) a cavern tile too may lie beyond the fort's walls, where no farmer comes
+    if not t or not t.feature_global or not (okc and type(cits) == 'table' and cits[B.walk_group(ax, ay, az)]) then
         -- (r2h7) A, 15-16 Nov: refused 60 times "x128 y127 z143 is not in a cavern", the
         -- same tile every time: the deep report's junction is the fort's side of the
         -- meeting (a dug or built tile). The nearest walkable cavern tile is taken instead
@@ -836,7 +838,7 @@ function cavern_farm(o, dry_run)
                 or why == 'danger' and (' (the cavern tiles near it have a danger within %d tiles)'):format(CAVERN_DANGER)
                 or ''
             CAVERN_REFUSED = {x = ax, y = ay, z = az, why = why}     -- (item39) the report re-tests it
-            return {ok = false, rejected = true, error = ('x%d y%d z%d is not in a cavern'):format(ax, ay, az) .. more}
+            return {ok = false, rejected = true, error = ('x%d y%d z%d is not in a cavern the fort can farm'):format(ax, ay, az) .. more}
         end
         ax, ay, az = sx, sy, sz
     end

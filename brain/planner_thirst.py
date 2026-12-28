@@ -225,7 +225,7 @@ def thirst_journal(s: dict, memory) -> list[dict]:
 def _existing(proposals: list) -> dict:
     """What the other rules propose this cycle that a thirsty dwarf's remedy
     would duplicate."""
-    ex = {"types": set(), "release_all": False, "release_ids": set(), "squad_attack": False, "way_in": []}
+    ex = {"types": set(), "gate_acts": set(), "release_all": False, "release_ids": set(), "squad_attack": False, "way_in": []}
     for p in proposals:
         a = p.action if isinstance(p.action, dict) else {}
         t = a.get("type")
@@ -233,7 +233,7 @@ def _existing(proposals: list) -> dict:
         if t == "dig_way_in" and a.get("second") is not True:
             ex["way_in"].append(a)          # (item19) flagged thirsty for a stranded dwarf seriously thirsty
         if t in GATE_ACTIONS and not (t == "dig_way_in" and a.get("second") is True):
-            ex.setdefault("gate_acts", set()).add(t)   # (item19) the second way to the surface holds no one
+            ex["gate_acts"].add(t)             # (item19) the second way to the surface holds no one
         if t == "release_prisoners":
             if a.get("ids") is None:
                 ex["release_all"] = True
@@ -248,7 +248,7 @@ def _existing(proposals: list) -> dict:
 LADDER_ACTIONS = ("join_levels", "thirst_way", "thirst_patient", "thirst_probe")
 
 
-WAY_PASSING = ("a danger is near", "nothing on it could be changed", "siege", "enem")     # refusals that pass
+WAY_PASSING = ("a danger is near", "a danger at", "nothing on it could be changed", "siege", "enem")     # refusals that pass
 WAY_WORK_DAYS = 2        # (0.118) a way marked to dig: this long before it is asked for again
 
 
@@ -305,7 +305,7 @@ def _no_path_step(r: dict, cfg: dict, ex: dict, b: dict, lad: dict, now: int,
             and 0 <= now - int(last.get("tick") or 0) < WAY_WORK_DAYS * 1200):
         return None, f"the way to drink is being opened ({last['did']})", None
     # (0.118) what may be over tomorrow is tried again; "no way found" is the answer at once
-    final = last.get("ok") is False and last.get("error") and not any(w in last["error"] for w in WAY_PASSING)
+    final = last.get("ok") is False and last.get("error") and not last.get("capped") and not any(w in last["error"] for w in WAY_PASSING)
     if _tries(lad, "thirst_way") >= way_max or final:
         err = last.get("error") or "each try changed nothing"
         return None, f"the AI could not open a way to drink ({err})", (
@@ -443,11 +443,13 @@ def _remedy(r: dict, s: dict, cfg: dict, ex: dict, b: dict | None = None, lad: d
     b = b if b is not None else {"results": {}}
     lad = lad if lad is not None else {}
     act, words = _remedy_old(r, s, cfg, ex)
+    if reason == "no_path" and sum(int(r.get(k) or 0) for k in ("drink_group", "wells_group", "water_group")) > 0:
+        return _probe_step(r, cfg, b, lad)      # (0.118t) DF found no path to what lies in their own walk group: no way to open
     if reason == "no_path" and act is not None:
         return _no_path_step(r, cfg, ex, b, lad, now, s)
     if reason == "injured":
         return _patient_step(r, s, cfg, ex, b, lad)
-    if reason == "unknown":
+    if reason in ("unknown", "cancelled"):      # (0.118t) a job dropped again and again was never looked into
         return _probe_step(r, cfg, b, lad)
     if reason == "stranded":
         got = _stranded_step(r, s, cfg, ex, lad)
@@ -596,7 +598,7 @@ def _remedy_old(r: dict, s: dict, cfg: dict, ex: dict) -> tuple[dict | None, str
                       "the AI's cell should have let them out to drink: look at it")
     if reason == "stranded":
         st = _d(r.get("stranded"))
-        if ex["types"] & GATE_ACTIONS:
+        if ex.get("gate_acts"):
             return None, "the gates rules open or dig their way in this cycle"
         why = f" ({st.get('cause')})" if st.get("cause") else ""
         return None, (f"the gates rules decide{why}: they open the gate, unstick it or dig a way in, and wait "
@@ -633,7 +635,7 @@ def _remedy_old(r: dict, s: dict, cfg: dict, ex: dict) -> tuple[dict | None, str
         return ({"type": "thirst_unforbid", "unit_id": uid, "max": mx},
                 f"let go the forbidden drink in their reach ({n} there), the nearest first")
     if reason == "no_path":
-        if ex["types"] & GATE_ACTIONS:
+        if ex.get("gate_acts"):                      # (0.118t) not the second way up: it leads nobody to a drink
             return None, "the gates rules open or unstick a gate this cycle"
         if "join_levels" in ex["types"]:
             return None, "areas on one level are joined this cycle"
@@ -700,13 +702,13 @@ def _patient_support(s: dict, cfg: dict, proposals: list, b: dict, now: int, pat
               f"{why}: two more given the labour")
     # (item5) a patient who can't stand lying outside a bed gets no GiveWater (DF waters only one
     # resting in bed): the Recover wounded labour carries them to one
-    floor = [r for r, v in recs if v.get("in_bed") is False and v.get("resting") is not True
-             and (v.get("can_stand") is False or r.get("can_stand") is False)]
+    # (0.118t) with sound legs too: a patient who is up is no patient here (lua is_up), so these lie
+    floor = [r for r, v in recs if v.get("in_bed") is False and v.get("resting") is not True]
     rescue = _d(_d(s.get("threats")).get("rescue"))
     if (floor and "RECOVER_WOUNDED" not in jobs and rescue.get("mode") != "EverybodyDoesThis"
             and not all_do("RECOVER_WOUNDED")):
         offer("assign_labor:RECOVER_WOUNDED", {"type": "assign_labor", "job": "RECOVER_WOUNDED", "count": 2},
-              f"{floor[0].get('name') or 'a patient'} lies outside a bed and can't stand, and DF brings water only "
+              f"{floor[0].get('name') or 'a patient'} lies outside a bed, and DF brings water only "
               "to a patient resting in bed: two more given the Recover wounded labour, to carry them to one")
     buckets = _d(s.get("supplies")).get("buckets")
     # (item5) no free bucket at the last count (all in jobs or forbidden) is as bad as none
@@ -778,7 +780,7 @@ def note_thirst(p, r, memory, now: int) -> None:
     old = _d(b["results"].get(f"{t}:{a.get('unit_id')}"))
     key = f"{t}:{a.get('unit_id') if a.get('unit_id') is not None else 'all'}"
     b["results"][key] = {"tick": now, "ok": r.get("ok"), "changed": changed, "did": ", ".join(did) or None,
-                         "error": str(r.get("error") or "")[:200] or None,
+                         "error": str(r.get("error") or "")[:200] or None, "capped": r.get("capped") is True or None,
                          "missing": [m for m in _l(r.get("missing")) if isinstance(m, str)][:4] or None,
                          "carriers": r.get("carriers") if isinstance(r.get("carriers"), int) else None,
                          "findings": [str(f)[:120] for f in _l(r.get("findings"))[:6]] or None}
@@ -935,7 +937,7 @@ def _thirst_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
         bits = [f"{r.get('name') or 'a dwarf'} thirsty ({timer}{', dehydrated' if timer >= DEHYDRATED else ''}) "
                 f"at {_where(r)}: {REASONS[reason]}"]
         cw = _cancel_words(r.get("cancel"))
-        if cw and reason not in ("cancelled",):
+        if cw and cw not in words:
             bits.append(cw)
         bits.append(("proposed: " if proposed else "") + words)
         notes.append("; ".join(bits))

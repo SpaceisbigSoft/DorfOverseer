@@ -283,8 +283,10 @@ def _kitchen_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     spare_meals = (meals >= citizens * cfg["meals_per_dwarf"] * cfg.get("kitchen_ban_meals_factor", 3)
                    * (0.85 if memory.kitchen_ban else 1.0)
                    and drink < drinkers * cfg["drink_per_dwarf"] * margin)
-    if (drink_short(s, cfg) or spare_meals) and not memory.kitchen_ban:
-        why = (f"drink is short ({drink} for {citizens})" if drink_short(s, cfg) else
+    # (0.118t) as soon as drink is short: it waited till fewer plants than dwarves were left to brew
+    short = drink_short(s, cfg) or drink_known_short(s, cfg)
+    if (short or spare_meals) and not memory.kitchen_ban:
+        why = (f"drink is short ({drink} for {citizens})" if short else
                f"drink is under its target ({drink} for {drinkers}) and the fort has meals to spare ({meals})")
         proposals.append(Proposal("kitchen", {"type": "kitchen_brewables", "ban": True},
                                   f"{why}: the kitchen stops cooking the "

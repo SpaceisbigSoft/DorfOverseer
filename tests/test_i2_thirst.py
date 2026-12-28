@@ -326,7 +326,7 @@ def _():
     dwarf(lua, w, 2, 40000, name={"full": "Domas Rith"})
     dwarf(lua, w, 3, 40000, name={"full": "Zon Ast"})
     w.cancels[1] = T(lua, {"text": "Urist Likot, Miner cancels Drink: Interrupted by a human spearman.", "n": 3,
-                           "tick": 5})
+                           "tick": 300 * 403200 - 5})
     w.cancels[2] = T(lua, {"text": "Urist Likot, Miner cancels Drink: Too injured.", "n": 1})   # older
     w.cancels[3] = T(lua, {"text": "Domas Rith, Farmer cancels Drink: Dangerous terrain.", "n": 1})
     w.cancels[4] = T(lua, {"text": "Zon Ast, Farmer cancels Eat: Interrupted by a goblin.", "n": 1})
