@@ -7,7 +7,7 @@ levels were ever looked at for polish, so no hall of the first three years was; 
   the hall in hand   the best tavern, then temple, then dining hall, then the others: smoothed and engraved before the next.
                      No progress for `showhalls_stall_days`: it rests, the next.
   statues            until a hall is worth `showhalls_value`, beside the hall in hand (0.118 s1: a dining hall with all its rock
-                     engraved held the place 48 days, then 35 more, for statues that went to the nobles' rooms, 25 to 45 a piece).
+                     engraved held the place 28 days, then 35 more, for statues that went to the nobles' rooms, 25 to 45 a piece).
   the crew           two dwarves, three in a fort with 45 workers, do nothing else while its rock is unfinished; none with
                   under `showhalls_min_workers` workers, short food or drink, or an alarm. (0.118) The hall's next tiles go
                   before every other mark, one for each of them (`showhalls_first_on`): DF gives out the nearest, and in

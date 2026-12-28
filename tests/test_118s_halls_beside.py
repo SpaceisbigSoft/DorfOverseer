@@ -31,7 +31,7 @@ def _():
     assert note(state(1, rows), m) == 203
     rows[0]["waiting"] = 0
     s = state(2, rows)
-    assert note(s, m) == 391, "it stood 48 days for statues nobody had made, and 35 more"
+    assert note(s, m) == 391, "it stood 28 days for statues nobody had made, and 35 more"
     r = rules(s, m)
     assert r["showhalls_work"]["zone_id"] == 391 and r["showhalls_crew"]["zone_id"] == 391
     assert r["showhalls_statue"] == {"type": "place_in_zone", "zone_id": 203, "what": "statue"}
