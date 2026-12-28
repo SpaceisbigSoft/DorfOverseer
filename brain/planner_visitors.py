@@ -518,15 +518,16 @@ def _residency_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) ->
         notes.append(f"{len(pending)} petition(s) to stay wait: answered once no threat can reach the dwarves")
         return
     # (0.118f) he who was told no asks again the next day under a new number (27 Dec: two hunters, 88 answers in half a year): his next no
-    # waits, and while it waits he asks nothing new. One who has left or died is cleared at once, as before
+    # waits, and while it waits he asks nothing new. (0.118p) Only a no waits: whom the fort would take now is taken. One who has left or died is cleared at once, as before
     told = {e.get("unit") for e in _l(pt.get("answered")) if isinstance(e, dict) and e.get("ok") is False and isinstance(e.get("unit"), int)
             and isinstance(e.get("tick"), int) and 0 <= now - e["tick"] < cfg.get("residency_no_again_days", 14) * TICKS_PER_DAY}
     rest = [e for e in pending if _d(e.get("applicant")).get("on_map") and not _d(e.get("applicant")).get("dead") and _d(e.get("applicant")).get("unit") in told]
-    if rest:
-        pending = [e for e in pending if e not in rest]
-        notes.append(f"{len(rest)} petition(s) to stay from visitors told no in the last {cfg.get('residency_no_again_days', 14):g} days wait")
-        if not pending:
-            return
+
+    def refusable(rows):
+        held = [e for e in rows if e in rest]
+        if held:
+            notes.append(f"{len(held)} petition(s) to stay from visitors told no in the last {cfg.get('residency_no_again_days', 14):g} days wait")
+        return [e for e in rows if e not in rest]
     # (r10 p1) why the AI doesn't agree itself, as it stands in this fort
     cant = ("DF's standing orders take in everybody of a kind, so only a fort open to strangers uses them"
             if _code.on(cfg) and not any(_code.read(pt.get("orders"), memory, cfg).get(k) == 1 for k in PETITION_KINDS[:-1])
@@ -538,6 +539,9 @@ def _residency_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) ->
             if not _d(e.get("applicant")).get("on_map") or _d(e.get("applicant")).get("dead")]
     batch = cfg["residency_batch"]
     if stance == "decline":
+        pending = refusable(pending)
+        if not pending:
+            return
         ids = [e["id"] for e in pending][:batch]
         proposals.append(Proposal("residency", {"type": "answer_petition", "ids": ids, "accept": False,
                                                 "residency": True},
@@ -559,7 +563,9 @@ def _residency_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) ->
             yes.append(e)
         else:
             no.append(e)
-            why_no[why] = why_no.get(why, 0) + 1
+            if e not in rest:
+                why_no[why] = why_no.get(why, 0) + 1
+    no = refusable(no)
     if no:
         ids = [e["id"] for e in no][:batch]
         whys = "; ".join(f"{w} ({n})" if n > 1 else w for w, n in sorted(why_no.items(), key=lambda kv: -kv[1])[:3])
@@ -585,7 +591,7 @@ def _residency_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) ->
                 return d
             t = seen.get(str(e["id"]))
             return (now - t) // TICKS_PER_DAY if isinstance(t, int) and t <= now else 0
-        old = [e for e in here if age(e) >= wait]
+        old = refusable([e for e in here if age(e) >= wait])
         if old:
             ids = [e["id"] for e in old][:batch]
             proposals.append(Proposal("residency", {"type": "answer_petition", "ids": ids, "accept": False,
