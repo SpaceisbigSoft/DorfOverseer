@@ -26,7 +26,11 @@ def _beds(report):
 def _asked(result) -> dict:
     """(0.118) {unit id: his row} of the action's own answer; {} from an older bridge."""
     rows = (result or {}).get("units") if isinstance(result, dict) else None
-    return {r.get("id"): r for r in rows if isinstance(r, dict)} if isinstance(rows, list) else {}
+    out = {}
+    for r in rows if isinstance(rows, list) else ():
+        if isinstance(r, dict) and out.get(r.get("id"), {}).get("what") != "carry":      # (0.118u) a drink beside it hid that he was carried in
+            out[r.get("id")] = r
+    return out
 
 
 def _lost(before, now) -> dict:
@@ -46,16 +50,15 @@ def _helped(before, now, asked):
     game were for fallen or thirsty dwarves who didn't bleed, and every one was judged "unknown"."""
     if (_n(now, "died") or 0) > (_n(before, "died") or 0) and not another_died(before, now, asked):
         return False
-    gone = _lost(before, now)
+    if set(_lost(before, now)) & set(asked):      # (0.118u) one of its own dead is no success, whoever else was helped
+        return False
     here = {r.get("id") for r in _w(now).get("list") or [] if isinstance(r, dict)}
     bedded = {i for i, _at in _beds(now) - _beds(before)}
     thirst = (now.get("thirst") or {}).get("list")
     timers = {x.get("id"): x.get("timer") for x in thirst if isinstance(x, dict)} if isinstance(thirst, list) else None
     said = []
     for uid, r in asked.items():
-        if uid in gone:
-            said.append(False)
-        elif r.get("what") == "water":
+        if r.get("what") == "water":
             was, at = r.get("thirst"), (timers or {}).get(uid)
             if uid in ((now.get("_since") or {}).get("reset") or ()):
                 said.append(False)                 # (the AI set it back itself: nobody brought water)
@@ -114,12 +117,12 @@ def _worst(report):
 
 
 def _late(report):
-    """Of the lost, those care came too late for: a day and more after the wound, or thirsty or starved to death."""
+    """Of the lost, those care came too late for (features/f_health.lost_why: not who was shot weeks after his wound)."""
+    from features.f_health import lost_why
     if not _w(report):
         return None
     rows = _w(report).get("lost") or []
-    return sum(1 for r in (rows if isinstance(rows, list) else []) if isinstance(r, dict) and (
-        (r.get("hours") or 0) >= 24 or (r.get("thirst") or 0) >= 50000 or (r.get("hunger") or 0) >= 75000))
+    return sum(1 for r in (rows if isinstance(rows, list) else []) if isinstance(r, dict) and lost_why(r))
 
 
 EFFECTS = [{"action": "wounded_first", "what": "the bleeding or fallen in a hospital, the thirsty given a drink", "within_days": 1, "check": _fetched, "say": _why}]
