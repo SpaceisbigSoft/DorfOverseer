@@ -477,12 +477,15 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             end
         end
     end
-    local found, at = {}, {}
+    local found, at, unbuilt = {}, {}, 0
     for _, p in ipairs(list) do
         if not skip[okey(p.x, p.y, p.z)] then
             pcall(function()
                 local b = dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
                 if b and (b:getType() == df.building_type.Door or b:getType() == df.building_type.Hatch) then
+                    -- (0.119) one ordered, not built yet, is not locked: it came to stand locked over the mechanic beneath it
+                    local oku, un = pcall(function() return b:getBuildStage() < b:getMaxBuildStage() end)
+                    if oku and un then unbuilt = unbuilt + 1 return end
                     found[b.id] = b
                     at[b.id] = p
                 end
@@ -526,7 +529,7 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
                 see(b, id, 'found open')
                 local oku, un = pcall(function() return b:getBuildStage() < b:getMaxBuildStage() end)      -- (0.112) one not built yet holds no lock
                 if not dry_run and not held_open[id] and not (oku and un) then pcall(function() reqscript('ai-feat-seal').found_open(id) end) end   -- (0.110) walled
-                found[b.id] = found[b.id] or b
+                if not (oku and un) then found[b.id] = found[b.id] or b end
             end
         end
     end
@@ -727,6 +730,10 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
         return finish({ok = false, rejected = true, well_kept = well_kept, nothing_lockable = true,   -- (r2h7)
                 nothing_to_do = well_dwarf == 0 or nil, waiting = well_dwarf > 0 or nil,
                 error = 'only cavern well doors on the way down, left open: ' .. tostring(well_why):sub(1, 100)})
+    end
+    if n == 0 and unbuilt > 0 and already == 0 and pull_failed == 0 and lost_n == 0 then      -- (0.119)
+        if not dry_run then save_state(d) end
+        return finish({ok = false, rejected = true, waiting = true, error = 'the door or hatch on the way down is not built yet: locked once it stands'})
     end
     if n == 0 then
         if not dry_run then

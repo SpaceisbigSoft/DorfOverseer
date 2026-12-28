@@ -246,6 +246,8 @@ function seal_lockable(o, row, ctx)
     local okf, freed = pcall(function() return reqscript('ai-feat-seal').frees(o.x, o.y, o.z) end)      -- (0.115)
     if okf and freed == true then return false, 'it parts nothing: another way of the fort\'s own leads round it', nil, 'skip' end
     if type(o.source) == 'string' and o.source:find('^cavern well') then
+        local okl, let = pcall(function() return reqscript('ai-feat-seal').letting(o.x, o.y, o.z, type(ctx) == 'table' and ctx.data or nil) end)      -- (0.119)
+        if okl and let == true then return false, 'one of ours is let out by it', nil, 'skip' end
         local okw, WSAFE = pcall(reqscript, 'ai-well-safety')
         if okw and WSAFE then
             local data, cits

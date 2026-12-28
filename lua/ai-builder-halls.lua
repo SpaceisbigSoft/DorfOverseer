@@ -867,23 +867,31 @@ end
 -- (0.109.4) f(z): can a dwarf stand on this level of the stairs? The AI's cavern way keeps a hatch shut over
 -- its stair: a tombs level, a temple and the ruler's library were laid at x99 y160 z163 under it, none ever
 -- dug (unreached_stairs_dropped keeps the column for its walked top). False only for a walk group no citizen
--- is in; none, or unread: as before. (0.119 night) Nor does one shut in there make it the fort's: a digger alone under
--- the seal's hatch (Garden fort, 3 Felsite 253) had a dining hall laid beside him that nobody reached again. A group
--- counts with a tenth of the largest one's citizens.
+-- is in; none, or unread: as before.
+-- (0.119, the Garden fort 28 Dec) judged from where most of the fort stands (ai-bridge main_walk_groups): a dining hall was
+-- dug under a cavern well's locked hatch because the mechanic shut in there made it "reached". And never off a cavern
+-- well's own stair from its hatch down: the seal locks that (two dining halls and a suite; no one could walk to them for a year).
 STAIR_REACHED_ON = true
-function stair_reach(stair)
-    local ok, groups = false, nil
-    if STAIR_REACHED_ON then ok, groups = pcall(citizen_groups) end
-    if not ok or type(groups) ~= 'table' or next(groups) == nil then return function() return true end end
-    pcall(function()
-        local n, most = {}, 0
-        for _, p in ipairs(citizen_positions()) do
-            local g = walk_group(p.x, p.y, p.z)
-            if g ~= 0 then n[g] = (n[g] or 0) + 1; most = math.max(most, n[g]) end
+local function well_stair_top(stair)
+    local top
+    for _, p in ipairs(projects_read_only().list or {}) do
+        local st = p.kind == 'well' and type(p.shaft_stairs) == 'table' and p.shaft_stairs or {}
+        for _, c in ipairs(st) do
+            if c.x == stair.x and c.y == stair.y and (not top or c.z > top) then top = c.z end
         end
-        for g, c in pairs(n) do if c * 10 < most then groups[g] = nil end end
-    end)
+    end
+    return top
+end
+function stair_reach(stair)
+    if not STAIR_REACHED_ON then return function() return true end end
+    local okw, top = pcall(well_stair_top, stair)
+    top = okw and top or -1
+    local okm, _, main = pcall(function() return reqscript('ai-bridge').main_walk_groups() end)
+    local ok, groups = true, okm and main and {[main] = true} or nil
+    if not groups then ok, groups = pcall(citizen_groups) end
+    if not ok or type(groups) ~= 'table' or next(groups) == nil then return function(z) return z > top end end
     return function(z)
+        if z <= top then return false end
         local okg, g = pcall(walk_group, stair.x, stair.y, z)
         return not okg or not g or g == 0 or groups[g] == true
     end

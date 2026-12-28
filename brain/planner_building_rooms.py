@@ -450,8 +450,12 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
         # in reach a raise does nothing (24 Dec: 36 raises each of A's and B's lower halls)
         below = p.get("kind") == "landmark" and dug == 0 and _d(dig.get("reach")).get("reachable") == 0 \
             and _d(dig.get("reach")).get("partial") is not True
+        # (0.119) a cavern well is stairs, a gallery and a shaft of many levels: raised as any level, but for the last ones,
+        # held until its gate's parts are there (28 Dec, the War-hold's: 90 tiles at 4, asked on day 124, done on day 423)
+        shaft = (p.get("kind") == "well" and _d(p.get("summary")).get("cavern") is True
+                 and total - dug - int(dig.get("held") or 0) > 0)
         if (dug < total and not below and not (vaults and raised) and (not raised or again or finish)      # (0.104.129: 0.104.128's "raised" marked held ones too)
-                and p.get("kind") not in ("well", "way_in", "dig_way_in")
+                and (shaft or p.get("kind") not in ("well", "way_in", "dig_way_in"))
                 and (p.get("urgent") or (p.get("kind") in DIG_FIRST_KINDS and (p.get("kind") != "tombs" or tombs_now))
                      # (R37 merge) an early (not urgent) were-cell level once anyone is cursed
                      or (p.get("kind") == "were_cells"

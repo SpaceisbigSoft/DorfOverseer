@@ -282,7 +282,9 @@ function prioritize_project(id, pri, dry_run, lower, hurry)
     -- (0.105.30 live fixes) a channel level (a well's hole, dig_done 'open'):
     -- its tile is a floor to channel, which this (WALL tiles, 'd') can't raise
     -- and would turn into a plain dig; the brain no longer asks for wells
-    if p.dig_done == 'open' then
+    -- (0.119) but a cavern well's stairs, gallery and shaft (way_tiles: never a level held back): the War-hold's stood 299 days at 4
+    local shaft = p.dig_done == 'open'
+    if shaft and (lower or type(p.shaft_stairs) ~= 'table') then
         return {ok = false, rejected = true, error = 'a channel (a well\'s hole) is not raised: nothing to dig in rock'}
     end
     -- (0.104.134) the dig jobs DF made before at the old priority keep it: those
@@ -300,7 +302,7 @@ function prioritize_project(id, pri, dry_run, lower, hurry)
         return {ok = true, already = true, priority = p.dig_pri, tiles = 0, renewed = okr and gone or 0, hall = nhall > 0 and nhall or nil}
     end
     local anchor, cells, keys = anchor_of(p), {}, stair_keys(p)
-    for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
+    for x, col in pairs(shaft and {} or layouts.tiles_from_dig(cells_of(p, 'dig'))) do
         for y in pairs(col) do
             local t = tile_info(anchor.x + x, anchor.y + y, p.z)
             if t and t.shape == 'WALL' and (not lower or t.designated and not t.marked) then
@@ -328,6 +330,7 @@ function prioritize_project(id, pri, dry_run, lower, hurry)
     n = n + nway
     if n == 0 then return {ok = false, error = 'the game took none of the tiles at the new priority'} end
     p.dig_pri = pri
+    if shaft then p.params = type(p.params) == 'table' and p.params or {}; p.params.pri = pri end      -- (its levels still to be marked take it)
     save_projects(data, true)
     local okr, gone = pcall(renew_jobs, pri)
     local nhall = hall_first(pri)

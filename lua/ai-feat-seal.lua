@@ -140,7 +140,7 @@ function load_state()
     local d = U().site_get(KEY, {})
     d = type(d) == 'table' and d or {}
     d.walls = type(d.walls) == 'table' and d.walls or {}
-    for _, w in ipairs({'found', 'need', 'asked', 'round', 'free', 'at', 'lost'}) do d[w] = type(d[w]) == 'table' and d[w] or {} end
+    for _, w in ipairs({'found', 'need', 'asked', 'round', 'free', 'at', 'lost', 'let'}) do d[w] = type(d[w]) == 'table' and d[w] or {} end
     return d
 end
 local function save(d) return U().site_put(KEY, d) end
@@ -164,6 +164,13 @@ function frees(x, y, z)
     local at = tonumber(d.free[('%d,%d,%d'):format(x, y, z)])
     local t = GAME.tick()
     return d.round_on == true and at ~= nil and t >= at and t - at < FREE_FOR
+end
+
+-- (0.119) true: a cavern well's door let go for one of ours beyond it: left open a day, unless a danger comes near its shaft
+LET_OUT = 1200
+function letting(x, y, z, data)
+    local at, t = tonumber(load_state().let[('%d,%d,%d'):format(x, y, z)]), GAME.tick()
+    return at ~= nil and t >= at and t - at < LET_OUT and not reqscript('ai-well-safety').door_danger({x = x, y = y, z = z}, data)
 end
 
 -- The fort's own ground: the walk group most of its people stand in, and everybody's: {group = {names}}
@@ -551,7 +558,7 @@ function walls_down(dry)
             if tile_state(r, r) ~= 'gone' then left = left + 1 end
         elseif not wall_down(d, key, r, t) then left = left + 1 end
     end
-    if not dry then d.found, d.need, d.asked, d.round, d.free, d.at, d.lost = {}, {}, {}, {}, {}, {}, {}; save(d) end
+    if not dry then d.found, d.need, d.asked, d.round, d.free, d.at, d.lost, d.let = {}, {}, {}, {}, {}, {}, {}, {}; save(d) end
     return left
 end
 
@@ -636,6 +643,44 @@ local function seal_of(td)
     end
 end
 
+-- (0.119) The cavern wells' doors with one of ours shut in beyond, or with a shaft still closed: let go (ai-well-safety
+-- `door_let_go`). Beyond is the ground under a hatch or beside a door, wherever on it he stands: Logem, locked in on the
+-- stair, was three days later in the dining hall dug off it. A beast of the plan's on that same ground: it stays locked.
+local function well_doors_let_go(rec, plan)
+    local WS, data, main, who = reqscript('ai-well-safety'), nil, nil, nil
+    local let = false
+    for _, id in ipairs({table.unpack(rec.ids or {})}) do
+        local b = GAME.find(id)
+        if b then
+            if not data then
+                local B = reqscript('ai-builder')
+                data = (B.projects_read_only or B.load_projects)()            -- (read only here)
+                main, who = ground()
+            end
+            local x, y, z, man = b.centerx, b.centery, b.z, nil
+            local function look_at(g)
+                if not (g and main and g ~= main and who[g]) then return end
+                for _, bid in ipairs(type(plan) == 'table' and type(plan.beast_ids) == 'table' and plan.beast_ids or {}) do
+                    local u = GAME.unit(bid)
+                    if u and not GAME.dead(u) and GAME.group(u.pos.x, u.pos.y, u.pos.z) == g then return end
+                end
+                man = man or U().name_of(who[g])
+            end
+            if GAME.kind(b) == 'Hatch' then look_at(GAME.group(x, y, z - 1))
+            else for dy = -1, 1 do for dx = -1, 1 do if dx ~= 0 or dy ~= 0 then look_at(GAME.group(x + dx, y + dy, z)) end end end end
+            if WS.door_let_go({x = x, y = y, z = z}, man, data) and reqscript('ai-cavern-apart').release(tonumber(id)) then
+                let = true
+                if man then
+                    local d = load_state()
+                    d.let[('%d,%d,%d'):format(x, y, z)] = GAME.tick()
+                    save(d)
+                end
+            end
+        end
+    end
+    return let
+end
+
 -- One look (the seal's watcher every LOOK_EVERY ticks, seal_keep, the report). Nothing done with `dry`.
 function look(dry)
     local td, t = T().load_state(), GAME.tick()
@@ -655,6 +700,10 @@ function look(dry)
                 if b and A.lets(b.centerx, b.centery, b.z, data) and A.release(tonumber(id)) then td = T().load_state(); rec = seal_of(td) or rec end
             end
         end)
+    end
+    if not dry then
+        local okw, let = pcall(well_doors_let_go, rec, td.seal_plan)
+        if okw and let then td = T().load_state(); rec = seal_of(td) or rec end
     end
     local rows, placed = walls_up({ids = rec.ids, stood = rec.tick, destroyer = rec.destroyer or (td.seal_plan or {}).destroyer}, dry)
     lost_rows(rows, dry)

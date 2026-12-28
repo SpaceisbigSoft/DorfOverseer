@@ -109,16 +109,6 @@ def _():
     assert not TP.run(s)[0]
 
 
-@test("one digger shut in under the seal's hatch makes no floor there the fort's (Garden fort, 3 Felsite 253: 1 of 92)")
-def _():
-    TS.hatch()
-    at = "function(n) return function() local t = {{x = 60, y = 60, z = 65}} for i = 2, n do t[i] = {x = 60, y = 60, z = 70} end return t end end"
-    TS.B.citizen_positions = TS.LUA.eval(at)(92)
-    assert min(z for z, _ in TS.levels()) == 66
-    TS.B.citizen_positions = TS.LUA.eval(at)(7)          # a young fort: one of seven counts, as before
-    assert min(z for z, _ in TS.levels()) < 66
-
-
 @test("tables nobody can walk to in two weeks seat nobody: another hall is asked for then, not after 60 days")
 def _():
     def s(days, reach):

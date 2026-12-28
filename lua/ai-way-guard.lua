@@ -92,3 +92,55 @@ function clear_trap(p, dry_run)
     end
     return {ok = true, stage = 'bridge_clearing', trap_id = id, waiting = marked or nil}
 end
+
+-- (0.119) A door kept for the way's cavern end. The War-hold, 250 to 254: its last tile waited 1,028 days for a door in
+-- store, while 95 were made and hung elsewhere: buildingplan gives each to a level that waits. So once the last tile is
+-- all that is left, the first free door seen is set aside (forbidden: buildingplan passes it over) and is hung there by name;
+-- it is let go when the way no longer needs it.
+DOOR_KEY = 'ai-overseer/way-door'
+KEEPS = {breach = true, breaching = true, breach_unmark = true, door = true}
+DOORS = {
+    item = function(id) return df.item.find(id) end,
+    all = function() return df.global.world.items.other.DOOR end,
+    build = function(it, p)
+        return require('dfhack.buildings').constructBuilding{type = df.building_type.Door, pos = xyz2pos(p.x, p.y, p.z), items = {it}}
+    end,
+}
+local function util() return reqscript('ai-util') end
+
+-- The door set aside, still there and free but for our own mark; or nil.
+function kept_door()
+    local id = tonumber(util().site_get(DOOR_KEY, {}).id)
+    local it = id and DOORS.item(id) or nil
+    return it and it.flags.forbid and util().item_free(it, {forbid = true}) and it or nil
+end
+
+-- One set aside, or let go, as the way's state asks. Returns it.
+function keep_door(state)
+    local it = kept_door()
+    if not KEEPS[state] then
+        if it then it.flags.forbid = false end
+        if util().site_get(DOOR_KEY, {}).id then util().site_put(DOOR_KEY, {}) end
+        return nil
+    end
+    if it then return it end
+    for _, d in ipairs(DOORS.all()) do
+        if util().item_free(d) then
+            d.flags.forbid = true
+            util().site_put(DOOR_KEY, {id = d.id})
+            return d
+        end
+    end
+end
+
+-- The kept door hung at p: true; false: none is kept, or the game would not (then it is let go for the plan placed instead).
+function lay_door(p)
+    local ok, done = pcall(function()
+        local it = kept_door()
+        if not it then return false end
+        it.flags.forbid = false
+        util().site_put(DOOR_KEY, {})
+        return DOORS.build(it, p) and true or false
+    end)
+    return ok and done
+end

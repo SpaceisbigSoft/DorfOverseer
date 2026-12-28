@@ -498,6 +498,7 @@ local function free_doors()
             local okf, free = pcall(U.item_free, it)
             if okf and free then n = n + 1 end
         end
+        if reqscript('ai-way-guard').kept_door() then n = n + 1 end      -- (0.119) the one kept for the way
     end)
     return n
 end
@@ -974,6 +975,7 @@ function report(layers)
     if st.state == 'ready' or st.state == 'door' or st.state == 'door_building' then out.webs = webs_beyond(plan.out, st.closed == true) end
     -- (item6, R32 e) the parts a waiting step wants, for the brain to order
     if st.state == 'link' then out.mechanisms = mechanisms() end
+    if not halted() then pcall(function() reqscript('ai-way-guard').keep_door(st.state) end) end      -- (0.119)
     if st.state == 'breach' or st.state == 'breaching' or st.state == 'door' or st.state == 'door_building' then
         out.doors_free = free_doors()
     end
