@@ -96,6 +96,11 @@ def _benches(before, now, a, r):
     return None if b is None or n is None else n > b
 
 
+def _bench_n(before, now, a, r):
+    n = num(now, "needs.idle_crafting.workshops")
+    return None if n is None else n == a.get("shops")
+
+
 def _floors(before, now, a, r):
     n = num(now, "syndromes.floors.tiles")
     return None if n is None else n == 0
@@ -121,7 +126,8 @@ EFFECTS = [
     {"action": "library_first", "what": "less waits to be carried to the library", "within_days": 7, "check": _carried, "hold_days": 0},
     {"action": "near_gates", "what": "the watch near the gates is as set", "within_days": 1, "check": _near, "hold_days": 0},
     {"action": "built_replan", "what": "none of the pieces placed again still waits", "within_days": 28, "check": _replaced},
-    {"action": "idle_crafting", "what": "one more bench for the idle", "within_days": 2, "check": _benches, "hold_days": 0},
+    {"action": "idle_crafting", "what": "one more bench for the idle", "within_days": 2, "check": _benches, "hold_days": 0, "when": lambda a, r: not a.get("shops") and bool((r or {}).get("added"))},
+    {"action": "idle_crafting", "what": "as many benches for the idle as asked", "within_days": 4, "check": _bench_n, "hold_days": 0, "when": lambda a, r: bool(a.get("shops"))},
     {"action": "clean_contaminants", "what": "no floor is soiled with it", "within_days": 2, "check": _floors, "hold_days": 0},
 ]
 MEASURES = []

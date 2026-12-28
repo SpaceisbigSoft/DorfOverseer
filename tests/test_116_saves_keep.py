@@ -143,8 +143,8 @@ def _():
             if re.search(r"^\s*(?:if .*then )?(?:\w+\(?\)?\.)?save_projects\(\w+\)(?: end)?\s*(?:--.*)?$", line) \
                     or re.search(r"pcall\((?:\w+\.)?save_projects, \w+\)", line):
                 bare.append(f"{f.name}:{i}: {line.strip()}")
-    # the well's word on why it was not taken up again: read anew next time
-    assert [b.split(":")[0] for b in bare] == ["ai-builder-wells-place.lua", "ai-feat-reuse.lua"], bare
+    # the reused rooms' save is answered on its next line, before anything is done in the game
+    assert [b.split(":")[0] for b in bare] == ["ai-feat-reuse.lua"], bare
 
 
 if __name__ == "__main__":

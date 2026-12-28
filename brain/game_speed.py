@@ -185,7 +185,9 @@ def keep_pace(tick: int, cap, ours: bool) -> None:
     """(0.108.1) The game days since the last report, while the AI's own cap is up: LAST["pace_cap"]
     is the most the AI can follow (None: no limit known)."""
     before, gaps = LAST["tick"], LAST["gaps"]
-    if not (ours and _num(cap) and cap > DANGER_CAP and _num(LAST["cap"]) and abs(LAST["cap"] - cap) < 0.5
+    # (0.118y) brought down all the way to DANGER_CAP by this very limit, it is measured there too: nothing else ever took it up again
+    low = _num(cap) and cap == DANGER_CAP and _num(LAST["pace_cap"]) and LAST["pace_cap"] <= DANGER_CAP
+    if not (ours and _num(cap) and (cap > DANGER_CAP or low) and _num(LAST["cap"]) and abs(LAST["cap"] - cap) < 0.5
             and before and tick >= before):
         gaps.clear()                 # another cap, or an older save: measured afresh
         return

@@ -171,7 +171,7 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
     farmless = young_fort(s, cfg) and not has_farms(s)
     # (0.118y) nor do the smelter's coke, charcoal and steel want ore: with the last of it smelted a fort with bars made no fuel
     # for its forge and no steel. What needs ore asks for it below
-    stands = _d(_d(s.get("buildings")).get("furnaces"))
+    stands = _d(_d(s.get("buildings")).get("furnaces")) if word_on(cfg) else {}        # (switched off: as before 0.110)
     if not (ores or dug or stands.get("Smelter") or stands.get("MagmaSmelter")) or farmless and not smelter_goes_on(s, cfg):
         return
     b = s["buildings"]

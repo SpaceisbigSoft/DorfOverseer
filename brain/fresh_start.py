@@ -364,6 +364,7 @@ class FreshStart:
         self.offset = 0.0 if after_fresh else stagger_s(
             port, self.hours, _hours_or(cfg.get("fresh_start_stagger_max_min"), DEFAULT_STAGGER_MAX_MIN))
         self.me = me or label()
+        self.can_open = True                  # (0.118y) no df_launch (keeper.main says): never closed to be opened again; for memory, which stays closed, it may be
         self.first_load: float | None = None
         self.load_seen: float | None = None
         self.due_since: float | None = None
@@ -431,7 +432,7 @@ class FreshStart:
         """A fresh start to do now: {"hours": since the load, "how": why now},
         or None (not due, not calm, another game busy)."""
         now = self.clock() if now is None else now
-        if not self.on() or now < self.retry_at:
+        if not self.on() or not self.can_open or now < self.retry_at:
             return None
         due = self.due_at()
         early = None

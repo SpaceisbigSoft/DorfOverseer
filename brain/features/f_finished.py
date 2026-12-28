@@ -28,7 +28,8 @@ from util import int_or_none as _int
 
 CONFIG = {
     "finished_on": True,
-    "finished_first_days": 10,     # its parts there and nobody building so long: its job goes first
+    "finished_first_days": 5,      # its parts there and nobody building so long: its job goes first (0.118y: 10 till then. The states of
+                                   # 26 and 27 Dec: a builder at 14% of those 5 to 9 days old, 17% of the older ones: waiting brings nobody)
     "finished_again_days": 7,      # ...asked again
     "finished_first_tries": 3,     # (0.113) ...so often; one still unbuilt then is not a matter of turns, and no longer rides along with the rest
     "finished_say_days": 60,       # unbuilt so long: said with its cause

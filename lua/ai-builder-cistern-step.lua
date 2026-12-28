@@ -475,6 +475,7 @@ function cistern_step(dry_run, prefs, tunnel, instant)
         -- (0.105.40b) the dig guard: a plug by raw adamantine, the spire or the underworld is never dug
         -- (0.105.40b fix) held with the guard's reason (kept: d.guard_held), the
         -- refusal counted once for the tile however often this step runs
+        local pos = ('%d,%d,%d'):format(p.plug.x, p.plug.y, zi)
         local deep = dig_check_tiles({{x = p.plug.x, y = p.plug.y}}, zi, (not dry_run) and 'cistern_plug' or nil)
         if deep then
             local why = ('the plug at x%d y%d, elevation %d is left alone (%s): it guards the underworld'):format(
@@ -497,7 +498,6 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             end
             local marked = designate({{x = p.plug.x, y = p.plug.y, text = 'd'}}, zi, 'dig')
             local before = tile_info(p.plug.x, p.plug.y, zi)
-            local pos = ('%d,%d,%d'):format(p.plug.x, p.plug.y, zi)
             local ran, said, code = pcall(dfhack.run_command_silent, 'dig-now', pos, pos)
             local pt = tile_info(p.plug.x, p.plug.y, zi)
             if pt and pt.shape ~= 'WALL' then

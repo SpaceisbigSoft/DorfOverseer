@@ -240,6 +240,19 @@ def answer(s: dict, cfg: dict, memory, rows: list, able: list, proposals: list, 
                                           "home, and out again when he comes near", 1))
         notes.append(f"{names}: no more chase over open ground; the squads go when he comes near or in")
         return True
+    if over:                                     # (0.118y) one given up is in no order for the others, and no squad on him alone counts as at them
+        gone = {x["id"] for x in over}
+        hit = [x for x in hit if x["id"] not in gone]
+        ids = [x["id"] for x in hit][:10]
+        tired = {q["id"]: q for i in gone for q in _on_him(s, i)}
+        out = {q["id"]: q for i in ids for q in _on_him(s, i)}
+        was = ", ".join(str(x.get("name")) for x in over[:3])
+        for q in tired.values():
+            if q["id"] not in out and q.get("hunting") is None:
+                proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
+                                          f"{was}: {_set(cfg, 'lurkers_chase_days')} days after him outside and he runs yet: "
+                                          "home, and out again when he comes near", 1))
+        names = ", ".join(f"{x.get('name')} ({x.get('kind')}{', outside' if x.get('inside') is False else ''})" for x in hit[:3])
     now, since = abs_tick(s), _d(_state(memory).get("since"))
     late = any(_int(since.get(str(i))) and now - since[str(i)] >= _set(cfg, "lurkers_more_ticks") for i in ids)
     free = [q for q in able if q["id"] not in out]
