@@ -439,7 +439,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                     held.append(f"{p.rule}: zone {p.action.get('zone_id')} has no free floor for a "
                                 f"{p.action.get('what') or 'piece'}; looked at again in {zf} day(s)")
                     continue
-            wait = _refused_wait(memory, p, now, state.get("bridge_version"))
+            wait = _refused_wait(memory, p, now, state.get("bridge_version"), state)
             from planner_water_facts import water_grew       # (0.107.4)
             if wait is not None and not water_grew(memory, p, state):
                 rec_ = _d(memory.refusals.get(refusal_key(p)))
