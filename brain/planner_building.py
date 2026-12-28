@@ -710,7 +710,8 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     need_action, need_reason = action, reason
     action, reason = None, ""
     if True:
-        if (allow["jail"] and not young and jail_plan(traits, cfg, citizens)
+        from planner_jail_small import jail_small      # local: a part's names stay as they were (test_r7_d4)
+        if (allow["jail"] and (not young or jail_small(s, cfg, citizens)) and jail_plan(traits, cfg, citizens)
               and citizens >= jail_plan(traits, cfg, citizens)["min_dwarves"] and justice_held(s)
               and zones.get("Dungeon", 0) == 0 and "jail" not in kinds_open):
             cells = jail_plan(traits, cfg, citizens)["cells"]
