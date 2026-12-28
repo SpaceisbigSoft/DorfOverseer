@@ -219,7 +219,7 @@ def _():
         assert len(got) == 4 and got[0].action["squad_id"] == first, [p.action for p in got]
 
 
-@test("an ordinary army at the shut gate: as before (the shelter short: they sortie); with a troll in it: only when dry")
+@test("an ordinary army at the shut gate: as before (the shelter short: they sortie); trolls in it, held off: out when dry")
 def _():
     f = Fort().days(0, 2, SC.army(30, 8, reach=False))
     f.m.shelter_supply = dict(W.DRY, tick=1)
@@ -233,6 +233,72 @@ def _():
     assert went(f) is None
     f.days(6, 9, army, **DRY)
     assert f.out() == 4, (f.now(), f.notes[-4:])
+
+
+def both(rows, power=12.0, then=None, a=2, b=6):
+    """The same days with the switch on and off: [(fort, its log)]."""
+    got = []
+    for sw in (True, False):
+        CFG["lastout_on"] = sw
+        try:
+            f = Fort(power=power).days(0, a, rows)
+            then(f)
+            got.append(f.days(a, b, rows))
+        finally:
+            CFG["lastout_on"] = True
+    return got
+
+
+def short(f):
+    f.m.shelter_supply = dict(W.DRY, tick=1)
+
+
+def dry(f):
+    f.store.update(DRY)
+
+
+def with_trolls(n=30, reach=True):
+    rows = SC.army(n + 2, 40, reach=reach)
+    for t in rows[:2]:
+        t.update(destroyer=True, name="troll")
+    return rows
+
+
+@test("an army with two trolls, or led by a titan, able to reach: the shelter short or the fort dry, as before, switch on or off")
+def _():
+    led = [beast(40, reach=True, size=100000)] + SC.army(30, 40)
+    for rows in (with_trolls(), led):
+        for then in (short, dry):
+            on, off = both(rows, then=then)
+            assert went(off) is not None and went(off) >= 2, (then.__name__, off.log[-3:], off.notes[-4:])
+            assert on.log == off.log and not LO.targets(on.m), (then.__name__, on.log[-6:], off.log[-6:])
+
+
+@test("that army called too strong to go out at (siege_army_off), the shelter short: the wait ends as before")
+def _():
+    led = [beast(40, reach=True, size=100000)] + SC.army(30, 40)
+    on, off = both(led, then=short, b=2.5)
+    for f in (on, off):
+        f.m.holdfast["siege"] = {"since": 0, "last": f.s["date"]["tick"], "unhappy": 0.0, "army": {"on": False, "t": 0}}
+        f.s["entrances"]["entrances"][0]["closed"] = True
+        assert PM.siege_army_off(f.m)
+        assert "food" in PM.all_out(f.s, f.m, CFG, 0.3, [t["id"] for t in led])
+        f.m.shelter_supply = {}
+        f.m.holdfast["siege"].pop("worn", None)
+
+
+@test("one troll alone, or with two goblins: the shelter short, they stay; dry, they go")
+def _():
+    for rows in (with_trolls(0)[:1], with_trolls(2)[1:]):
+        rows = [dict(t, can_reach_dwarves=False, distance_to_nearest_dwarf=90) for t in rows]
+        f = Fort().days(0, 2, rows)
+        short(f)
+        assert went(f.days(2, 6, rows)) is None, (f.log[-1], f.notes[-3:])
+        near = dict(f.s["others_on_map"], threats=[dict(t, can_reach_dwarves=True) for t in rows])
+        f.m.holdfast["siege"] = {"since": 0, "last": f.s["date"]["tick"], "unhappy": 0.0}
+        assert PM.all_out(dict(f.s, others_on_map=near), f.m, CFG, 0.5, [t["id"] for t in rows]) == ""
+        f.m.holdfast.pop("siege")
+        assert went(f.days(6, 9, rows, **DRY)) is not None and f.out() == 4, (f.log[-1], f.notes[-3:])
 
 
 @test("the wait's other reasons: none at a beast behind the shut gate, all of them at an army or with the gate open")

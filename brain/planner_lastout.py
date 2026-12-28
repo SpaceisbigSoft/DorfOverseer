@@ -1,7 +1,7 @@
 """(0.119) A great beast at the shut gate, and the fort out of food or drink: then every fit squad goes out at it.
 
 The owner, 27 Dec: at a great beast (megabeast, titan, forgotten beast), a troll or other building destroyer, or a flier held off
-by the shut gate the squads go out only when food or drink is completely gone (planner_siege_hold.fort_dry: no drink and no usable
+by the shut gate, with no army beside it (`army`), the squads go out only when food or drink is completely gone (planner_siege_hold.fort_dry: no drink and no usable
 water, or no food at all), never because the shelter runs short, days pass or the mood falls.
 
 Before, they never went, for five reasons one after the other: the military rules look at enemies "in reach" only, and one behind
@@ -22,7 +22,9 @@ gather before it has drunk (planner_squad_owner.rest_filter), which in a dry for
          back, but only with each of them known to be `lastout_safe_tiles` from every dwarf (a flier twice that). Else they fight on:
          turning round under it, with the gate open, is worse. Not out again within `lastout_hold_ticks`
 
-"Never attack" on the Rules tab holds here too. An ordinary army (none of these in it) is planner_siege_hold's, as before.
+"Never attack" on the Rules tab holds here too. An army is planner_siege_hold's as before, trolls, fliers or a great beast in it or
+not: a short shelter, thirst or the mood still ends the wait. This rule takes one with such in it only when the fort is dry and that
+rule has sent nobody in the time: held off by the gate it is not "in reach", and the sortie leaves it out.
 State: memory.holdfast["lastout"] = {dry, why, on, out, ids, off, back}; written in note() only."""
 
 from __future__ import annotations
@@ -59,6 +61,21 @@ def hard(t: dict) -> bool:
     return bool(t.get("great_danger") or t.get("destroyer") or t.get("flier") or fire_breather(t))
 
 
+def army(s: dict, cfg: dict) -> bool:
+    """Ordinary invaders outside, more than `lone_intruder_max`: from there on the matchup, all_out's own caller, takes them for an
+    ambush or a siege (planner_holdfast._many_matchup, and _beats_led for one a great danger leads). Trolls and fliers don't count."""
+    from planner_holdfast import _inside_ids
+    inside = _inside_ids(s)
+    return sum(1 for i, t in _threats(s).items() if t.get("invader") is True and not hard(t) and i not in inside
+               and not str(t.get("layer") or "").startswith("Cavern")) > int(cfg.get("lone_intruder_max", 2))
+
+
+def _taken(s: dict, memory, ids) -> bool:
+    """The old rule has squads out at them, or gathering."""
+    from planner_muster import mustering
+    return bool(out_on(s, ids) or mustering(memory))
+
+
 def _foes(s: dict, memory, cfg: dict) -> list:
     """The enemies outside, when one of them is `hard` ([] else)."""
     from planner_core import held_off_threats, reachable_threats
@@ -74,7 +91,7 @@ def _foes(s: dict, memory, cfg: dict) -> list:
 
 def only_dry(s: dict, memory, cfg: dict, ids) -> bool:
     """Are these enemies such that only an empty store ends the wait (planner_matchup.all_out)?"""
-    if not on(cfg) or not ids:
+    if not on(cfg) or not ids or army(s, cfg):
         return False
     from planner_gates_lockdown import ai_gates_shut
     from planner_holdfast import _inside_ids
@@ -171,7 +188,8 @@ def note(s: dict, memory, cfg: dict) -> None:
             for k in ("on", "out"):
                 rec.pop(k, None)
     elif (foes and why and not never and now - rec["dry"] >= _c(cfg, "lastout_dry_ticks") and s.get("civ_alert_ready") is True
-          and now - rec.get("off", now - hold) >= hold and ai_gates_shut(s, memory) and fit(s, cfg, [t["id"] for t in foes])):
+          and now - rec.get("off", now - hold) >= hold and ai_gates_shut(s, memory) and fit(s, cfg, [t["id"] for t in foes])
+          and not (army(s, cfg) and _taken(s, memory, [t["id"] for t in foes]))):
         rec["on"], rec["ids"] = now, [t["id"] for t in foes][:80]
         rec.pop("back", None)
     if "back" in rec and not out_on(s, _l(rec.get("ids"))):
