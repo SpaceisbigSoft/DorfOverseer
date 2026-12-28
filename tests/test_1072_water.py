@@ -33,7 +33,7 @@ try:
 except Exception:  # noqa: BLE001
     LuaRuntime = None
 
-SMALL = {"type": "place_well", "filled": True, "tiles": 3, "fill_first": True}
+SMALL = {"type": "place_well", "filled": True, "tiles": 2, "fill_first": True}
 
 
 def fixture(name: str) -> dict:
@@ -172,7 +172,7 @@ def _():
     assert by(p, "water_zone") and not by(p, "place_well"), ([x.action for x in p], n)
     s["date"]["tick"] += 22 * TICKS_PER_DAY
     c = by(winter(s, m)[0], "place_well")
-    assert c and c[0].action.get("replace") is True and c[0].action["tiles"] == 3, [x.action for x in winter(s, m)[0]]
+    assert c and c[0].action.get("replace") is True and c[0].action["tiles"] == 2, [x.action for x in winter(s, m)[0]]
     # it reached 3/7 after all: enough
     s["env_hazards"]["frost"]["wells"][0]["depth"] = 3
     assert winter(s, m) == ([], [])

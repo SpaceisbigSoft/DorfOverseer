@@ -992,8 +992,10 @@ local function frost_part(cits)
             return false
         end)
         pond = okp and pond or nil
+        -- (buckets) a tank's well shut while it is filled (ai-feat-water tanks_watch forbids its parts)
+        local oks, shut = pcall(function() return pond and df.building.find(w.id).contained_items[0].item.flags.forbid end)
         table.insert(out.wells, {id = w.id, x = w.x, y = w.y, z = w.z, water = water, outside = outside or nil,
-                                 pond = pond, depth = depth})      -- (0.110) every well's: under 3/7 the bucket comes up empty
+                                 shut = oks and shut or nil, pond = pond, depth = depth})      -- (0.110) every well's: under 3/7 the bucket comes up empty
     end
     for _, zn in ipairs(water_zones()) do
         if type(zn) == 'table' and zn.x then

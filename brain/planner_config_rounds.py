@@ -194,7 +194,7 @@ PART.update({
     "h2_winter_cistern_retry_days": 28,   # after a refusal (no spot), asked again this many days later
     # (0.107.2 y2) brain/planner_wells_winter.py: small, early, filled before its well
     "water_early_on": True,               # begun as soon as the surface reads within g3_winter_temp_margin in any season
-    "water_cistern_tiles": 3,             # its chamber's tiles (2-4); 0: the 3x3 of h2_winter_cistern_half, as before
+    "water_cistern_tiles": 2,             # (buckets: was 3, 18 buckets to 6/7, none ever there in 112 days) its chamber's tiles (2-4); 0: the 3x3 of h2_winter_cistern_half, as before
     "water_fill_first": True,             # the pond zone on the open hole first, the well at 6/7 (3/7 when needed)
     "water_fill_zone": True,              # a water source zone at open water while it fills, with no well to fill from
     "water_fill_zone_margin": 6,          # ...while the surface is this far over freezing (spring: 2 less)

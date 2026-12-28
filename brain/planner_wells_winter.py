@@ -11,7 +11,7 @@ the ice. So now:
 
   * begun as soon as the climate shows (spring is 5 degrees over freezing, summer
     24: a surface under g3_winter_temp_margin in any season), not in autumn;
-  * a chamber of `water_cistern_tiles` (3) tiles, 9 buckets to a working well;
+  * a chamber of `water_cistern_tiles` (2; 3 until 27 Dec) tiles, 6 buckets to a working well, 12 to 6/7;
   * filled first, the well over it only at 6/7, at 3/7 when somebody needs the
     water or the ice comes (the bridge's `filling`; `now` on furnish_project);
   * a water source zone at the pond while it is filled (kept until the surface is
@@ -250,6 +250,8 @@ def _slow_cisterns(s: dict, memory, cfg: dict, filling: list) -> bool:
     book = _book(memory)
     if book is None or not filling:
         return False
+    if any(w.get("shut") is True and (w.get("depth") or 0) >= WELL_MIN_DEPTH for w in filling):
+        return False                       # (buckets) past 3/7, its well shut till it is full: it does fill
     slow, now = book.setdefault("slow", {}), abs_tick(s)
     ids = {str(w.get("id")) for w in filling}
     for k in [k for k in slow if k not in ids]:

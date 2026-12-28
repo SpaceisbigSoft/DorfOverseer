@@ -469,7 +469,9 @@ end
 -- water, or the ice comes), or after FILL_DAYS_MAX as it is. With the well there
 -- first the dwarves filled it from itself once it stood at 3/7 (the nearest water
 -- to it: F and A stood at 3/7 for years), and it never held more.
-FILL_FULL, FILL_MIN, FILL_DAYS_MAX = 6, 3, 112
+-- (buckets) 336 days, was 112: with its well on at 3/7 it was filled from itself and rose no more (ai-feat-water tanks_watch);
+-- the brain asks for it at 3/7 when the ice or a need comes
+FILL_FULL, FILL_MIN, FILL_DAYS_MAX = 6, 3, 336
 function filled_well_filling(p)
     if type(p) ~= 'table' or type(p.filling) ~= 'table' then return nil end
     local a = anchor_of(p)
