@@ -71,5 +71,24 @@ def _():
     assert o.ext == {}
 
 
+@test("lua: the report says what holds the bolts neither listed nor free: a quiver nobody wears, a list of DF's")
+def _():
+    from harness import have_lua, skip
+    if not have_lua():
+        skip("no lupa")
+    harness.test = lambda name: (lambda f: f)
+    import test_r2_h4 as H
+    harness.test = _test
+    lua, _n, env, eq, _sq7, _sq8 = H.ammo_env()
+    lua.execute("""local env, eq = ...
+        local items = env.df.global.world.items.other.AMMO
+        items[0].flags.dead_dwarf = true
+        eq.items_assigned.AMMO:insert('#', 98)
+        env.df.item_type[87] = 'QUIVER'
+        env.dfhack.items.getContainer = function(it) return it.id == 91 and {getType = function() return 87 end} or nil end""", env, eq)
+    assert dict(env.reqscript("ai-military-gear").bolts_idle_why()) == {"dead_dwarf, in a quiver": 25, "assigned, on no list": 20, "unmanifested": 25}, \
+        dict(env.reqscript("ai-military-gear").bolts_idle_why())
+
+
 if __name__ == "__main__":
     raise SystemExit(finish())

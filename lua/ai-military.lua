@@ -87,8 +87,9 @@ function pick_soldiers(cands, n, avoid, ranged)
     local function keen(c) return c.fight_focus ~= nil and c.fight_focus <= KEEN_FOCUS end
     table.sort(list, function(a, b)
         if keen(a) ~= keen(b) then return keen(a) end
-        if keen(a) and a.fight_focus ~= b.fight_focus then return a.fight_focus < b.fight_focus end
+        -- (0.118t) the shot before the longing: two longings are never the same number, so among the keen it was never asked
         if ranged and (a.rskill or 0) ~= (b.rskill or 0) then return (a.rskill or 0) > (b.rskill or 0) end
+        if keen(a) and a.fight_focus ~= b.fight_focus then return a.fight_focus < b.fight_focus end
         -- dwarves who long to fight or train (the Fight / MartialTraining
         -- needs) come first: soldiering meets those needs. (0.104.64) always
         -- first, before any veteran: a soldier the AI let go to meet his other

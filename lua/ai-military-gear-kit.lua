@@ -314,4 +314,6 @@ function army_gear(out)
     end
     local okb, nb = pcall(bolts_free_count)      -- (r2h4) the bolts assign_bolts can hand out
     if okb and type(nb) == 'number' then out.bolts_free = nb end
+    local okw, why = pcall(bolts_idle_why)       -- (0.118t) what holds the rest
+    if okw and type(why) == 'table' and next(why) then out.bolts_idle = why end
 end
