@@ -14,6 +14,12 @@ Our own people gets no envoy: its halls are on no list (lua/ai-raids.lua leaves 
   * an envoy     `tradefeel_home_envoy_on`, on trial: our own halls among the messenger's sites. Nobody has seen whether DF
                  offers diplomacy there; its no is booked like any other people's, for a year.
 
+(0.118y) 110 arrivals of 24 to 27 Dec without an envoy, by the year of a people's coming (its first caravan: 1): cautious in 1,
+lukewarm in 2 and 3, tenuous in 4 and 5, terrible from 6 on; 97 to the word (7 of the 13 others: humans' first visits, tenuous). A
+fort that never traded fell as fast as one that gave 15% over; after "they agreed" the word stood about two higher. Fort B's own people
+were one word lower from the start: its first caravan found no depot (250). So a people never heard is guessed by its visits
+(visits_rank), and DF's own count of every visit is told (`desire`, lua/ai-trade-feel.lua).
+
 `tradefeel_on` off: none of it. State: memory.ext["tradefeel"] = {"told": {civ: text}, "log": []}.
 """
 
@@ -75,6 +81,24 @@ def home_owner(s: dict) -> dict:
     return {x["id"]: home for x in _home(s)} if home is not None else {}
 
 
+def visits_rank(s: dict, civ):
+    """(0.118y) The word (planner_trade_wide.WORDS' place) a people never heard will likely have, by how often it came; None: no record."""
+    n = _int(_d(_d(_record(s).get("civs")).get(str(civ))).get("n"))
+    return None if not n else 2 if n < 3 else 1 if n < 5 else 0
+
+
+def lately_here(s: dict) -> dict:
+    """(0.118y) {civ: year} of the peoples whose caravans DF has on record in the last two years: they trade with the fort, whether the
+    overseer was there to see it or not (fort B of 26 Dec: its long traders were on no list when a fresh run began)."""
+    year = _int(_d(s.get("date")).get("year"))
+    out = {}
+    for civ, c in _d(_record(s).get("civs")).items():
+        y = _int(_d(_d(c).get("last")).get("year"))
+        if year is not None and y is not None and 0 <= year - y < 2:
+            out[str(civ)] = y
+    return out
+
+
 def words(c: dict, since=None) -> str:
     """A people's record in words."""
     c = _d(c)
@@ -85,6 +109,9 @@ def words(c: dict, since=None) -> str:
     if a and b is not None and not last.get("lost"):
         gain = round(100 * (b - a) / a)
         out += f"; the last ({last.get('year')}) went home with {abs(gain)}% {'more' if gain >= 0 else 'less'} than it brought"
+    d = _int(c.get("desire"))
+    if d is not None:
+        out += f"; DF counts these visits as {d:+d}" + (f", the last as {last['desire']:+d}" if _int(last.get("desire")) is not None else "")
     return out
 
 

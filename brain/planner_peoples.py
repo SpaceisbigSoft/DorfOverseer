@@ -153,10 +153,13 @@ def errand_gap(cfg, days: int, memory=None) -> int:
     return min(days, _sooner(memory, cfg, int(opt(cfg, "peoples_errand_days")))) if on(cfg) else days
 
 
-def _rank(memory, civ) -> int:
-    """How the people feels about the fort's trade: 0 the worst; a people that never said is in the middle."""
+def _rank(memory, civ, s=None) -> int:
+    """How the people feels about the fort's trade: 0 the worst; a people that never said by its visits on DF's record, else in the middle."""
     from planner_trade_wide import rank
     r = rank((_l(_d(_d(_d(getattr(memory, "ext", None)).get("tradewide")).get("feel")).get(str(civ))) or [None])[0])
+    if r is None and s is not None:              # (0.118y) a fresh run on an old fort: nobody's word heard yet
+        from planner_trade_feel import visits_rank
+        r = visits_rank(s, civ)
     return 2 if r is None else r
 
 
@@ -177,7 +180,8 @@ def errand(s: dict, memory, cfg, rows: list, refused, peace_ok: bool, traders: d
     def lately(rows):
         return {k: t for k, t in rows if _int(t) is not None and 0 <= now - t < 2 * again}
     met, said = lately(met), lately(_d(_peek(memory).get("trading")).items())
-    traders = {**met, **said, **traders}
+    from planner_trade_feel import lately_here
+    traders = {**met, **said, **lately_here(s), **traders}
     sent = _d(_peek(memory).get("sent"))
     names = {_d(c).get("id"): _d(c).get("name") for c in _l(_d(s.get("world")).get("civs"))}
     names.update({_d(r).get("civ_id"): _d(r).get("civ") for r in _l(_d(_d(s.get("missions")).get("raid_sites")).get("rows"))})
@@ -204,5 +208,5 @@ def errand(s: dict, memory, cfg, rows: list, refused, peace_ok: bool, traders: d
                 why = f"{game_text(names.get(civ) or 'its people', 40)} are at peace with the fort and send no caravan: open trade"
             else:
                 why = f"{game_text(names.get(civ) or 'its people', 40)} trade with the fort, and it is their turn to be asked for more"
-            out.append(((i, _rank(memory, civ) if g == "improve_trade" else 0, t or 0, n), {"goal": g, "site": x, "why": why}))
+            out.append(((i, _rank(memory, civ, s) if g == "improve_trade" else 0, t or 0, n), {"goal": g, "site": x, "why": why}))
     return min(out, key=lambda e: e[0])[1] if out else None

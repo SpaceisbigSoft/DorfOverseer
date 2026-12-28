@@ -3,7 +3,11 @@
 -- it was, at which site, what its goods were worth as it came and as it left, and whether all of it died on the way
 -- (vanished), it suffered (hardship), was robbed (seized) or left offended (DFHack 53.17, df.history_event.xml). The word a
 -- people sends with its next caravan ("trade sentiments are terrible") falls by these and by a small gain; nothing read why.
--- report(): {civs = {[civ id] = {n, lost, hard, seized, offended, less, last = {year, from, to}}}, done, since, home_sites}.
+-- report(): {civs = {[civ id] = {n, lost, hard, seized, offended, less, desire, visits, last = {year, from, to, desire}}}, done, since,
+-- home_sites}.
+-- (0.118y) desire: DF's own count of what a visit did to that people's wish to trade (the event's `trade_desire`, DFHack's
+-- getHappinessModifier): 110 arrivals of 24 to 27 Dec fell by the years alone, whether we gave 0 or 15% over; nobody knows yet from
+-- what gain on DF counts one. visits: the last VISITS of them, "253: 4013 to 4816 = 0".
 -- The history is walked a slice a look, both ways from where the last look stood; the sums are kept in the save.
 --@module = true
 
@@ -16,12 +20,30 @@ STEP = 3000            -- events a look, each way
 BACK_MAX = 150000      -- events walked back in all
 YEARS_MAX = 20         -- ...and years, where the fort's age can't be read
 HOME_MAX, HOME_DAYS = 3, 28
+VISITS = 8
+FORM = 2               -- (0.118y) sums kept in a save by an older form are counted anew
 FLAGS = {[0] = 'lost', [1] = 'hard', [2] = 'seized', [3] = 'offended'}     -- history_event_merchant_flags, in its order
 
 local function floor_year()
     local now = df.global.cur_year
     local ok, age = pcall(function() return df.global.plotinfo.fortress_age * 10 // (336 * 1200) end)
     return now - (ok and age > 0 and age + 1 or YEARS_MAX)
+end
+
+-- DF's count of this visit, asked as DF asks it (the trader's civilisation, whose depot it was); nil: not read.
+function desire(e)
+    local ok, v = pcall(function() return e:getHappinessModifier(e.source, e.destination) end)
+    return ok and tonumber(v) or nil
+end
+
+-- Pure: the visits' lines in the order of the events (the walk back meets the older ones last), the newest VISITS.
+function keep_visit(c, e, d)
+    local v = c.visits or {}
+    c.visits = v
+    local at = #v + 1
+    while at > 1 and v[at - 1].id > e.id do at = at - 1 end
+    table.insert(v, at, {id = e.id, t = ('%d: %d to %d = %s'):format(e.year, e.goods_value_initial, e.goods_value_end, d or '?')})
+    while #v > VISITS do table.remove(v, 1) end
 end
 
 -- One of our caravans' events added to the sums; true if it was one.
@@ -37,8 +59,11 @@ function add(civs, e, site)
     for i, name in pairs(FLAGS) do if set[i] then c[name] = (c[name] or 0) + 1 end end
     local from, to = e.goods_value_initial, e.goods_value_end
     if not set[0] and from > 0 and to < from then c.less = (c.less or 0) + 1 end
+    local d = desire(e)
+    if d then c.desire = (c.desire or 0) + d end
+    keep_visit(c, e, d)
     -- (0.118u) by the event's id: of two in one year the walk back met the older one last
-    if not c.last or e.year > c.last.year or e.year == c.last.year and e.id > (c.last.id or -1) then c.last = {id = e.id, year = e.year, from = from, to = to, lost = set[0] or nil} end
+    if not c.last or e.year > c.last.year or e.year == c.last.year and e.id > (c.last.id or -1) then c.last = {id = e.id, year = e.year, from = from, to = to, lost = set[0] or nil, desire = d} end
     return true
 end
 
@@ -56,9 +81,9 @@ end
 function walk(k, ev, site, oldest)
     local kind = df.history_event_merchantst
     if #ev == 0 then return k end
-    if k.site ~= site or not k.hi then
+    if k.site ~= site or not k.hi or k.form ~= FORM then
         local top = ev[#ev - 1].id
-        k.site, k.hi, k.lo, k.back, k.done, k.civs, k.since = site, top, top + 1, 0, false, {}, nil
+        k.site, k.hi, k.lo, k.back, k.done, k.civs, k.since, k.form = site, top, top + 1, 0, false, {}, nil, FORM
     end
     -- (0.118u) the first year read stays: it moved for the days between the new year and the fort's own, and every people was told anew
     k.since = k.since or oldest
