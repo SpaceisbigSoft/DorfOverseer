@@ -225,7 +225,8 @@ def record(action, reply, memory, now) -> None:
     may = [x for x in now_here.values() if not isinstance(whose, int) or x.get("id") in (None, whose)]
     v = next((x for x in may if whose is not None and x.get("id") == whose), None) \
         or next((x for x in may if x.get("depot") is not None and not x.get("traded")), None) \
-        or (may[0] if len(now_here) == 1 and may else None)
+        or (may[0] if len(now_here) == 1 and may else None) \
+        or (next((x for x in may if not x.get("traded")), None) if kind == "bring_goods" and r.get("ok") else None)      # (0.118t) two still on their way
     if v is None:
         return
     if kind == "bring_goods" and r.get("ok"):

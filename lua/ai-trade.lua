@@ -241,7 +241,8 @@ local function goods(dep, limit)
     OTHERS = nil
     if F and F.TERMS.any_craft then
         local okb, bad = pcall(F.objections)
-        if okb and bad then OTHERS = function(it) return F.other_craft(it, bad) end end
+        bad = bad or {}                  -- (0.118t) no caravan about, nobody minds: they read 0 goods, and more were made
+        if okb then OTHERS = function(it) return F.other_craft(it, bad) end end
     end
     if F and (F.TERMS.keep_gems or 0) > 0 then          -- before the walk: a bin with one in it stays too
         for _, item in ipairs(df.global.world.items.other.SMALLGEM or {}) do
@@ -586,7 +587,7 @@ function survey(txt)
         if t.open then
             local mer, none = live_mer(t)              -- (0.118) ai-trade-screen
             out.screen = {open = true, no_caravan = none, ready = mer ~= nil and t.havetalker == 1 and t.stillunloading == 0 and not t.counter_offer,
-                          unloading = t.stillunloading ~= 0,
+                          unloading = none ~= 'filling' and t.stillunloading ~= 0,
                           calibrated = buttons().Trade ~= nil, by_ai = opened_by_ai()}
             pcall(function() out.screen.civ = mer and tonumber(mer.entity) end)      -- (0.106) whose margin
         end

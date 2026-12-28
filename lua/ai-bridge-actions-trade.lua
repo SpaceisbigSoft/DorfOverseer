@@ -71,7 +71,11 @@ function act_trade_deal(a)
         if p.too_heavy then r, p = T.press_lighter(r, p, wants, margin, txt, #extra > 0 and extra or nil) end
         r.press = p
         r.answer, r.traded, r.counter, r.closed = p.answer, p.traded, p.counter, p.closed
-        if p.ok == false and r.ok and not p.rejected then r.ok, r.error = false, p.error end     -- (0.118) a gift's or a seize's answer
+        -- (0.118) a gift's or a seize's answer, (0.118t) no button found, or a press that made no deal (elves, 26 Dec: "AnimalReject"
+        -- was told as done, and the visit as "the trade screen was not opened")
+        if r.ok and not p.traded then
+            r.ok, r.error = false, p.error or ('Trade was pressed and nothing traded (the merchants: ' .. tostring(p.answer) .. ')')
+        end
         -- not pressed at all (no Trade button found), or (0.118) pressed and nothing came of it: the AI's screen
         -- closed (time stands still while it is open), this caravan left to the player
         if not p.traded and not p.closed and a.close == true and T.opened_by_ai() then

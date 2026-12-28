@@ -241,7 +241,7 @@ def _():
     s["trade"]["trader"]["at_depot"] = False
     T.note_trade(s, m, CFG)
     assert "wait_since" not in T.ext(m), "the next wait is its own"
-    assert "open_trade" in types(visit(at_depot=40, goods_coming=20))[0], "most of them there"
+    assert "open_trade" in types(visit(at_depot=40, goods_coming=4))[0], "(0.118t) nine in ten of them there"
     t, notes = types(visit(at_depot=0, goods_coming=0, goods=0))
     assert "open_trade" not in t and any("none on the way" in n for n in notes)
     s = visit(at_depot=0)

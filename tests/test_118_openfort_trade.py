@@ -91,7 +91,7 @@ def _():
     src = (ROOT / "lua" / "ai-bridge-actions-trade.lua").read_text(encoding="utf-8")
     for deal, press, ok, closes in (
             ("calibrated = false, can_search = false", "", False, 1),
-            ("calibrated = true, can_search = true", "ok = true, pressed = 'Trade', traded = false, answer = 'NONE'", True, 1),
+            ("calibrated = true, can_search = true", "ok = true, pressed = 'Trade', traded = false, answer = 'NONE'", False, 1),
             ("calibrated = true, can_search = true", "ok = false, pressed = 'Trade', closed = true, answer = 'Seize', error = 'x'", False, 0),
             ("calibrated = true, can_search = true", "ok = true, pressed = 'Trade', closed = true, traded = true", True, 0)):
         lua = LuaRuntime(unpack_returned_tuples=True)
