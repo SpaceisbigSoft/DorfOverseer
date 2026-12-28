@@ -549,6 +549,8 @@ def court_filter(s, ctx, proposals, notes) -> None:
             # (0.118s) a fine one lies free: "a statue" for another room might be that very one
             return bool(fine or m) and (a.get("recipe") == "stone_statue" or
                                         a.get("what") == "statue" and (fine or a.get("zone_id") == e["zone"]))
+        if p.rule in ("showhalls_statue", "grandeur"):      # (0.118u) nor for a hall; one promised in a petition has its date
+            return fine and a.get("what") == "statue"
         return bool(m) and p.rule in ("crafts", "idle") and a.get("recipe") == "metal_crafts" \
             and str(a.get("material")).split(":")[-1] in METALS
     proposals[:] = [p for p in proposals if not drop(p)]

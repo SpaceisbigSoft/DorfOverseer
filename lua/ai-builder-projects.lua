@@ -720,6 +720,11 @@ function extension_undone(data, p)
     parent.free_left = math.max(0, (math.tointeger(parent.free_left) or 0) - (p.ext.extra - #shops))
     for _, c in ipairs(shops) do if type(parent.taken) == 'table' then parent.taken[c.x .. ',' .. c.y] = nil end end
     p.ext, p.ext_undone = nil, true
+    -- (0.118u) one given up before it had to stay under it: off the record now too
+    for i = #data.list, 1, -1 do
+        local o = data.list[i]
+        if o.parent == p.parent and o.phase == 'cancelled' and extension_undone(data, o) then break end
+    end
     return true
 end
 
