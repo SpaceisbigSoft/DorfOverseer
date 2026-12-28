@@ -64,7 +64,7 @@ def _note_waiting(s: dict, seen: dict, c: dict, days: int) -> None:
     said = _d(seen.get("wait_said"))
     if not w or said.get(str(c["id"])) == days:
         return
-    seen["wait_said"] = {str(c["id"]): days}
+    seen["wait_said"] = dict([*((k, v) for k, v in said.items() if k != str(c["id"])), (str(c["id"]), days)][-20:])      # (several wait at once)
     seen.setdefault("journal", []).append(
         {"event": "waits", "messenger": True, "goal": "diplomacy", "site": game_text(c.get("site"), 40) if c.get("site") else None,
          "site_id": c.get("site_id"), "days": days, "way_blocked": c.get("way_blocked"),

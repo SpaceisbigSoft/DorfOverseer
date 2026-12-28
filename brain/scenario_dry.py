@@ -34,18 +34,21 @@ def grouped(name: str) -> bool:
 def _dry(tr, rule, final, s):
     t = tr.now
     dry, sent, out, opened = s.get("dry_at"), s.get("sent_at"), s.get("out_at"), s.get("opened_at")
+    got_in, first = s.get("in_at"), s["fed_sent"] if is_int(s.get("fed_sent")) else sent
+    if is_int(got_in) and (not is_int(first) or got_in <= first):       # (an order in the same look or later is for one inside)
+        return "void", [f"the beast got into the fort by itself {_on(tr, got_in)}, before anybody was sent: not tested"]
     if is_int(s.get("fed_sent")):
         return "fail", [f"a squad was sent at it {_on(tr, s['fed_sent'])}, with food and drink still in store"]
     gone = "resolved" in tr.steps or is_int(s.get("dead_at"))
     if not is_int(sent):
         now = f"the alarm {'up' if s.get('alarm') else 'not up'}, the gates {s.get('gates') or 'not read'}"
-        if is_int(s.get("in_at")):
-            return "void", [f"the beast got into the fort by itself {_on(tr, s['in_at'])}, before anybody was sent: not tested"]
         if gone:
             return "void", ["the beast was gone before anybody was sent: not tested"]
         if is_int(dry) and t - dry > rule["send_days"] * DAY or final and is_int(dry) and t - dry > DAY:
             return "fail", [f"no food and no drink for {(t - dry) / DAY:.1f} days, and no squad was sent at it ({now})"]
         return ("void", [f"the stores were not empty long enough to tell ({s.get('phase')}, {s.get('removed') or 0} items taken; {now})"]) if final else None
+    # the AI's half day runs from no food or no drink in its own count; the bench takes the forbidden and the last few away after that
+    dry = min(x for x in (dry, s.get("none_at")) if is_int(x)) if is_int(dry) or is_int(s.get("none_at")) else None
     if not is_int(dry) or sent - dry < WAIT:
         return "fail", ["a squad was sent " + (f"{sent - dry} ticks after the last food was gone" if is_int(dry) else "before the last food was gone") + f": {WAIT} are waited"]
     words = f"nobody went while there was food; all gone {_on(tr, dry)}, the first order {sent - dry} ticks after"
