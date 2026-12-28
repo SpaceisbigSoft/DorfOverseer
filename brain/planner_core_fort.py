@@ -649,6 +649,8 @@ def _weapon_gaps(gear: dict) -> bool:
     free_w = (sum(int(v or 0) for k, v in _d(gear.get("spare_weapons")).items()
                   if isinstance(v, (int, float)) and k != "ITEM_WEAPON_PICK")      # a pick is a miner's tool
               + int(gear.get("spare_crossbows") or 0))
-    if isinstance(gear.get("weapon_gaps_fillable"), int) and gear["weapon_gaps_fillable"] <= 0:
-        return False                 # (0.104.138) the bridge's own dry run fills none
+    if isinstance(gear.get("weapon_gaps_fillable"), int):
+        # (0.104.138) the bridge's own dry run fills so many; (0.118s) 1 and more is an answer too: a weapon already
+        # in his own hands, or a crossbow in a bin, is among no spares, and was never put on its place
+        free_w = gear["weapon_gaps_fillable"]
     return int(gear.get("weapon_gaps") or 0) > 0 and free_w > 0 and int(gear.get("on_duty") or 0) > 0
