@@ -68,7 +68,7 @@ def _():
     two = B.pond(2)
     assert fort_ever_wet(two, "irrigation", 60, trial=False) == 0
     w = two.wk("irrigation")
-    assert w.stage == "held" and "still wet after 28 days" in w.why and w.dose.units > 100, (w.stage, w.why)
+    assert w.stage == "held" and "too deep to dry: 175 sevenths" in w.why and w.dose.units > 100, (w.stage, w.why)
 
 
 @test("pressure: with the step round a corner (works_step_on) the same pond waters the room, even with the gate stuck open")
