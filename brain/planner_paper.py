@@ -199,11 +199,12 @@ def _paper_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -
             pass
     if paper is None or lib is None or young_fort(s, cfg):
         return
-    # one step a cycle: nothing while a paper or kiln-chain order waits, or the
-    # kiln rule proposed one this cycle
-    if queued(s, set(PAPER_RECIPES) | set(KILN_PAPER)):
+    # one step a cycle: nothing while a paper or quire order waits, or the kiln rule proposed quires this cycle.
+    # (0.119 night) The parchment steps no longer hold the plants back: the Monastery's quicklime order found no
+    # material, was cancelled and asked for again from Opal 250 to Hematite 252, and no plant was milled meanwhile
+    if queued(s, set(PAPER_RECIPES) | {"make_quire"}):
         return
-    if any(_d(p.action).get("recipe") in KILN_PAPER for p in proposals if p.rule == "kiln"):
+    if any(_d(p.action).get("recipe") == "make_quire" for p in proposals if p.rule == "kiln"):
         return
     b = _d(s.get("buildings"))
     sup = _d(s.get("supplies"))
@@ -273,6 +274,10 @@ def _plant_route(s, cfg, paper, b, need, have, want, batch, proposals, notes) ->
         fed = bool(plenty and isinstance(drink, (int, float)) and drink >= citizens * float(cfg["drink_per_dwarf"]) / 2)
         keep = max(keep, plenty)
         fed = fed and max(int(_d(x).get("inputs") or 0) for x in (papyrus, slurry)) > keep
+    elif fed and need >= want:
+        # (0.119 night) nothing at all to write on, food and drink on target: fewer kept back (the Monastery held 2 to 8
+        # such plants most seasons, and 10 were kept)
+        keep = min(keep, int(cfg.get("paper_plants_keep_empty", 3)))
     if not fed:
         if (papyrus and int(papyrus.get("inputs") or 0)) or (slurry and int(slurry.get("inputs") or 0)):
             notes.append(f"{lack}: paper from plants waits until food and drink are well in hand")

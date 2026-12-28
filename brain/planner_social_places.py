@@ -23,6 +23,11 @@ the line). Temples only while an open one serves all gods (a temple to one
 god retired would leave its worshippers none). Guildhalls, the library and
 hospitals are never touched.
 
+(0.119 night) A pious fort (Piety `temple_more_piety`, 50, and up) keeps as
+many temples open as its Piety raises (1 + Piety // 50, as next_temple), once
+it has ten citizens for each beyond the first: the Monastery (Piety +150,
+night of 28 Dec) shut its best one, worth 15,894, for a year.
+
 Config keys read with defaults (PLANNER_CONFIG is pinned by r7 d6):
 `social_places_per` 40, `social_places_on` True.
 """
@@ -34,7 +39,7 @@ import math
 from digest import _d, _l
 from planner_core import Proposal
 
-__all__ = ["social_places_keep", "social_places_plan", "_social_places_rule"]
+__all__ = ["social_places_keep", "pious_temples", "social_places_plan", "_social_places_rule"]
 
 
 def social_places_keep(citizens: int, cfg: dict) -> int:
@@ -43,14 +48,28 @@ def social_places_keep(citizens: int, cfg: dict) -> int:
     return max(1, min(int(cfg.get("social_halls_max", 6)), math.ceil(max(0, citizens) / per)))
 
 
-def _target(active: int, retired: int, citizens: int, cfg: dict) -> int:
+def _piety(s: dict) -> float:
+    return float(_d(_d(s.get("settings")).get("traits")).get("piety", 0) or 0)
+
+
+def pious_temples(citizens: int, piety: float, cfg: dict) -> int:
+    """(0.119 night) The temples a pious fort of `citizens` keeps open whatever its size asks (0: not pious)."""
+    if piety < cfg.get("temple_more_piety", 50):
+        return 0
+    return min(int(cfg.get("social_halls_max", 6)), 1 + int(piety // 50), 1 + max(0, citizens) // 10)
+
+
+def _target(active: int, retired: int, citizens: int, cfg: dict, piety: float = 0) -> int:
     """The open count wanted of one kind: down to the keep when more are
     open; up (from the AI's retired) when the fort has grown past the open
     ones by a quarter of `per`; else as it is."""
     per = max(1, int(cfg.get("social_places_per", 40)))
-    keep = social_places_keep(citizens, cfg)
+    keep = max(social_places_keep(citizens, cfg), pious_temples(citizens, piety, cfg))
     if active > keep:
         return keep
+    pious = pious_temples(citizens - 3, piety, cfg)          # (three citizens past the line: no flapping at it)
+    if retired > 0 and active < pious:
+        return min(active + retired, pious)
     if retired > 0 and citizens > active * per + per // 4:
         return min(active + retired, max(keep, active + 1))
     return active
@@ -90,7 +109,8 @@ def social_places_plan(s: dict, cfg: dict) -> dict | None:
             out[kind] = 1                 # none open: the bridge keeps the best one (or has none)
             change = change or bool(back)
             continue
-        t = _target(len(open_), len(back), citizens, cfg)
+        piety = _piety(s) if kind == "temples" else 0
+        t = _target(len(open_), len(back), citizens, cfg, piety)
         # a temple to one god retired leaves its worshippers none: only while an
         # open temple serves all gods (one the bridge keeps first)
         if kind == "temples" and t < len(open_) and not any(e.get("any_deity") for e in open_):
@@ -110,6 +130,8 @@ def _social_places_rule(s: dict, cfg: dict, proposals: list | None) -> None:
     badly = int(bwf.get("badly") or 0)
     per = int(cfg.get("social_places_per", 40))
     shrink = p["taverns"] < p["open_taverns"] or p["temples"] < p["open_temples"]
+    piety = _piety(s)
+    pious = pious_temples(p["citizens"], piety, cfg)
     if shrink:
         why = (f"{p['open_taverns']} tavern(s) and {p['open_temples']} temple(s) open for {p['citizens']} "
                f"citizens (one of each for every {per} is enough): the idle scatter over them and friends "
@@ -118,5 +140,7 @@ def _social_places_rule(s: dict, cfg: dict, proposals: list | None) -> None:
     else:
         why = (f"the fort has grown to {p['citizens']} citizens: {p['taverns']} tavern(s) and {p['temples']} "
                f"temple(s) open again (of those the AI retired; {p['open_taverns']} and {p['open_temples']} open now)")
+    if pious > social_places_keep(p["citizens"], cfg):
+        why += f"; a devout fort (Piety {int(piety):+d}) keeps up to {pious} temples open"
     proposals.append(Proposal("social_places", {"type": "social_places", "taverns": p["taverns"],
                                                 "temples": p["temples"]}, why, 4))
