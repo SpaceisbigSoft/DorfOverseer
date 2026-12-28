@@ -614,13 +614,14 @@ local function draft(S, u, t, men, need)
         end
     end
     if want == 0 then return end
-    local sq, unled
+    local sq, unled, most_room = nil, nil, 0
     for _, sid in ipairs(U.fort_entity().squads) do
         local q = Mi.fort_squad(sid)
         local room = 0                                            -- (0.118w) a full squad was picked again at every try, and nobody drafted
         for i, pos in ipairs(q and q.positions or {}) do if i > 0 and pos.occupant == -1 then room = room + 1 end end
-        if room > 0 and #q.positions > DRAFT_N and not sq and no_players_order(Mi, q) then
-            if q.positions[0].occupant ~= -1 then sq = q
+        if room > 0 and #q.positions > DRAFT_N and most_room < want and no_players_order(Mi, q) then
+            -- (0.118y) the first with places for all of them, else the one with the most: one place took one, the next 300 ticks later
+            if q.positions[0].occupant ~= -1 then if room > most_room then sq, most_room = q, room end
             elseif together_on() then for _, pos in ipairs(q.positions) do if occupant(pos) then unled = unled or q end end end
         end
     end
@@ -664,6 +665,7 @@ local function draft(S, u, t, men, need)
     end
     if #got > 0 then drafted_keep(S) end
     S.draft_why = #got < want and 'the squad took only ' .. #got or nil
+    if #got > 0 and #got < want then S.draft_next = nil end      -- (0.118y) the others into the next squad at the next look
     if #got > 0 then say('drafted', table.concat(names, ' and ')) end
     return #got > 0
 end
