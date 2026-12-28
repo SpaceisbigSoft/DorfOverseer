@@ -428,7 +428,11 @@ def _water_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
         if isinstance(w.get("cistern_status"), dict):
             c = {}                    # (0.99.8) built or being built: the survey's plan for a new one says nothing
             gp = _d(w["cistern_status"].get("gate_proven"))
-            if gp:
+            if gp and w["cistern_status"].get("gate_round"):
+                # (0.118y) built before 0.118: its tunnel turns at the corner right behind the gate
+                notes.append("the cistern's floodgate shuts by its lever, but water still goes round it over the corner "
+                             "(an old plan): shut, it takes the pressure off and slows the water, no more")
+            elif gp:
                 # (R29 W3) the phase's exit check: the cistern's emergency gate shown to work
                 at = _d(gp.get("at"))
                 notes.append(f"the cistern's emergency gate proven: its floodgate at x{at.get('x')} y{at.get('y')} "

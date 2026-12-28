@@ -945,6 +945,11 @@ function cistern_plan_valid(p)
         local safe, unsafe = water_body_safe(p.water.x, p.water.y, zi)
         if not safe then return false, unsafe end
     end
+    if CISTERN_GATE_HOLDS and type(p.floodgate) == 'table' then      -- (0.118y) a survey's plan of before
+        local spot, other = cistern_gate_spot(p)
+        if not spot then return false, 'the water would go round its floodgate' end
+        if other then p.floodgate = {x = spot.x, y = spot.y} end
+    end
     local l = type(p.lever) == 'table' and tile_info(p.lever.x, p.lever.y, p.lever.z) or nil
     if not (l and l.shape == 'FLOOR' and not l.building) or building_at(p.lever.x, p.lever.y, p.lever.z) then
         p.lever = cistern_lever_spot(p.well.x, p.well.y, p.well.z)

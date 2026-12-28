@@ -194,6 +194,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             end
         end)
     end
+    local mended = cistern_gate_mend(d, dry_run)      -- (0.118y) an old plan's gate, where water would go round it
+    if mended then return mended end
     if d.stage == 'dig' then
         if dry_run then return {ok = true, dry_run = true, stage = 'dig', plan = p} end
         local room = {}
