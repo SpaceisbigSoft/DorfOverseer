@@ -245,7 +245,7 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
     from planner_bolt_supply import candidates, sort_rule, supplied      # (0.114) metal is the fight's, wood and bone the range's
     mine = supplied(s, cfg)
     if on(cfg, "gear_bolts_on"):
-        sort_rule(s, cfg, proposals) if mine else reserve_split(s, cfg, proposals)
+        sort_rule(s, cfg, proposals, memory) if mine else reserve_split(s, cfg, proposals)
     moving, stalled = bolt_orders(s, memory, cfg)
     if mine:
         low = bolts_low(s, memory, cfg)

@@ -11,6 +11,7 @@ PART_VERSION = '0.110.0'
 --   gear_drill_zone {squad_id}            a small training ground on the floor of a hall the fort has, while no
 --                                         barracks stands (0.107 x3)
 --   gear_bolts_sort {squad_id, reserve}  (0.114) metal bolts on the squad's combat reserve, wood and bone on the range's entry
+--                                         (0.118y) keep: a man's practice stack stays his; lend: who has none gets one of those he carries
 --   gear_bow_barracks {squad_id, zone_id}  (0.113) a crossbow squad with a range no longer trains in this barracks; its gear stays
 -- (interface: build/INTERFACE.md; the counts live in ai-military-gear.lua and ai-military-draft.lua)
 
@@ -168,7 +169,7 @@ end
 function bolts_sort(a)
     local sid, n = whole(a.squad_id), whole(a.reserve)
     if not (sid and n) or n < 1 or n > 5000 then return reject('gear_bolts_sort needs squad_id and reserve 1-5000') end
-    return reqscript('ai-military').sort_bolts(sid, n, a.dry_run == true)
+    return reqscript('ai-military').sort_bolts(sid, n, a.dry_run == true, a.keep == true, a.lend == true)
 end
 
 -- (0.107 x3) A squad trains only in a barracks it is given, and the first was finished 5 to 20 months after
