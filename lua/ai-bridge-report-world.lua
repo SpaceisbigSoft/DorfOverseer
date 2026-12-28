@@ -172,13 +172,7 @@ function get_hazards()
         for _, b in ipairs(df.global.world.buildings.other.TRAP) do
             if b.trap_type == df.trap_type.CageTrap then
                 out.cage_traps = out.cage_traps + 1
-                for _, ci in ipairs(b.contained_items) do
-                    local it = ci.item
-                    if it:getType() == df.item_type.CAGE and dfhack.items.getGeneralRef(it, df.general_ref_type.CONTAINS_UNIT) then
-                        out.cage_traps_full = out.cage_traps_full + 1
-                        break
-                    end
-                end
+                if reqscript('ai-cage-catch').look(b).caught then out.cage_traps_full = out.cage_traps_full + 1 end      -- (0.119)
             end
         end
         for _, it in ipairs(df.global.world.items.other.CAGE) do

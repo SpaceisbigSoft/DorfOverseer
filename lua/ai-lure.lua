@@ -380,13 +380,8 @@ local function trap_state(p)
     if not b or kind_of(b) ~= 'Trap' then return {present = false} end
     local out = {present = true, id = b.id, built = built(b), loaded = false, full = false}
     pcall(function()
-        for _, ci in ipairs(b.contained_items) do
-            local it = ci.item
-            if it:getType() == df.item_type.CAGE then
-                if dfhack.items.getGeneralRef(it, df.general_ref_type.CONTAINS_UNIT) then out.full = true
-                else out.loaded = true end
-            end
-        end
+        local c = reqscript('ai-cage-catch').look(b)         -- (0.119)
+        out.loaded, out.full = c.loaded, c.caught ~= nil
     end)
     return out
 end

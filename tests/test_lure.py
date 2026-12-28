@@ -36,7 +36,7 @@ DAY = 1200
 # A fake fort: tiles by "x,y,z" (floor, cavern floor, wall by default),
 # buildings by tile, citizens, one beast, the threats' and the gates' records.
 FAKE = r"""
-local src = ...
+local src, catch = ...
 local W = {tiles = {}, blds = {}, by_id = {}, citizens = {}, units = {}, site = {}, placed = {}, pulls = {},
            links = {}, openings = {}, seal_ids = {}, mech = 20, next_id = 100, lever_spot = {x = 1, y = 1, z = 0}}
 local env = setmetatable({}, {__index = _G})
@@ -142,8 +142,11 @@ env.reqscript = function(name)
     if name == 'ai-threats' then return THREATS end
     if name == 'ai-gates' then return GATES end
     if name == 'ai-builder' then return {registry_report = function() return W.registry or {} end} end
+    if name == 'ai-cage-catch' then return env.CATCH end
     error('no module ' .. tostring(name))
 end
+env.CATCH = setmetatable({}, {__index = env})
+assert(load(catch, 'ai-cage-catch', 't', env.CATCH))()
 assert(load(src, 'ai-lure', 't', env))()
 env.tile_hook = function(x, y, z) return W.tiles[k(x, y, z)] end
 local kinds = {Tc = 'Trap', d = 'Door', Tl = 'Trap'}
@@ -163,7 +166,7 @@ LUA = None
 def world():
     global LUA
     lua = LuaRuntime(unpack_returned_tuples=True)
-    env, w = lua.execute(FAKE, module_src("ai-lure.lua"))
+    env, w = lua.execute(FAKE, module_src("ai-lure.lua"), module_src("ai-cage-catch.lua"))
     LUA = lua
     return lua, env, w
 
