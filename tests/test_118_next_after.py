@@ -74,7 +74,7 @@ def _():
         w.save(w.d / "DF-C", "AI Run x autosave 2", 3000)
         before, jobs = files(w.d), w.jobs()
         # (0.119) the scenes of the launcher's own zip; with none beside it, dry_gate and the brook on a block's edge are told and left out
-        assert {"dry_gate", "without_lastout", "brook_edge", "restart"}.isdisjoint(jobs), sorted(jobs)
+        assert {"dry_gate", "without_lastout", "brook_edge", "long-C", *A.MINES}.isdisjoint(jobs), sorted(jobs)
         zip_ = w.t / "code-0.118-new.zip"
         with zipfile.ZipFile(zip_, "w") as z:
             for f in (ROOT / "brain").glob("scenario_*.py"):
@@ -83,13 +83,23 @@ def _():
         batch = {n for n, j in jobs.items() if "works" in n or n in ("dry_gate", "brook_edge", "reserve_beasts") or n.startswith("without")}
         assert batch == {"dry_gate", "brook_edge", "reserve_beasts", "works_forge_leak", "works_moat", *(f"works_{k}-{i}" for k in ("irrigation", "step") for i in (1, 2)),
                          *(f"without_{k}" for k in ("lastout", "seal_round", "cavern_lost", "beast_waves"))}, sorted(jobs)
-        assert set(jobs) - batch == {"long-A", "long-C", "long-B-40-days", "drill", "bait", "drop", "choke", *A.MINES} | ({"trade-probe"} & set(jobs)), sorted(jobs)
-        assert M.hours(list(jobs.values()), 4) < A.HOURS and sum(M.hours(list(jobs.values()), 4, h) for h in (False, True)) / 2 < A.HOURS
+        assert set(jobs) - batch == {*A.ARMIES, "4years-monastery", "long-A", "long-B-40-days", "drill", "restart", "bait", "drop", "choke"} | ({"trade-probe"} & set(jobs)), sorted(jobs)
+        assert set(jobs) <= set(A.ORDER) and list(jobs)[:3] == ["armies", "armies_groups", "choke"], list(jobs)
+        assert sum(A.hours(list(jobs.values()), 4, h) for h in (False, True)) / 2 < A.HOURS
+        jobs.update((n, A.long_run(n, 1, {}, "", (1, 2), 5, A.save_of("C", w.docs, w.d)[0])) for n in ("long-C",))
         for name, j in jobs.items():
             out = w.t / "out" / name
             out.mkdir(parents=True)
             cmd, env = j.command(w.place(), out)
-            if name in A.MINES or name == "trade-probe":
+            if name == "4years-monastery":
+                assert env == {"DFAI_BENCH_PRESET": "Monastery", "DFAI_BENCH_YEARS": "4"}
+                continue
+            if name in A.ARMIES:
+                off = cmd[cmd.index("--switches-off") + 1:] if "--switches-off" in cmd else []
+                assert cmd[3] == "ground" and off == (["army_round_on"] if name == "armies_groups" else []) and scenario_switches.unknown([], off) == []
+                assert cmd[cmd.index("--save") + 1] == str(w.place()["save"])
+                continue
+            if name == "trade-probe":
                 continue                         # (new forts, and a question of its own: no scene of the bench's battery)
             assert not env
             if cmd[3] == "gauntlet":
@@ -115,8 +125,7 @@ def _():
         assert files(w.d) == before
 
 
-@after_test("no save found: said, its jobs left out, the others stay; a config.json that names a game elsewhere is followed")
-def _():
+def no_save():
     with World() as w:
         shutil.rmtree(w.d / "DF-C" / "save")
         jobs = w.jobs()
@@ -128,6 +137,15 @@ def _():
         assert "long-C" in w.jobs() and any(str(w.t / "else") in x for x in w.said)
         (w.docs / "DF-AI-C" / "config.json").write_text(json.dumps({"df_launch": "steam://rungameid/975370"}))
         assert "long-C" not in w.jobs()
+
+
+@after_test("no save found: said, its jobs left out, the others stay; a config.json that names a game elsewhere is followed")
+def _():
+    A.NAMED.add("long-C")
+    try:
+        no_save()
+    finally:
+        A.NAMED.discard("long-C")
 
 
 @after_test("fort C's own game runs: its save is not copied, the job is not judged; fort A's goes on")
@@ -271,12 +289,48 @@ def _():
         A.begin(many)
         assert begun[-1] == ["short"] and len(said) == 1 and "long" in said[0], (begun, said)
         with World() as w:
-            assert "restart" not in w.jobs() and any("--jobs restart" in x for x in w.said)
-            A.NAMED.add("restart")
-            assert "restart" in w.jobs()
+            assert "long-C" not in w.jobs() and any("--jobs long-C" in x for x in w.said) and any("--jobs mine-with-1" in x for x in w.said)
+            A.NAMED.update(["long-C", "mine-with-1"])
+            assert {"long-C", "mine-with-1"} <= set(w.jobs()) and "mine-with-2" not in w.jobs()
     finally:
         M.say, A.bench_begin = was
-        A.NAMED.discard("restart")
+        A.NAMED.clear()
+
+
+@after_test("(0.119) the armies pair, by the rule written beforehand: for, against, not shown, void; only the battles both fought; the bench's own battles aren't held ones")
+def _():
+    kinds, was = ("plain", "inside", "plain", "reload", "plain", "inside", "plain", "reload"), A.folders
+    with World() as w:
+        def game(name, dead, n=8, killed=90, shut=1.0, unhappy=14):
+            f = w.t / name
+            (w.t / "logs" / name / "forts" / "x").mkdir(parents=True, exist_ok=True)
+            (w.t / "logs" / name / "forts" / "x" / "timeline.csv").write_text(f"day,unhappy_pct\n1,{unhappy}\n2,{unhappy}\n3,\n")
+            f.mkdir(exist_ok=True)
+            parts = [{"kind": "held", "variant": kinds[i], "army": 100, "killed": killed, "lost": dead, "days_shut": shut} for i in range(n)]
+            (f / f"{name}.json").write_text(json.dumps({"parts": [{"kind": "void"}, *parts], "logs": str(w.t / "logs" / name)}))
+            note(f, 0)
+            return f
+
+        def said(new, old):
+            fs = [game("armies", **new), game("armies_groups", **old)]
+            A.folders = lambda since=None: fs
+            return A.army_pair()
+        try:
+            got = said({"dead": 2}, {"dead": 4})
+            assert "sign FOR" in got[-1] and "720 of 800 killed (90%), 16 of ours dead, 8 days shut in, 6 of 6 battles held, 14% unhappy" in got[2], got
+            assert "sign AGAINST" in said({"dead": 6}, {"dead": 4})[-1]
+            assert "NOT SHOWN" in said({"dead": 3}, {"dead": 4})[-1]
+            assert "NOT SHOWN" in said({"dead": 2, "unhappy": 20}, {"dead": 4})[-1] and "NOT SHOWN" in said({"dead": 2, "shut": 3}, {"dead": 4})[-1]
+            assert "sign AGAINST" in said({"dead": 4, "shut": 4}, {"dead": 4})[-1] and "sign AGAINST" in said({"dead": 4, "killed": 78}, {"dead": 4})[-1]
+            got = said({"dead": 2, "n": 7}, {"dead": 5})
+            assert "first 7 battles" in got[2] and "35 of ours dead" in got[3], got
+            assert "VOID" in said({"dead": 2, "n": 5}, {"dead": 5})[-1]
+            fs = [game("armies", 1)]
+            A.folders = lambda since=None: fs
+            assert "nothing to compare" in A.army_pair()[-1]
+            assert "of ours dead" in A.verdict(fs[0])[2]
+        finally:
+            A.folders = was
 
 
 if __name__ == "__main__":
