@@ -79,12 +79,13 @@ def unclaimed(s: dict, cfg: dict, n: int) -> int:
 
 def keep_wanted(s: dict, cfg: dict) -> int:
     """Empty barrels the piles are to leave alone: none in a fort with too few to keep food in."""
-    most = max(2, min(int(conf(cfg, "farms_barrels_keep_max")), int(_pop(s) * float(conf(cfg, "farms_barrels_keep_pd")))))
+    base = most = max(2, min(int(conf(cfg, "farms_barrels_keep_max")), int(_pop(s) * float(conf(cfg, "farms_barrels_keep_pd")))))
     from planner_farms_supply import conf as farm_conf, drink_pd
     pd = drink_pd(s)
     if pd is not None and pd < farm_conf(cfg, "farms_brew_line"):
         most *= 2                      # A, autumn 252: 82 brews ordered, one at the stills; 9.5 drinks a dwarf fell to 2.7 as the meals rose
-    return most if (_table_whole(s.get("stocks"), "barrels") or 0) >= 4 * most else 0
+    # (0.118v) with too few for the double, the plain number: it fell to none just when the drink ran short
+    return next((n for n in (most, base) if (_table_whole(s.get("stocks"), "barrels") or 0) >= 4 * n), 0)
 
 
 def reserve_rule(s, ctx, proposals, notes) -> None:

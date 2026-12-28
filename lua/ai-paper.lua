@@ -180,7 +180,7 @@ end
 PAPER_TOOLS = {ITEM_TOOL_SCROLL_ROLLERS = true, ITEM_TOOL_BOOK_BINDING = true}
 
 function orders_open()
-    local codes = {}
+    local codes = {MAKE_QUIRE = true}       -- (0.118v) it uses the sheets up too
     for _, kind in ipairs(KIND_ORDER) do
         local c = reaction(kind)
         if c then codes[c] = true end

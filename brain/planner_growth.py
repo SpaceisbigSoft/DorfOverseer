@@ -143,6 +143,17 @@ def _beds_short(s: dict) -> bool:
     return isinstance(fb, (int, float)) and fb < 0
 
 
+def _few_unhappy(s: dict, cfg: dict) -> bool:
+    """(0.118v) Too few unhappy to shut a small fort's gate for that alone, with a bed for everyone. The Deep mine of 27 Dec: a year
+    without a wave, 25 dwarves at last, 10 beds free, 18 drinks and 10 meals a dwarf, and 5 unhappy (20%) closed the cap at 25."""
+    import outcomes
+    from planner_recovery import fort_pop
+    m = outcomes.measure(s)
+    un, beds, pop = _of_all(s, m.get("unhappy_pct")), m.get("free_beds"), int(fort_pop(s) or 0)
+    return (isinstance(un, (int, float)) and isinstance(beds, (int, float)) and beds >= 0
+            and un * pop / 100 < cfg.get("strain_unhappy_min_beds", 8) - 0.01)
+
+
 def note_pop_cap(s: dict, memory, cfg: dict) -> None:
     """(r2 h9) The cap's hold booked once a cycle (note_cycle, before plan):
     plan() reads it through strain_hold on a copy and never writes memory."""
@@ -194,6 +205,8 @@ def strain_hold(s: dict, memory, cfg: dict, holds: bool = True, notes: list | No
     strain = fort_strain(s, cfg, held)
     if not holds:
         return strain
+    if not held and strain and all("unhappy" in w for w in strain) and _few_unhappy(s, cfg):
+        strain = []
     day = TICKS_PER_DAY
     unhappy_only = bool(strain) and all("unhappy" in w for w in strain)
     # unhappiness alone, for long and not from crowding: no longer a hold
@@ -409,6 +422,19 @@ def is_character_level(a: dict) -> bool:
                 or _d(a.get("summary")).get("set_piece"))
 
 
+def homeless(s: dict) -> int:
+    """(0.118v) Households with no bedroom, past the free ones they can walk to and those whose bed is on its way (planner_homes'
+    own sum); 0 when the report doesn't say. The beds that stand count the hospital's, the barracks' and the jail's too: the Deep
+    mine of 27 Dec had 28 beds for 25 dwarves and 7 of them without a room, the Merchant city 49 for 44 and 4."""
+    h = _d(s.get("homes"))
+    if "error" in h or "homes" in _d(s.get("_errors")):
+        return 0
+    n = {k: h[k] if isinstance(h.get(k), int) and not isinstance(h.get(k), bool) else 0
+         for k in ("rooms_wanted", "rooms_reachable", "free_bedrooms", "free_waiting")}
+    reach = n["rooms_reachable"] if "rooms_reachable" in h else n["rooms_wanted"]
+    return max(0, n["rooms_wanted"] - min(n["free_bedrooms"], reach) - n["free_waiting"])
+
+
 def character_slot_reserved(s: dict, traits: dict, cfg: dict, memory, open_: list) -> str | None:
     """(0.105.10, 14.1 step 3) Is the last free building slot the fort's own?
     Once the basics are met (beds for everyone, food and drink, the basic
@@ -429,7 +455,7 @@ def character_slot_reserved(s: dict, traits: dict, cfg: dict, memory, open_: lis
         return None
     citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))
     b = _d(s.get("buildings"))
-    if int(_d(b.get("other")).get("Bed") or 0) < citizens:
+    if int(_d(b.get("other")).get("Bed") or 0) < citizens or homeless(s):
         return None
     if not _d(b.get("zones")).get("DiningHall"):
         return None
