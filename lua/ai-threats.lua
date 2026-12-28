@@ -448,12 +448,14 @@ local function prisoners_report(txt)
             pcall(function()
                 local cage = dfhack.units.getContainer and dfhack.units.getContainer(u)
                 if not cage then return end
-                if cage.flags.in_building then
+                local x, y, z = dfhack.items.getPosition(cage)
+                if type(x) == 'table' then x, y, z = x.x, x.y, x.z end
+                row.x, row.y, row.z = x, y, z
+                -- (0.119) a sprung trap lets go of its cage: by the tile it lies on
+                if cage.flags.in_building or (x and not cage.flags.in_inventory and reqscript('ai-cage-catch').trap_at(x, y, z)) then
                     row.trap = true
                     out.in_traps = out.in_traps + 1
                 end
-                local x, y, z = dfhack.items.getPosition(cage)
-                if type(x) == 'table' then x, y, z = x.x, x.y, x.z end
                 if x then
                     row.outside = outside_at(x, y, z) or nil
                     if row.outside then out.outside = out.outside + 1 else out.inside = out.inside + 1 end

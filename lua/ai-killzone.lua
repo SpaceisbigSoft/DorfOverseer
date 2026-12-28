@@ -376,14 +376,7 @@ function building_info(x, y, z)
                 or (tt == df.trap_type.WeaponTrap and 'weapon') or (tt == df.trap_type.Lever and 'lever') or 'trap'
             if out.kind == 'cage' then
                 -- (as the hazards report: a cage holding a creature is a catch)
-                for _, ci in ipairs(b.contained_items) do
-                    local it = ci.item
-                    if it:getType() == df.item_type.CAGE
-                            and dfhack.items.getGeneralRef(it, df.general_ref_type.CONTAINS_UNIT) then
-                        out.full = true
-                        break
-                    end
-                end
+                out.full = reqscript('ai-cage-catch').look(b).caught and true or nil
             end
         elseif ty == df.building_type.Bridge then
             out.kind = 'bridge'

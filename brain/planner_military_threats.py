@@ -705,12 +705,17 @@ def _hazard_rules(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
     # cage traps re-armed: full cages need an animal stockpile to go to, and
     # empty cages to take their place
     full = int(h.get("cage_traps_full") or 0)
+    # (0.119) full is counted right since: it was 0 all night. The cage room inside is the prisoners' rule's (planner_threats),
+    # the cages the siege lanes' (planner_siege_lane.cage_rule counts every empty trap): no pile outside, no second order. A trap
+    # is loaded again without any pile (28 Dec, armies: two were, the goblins' cages still outside)
+    room = isinstance(_d(_d(s.get("threats")).get("prisoners")).get("cage_rooms"), int)
+    lanes = bool(cfg.get("siege_cages_on")) and isinstance(_d(_d(s.get("siege_lane")).get("cages")).get("empty"), int)
     if full:
-        if not h.get("animal_piles") and not _d(_d(s.get("buildings")).get("clearing")).get("cages"):
+        if not room and not h.get("animal_piles") and not _d(_d(s.get("buildings")).get("clearing")).get("cages"):
             proposals.append(Proposal("cages", {"type": "place_surface", "kind": "cages"},
                                       f"{full} cage trap(s) hold a catch and there's no stockpile for full cages: "
                                       "make one, so the traps can be loaded again", 4))
-        if int(h.get("free_cages") or 0) < full and not queued(s, {"wooden_cage"}):
+        if not lanes and int(h.get("free_cages") or 0) < full and not queued(s, {"wooden_cage"}):
             proposals.append(Proposal("cages", {"type": "work_order", "recipe": "wooden_cage", "amount": full},
                                       f"{full} cage trap(s) to load again and {h.get('free_cages') or 0} empty "
                                       "cages: make more", 4, True))

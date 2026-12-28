@@ -81,7 +81,9 @@ def glass_mine_rule(s, ctx, proposals, notes) -> None:
     """(0.118) A glassmaker given a pick: his mood is of his best craft, and a miner's asks for stone. One a week, while
     raw glass is short, a pick lies free and something is to be dug; never under the alarm."""
     g, lb = _d(_d(s.get("mood_stock")).get("glassers")), _d(s.get("labor"))
-    n = [x if isinstance(x, int) else 0 for x in (g.get("n"), g.get("digging"), lb.get("picks"), lb.get("miners"), lb.get("dig"))]
+    # (0.119) free: those the game would give one to (a glassmaker in a squad is none); an older bridge tells n and digging only
+    can = g["free"] if isinstance(g.get("free"), int) else (g.get("n") or 0) - (g.get("digging") or 0)
+    n = [x if isinstance(x, int) else 0 for x in (can, 0, lb.get("picks"), lb.get("miners"), lb.get("dig"))]
     if not (MK.on(ctx.cfg) and MK.opt(ctx.cfg, "moods_glass_mine_on") and n[0] > n[1] and n[2] > n[3] and n[4] >= 20
             and s.get("civ_alert") is False and glass_short(s, ctx.cfg)):
         return

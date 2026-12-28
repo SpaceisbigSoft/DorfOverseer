@@ -39,12 +39,13 @@ function GAME.at(p)
     local cage = false
     for _, ci in ipairs(b.contained_items) do
         local ty = df.item_type[ci.item:getType()]
-        if ty == 'CAGE' then
-            cage = true
-            if dfhack.items.getGeneralRef(ci.item, df.general_ref_type.CONTAINS_UNIT) then r.holds = true end
+        if ty == 'CAGE' then cage = true
         elseif ty == 'CORPSE' or ty == 'CORPSEPIECE' then r.out = true end
     end
-    if r.kind == 'cage' then r.out = not cage elseif b.state ~= 0 then r.out = true end
+    if r.kind == 'cage' then
+        r.out = not cage
+        r.holds = reqscript('ai-cage-catch').look(b).caught and true or nil      -- (0.119)
+    elseif b.state ~= 0 then r.out = true end
     r.busy = #b.jobs > 0
     return r
 end
