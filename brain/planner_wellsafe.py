@@ -101,7 +101,7 @@ def well_rescue_rows(s: dict, cfg: dict | None = None) -> list:
     after = int(_c(cfg, "well_rescue_after_ticks") or 0)
     out = []
     for r in _l(_d(s.get("entrances")).get("stranded")):
-        if not isinstance(r, dict) or not r.get("in_cavern") or r.get("cause") != "no_path":
+        if not isinstance(r, dict) or not r.get("in_cavern") or r.get("far_lock") or r.get("cause") != "no_path":
             continue
         if not all(isinstance(r.get(k), int) for k in ("x", "y", "z")):
             continue
@@ -116,7 +116,7 @@ def well_rescue_rows(s: dict, cfg: dict | None = None) -> list:
 def well_rescue_covers(s: dict, r: dict, cfg: dict | None = None) -> bool:
     """A stranded row this module takes care of (planner_gates leaves it out
     of its "the AI can't reach them" line)."""
-    if not isinstance(r, dict) or not r.get("in_cavern") or r.get("cause") != "no_path":
+    if not isinstance(r, dict) or not r.get("in_cavern") or r.get("far_lock") or r.get("cause") != "no_path":      # (far_lock: planner_far_rescue's)
         return False
     if not all(isinstance(r.get(k), int) for k in ("x", "y", "z")):
         return False

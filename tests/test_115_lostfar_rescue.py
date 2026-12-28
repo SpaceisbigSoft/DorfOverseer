@@ -50,6 +50,10 @@ class Lock(A.Well):
         return new
 
     def hatch(self):
+        d = self.p.rescue_far.deep                                   # (0.118) the second one, on the step below: self.low
+        if d is not None:
+            self.low = C6.T(self.L, {"type": "Hatch", "id": 778, "built": True, "locked": False})
+            self.w.bld[f"{d.x},{d.y},{d.z}"] = self.low
         h = self.p.rescue_far.shut_by
         b = C6.T(self.L, {"type": "Hatch", "id": 777, "built": True, "locked": False})
         self.w.bld[f"{h.x},{h.y},{h.z}"] = b
@@ -158,7 +162,7 @@ def _():
         assert f.beat().stage == "over" and h.locked and not f.door.locked, how
 
 
-@test("(lua) the hatch broken with the cavern open: the door stays locked, danger or none, until the corridor tile is walled")
+@test("(lua) both hatches broken with the cavern open: the door stays locked, danger or none, until the corridor tile is walled")
 def _():
     f = Lock()
     _first, h = f.to_break()
@@ -166,16 +170,16 @@ def _():
     f.beat()
     f.dig_new()
     f.beat()
-    s = f.p.rescue_far.shut_by
-    f.w.bld[f"{s.x},{s.y},{s.z}"] = None
+    for s in (f.p.rescue_far.shut_by, f.p.rescue_far.deep):
+        f.w.bld[f"{s.x},{s.y},{s.z}"] = None
     foot = f.p.rescue_far.foot
     f.w.dangers = C6.T(f.L, [{"name": "Troll", "x": foot.x + 28, "y": foot.y, "z": 137}])
-    assert f.beat().stage == "closing" and f.door.locked
+    assert f.beat().stage == "damaged" and f.door.locked
     f.beat(2 * DAY)
     assert f.door.locked
     f.w.dangers = C6.T(f.L, [])
     f.beat(10 * DAY)
-    assert f.beat().stage == "closing" and f.door.locked
+    assert f.beat().stage == "damaged" and f.door.locked
     f.wall("{},{},{}".format(*f.seen[0][:3]))
     assert f.beat().stage == "over" and not f.door.locked
 

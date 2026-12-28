@@ -158,7 +158,7 @@ def _():
     assert f.door.locked and sorted(f.p.rescue_far.lost.values()) == [1, 2, 3]
 
 
-@test("(lua) the hatch gone with the last steps still to be dug: they are called off before the door opens; marks that stay keep it locked")
+@test("(lua) both hatches gone with the last steps still to be dug: they are called off before the door opens; marks that stay keep it locked")
 def _():
     for stays in (False, True):
         f = LF.Lock()
@@ -169,8 +169,8 @@ def _():
         f.w.stub["ai-waterworks"] = f.L.eval("""function(w, stays) return {undesignate = function(l)
             for _, c in ipairs(l) do if not stays then w.tiles[w.k(c.x, c.y, c.z)].designated = nil end end end,
             cancel_dig_jobs = function() return 0 end, job_on = function() return false end} end""")(f.w, stays)
-        s = f.p.rescue_far.shut_by
-        f.w.bld[f"{s.x},{s.y},{s.z}"] = None
+        for s in (f.p.rescue_far.shut_by, f.p.rescue_far.deep):
+            f.w.bld[f"{s.x},{s.y},{s.z}"] = None
         r = f.beat()
         if stays:
             assert r.stage == "closing" and f.door.locked, dict(r)
