@@ -753,13 +753,13 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
             usable = _d(s.get("stone_use")).get("usable")
             stone_ok = st.get("boulders", 0) if not isinstance(usable, int) else usable
             if (idle_now > idle_share and stone_ok >= cfg["min_boulders_for_blocks"]
-                    and blocks + pending < blocks_target):
+                    and blocks + pending < blocks_target and not (cfg["idle_blocks_once"] and pending > 0)):
                 jobs = _clamp(math.ceil((blocks_target - blocks - pending) / per_job),
                               cfg["idle_order_min"], cfg["idle_order_max"])
                 proposals.append(Proposal(
                     "idle", {"type": "work_order", "recipe": "stone_blocks", "amount": jobs},
                     f"{idle} of {adults} adults are idle; blocks {blocks} are below {round(blocks_target)}", 5, True))
-            elif idle_now > idle_share and stone_ok >= cfg["min_boulders_for_blocks"]:
+            elif idle_now > idle_share and stone_ok >= cfg["min_boulders_for_blocks"] and blocks + pending >= blocks_target:
                 # (0.105.51) the blocks at their cap: the rule fell silent (R3:
                 # F 535 blocks, C 534, half the adults idle for years)
                 _idle_at_cap(s, cfg, memory, traits, proposals, notes, f"{idle} of {adults} adults are idle; "
