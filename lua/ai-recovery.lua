@@ -174,9 +174,15 @@ local function cut_off(list)
         local ok, g = pcall(function() return dfhack.maps.getWalkableGroup(p) end)
         return ok and type(g) == 'number' and g or 0
     end
+    -- (0.119) the game's wagon is EQUIPMENT_WAGON: looked for as WAGON, it was taken for a merchant (the night of 28 Dec: 145
+    -- moves in three forts, all in caravans of peoples that bring wagons, the same one again two days later)
+    local function wagon(u)
+        local ok, w = pcall(function() return df.creature_raw.find(u.race).creature_id:find('WAGON$') ~= nil end)
+        return ok and w
+    end
     for _, u in ipairs(list) do
         for _, b in ipairs(deps) do
-            if not goal and u.pos.z == b.z and u.pos.x >= b.x1 and u.pos.x <= b.x2 and u.pos.y >= b.y1 and u.pos.y <= b.y2
+            if not goal and not wagon(u) and u.pos.z == b.z and u.pos.x >= b.x1 and u.pos.x <= b.x2 and u.pos.y >= b.y1 and u.pos.y <= b.y2
                     and group(u.pos) ~= 0 then
                 there, goal = group(u.pos), {x = u.pos.x, y = u.pos.y, z = u.pos.z}
             end
@@ -185,8 +191,7 @@ local function cut_off(list)
     if not goal then return {}, nil end
     local out, eg = {}, nil
     for _, u in ipairs(list) do
-        local okw, wagon = pcall(function() return df.creature_raw.find(u.race).creature_id == 'WAGON' end)
-        if group(u.pos) ~= there and not (okw and wagon) and not held(u) then
+        if group(u.pos) ~= there and not wagon(u) and not held(u) then
             eg = eg or edges_for(list)
             if can_leave(u, eg) == false then table.insert(out, u) end
         end
@@ -198,9 +203,10 @@ end
 local function to_depot(state, list, dry)
     local cut, goal = cut_off(list)
     if #cut == 0 then return {ok = false, rejected = true, step = 'depot', error = 'none of its merchants is cut off from the depot'} end
-    local moved = 0
+    local moved, who = 0, {}
     for i, u in ipairs(cut) do
         if i > CARAVAN_UNITS_MAX then break end
+        pcall(function() table.insert(who, ('%s %d'):format(df.creature_raw.find(u.race).creature_id, u.id)) end)
         if dry then
             moved = moved + 1
         else
@@ -208,7 +214,7 @@ local function to_depot(state, list, dry)
             if okt and done ~= false then moved = moved + 1 end
         end
     end
-    return {ok = moved > 0, rejected = moved == 0 or nil, step = 'depot', state = state, dry_run = dry or nil, moved = moved,
+    return {ok = moved > 0, rejected = moved == 0 or nil, step = 'depot', state = state, dry_run = dry or nil, moved = moved, who = who,
             error = moved == 0 and 'DFHack could not move them' or nil}
 end
 

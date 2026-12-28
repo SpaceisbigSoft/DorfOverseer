@@ -15,7 +15,11 @@ def steel(r):
 
 
 def bought(before, now, action, result):
-    """Steel, iron or flux was on sale: the agreement was kept."""
+    """Steel, iron or flux was on sale: the agreement was kept. (0.119) Asked only of the caravan of the fort's own people,
+    whose liaison it was asked of, and not before anything was ever sold: the first one comes with the first liaison."""
+    home, civ = _d(_d(before).get("trade")).get("home_civ"), _d(action).get("civ")
+    if home is None or civ != home or _d(_d(_d(_d(before).get("noble_demands")).get("barony")).get("now")).get("exports") == 0:
+        return None
     sale = _d(_d(result).get("on_sale"))
     asked = [v for k, v in sale.items() if str(k) in ("BAR:STEEL", "BAR:IRON", "BOULDER:FLUX")]
     return None if not asked else any(asked)

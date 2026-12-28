@@ -321,6 +321,7 @@ def _():
     P.G.pull_instant(lv.id)
     assert P.breach() == (False, False), "shut: neither the fort nor the merchants are reached"
     P.G.pull_instant(lv.id)
+    P.env.traded_at(P.inner)                            # (0.119) and a caravan traded there
     # the game's flag still at no: a year clear by the AI's own check is the proof, not a day less
     assert not act()["ok"] and sec()["waiting"]
     days(334)
@@ -340,6 +341,7 @@ def _():
     s = sec()
     assert s["step"] == "move" and s["old"] == 1
     P.inner.accessible = 1                              # the game's own word
+    P.env.traded_at(P.inner)                            # (0.119)
     lua.eval("function(P) table.insert(P.caravans, {trade_state = df.caravan_state.T_trade_state.AtDepot, time_remaining = 500}) end")(P)
     s = sec()
     assert s["waiting"] and "caravan" in s["why"], s

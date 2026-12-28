@@ -411,6 +411,7 @@ local function press_once(name, txt, hold)
     -- (a click that got no answer at all, e.g. a dialog in the way, isn't a refusal)
     -- (0.105.48, K9) the screen closed after the press: this caravan done for the
     -- visit (before, a miss on Greet closed it unmarked: open, press, close each cycle)
+    if traded then pcall(function() reqscript('ai-feat-depot').traded_at(depot()) end) end      -- (0.119)
     if not heavy and not held and (traded or moved or (talk ~= 'NONE' and talk ~= 'Greet' and talk ~= 'HarshGreet') or closed) then
         mark_done(trade.mer)
     end
