@@ -563,8 +563,13 @@ function free_stale(code, dry_run, txt, opts)
     out.figure, out.whereabouts = figure_where(new)
     if dry_run then return out end
     local saved = take_off(ent, a, hf)
+    -- (0.118s) the old holder's mission goes with him: write_appointment keeps a link to one of the fort's own, and the new
+    -- messenger stood as sent on the mission the dead one never came back from
+    local link = rd(function() return a.assigned_army_controller_id end)
+    pcall(function() a.assigned_army_controller_id = -1 end)
     local okw, wrote = pcall(N.write_appointment, ent, a, a_idx, p, new)
     if not okw or not wrote then
+        if link then pcall(function() a.assigned_army_controller_id = link end) end
         if not okw then
             a.histfig = -1
             pcall(drop_new, ent, a, df.historical_figure.find(new.hist_figure_id))

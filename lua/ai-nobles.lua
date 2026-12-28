@@ -1065,9 +1065,12 @@ end
 local function free_zones(zone_type)
     local list = {}
     local okq, royal = pcall(function() return reqscript('ai-court-rooms').royal_zones() end)     -- (0.111) nobody else's
+    -- (0.118s) nor a cell's or an inn's room, nor one that sleeps behind a joined home's bedroom (ai-feat-mansions takes it back)
+    local okt, taken = pcall(function() return zone_type ~= 'DiningHall' and reqscript('ai-feat-mansions').GAME.taken() end)
     for _, b in ipairs(U.buildings_of(df.building_type.Civzone)) do
+        local oka, asleep = pcall(function() return b.spec_sub_flag.active == false end)
         if df.civzone_type[b.type] == zone_type
-                and b.assigned_unit_id == -1 then
+                and b.assigned_unit_id == -1 and not (oka and asleep) and not (okt and taken and taken[b.id]) then
             -- (0.109) nor the strip a renewal made the shared hall larger by
             local okr, strip = pcall(function() return zone_type == 'DiningHall' and reqscript('ai-feat-renewal').is_strip(b) end)
             if not (okr and strip) and not (okq and royal[b.id]) then table.insert(list, b) end
