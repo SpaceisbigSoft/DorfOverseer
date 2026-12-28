@@ -625,6 +625,22 @@ local function soiled()
     return out
 end
 
+-- (0.118y) Does something he wears or carries hold a contact syndrome's material?
+local function gear_carries(u)
+    local ok, yes = pcall(function()
+        for _, inv in ipairs(u.inventory) do
+            local v = item_contaminants(inv.item)
+            for i = 0, vlen(v) - 1 do
+                local mt, mi = spatter_mat(vget(v, i))
+                local m = mt and material_syndromes(mt, mi)
+                if m and m.contact then return true end
+            end
+        end
+        return false
+    end)
+    return ok and yes
+end
+
 -- o.units (default true), o.tiles (default true), o.budget_ms
 function clean(o, dry_run)
     o = o or {}
@@ -656,7 +672,9 @@ function clean(o, dry_run)
         local n = #list
         local i = (CLEAN_CURSOR or 0) % math.max(1, n)
         local walked = 0
-        while walked < n and ms_since(t0) < budget do
+        -- (0.118y) the floors' own time: in a big fort the dwarves and all they wear took it whole, no block was ever cleaned
+        local tf = os.clock()
+        while walked < n and ms_since(tf) < budget do
             local b = get_block(list[i + 1])
             if b then
                 local evs = block_syndrome_events(b)
@@ -698,7 +716,7 @@ function report()
     local car = carriers()
     local unknown = false
     for _, u in ipairs(citizens()) do
-        local syns = {}
+        local syns, touch = {}, false
         pcall(function()
             for _, a in ipairs(u.syndromes.active) do
                 local info = syndrome_info(a.type)
@@ -710,12 +728,15 @@ function report()
                                  deadly = info.deadly or nil, effects = info.effects,
                                  source = src and src.kind or nil, source_what = src and src.what or nil}
                     if not src then unknown = true end
+                    touch = touch or has_route(info, 'contact')
                     table.insert(syns, row)
                 end
             end
         end)
         if #syns > 0 then
             out.afflicted = out.afflicted + 1
+            -- (0.118y) sick by touch, his skin clean: his boots or armour still may hold it (only the sick's are looked over)
+            if touch and not car[u.id] and gear_carries(u) then out.gear = (out.gear or 0) + 1 end
             local deadly = false
             for _, r in ipairs(syns) do
                 out.by_name[r.name] = (out.by_name[r.name] or 0) + 1
