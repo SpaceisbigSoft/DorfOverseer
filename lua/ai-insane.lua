@@ -737,6 +737,10 @@ function report()
     local rows = {}
     local insane = insane_units()
     local ctx, by_hf
+    -- (0.118w) a rest that is over: only the guard dropped it, and the brain asks for no guard while `doors` reads 0
+    for key, t in pairs(st.rest) do
+        if type(t) ~= 'number' or now_tick() - t >= REST_TICKS then st.rest[key] = nil end
+    end
     -- (0.105.40b fix) the stale locks freed here too (held too long, nobody
     -- guarded near, claimed since): never left on while the guard can't run
     if next(st.locks) ~= nil then

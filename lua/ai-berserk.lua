@@ -125,6 +125,8 @@ function berserk_own(u)
         if dfhack.units.isMerchant(u) or dfhack.units.isDiplomat(u) then return false end
         local okw, w = pcall(function() return reqscript('ai-lurkers').walled_ids()[u.id] end)
         if okw and w then return false end                        -- (0.115) a vampire walled in for good: he reaches nobody
+        local okv, v = pcall(function() return reqscript('ai-feat-weres').holds(u.id, u) end)
+        if okv and v == true then return false end                -- (0.118w) nor one behind any other wall of ours: the alarm stood for good
         return dfhack.units.isCitizen(u, true) or dfhack.units.isOwnGroup(u) or was_own(u)
     end)
     return ok and yes == true
@@ -615,7 +617,9 @@ local function draft(S, u, t, men, need)
     local sq, unled
     for _, sid in ipairs(U.fort_entity().squads) do
         local q = Mi.fort_squad(sid)
-        if q and #q.positions > DRAFT_N and not sq and no_players_order(Mi, q) then
+        local room = 0                                            -- (0.118w) a full squad was picked again at every try, and nobody drafted
+        for i, pos in ipairs(q and q.positions or {}) do if i > 0 and pos.occupant == -1 then room = room + 1 end end
+        if room > 0 and #q.positions > DRAFT_N and not sq and no_players_order(Mi, q) then
             if q.positions[0].occupant ~= -1 then sq = q
             elseif together_on() then for _, pos in ipairs(q.positions) do if occupant(pos) then unled = unled or q end end end
         end

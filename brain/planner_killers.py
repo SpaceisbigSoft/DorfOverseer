@@ -406,6 +406,8 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
     for i in sorted(open_):
         notes.append(f"the vampire's cell ({_d(held.get(i)).get('kind') or 'a room'}) is not shut: {_d(held.get(i)).get('why') or 'not known why'}: "
                      "another try, or another room")
+    # (0.118w) a murderer in a room with no door, and one with a door is free now
+    open_ |= {i for i in cell_ids if _d(held.get(i)).get("door_free") is True}
     pending = [i for i in cell_ids if (not held.get(i, {}).get("locked") or i in open_) and i not in stocking]
     # (0.105.97) a held cell whose pile waits for drink (none made yet, or
     # none in it) keeps the cell action running: it makes the pile and opens
@@ -535,13 +537,16 @@ def note_killer_book(s: dict, memory) -> dict:
     `tantrum_ended` log rows), kept in memory.killer_book: the report forgets
     a killing once it is older than its window (3 game years: ~7 real hours
     in E, whose year runs in ~2.4) and the watcher's log is lost with the game
-    (a reload, the 3-hourly fresh start). Kept a year. Returns the book."""
+    (a reload, the 3-hourly fresh start). Kept a year, and while he is in a cell. Returns the book."""
     now = _now(s)
     if memory is None or now is None:
         return {}
     book = dict(_d(getattr(memory, "killer_book", None)))
+    # (0.118w) while he sits in a cell his killing stays booked: at three years it left the report, was over a year old here,
+    # and a miserable killer was let go (E's Muterazor once more)
+    celled = {str(c.get("unit_id")) for c in _l(_d(s.get("killers")).get("cells")) if isinstance(c, dict)}
     kills = {k: v for k, v in _d(book.get("kills")).items() if isinstance(v, dict) and isinstance(v.get("last"), int)
-             and 0 <= now - v["last"] < TICKS_PER_YEAR}
+             and 0 <= now - v["last"] and (now - v["last"] < TICKS_PER_YEAR or k in celled)}
     for r in killer_rows(s):
         ago = r.get("last_ago")
         # (0.105.114) a werebeast who killed a person is booked too: a cell he

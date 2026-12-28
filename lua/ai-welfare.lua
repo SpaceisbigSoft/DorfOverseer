@@ -734,6 +734,11 @@ end
 
 local function can_cook(u)
     if in_crew(u) then return false end
+    -- (0.118w) nor one who can't come: chained, or kept by the killers' rule (a vampire behind his wall is in no burrow)
+    local okh0, kept = pcall(function() return u.flags1.caged or u.flags1.chained end)
+    if okh0 and kept then return false end
+    okh0, kept = pcall(function() return reqscript('ai-killers').is_held(u) end)
+    if okh0 and kept == true then return false end
     local ok, yes = pcall(function()
         return dfhack.units.isAlive(u) and dfhack.units.isAdult(u) and dfhack.units.isSane(u)
             and (u.military.squad_id or -1) < 0

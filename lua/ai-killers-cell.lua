@@ -426,8 +426,8 @@ function cell(o, dry)
                 if why then table.insert(out.urgent, {name = name_of(u), why = why}) end
                 local lk = z and c and larder_check(uid, c, z, t, dry, memo, u)
                 if lk == 'wait' or (lk == 'open' and dry) then table.insert(out.stocking, name_of(u)) end
-                -- (0.118) no door to lock: another room, if one with a door is free
-                if z and c and not vamp and not c.locked and c.kind ~= 'vault' and next(zone_doors(z)) == nil and cell_room(u.pos, taken, true) then z = nil end
+                -- (0.118) no door to lock: another room, if one with a door is free (0.118w: also once he counts as locked in)
+                if z and c and not vamp and c.kind ~= 'vault' and next(zone_doors(z)) == nil and cell_room(u.pos, taken, true) then z = nil end
                 if not z then
                     local kind
                     -- (0.118) its room gone, or no good: its doors, burrow and piles given back (the new room took the old one's pile for its own)
@@ -682,6 +682,9 @@ function report()
                 crow.urgent = urgent_of(u)    -- (0.105.114) the unit's own, live
                 pcall(function() crow.shut, crow.why = cell_shut(c, u) end)              -- (0.112)
                 crow.relocked = c.relocked
+                if c.locked and crow.why == 'it has no door' and not foodless(u) then       -- (0.118w) the brain asks for the move
+                    pcall(function() crow.door_free = cell_room(u.pos, taken_zones(d), true) ~= nil or nil end)
+                end
             end
             pcall(function() larder_row(crow, c, memo, (u and not dead(u)) and u or nil) end)                 -- (0.105.97)
             table.insert(out.cells, crow)
