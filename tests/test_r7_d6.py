@@ -137,10 +137,10 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # disposal_field_max, disposal_field_cooldown_ticks, industry_farmless_on, shops_early_on, magma_orders_on,
 # burial_lying_slab_on, farm_sky_last_on, farm_first_on, gather_wild_brew_on; changed: g9_all_closed_hold_s
 # (0.118y) re-pinned, new: dining_short_min, dining_first_tables
-DUMP_6298B4A = "e910d6b6205a05deda759c54fdef7c7e79d5bc98b05dbf4110ddca897355d6f8"
-KEYS_6298B4A = "095507485c7ea45e1c58d79706ecabfd6a88d636ab56fadd751ce1c84aef787e"
+DUMP_6298B4A = "47cca04a3cee6bf52b6568b730252731b6a115f91f502083a3651b8addc1b378"
+KEYS_6298B4A = "a6ac7e464212dfdae28033d1b67d5cbca46692484bd92dea9ca893c2d0eac453"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
-COUNT_6298B4A = 1487
+COUNT_6298B4A = 1488
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 
