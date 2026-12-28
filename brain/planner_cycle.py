@@ -295,6 +295,8 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
     _step(note_alarm_held, s, memory, cfg)                      # (0.109.1) held off since when, far since when
     from planner_lastout import note as note_lastout
     _step(note_lastout, s, memory, cfg)                         # (0.119) no food or drink and a great beast at the shut gate
+    from planner_beast_gate import note as note_beast_gate
+    _step(note_beast_gate, s, memory, cfg)                      # (0.119) else: gone out at, lured, or waited for
 
     def tools_seen():
         if "tools" not in errors:

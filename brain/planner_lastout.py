@@ -3,6 +3,8 @@
 The owner, 27 Dec: at a great beast (megabeast, titan, forgotten beast), a troll or other building destroyer, or a flier held off
 by the shut gate, with no army beside it (`army`), the squads go out only when food or drink is completely gone (planner_siege_hold.fort_dry: no drink and no usable
 water, or no food at all), never because the shelter runs short, days pass or the mood falls.
+His word of 28 Dec 18:02 ("dwarves shouldnt just hide forever, if the beast is something they can kill they should attack it or lure it
+into a trap") makes this the last way out for one they can NOT beat: one they can is gone out at at once (planner_beast_gate).
 
 Before, they never went, for five reasons one after the other: the military rules look at enemies "in reach" only, and one behind
 a shut gate is not; the sortie for those held off (planner_alarm_held._plain) leaves out exactly these; an all-out attack wanted

@@ -210,10 +210,11 @@ def sent(days=20, n=30, **kw):
     return hits, w
 
 
-@test("a week shut in by an ettin the guard beats 1.8x: it goes; not before, not at poor odds, not against the player's own never")
+@test("shut in by an ettin the guard beats 1.8x: it goes in the first days (28 Dec: no hiding from a beast they can kill; it was a week); "
+      "not at poor odds, not against the player's own never")
 def _():
     hits, w = sent()
-    assert hits and 10 <= min(hits) <= 12, (hits, w.whys[-6:])
+    assert hits and 3 <= min(hits) <= 5, (hits, w.whys[-6:])
     for kw in ({"power": 12.0}, {"own": True}, {"preset": "Hermit hold"}, {"preset": None}):
         assert sent(**kw)[0] == [], kw
 
@@ -231,7 +232,7 @@ def _():
     for d in range(9):
         s["date"]["tick"] += DAY
         said = Q.note(s, m, D.CFG)
-        assert bool(said) is (d >= 7) and (player_rules(s)["attack_policy"] == "ordinary") is (d >= 7), (d, said)
+        assert bool(said) is (d >= 1) and (player_rules(s)["attack_policy"] == "ordinary") is (d >= 1), (d, said)
     assert s["settings"]["attack_policy"] == "never" and "Rules tab" in PH._blocked(s, m, D.CFG, player_rules(s), "all")
     s["_errors"] = {"others_on_map": "x"}
     Q.note(s, m, D.CFG)

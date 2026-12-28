@@ -153,6 +153,7 @@ WAITS = {
     "bait_parts": ("off", "bait_on False until beast_bait passes", "109_beast_bait"),
     "bait_room": ("off", "bait_on False", "109_beast_bait"),
     "barrow_order": ("settled", "barrows needed never above those in stock", "r41_pile_links"),
+    "beast_lure": ("off", "beastgate_lure_on False until a game has shown it", "119_ebeast_gate"),
     "beast_hunt": ("gated", "the cavern beast SEEN, alone and the plan ready; lure rule meanwhile stands down \"the squads can take it\" (86 notes A,B,F): neither acts", "k54_beasts"),
     "berserk_hold": ("settled", "mode message only: game side already has the value asked (its switch safety_hold_on is off)", "1071_deaths"),
     "berserk_kill": ("settled", "mode message only: game side already has the value asked", "1094_berserk_wake"),

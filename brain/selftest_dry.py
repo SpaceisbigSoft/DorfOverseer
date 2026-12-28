@@ -619,6 +619,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "drop": lambda f: [{"step": "build", "shaft": False, "bait": "animal"}, {"step": "arm"}, {"step": "keep"}],
     "drop_disarm": lambda f: {"why": "the self-test"},
     "bait_room": lambda f: {},
+    "lure_gate": lambda f: [{"on": True, "id": 1, "beast": f.target, "traps": 2, "ticks": 1200}, {"on": False}],
     "lake_cistern": lambda f: [{}, {"open_caverns": True}, {"close": True}],
     "inner_depot": lambda f: {},
     "beast_ambush": lambda f: [{"step": "build"}, {"step": "arm"}],

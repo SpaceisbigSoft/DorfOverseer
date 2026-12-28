@@ -145,8 +145,10 @@ def _():
     f.w.bld.gate_flags.raised = False
     f.out()
     f.w.run(100)
-    assert f.judge() is None                    # (those that gather longer are waited for)
+    assert f.judge() is None                    # (those that gather longer are waited for, and the fight is played out)
     f.w.run(700)
+    assert f.judge() is None
+    f.w.run(3 * DAY)
     got = f.judge()
     assert got[0] == "pass" and "1 of 2 squads with three fit men or more never sent (squad 2" in got[1][0] and "the gates open on day" in got[1][0], got
 
@@ -191,7 +193,7 @@ def _():
     f.w.run(50)
     f.w.bld.gate_flags.raised = False
     f.out()
-    f.w.run(800)
+    f.w.run(3 * DAY + 50)
     assert f.judge()[0] == "fail" and "most of the fit squads stayed in" in f.judge()[1][0], f.judge()
 
 
@@ -222,10 +224,50 @@ def _():
     from planner_core import PLANNER_CONFIG
     import scenario_dry
     assert scenario_dry.WAIT == PLANNER_CONFIG["lastout_dry_ticks"]
-    for play in ("pass", "fail", "void"):
-        slot = SF.FakeSlot("dry_gate", play)
-        r = SB.Play(slot, "dry_gate", clock=slot.clock, sleep=slot.sleep, log=lambda *a: None).run()
-        assert r["outcome"] == play, (play, r["reasons"])
+    assert SX.unknown([], ["beastgate_on"], SD.SCENARIOS["gate_beast"]["config"]) == []
+    for name in ("dry_gate", "gate_beast"):
+        for play in ("pass", "fail", "void"):
+            slot = SF.FakeSlot(name, play)
+            r = SB.Play(slot, name, clock=slot.clock, sleep=slot.sleep, log=lambda *a: None).run()
+            assert r["outcome"] == play, (name, play, r["reasons"])
+
+
+@test("gate_beast: the stores untouched for days; out and it dies, or is caught: pass; nobody sent in two days: they hid; it lives three days: fail; off the map: void")
+def _():
+    def go():
+        f = Fort()
+        r = f.ask("dry_gate", args={"keep": True})
+        assert r["ok"], r
+        f.tr = SD.Track(SD.SCENARIOS["gate_beast"], r, f.base)
+        return f, r["units"][0]
+
+    def out(f):
+        f.w.run(500)
+        f.env.df["global"].plotinfo.alerts.civ_alert_idx = 1
+        f.order(1, 2)
+        f.w.run(50)
+        f.w.bld.gate_flags.raised = False
+        f.out()
+        f.w.run(200)
+        assert f.judge() is None and f.scene["phase"] == "kept", f.judge()
+    f, i = go()
+    f.w.run(2 * DAY + 50)
+    assert len(f.w["items"]) == 700 and f.judge()[0] == "fail" and "they hid" in f.judge()[1][0], f.judge()
+    f, i = go()
+    out(f)
+    f.w.dead[i] = True
+    f.w.run(50)
+    assert f.judge()[0] == "pass" and "is dead" in f.judge()[1][0] and "2 squad(s)" in f.judge()[1][0], f.judge()
+    for gone, said in (("caged", "pass"), ("gone", "void")):
+        f, i = go()
+        out(f)
+        f.D.GAME.beast = f.env["load"](f"return function() return nil, '{gone}' end")()
+        f.w.run(50)
+        assert f.judge()[0] == said, (gone, f.judge())
+    f, i = go()
+    out(f)
+    f.w.run(3 * DAY + 50)
+    assert f.judge()[0] == "fail" and "lives" in f.judge()[1][0], f.judge()
 
 
 @test("works_irrigation and works_step: the gate's closing time and what held it stand in the verdict's words, pass or fail")
