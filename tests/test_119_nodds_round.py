@@ -129,7 +129,7 @@ def _():
 
 
 @test("a few outside, a whole army for the squads: 192 free alone stays in, a seasoned one free goes with it")
-def _():
+def BEGINNERS():
     few = foes(5, at=(140, 60, 165), size=2000)
     def free(*ids):
         def go(s, _m):
@@ -147,7 +147,7 @@ def _():
 
 
 @test("a crossbowman 95 tiles from the gate is on no axe squad's list, the others beside him are; near ones stay on it")
-def _():
+def FAR():
     def far(s, _m):
         s["entrances"]["entrances"] = [{"id": 1, "kind": "surface", "x": 137, "y": 123, "z": 161, "closed": False}]
     army = foes(12, at=(225, 41, 161), size=9000)
@@ -172,6 +172,53 @@ def _():
     row["pos"]["x"] = 80
     assert far_shooters(s, {}, [row], {7}) == {7}
     assert not far_shooters(s, {}, [dict(row, name="Ago, Goblin Hammerman")]) and not far_shooters({}, {}, [row])
+
+
+def off(run):
+    X.CFG["army_round_on"] = False
+    try:
+        return run()
+    finally:
+        del X.CFG["army_round_on"]
+
+
+@test("army_round_on off, the counter-run: 32 of 104 and 67 of 140 go out again, and the strike at nine beside the army; on: none")
+def _():
+    for b, seen, need, size, _went, goes in NIGHT:
+        army = tuned(seen, need)
+        f = off(lambda: Fight().look(army, prep=named(size)))
+        assert f.kills and "still to come" not in " ".join(f.notes), (b, f.notes)
+        assert bool(Fight().look(army, prep=named(size)).kills) is goes, b
+    five = (203, 206, 214, 192, 200)
+    f = off(lambda: real(five))
+    assert f.kills and all(len(k) == 9 for k in f.kills.values()), (f.kills, f.notes)
+    assert not real(five).kills
+
+
+@test("off: an order at one with the army 16 tiles from him is weighed by him alone; the plain mends stay: far shooters, beginners")
+def _():
+    from planner_army_round import met_by, still_to_come
+    one, rest = foes(1), foes(40, 2000, (156, 40, 165))
+    s, m = X.F.scene(one + rest), X.Memory()
+    assert len(met_by(s, m, {}, one, rest, [])) == 41 and met_by(s, m, {"army_round_on": False}, one, rest, []) == one
+    named(140)(s, m)
+    assert still_to_come(s, m, {}) == 99 and still_to_come(s, m, {"army_round_on": False}) == 0
+    off(BEGINNERS)
+    off(FAR)
+
+
+@test("a bench game names it: known to --switches-off, and off in the settings every rule reads")
+def _():
+    import scenario_switches
+    import switches_off
+    from planner_core import PLANNER_CONFIG, effective_config
+    assert scenario_switches.unknown([], ["army_round_on"]) == []
+    try:
+        switches_off.apply({"switches_off": ["army_round_on"]})
+        assert effective_config({}, PLANNER_CONFIG).get("army_round_on") is False
+    finally:
+        PLANNER_CONFIG.pop("army_round_on", None)
+        switches_off.APPLIED.clear()
 
 
 finish()
