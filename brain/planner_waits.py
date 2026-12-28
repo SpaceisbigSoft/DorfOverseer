@@ -294,7 +294,7 @@ WAITS = {
     "surface_farm": ("shadowed", "drink short, no surface plot and 50 surface seeds; farms and farm_crops act first", "planner"),
     "sync_offices": ("settled", "0 offices out of step", "planner"),
     "syndrome_quarantine": ("occasion", "no contagious carrier (carriers 0)", "syndromes"),
-    "tame_wild": ("gated", "a high Husbandry band (Garden fort +80), a caged wild animal and a fort no longer young", "husbandry"),
+    "tame_wild": ("gated", "a high Husbandry band (Garden fort +80) or, in a middling one, a beast on show; a caged wild animal and a fort no longer young", "husbandry"),
     "tanning": ("settled", "auto-tan is on and hides are 0", "provisions"),
     "thief_watch": ("occasion", "a thief seen in a crowd of visitors", "k48_thieves_crowd"),
     "traction_rest": ("occasion", "nobody waits for traction", "small_open"),

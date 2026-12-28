@@ -27,5 +27,6 @@ PACKAGE = "9.4"
 SWITCH = "zoo_show_on"
 TITLE = "A beast on show"
 EFFECTS = [{"action": "zoo_show", "what": "the cage stands in the hall", "within_days": 28, "check": up}]
-MEASURES = [{"name": "beasts on show", "read": shown, "good": ">= 1", "over": "last"}]
-DONE = "one beast on show, once one is caught"
+MEASURES = [{"name": "beasts on show", "read": shown, "good": ">= 1", "over": "last"},
+            {"name": "beasts of the show that are tame", "read": lambda r: _num_at(r, "zoo_watch", "shown_tame"), "good": ">= 1", "over": "max"}]
+DONE = "one beast on show, once one is caught, and one tame"
