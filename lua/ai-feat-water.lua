@@ -56,6 +56,35 @@ GAME.jobs = function()
 end
 FULL = 6                           -- (ai-builder-wells-place FILL_FULL: the well goes over it then)
 
+-- (0.118y) A cistern that no longer rises goes before nothing: 25 new forts of 26 and 27 Dec, 24 first cisterns stood at 0 to 3/7
+-- after 30 to 56 days of buckets and none was ever at 6/7 (their wells were built when the 112 days were over); its one job
+-- stayed first in 210 of 229 season reports, for years: one of the two places a fort of seven has, and one dwarf in seven.
+-- So STALL_DAYS of work without a rise and it is ordinary work for REST_DAYS, then it is tried again. Only the time a job stands
+-- there counts (no alarm, no ice).
+KEY = 'ai-overseer/ponds-first'
+DAY, STALL_DAYS, REST_DAYS = 1200, 28, 84
+GAME.load = function() return reqscript('ai-util').site_get(KEY, {}) end
+GAME.save = function(d) return reqscript('ai-util').site_put(KEY, d) end
+local function rises(p, t, past)
+    local d = S.ponds
+    if not d then d = GAME.load(); d = type(d) == 'table' and d or {}; S.ponds = d end
+    local k = tostring(p.id)
+    local r = d[k]
+    if type(r) ~= 'table' or type(r.best) ~= 'number' or type(r.tried) ~= 'number' or r.rest and (t >= r.rest or r.rest - t > REST_DAYS * DAY) then
+        r = {best = p.depth, tried = 0}
+        d[k], S.dirty = r, true
+    end
+    if r.rest then return false end
+    if p.depth > r.best then r.best, r.tried, S.dirty = p.depth, 0, true
+    else
+        local days = r.tried // DAY
+        r.tried = r.tried + past
+        if r.tried // DAY ~= days then S.dirty = true end
+        if r.tried >= STALL_DAYS * DAY then r.rest = t + REST_DAYS * DAY end
+    end
+    return not r.rest
+end
+
 function ponds_first()
     local t = GAME.tick()
     -- (0.115) an alarm: those marked before go behind again at once. After a load the ledger may hold some: asked once
@@ -65,19 +94,22 @@ function ponds_first()
     end
     S.off = nil
     if S.at and t >= S.at and t - S.at < PONDS_EVERY then return 0 end
+    local past = S.at and t > S.at and math.min(t - S.at, 3 * PONDS_EVERY) or 0
     S.at = t
     local low = {}
     for _, p in ipairs(GAME.ponds()) do if p.depth < FULL then table.insert(low, p) end end
     if #low == 0 then return 0 end
-    local jobs = {}
+    local jobs, up = {}, {}
     for _, j in ipairs(GAME.jobs()) do
-        for _, p in ipairs(low) do
+        for i, p in ipairs(low) do
             if of_pond(j, p) then
-                table.insert(jobs, j)
+                if up[i] == nil then up[i] = p.id == nil or rises(p, t, past) end
+                if up[i] then table.insert(jobs, j) end
                 break
             end
         end
     end
+    if S.dirty then S.dirty = nil; pcall(GAME.save, S.ponds) end
     if #jobs == 0 then return 0 end
     return reqscript('ai-feat-donow').want('ponds', jobs).first
 end
@@ -103,5 +135,5 @@ FEATURE = {
     pulse = {'lake_cistern'},
     on_load = watch,
     ensure = watch,
-    on_unload = function() pcall(function() reqscript('ai-util').dig_keep_off('lake_cistern', nil) end) end,
+    on_unload = function() S.ponds, S.dirty, S.at = nil, nil, nil; pcall(function() reqscript('ai-util').dig_keep_off('lake_cistern', nil) end) end,
 }
