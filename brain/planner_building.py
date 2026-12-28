@@ -504,7 +504,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                 # went without a size and was refused 83 times (fort E, 5 Nov)
                 action["size"] = temple_size(traits)
             if memory is not None and _refused_wait(memory, Proposal("build", action, cap, 2), abs_tick(s),
-                                                    s.get("bridge_version")) is not None:
+                                                    s.get("bridge_version"), s) is not None:
                 continue                            # (0.118y) refused lately: the other kind isn't kept waiting for it
             proposals.append(Proposal("build", action, cap, 2))
             break                                   # one a cycle
@@ -694,9 +694,10 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     from planner_level_needed import level_needed      # local: a part's names stay as they were (test_r7_d4)
     action, reason = level_needed(s, traits, cfg, memory, proposals, allow, kinds_open, b, shops, zones, locations,
                                   citizens, young, beds, planned_beds, want_beds)
+    # (0.118z: `s` given, as select does: a wait the fort has outgrown is over here too)
     # (0.118y) a level the game refused lately waits its days (select holds it back): the next need gets the place, not nobody
     refused_ = lambda a, w, rule="build", pri=6: (memory is not None and a is not None and _refused_wait(      # noqa: E731
-        memory, Proposal(rule, a, w, pri), abs_tick(s), s.get("bridge_version")) is not None)
+        memory, Proposal(rule, a, w, pri), abs_tick(s), s.get("bridge_version"), s) is not None)
     passed = set()
     while refused_(action, reason) and action["kind"] not in passed:
         passed.add(action["kind"])
@@ -873,8 +874,8 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                 # (0.105.10 review) a level the game keeps refusing never holds the slot
                 now_r = abs_tick(s)
                 scored = [c for c in scored if _refused_wait(memory, Proposal("build", c[0], c[1], 6), now_r,
-                                                             s.get("bridge_version")) is None] or scored
-                if all(_refused_wait(memory, Proposal("build", c[0], c[1], 6), now_r, s.get("bridge_version"))
+                                                             s.get("bridge_version"), s) is None] or scored
+                if all(_refused_wait(memory, Proposal("build", c[0], c[1], 6), now_r, s.get("bridge_version"), s)
                        is not None for c in scored):
                     reserved = None
             # (0.105.23, 14.1 step 4b) the Monastery's bend: before the basics
@@ -887,7 +888,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                     now_r = abs_tick(s)
                     temples = [c for c in temples if _refused_wait(
                         memory, Proposal("build", dict(c[0], size="shrine"), c[1], 6), now_r,
-                        s.get("bridge_version")) is None]
+                        s.get("bridge_version"), s) is None]
                 if temples:
                     scored = [(dict(c[0], size="shrine"),
                                c[1].replace("grand temple", "shrine").replace("build a grand", "build a shrine")

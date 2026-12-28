@@ -591,10 +591,10 @@ local function haulers(st, game, mine)
             local why = key_reason(u, st)
             local k = tostring(u.id)
             if off[k] and not cooks[k] then out.light = (out.light or 0) + 1 end   -- (0.109.5) a kept cook is cook_staff's, not hauling_relieve_on's
-            if relieved[k] or off[k] then
+            if (relieved[k] or off[k]) and not cooks[k] then          -- (0.118z) nor one to give back
                 out.relieved = out.relieved + 1
                 if not why then out.relieved_stale = out.relieved_stale + 1 end
-            elseif specialist(u) then
+            elseif specialist(u) and not relieved[k] then
                 out.player_specialists = out.player_specialists + 1
             end
             if n > 0 then
@@ -815,7 +815,7 @@ function relieve_haulers(count, back, dry_run, txt, shrink, light)
             for k in pairs(from) do
                 local u = df.unit.find(tonumber(k))
                 local why = u and key_reason(u, st)
-                if u and not (light and type(st.cooks) == 'table' and st.cooks[k]) then
+                if u and not (type(st.cooks) == 'table' and st.cooks[k]) then      -- (0.118z) a kept cook is cook_staff's: given back, he was taken off again
                     -- (0.118y) as they were relieved, the other way round: a legendary mason before a doctor
                     table.insert(list, {id = u.id, unit = u, key = why and 10 - (KEY_ORDER[why] or 9) or 0, light = from == st.off})
                 end
