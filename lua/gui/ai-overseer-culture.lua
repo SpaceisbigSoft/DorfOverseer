@@ -20,8 +20,9 @@ local dialogs, widgets, S = OVERSEER_PART_LOCALS.dialogs, OVERSEER_PART_LOCALS.w
 local function df_lines(lines)
     local out = {}
     for i, s in ipairs(lines) do
-        local ok, t = pcall(dfhack.utf2df, tostring(s))
-        out[i] = ok and t or tostring(s)
+        s = tostring(s):gsub('\226\128\166', '...')      -- (0.118) no such letter in CP437: it was drawn as "?"
+        local ok, t = pcall(dfhack.utf2df, s)
+        out[i] = ok and t or s
     end
     return out
 end

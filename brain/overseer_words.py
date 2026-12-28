@@ -137,7 +137,7 @@ def camera_feed(memory) -> dict:
         if len(why) >= 80:                      # (0.118) the memory keeps 80 letters of a reason: "... for levers and traps: a mechani"
             why = why[:80].rsplit(" ", 1)[0].rstrip(" ,;:") + "\u2026"
         from thinking import plain
-        line = plain(f"{short(act)}: {why}".rstrip(": "), 100)      # (0.112) ends after a word; (0.118) none of the AI's own numbers
+        line = plain(f"{short(act)}: {why}".rstrip(": "), 97).replace("\u2026", "...")      # (0.112) ends after a word; (0.118) none of the AI's own numbers, no letter the screen lacks
         if act.get("type") == "start_project":
             if line not in _CAMERA_LEVELS:
                 _CAMERA_LEVELS.insert(0, line)

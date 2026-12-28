@@ -914,8 +914,13 @@ function go(i)
     local h = CAM.history[tonumber(i) or 0]
     if not h then return false end
     if centre_on(h.x, h.y, h.z) then
+        close_shot('the player: back to an entry')
         CAM.pinned = true
-        CAM.caption = {text = h.label, sub = 'from ' .. h.date, at = now()}
+        -- (0.118) this is what it shows now: the panel and the tab went on naming the shot before, and let go,
+        -- the view went back to follow that one's dwarf
+        CAM.cur = {x = h.x, y = h.y, z = h.z, fx = h.x, fy = h.y, fz = h.z, kind = 'event', key = 'back', prio = 10, again = true, label = h.label}
+        CAM.since = now()
+        CAM.caption = {text = h.label, sub = 'from ' .. (h.date or ''), at = now()}
         return true
     end
     return false

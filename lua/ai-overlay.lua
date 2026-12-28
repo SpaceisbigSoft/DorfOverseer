@@ -12,6 +12,7 @@ local widgets = require('gui.widgets')
 local overlay = require('plugins.overlay')
 
 local WIDTH = 58
+local BODY = 11               -- the rows between the head and the questions
 local STALE_SECONDS = 30      -- no check-in for this long: the overseer isn't running
 
 -- Looked up once (not every frame); reqscript keeps the same module table
@@ -28,6 +29,7 @@ end
 -- Text from the overseer is UTF-8; the game draws CP437.
 local function df_text(s)
     if type(s) ~= 'string' then return '' end
+    s = s:gsub('\226\128\166', '...')        -- (0.118) CP437 has no ellipsis: a caption cut short ended with "?"
     local ok, t = pcall(dfhack.utf2df, s)
     return ok and t or s
 end
@@ -76,7 +78,7 @@ function AIStatusOverlay:init()
             label = '[Halt]', auto_width = false, scroll_keys = {},
             on_activate = function() self:toggle_halt() end,
         },
-        widgets.Label{view_id = 'body', frame = {t = 1, l = 0, r = 0, h = 11},
+        widgets.Label{view_id = 'body', frame = {t = 1, l = 0, r = 0, h = BODY},
                       auto_height = false, scroll_keys = {}, text = ''},
     }
     -- up to 3 questions from the co-pilot, each with Yes / No
@@ -184,14 +186,18 @@ function AIStatusOverlay:refresh()
             line(('Needs you (%d, Ctrl-Shift-O): %s'):format(#todo, todo[1]), COLOR_LIGHTMAGENTA)
         end
         for _, b in ipairs(s.building or {}) do line('Building: ' .. b, COLOR_CYAN) end
+        -- (0.104.88) what the camera director shows
+        local cam = camera_status()
+        cam = cam and cam.mode ~= 'off' and cam.showing and cam or nil
+        -- (0.118) the actions take the rows the rest leaves (two at least): with a Needs you, two levels and
+        -- two notes the camera's lines were below the panel's edge, never drawn
+        local room = BODY - #lines // 2 - #(s.notes or {}) - (cam and 2 or 0) - 1
         if #(s.last or {}) > 0 then line('Last actions:', COLOR_GREY) end
         for i, t in ipairs(s.last or {}) do
-            if i <= (#todo > 0 and 4 or 5) then line(' ' .. t) end
+            if i <= room then line(' ' .. t) end
         end
         for _, n in ipairs(s.notes or {}) do line('Note: ' .. n, COLOR_YELLOW) end
-        -- (0.104.88) what the camera director shows
-        local okc, cam = pcall(function() return reqscript('ai-camera').status() end)
-        if okc and cam and cam.mode ~= 'off' and cam.showing then
+        if cam then
             line('Camera: ' .. cam.showing .. (cam.held and (' (waiting: ' .. cam.held .. ')') or ''), COLOR_LIGHTCYAN)
             line(('  %s next, %s stay (tab Camera)'):format(
                 cam.keys and cam.keys.skip or '', cam.keys and cam.keys.stay or ''), COLOR_GREY)

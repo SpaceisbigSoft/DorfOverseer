@@ -86,7 +86,7 @@ function find_levels()
             local work = taste() and taste().work_name(CAM, p.id)          -- (0.110) a named work, by its name
             if was == nil and (p.phase == 'dig' or p.phase == 'furnish') then
                 add_event({x = c.x, y = c.y, z = c.z, prio = 45, kind = 'event', key = 'start' .. (work or id), cat = 'level',
-                           label = work and ('The work on ' .. work .. ' begins') or 'The AI starts a ' .. level_word(kind), sub = CAM.level_why and CAM.level_why[id], level = id})
+                           label = work and ('The work on ' .. work .. ' begins') or 'The AI starts ' .. (level_word(kind):find('^[aeiou]') and 'an ' or 'a ') .. level_word(kind), sub = CAM.level_why and CAM.level_why[id], level = id})
             elseif work and was == 'dig' and p.phase == 'furnish' then      -- (0.111) the middle of the story
                 taste().dug(CAM, id, work, c, HELP)
             elseif was and was ~= 'done' and p.phase == 'done' and not (work and taste().his(CAM, id)) then
