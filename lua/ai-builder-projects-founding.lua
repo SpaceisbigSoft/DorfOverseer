@@ -257,7 +257,10 @@ local function founding_given_up(f)
         local c = walk_group(p.x, p.y, p.z)
         if c == 0 or c == g then return false end
     end
+    local okj, jobs = pcall(job_tiles, true)
     for d = 0, f.levels do
+        local j = okj and type(jobs) == 'table' and jobs[('%d,%d,%d'):format(f.x, f.y, f.z - d)]
+        if j and job_unheld(j) then pcall(dfhack.job.removeJob, j) end      -- (0.118t) DF made a job of the mark
         pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = d == 0 and 'j' or d == f.levels and 'u' or 'i'}},
               f.z - d, f.x, f.y, 'undo')
     end
@@ -279,7 +282,7 @@ function found_fort(dry_run, wide, site_ask)
         local okj, jobs = pcall(job_tiles)
         local digging = okj and type(jobs) == 'table' and jobs[('%d,%d,%d'):format(f.x, f.y, f.z)] ~= nil
         if t and (t.designated or digging or (t.shape or ''):find('^STAIR'))
-                and not (not dry_run and t.designated and founding_given_up(f)) then
+                and not (not dry_run and (t.designated or digging) and founding_given_up(f)) then
             return {ok = false, rejected = true, waiting = true,
                     error = ('the first staircase at x%d y%d is being dug; waiting for the miners'):format(f.x, f.y)}
         end
@@ -415,6 +418,7 @@ function cancel_project(id, unreached)
         p.unreached = true
         p.cancelled_year = df.global.cur_year
     end
+    pcall(extension_undone, data, p)
     save_projects(data, true)
     -- (layout B) a floor level's slots and hall are taken out of its floor (ai-builder-floorstore.lua)
     if p.floor and type(floor_release) == 'function' then pcall(floor_release, p) end

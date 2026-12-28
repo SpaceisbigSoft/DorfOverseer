@@ -588,6 +588,8 @@ local function join_free(data, parent, L, params, now, dry_run)
         parent.summary.workshops = list
         mark_taken(parent, shops, picked)
         if not save_projects(data) then return {ok = false, error = 'could not save the project with the fort'} end
+        -- (0.118t) asked for in haste: the level is dug as an urgent one from now on
+        if params.urgent == true then pcall(prioritize_project, parent.id, URGENT_DIG_PRIORITY) end
         local r = joined_result(parent, parent, 'free_room', 0)
         r.summary.workshops = shops
         return r
@@ -676,6 +678,8 @@ local function join_extend(data, parent, L0, known, params, now, dry_run, open)
                                                 box_of(build, a, parent.z, 3), now, 'extension', got,
                                                 params.urgent == true)
                         p.areas = {area}
+                        p.ext = {extra = extra, tiles = #cells}      -- (0.118t) what extension_undone takes back
+                        p.dig_pri = params.urgent == true and URGENT_DIG_PRIORITY or nil      -- (its renewed jobs keep it)
                         -- the level now has `extra` rooms more; the shops take the first of them
                         parent.params.spare = (math.tointeger(parent.params.spare) or 0) + extra
                         parent.ext_tiles = type(parent.ext_tiles) == 'table' and parent.ext_tiles or {}
@@ -698,6 +702,25 @@ local function join_extend(data, parent, L0, known, params, now, dry_run, open)
         end
     end
     return nil, why
+end
+
+-- (0.118t) An extension given up: its rooms and tiles off its level's record, or the next one is dug beyond them, behind
+-- solid rock (F, 254 and 256: 84 given up, then 88, 0 of 108 tiles in 56 days). Not under a later one, reckoned from it.
+function extension_undone(data, p)
+    if type(p.ext) ~= 'table' then return false end
+    local parent
+    for _, o in ipairs(data.list) do
+        if o.id == p.parent then parent = o end
+        if o.parent == p.parent and o.id > p.id and type(o.summary) == 'table' and o.summary.how == 'extension' and not o.ext_undone then return false end
+    end
+    if not parent or type(parent.params) ~= 'table' or type(parent.ext_tiles) ~= 'table' then return false end
+    local shops = cells_of(p, 'build')
+    for _ = 1, math.min(p.ext.tiles, #parent.ext_tiles) do table.remove(parent.ext_tiles) end
+    parent.params.spare = math.max(0, (math.tointeger(parent.params.spare) or 0) - p.ext.extra)
+    parent.free_left = math.max(0, (math.tointeger(parent.free_left) or 0) - (p.ext.extra - #shops))
+    for _, c in ipairs(shops) do if type(parent.taken) == 'table' then parent.taken[c.x .. ',' .. c.y] = nil end end
+    p.ext, p.ext_undone = nil, true
+    return true
 end
 
 -- Returns the start_project result when the shops went into a standing

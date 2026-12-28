@@ -134,7 +134,7 @@ function GAME.owners()
     pcall(function() for _, c in ipairs(defence_cells()) do out[key(c.x, c.y, c.z)] = 'defence:' .. c.id end end)
     local ok = pcall(function()
         local b = B()
-        for _, p in ipairs(b.load_projects().projects or {}) do
+        for _, p in ipairs(b.load_projects().list) do      -- (0.118t: it read `projects`, which is no field: no level's tile was known for one)
             if p.phase == 'dig' then
                 local a = b.anchor_of(p)
                 for x, col in pairs(b.layouts.tiles_from_dig(b.cells_of(p, 'dig'))) do
