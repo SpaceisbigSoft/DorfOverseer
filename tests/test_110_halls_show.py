@@ -77,9 +77,7 @@ def _():
     assert r["showhalls_statue"]["what"] == "statue" and r["showhalls_release"]["want"] == 0 and "showhalls_crew" not in r, r
     s["supplies"]["statues"] = 0
     assert rules(s, m)["showhalls_statue"]["recipe"] == "stone_statue"
-    F.note(s, m, PLANNER_CONFIG)
-    assert m.ext["showhalls"]["zone"] == 933
-    h.update(value=2100)
+    h.update(value=2100)                 # (0.118 s1: a hall whose rock is done holds no place: test_118s_halls_beside)
     F.note(s, m, PLANNER_CONFIG)
     assert m.ext["showhalls"]["zone"] == 13 and m.ext["showhalls"]["done"] == {"933": 2100}
     line = F._journal(s, m)

@@ -4,8 +4,10 @@ The night of 24 Dec and run200: taverns worth 144, 205 and 741, temples 183-279 
 levels were ever looked at for polish, so no hall of the first three years was; 34 of 53 engraving orders found no smooth rock
 (mended in 0.109.2); and one or two free hands stood before 2,900 marked tiles.
 
-  the hall in hand   the best tavern, then temple, then dining hall, then the others: smoothed, engraved, given statues until
-                     it is worth `showhalls_value`, before the next. No progress for `showhalls_stall_days`: it rests, the next.
+  the hall in hand   the best tavern, then temple, then dining hall, then the others: smoothed and engraved before the next.
+                     No progress for `showhalls_stall_days`: it rests, the next.
+  statues            until a hall is worth `showhalls_value`, beside the hall in hand (0.118 s1: a dining hall with all its rock
+                     engraved held the place 28 days, then 35 more, for statues that went to the nobles' rooms, 25 to 45 a piece).
   the crew           two dwarves, three in a fort with 45 workers, do nothing else while its rock is unfinished; none with
                   under `showhalls_min_workers` workers, short food or drink, or an alarm. (0.118) The hall's next tiles go
                   before every other mark, one for each of them (`showhalls_first_on`): DF gives out the nearest, and in
@@ -19,7 +21,7 @@ levels were ever looked at for polish, so no hall of the first three years was; 
                      that god, no digging; else after `showhalls_temple_days` the level is urgent (two places past the slots).
 
 ext: {"zone", "since", "best", "moved", "tries", "rest": {zone: tick}, "done": {zone: value}, "asked": tick, "say": [],
-      "given": {god: [tick, spare temples then]}, "spare": n, "statue_at": tick}
+      "given": {god: [tick, spare temples then]}, "spare": n, "statues_at": {zone: tick}}
 """
 
 from __future__ import annotations
@@ -192,9 +194,11 @@ def note(s: dict, memory, cfg) -> list:
         # (an alarm is no stall; a clock gone back begins anew; 0.118: nor a fort young again, where nothing is asked: a War-hold's
         # tavern and temple, game 7, rested 112 days each after 28 in which no statue and no tile was ever asked for)
         if so_far > _n(b.get("best")) or not quiet(s) or young_fort(s, cfg) or not isinstance(b.get("moved"), int) or now < b["moved"]:
+            if so_far > _n(b.get("best")):
+                b["tries"] = {}                         # (0.118 s1: the orders that count are those nothing came of)
             b["best"], b["moved"] = max(so_far, _n(b.get("best"))), now
         what = None
-        if finished(h, cfg) and not statues_wanted(h, memory, cfg, now) and not _n(h.get("statues_pending")):
+        if finished(h, cfg):                            # (its statues: `statue_rule`)
             done[str(h["zone"])] = _n(h.get("value"))
             what = "finished"
         elif now - b["moved"] >= opt(cfg, "showhalls_stall_days") * TICKS_PER_DAY:
@@ -212,9 +216,7 @@ def note(s: dict, memory, cfg) -> list:
     b["say"] = say[-6:]
     if b.get("zone") is None and not young_fort(s, cfg):
         for h in ranked(rows):
-            z = str(h["zone"])
-            # (0.118: one done with its floor full for a while is taken up again once a statue may be tried there)
-            if z in rest or (finished(h, cfg) and (_n(done.get(z)) >= opt(cfg, "showhalls_value") or not statues_wanted(h, memory, cfg, now))):
+            if str(h["zone"]) in rest or finished(h, cfg):
                 continue
             b.update(zone=h["zone"], since=now, moved=now, tries={},
                      best=_n(h.get("smooth")) + _n(h.get("engraved")) + 5 * _n(h.get("statues")))
@@ -225,6 +227,21 @@ def note(s: dict, memory, cfg) -> list:
 def _read_since(h: dict, tick, now: int) -> bool:
     """The hall was read after the last statue was set there (a hall not in the bridge's hand: every 7 days only)."""
     return not isinstance(tick, int) or now < tick or now - (_n(h.get("days")) + 1) * TICKS_PER_DAY >= tick
+
+
+def statue_rule(s, ctx, proposals) -> None:
+    """(0.118 s1) One statue at a time for the best hall whose rock is done, whichever hall is in hand."""
+    cfg, now, at = ctx.cfg, abs_tick(s), _d(book(ctx.memory).get("statues_at"))
+    h = next((h for h in ranked(halls(s)) if finished(h, cfg) and statues_wanted(h, ctx.memory, cfg, now)
+              and not _n(h.get("statues_pending")) and _read_since(h, at.get(str(h["zone"])), now)), None)
+    if h is None:
+        return
+    if _n(_d(s.get("supplies")).get("statues")) > 0:
+        proposals.append(Proposal("showhalls_statue", {"type": "place_in_zone", "zone_id": h["zone"], "what": "statue"},
+                                  f"the {h['kind']} is worth {_n(h.get('value'))} of {opt(cfg, 'showhalls_value')}: a statue", 5))
+    elif not queued(s, {"stone_statue"}) and not stone_short(s, 10):
+        proposals.append(Proposal("showhalls_statue", {"type": "work_order", "recipe": "stone_statue", "amount": 3},
+                                  f"the {h['kind']} is worth {_n(h.get('value'))} of {opt(cfg, 'showhalls_value')}: statues for it", 6, True))
 
 
 def work_rule(s, ctx, proposals, notes) -> None:
@@ -239,7 +256,10 @@ def work_rule(s, ctx, proposals, notes) -> None:
     if want == 0 and not unread and (crew or (h is None and x.get("at") is not None)):
         proposals.append(Proposal("showhalls_release", {"type": "hall_crew", "want": 0, "done": h is None},
                                   "the finishing crew goes back to all its work" if crew else "no hall is in hand any more", 4))
-    if not h or young_fort(s, cfg) or not quiet(s):
+    if young_fort(s, cfg) or not quiet(s):
+        return
+    statue_rule(s, ctx, proposals)
+    if not h:
         return
     if want:                                            # (asked every third day: it binds them for a week)
         proposals.append(Proposal("showhalls_crew", {"type": "hall_crew", "want": want, "days": 7, "zone_id": h["zone"], **({"first": True} if opt(cfg, "showhalls_first_on") else {})},
@@ -251,22 +271,14 @@ def work_rule(s, ctx, proposals, notes) -> None:
     step = None
     if rough and _n(tries.get("smooth")) < 4:
         step, n = "smooth", rough
-    elif plain and _n(tries.get("engrave")) < 6 and (waiting <= FEW or late):
-        step, n = "engrave", plain                      # all of it smooth first, but for what nobody gets to
+    elif plain and _n(tries.get("engrave")) < 6 and (waiting <= max(FEW, _n(h.get("tiles")) // 10) or late):
+        step, n = "engrave", plain                      # smooth first, but for the last tenth (0.118 s1) or what nobody gets to
     # (0.118: the bridge reads the hall in hand each day, another each week, and knows of this one only by hall_work, which
     # reads it anew: the crew stood up to five days without a mark at each change of hall)
     if step and (_n(h.get("days")) <= 1 or x.get("at") != h["zone"]):
         proposals.append(Proposal("showhalls_work", {"type": "hall_work", "zone_id": h["zone"], "step": step},
                                   f"the {h['kind']} (zone {h['zone']}, worth {_n(h.get('value'))} of {opt(cfg, 'showhalls_value')}) is the "
                                   f"hall in hand: {step} {n} tiles", 5))
-    elif (rock_left(h) <= FEW and statues_wanted(h, ctx.memory, cfg, abs_tick(s)) and not _n(h.get("statues_pending"))
-            and _read_since(h, book(ctx.memory).get("statue_at"), abs_tick(s))):
-        if _n(_d(s.get("supplies")).get("statues")) > 0:
-            proposals.append(Proposal("showhalls_statue", {"type": "place_in_zone", "zone_id": h["zone"], "what": "statue"},
-                                      f"the {h['kind']} is worth {_n(h.get('value'))} of {opt(cfg, 'showhalls_value')}: a statue", 5))
-        elif not queued(s, {"stone_statue"}) and not stone_short(s, 10):
-            proposals.append(Proposal("showhalls_statue", {"type": "work_order", "recipe": "stone_statue", "amount": 3},
-                                      f"the {h['kind']} is worth {_n(h.get('value'))} of {opt(cfg, 'showhalls_value')}: statues for it", 6, True))
 
 
 def polish_filter(s, ctx, proposals, notes) -> None:
@@ -342,8 +354,8 @@ def _record(action, reply, memory, now) -> None:
     b = book(memory)
     if action.get("type") == "dedicate_spare" and not action.get("dry_run") and reply.get("dry_run") is not True:
         b.setdefault("given", {})[_key(action)] = [now, _n(b.get("spare"))]
-    if action.get("type") == "place_in_zone" and action.get("zone_id") == b.get("zone") and reply.get("ok") is True and not action.get("dry_run"):
-        b["statue_at"] = now
+    if action.get("type") == "place_in_zone" and action.get("what") == "statue" and _int(action.get("zone_id")) is not None and reply.get("ok") is True and not action.get("dry_run"):
+        b["statues_at"] = {**{z: t for z, t in _d(b.get("statues_at")).items() if _n(t) > now - 28 * TICKS_PER_DAY}, str(action["zone_id"]): now}
     if action.get("type") != "hall_work" or action.get("dry_run"):
         return
     tries = book(memory).setdefault("tries", {})
