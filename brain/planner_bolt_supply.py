@@ -21,7 +21,7 @@ from planner_bow_dose import CONFIG as DOSE_CONFIG, THIN, season_words, stock_lo
 from planner_gear_state import on, resting
 from util import int_or_none as _int
 
-__all__ = ["CONFIG", "PER_LOT", "candidates", "journal_line", "lot_share", "note_shot", "sort_rule", "supplied"]
+__all__ = ["CONFIG", "PER_LOT", "candidates", "journal_line", "idle_bolts", "lot_share", "note_idle", "note_shot", "sort_rule", "supplied"]
 
 CONFIG = {
     "gear_bolt_supply_on": True,       # all of the above
@@ -30,6 +30,7 @@ CONFIG = {
     "gear_bolt_bones_keep": 5,         # bones (stacks) left for moods; the moods' own reserve when that is higher
     **DOSE_CONFIG,                     # (0.118) the range's wood by the stock (planner_bow_dose; on trial)
 }
+IDLE_DAYS = 14                         # (0.118t) bolts nobody can be given for so long are no supply (note_idle)
 PER_LOT = {"bone_bolts": 5}            # bolts out of one job (the others 25)
 FIELDS = ("units", "wanted", "reserve", "reserve_units", "reserve_metal", "train_metal")
 
@@ -130,6 +131,31 @@ def fight_lack(s: dict, cfg: dict) -> str | None:
     return f"{kept} bolts kept for a fight, {men} crossbow soldiers carry {want}"
 
 
+def note_idle(s: dict, memory) -> None:
+    """(0.118t) Each cycle: the fewest bolts, of those on no squad's list, that the bridge could not hand out either (`bolts_free`), in
+    this spell of IDLE_DAYS and the one before. A stack a hauler carries is back in a day; one that stays so for a whole spell
+    (in a dead goblin's quiver, by what the states show) is nobody's."""
+    ext, mil = getattr(memory, "ext", None), _d(s.get("military"))
+    g, now = _d(mil.get("gear")), abs_tick(s)
+    have, free = _int(g.get("bolts")), _int(g.get("bolts_free"))
+    if not isinstance(ext, dict) or have is None or free is None or "military" in _d(s.get("_errors")):
+        return
+    left = max(0, have - free - sum(_int(_d(q.get("ammo")).get("units")) or 0 for q in _l(mil.get("squads")) if isinstance(q, dict)))
+    b = _d(ext.get("bolt_idle"))
+    if _int(b.get("from")) is None or not 0 <= now - b["from"] < 2 * IDLE_DAYS * TICKS_PER_DAY:      # (none yet, or an older save)
+        b = {"from": now, "low": left, "was": 0}
+    elif now - b["from"] >= IDLE_DAYS * TICKS_PER_DAY:
+        b = {"from": now, "low": left, "was": b.get("low", 0)}
+    ext["bolt_idle"] = dict(b, low=min(b["low"], left))
+
+
+def idle_bolts(memory) -> int:
+    """Bolts the fort counts and no archer can be given. B, 258-259 (run 231208): 805 in all, 161 with the squad, 2 free: the other 640
+    stood for the range's and the fight's supply, nothing was made in five seasons and the range had none."""
+    b = _d(_d(getattr(memory, "ext", None)).get("bolt_idle"))
+    return max(0, min(_int(b.get("low")) or 0, _int(b.get("was")) or 0))
+
+
 def candidates(s: dict, g: dict, cfg: dict, memory, members: int, shop: bool, wood: int, low: bool,
                moving: int) -> tuple | None:
     """(what to order, the best first; why one is left out; is it for the range?); None: planner_bolts' own way."""
@@ -155,7 +181,7 @@ def candidates(s: dict, g: dict, cfg: dict, memory, members: int, shop: bool, wo
         k = min(k, f)
         lent = max(0, min(rest, f // 2 - k))                       # (what gear_bolts_sort fills up to the half with)
         kept, steel, soft = kept + k + lent, steel + min(m, f - k - lent), soft + rest - lent      # steel: sorted onto the reserve next
-    new = max(0, (_int(g.get("bolts")) or 0) - sum(q["ammo"]["units"] for q in rows))     # made, not handed out yet
+    new = max(0, (_int(g.get("bolts")) or 0) - sum(q["ammo"]["units"] for q in rows) - idle_bolts(memory))     # made, not handed out yet
     short, said, bars = fight - kept - steel - new, [], _d(g.get("bars"))
     can_carve = _has_shop(_d(s.get("buildings")), "Craftsdwarfs")
     bones = _bones(s, cfg) if can_carve else 0

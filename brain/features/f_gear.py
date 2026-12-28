@@ -23,7 +23,7 @@ from planner_army_size import CONFIG as SIZE_CONFIG, army_mode, book_disband
 from planner_squad_arms import CONFIG as KIND_CONFIG, book_kind, squad_kinds
 from planner_squad_life import CONFIG as LIFE_CONFIG, life_off, life_rules
 from planner_squads_train import CONFIG as WALK_CONFIG, book_room, cut_off, flat_squads, note_skill, rooms_for, skill_line, train_rooms
-from planner_bolt_supply import CONFIG as SUPPLY_CONFIG, journal_line as bolts_line, note_shot
+from planner_bolt_supply import CONFIG as SUPPLY_CONFIG, journal_line as bolts_line, note_idle, note_shot
 from planner_bow_range import CONFIG as BOW_CONFIG, bow_barracks, note_bolts
 from planner_gear_state import book_rest, gear_mem, on, resting
 from planner_gear_train import tools_keep
@@ -289,6 +289,7 @@ def note(s, memory, cfg) -> None:
     from planner_squad_trim import note_slider, note_stood
     note_skill(s, memory, cfg)
     note_bolts(s, memory, cfg)
+    note_idle(s, memory)                                 # (0.118t) the bolts nobody can be given
     note_shot(s, memory, cfg)                            # (0.114) the bolts shot this season
     note_stood(s, memory, cfg)                           # (0.115) since when each enemy has been about
     note_slider(s, memory)                               # (0.109.1) Militarism lowered: the trim begins

@@ -143,7 +143,8 @@ def bolts_low(s: dict, memory, cfg: dict) -> bool:
         return False
     ext = getattr(memory, "ext", None)
     was = isinstance(ext, dict) and _d(ext.get("bolts")).get("low") is True
-    low = have < want * (0.5 if was else 0.25)
+    from planner_bolt_supply import idle_bolts
+    low = have - idle_bolts(memory) < want * (0.5 if was else 0.25)
     if isinstance(ext, dict) and low != was:
         ext["bolts"] = {"low": low}
     return low
@@ -253,7 +254,8 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
         return
     if moving > 0:
         return                                          # one order at a time: it is being worked
-    gap = want - int(g.get("bolts") or 0)
+    from planner_bolt_supply import idle_bolts
+    gap = want - int(g.get("bolts") or 0) + idle_bolts(memory)
     if gap <= 0:
         return
     jobs = min(int(cfg.get("bolts_order_max", 10)), max(1, -(-gap // 25)))
@@ -302,6 +304,8 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
 def _propose(s: dict, g: dict, cfg: dict, proposals: list, memory, members: int, want: int, stalled: dict, low: bool,
              cands: list, skipped: list, practice: bool) -> None:
     """The first of the ways that may go now."""
+    from planner_bolt_supply import idle_bolts
+    idle = idle_bolts(memory)
     for recipe, n, extra, words in cands:
         if n < 1:
             continue
@@ -320,7 +324,8 @@ def _propose(s: dict, g: dict, cfg: dict, proposals: list, memory, members: int,
             if not on(cfg, "gear_bolt_supply_on"):
                 action["whole_lots"] = True          # (record_practice has no cfg: a lot is a lot, as in 0.113)
         proposals.append(Proposal("arms", action,
-                                  f"{g.get('bolts') or 0} bolts for {members} crossbow soldiers ({want} wanted): "
+                                  f"{g.get('bolts') or 0} bolts for {members} crossbow soldiers ({want} wanted"
+                                  + (f"; {idle} of them nobody can be given" if idle else "") + "): "
                                   f"make {n} lot(s) {words}"
                                   + (f" ({'; '.join(skipped)})" if skipped else ""), 3 if low else 4, True))
         return
