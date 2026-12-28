@@ -19,6 +19,8 @@ days while the smith waited three days for his and wooden bolts, milking and she
   crew more  `orders_crew_more_on`: a crafter and a farmhand too, and behind the cook the trade that waited longest.
   haulers    `orders_haulers_on`: one to three who only haul, beside the eighth, while HAUL_MANY haul jobs wait and no hauler
              is free for `orders_crew_days`; let go when under HAUL_FEW wait for `orders_crew_idle_days`.
+  carpenter  (0.118) of 973 untaken jobs on orders five days old and more (26 and 27 Dec) 111 were carpentry (beds, barrels, chests, doors), and no trade
+             of the crew did it. Behind the cook and with `orders_crew_more_on`, as the crafter.
   work       `orders_turns_work_on` (OFF: no game has shown it): a squad on its month of work has no room to drill in.
 """
 
@@ -44,12 +46,13 @@ TRADES = {
     "smith": ("FORGE_WEAPON", "FORGE_ARMOR", "FORGE_FURNITURE", "METAL_CRAFT", "SMELT", "BURN_WOOD"),
     "mason": ("STONE_CARVER", "STONE_CRAFT", "MECHANIC"),
     "weaver": ("WEAVER", "CLOTHESMAKER", "PROCESS_PLANT", "LEATHER", "TANNER", "SPINNER"),
+    "carpenter": ("CARPENTER",),
     "crafter": ("WOOD_CRAFT", "BONE_CARVE"),
     "farmhand": ("MILK", "SHEARER", "MILLER", "MAKE_CHEESE"),
 }                                   # as in the Lua file
 CREW_MANY, CREW_MOST = 4, 2
 CREW_HANDS, CREW_SHARE = 14, 8
-MORE = ("crafter", "farmhand")
+MORE = ("carpenter", "crafter", "farmhand")
 HAULER = "hauler"
 HAUL_MANY, HAUL_FEW, HAUL_SHOPS = 40, 15, 10
 CREW_BIG = 30                       # grown hands from which a trade may have a second
