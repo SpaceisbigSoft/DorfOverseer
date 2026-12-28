@@ -260,6 +260,7 @@ BRIDGE_MODULES = {
     'ai-build-hours',   -- (0.115) where a building's days go; the guarding pieces asked for in the game
     'ai-soldiers',   -- (0.111)
     'ai-gate-race',   -- (0.111)
+    'ai-stair-wall',     -- (0.119) an old stair under a hatch closed for good
     'ai-gate-soldier',   -- (0.118) a soldier shut out alone called to the gate
     'ai-span-safe',   -- (0.115) a bridge from the pull until it has moved
     'ai-lying-clear',   -- (0.116) one of ours lying on a gate's drawbridge

@@ -36,7 +36,7 @@ DEFAULTS = {
 NOT_SPED = frozenset({
     "squad_orders", "squad_station", "guard_gate", "archer_post", "hunt_send", "hunters", "send_mission", "mission_way",
     "mission_pets", "expel_dwarf", "squad_swap", "open_gates", "close_threatened_gates", "pull_gate", "clear_gate",
-    "unstick_gate", "arm_gates", "open_entrance", "cut_entrance", "way_out_open", "close_world", "slaughter_one",
+    "unstick_gate", "stair_wall", "arm_gates", "open_entrance", "cut_entrance", "way_out_open", "close_world", "slaughter_one",
     "convict", "release_prisoners", "pit_prisoners", "killer_cell", "cleanup_units", "lure_open", "build_lure",
     "build_killzone", "seal_cavern", "civ_alert", "cavern_way", "cross_cavern", "drop"})
 # rules that go to meet a danger, whatever the step
