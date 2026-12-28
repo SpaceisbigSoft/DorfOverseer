@@ -162,7 +162,7 @@ def _():
 
 @test("the fort's reach is judged from where most stand, not from a tenth shut out who head the list")
 def _():
-    from lupa.lua54 import LuaRuntime
+    from lupa.lua53 import LuaRuntime
     src = (ROOT / "lua/ai-bridge-report-supplies.lua").read_text(encoding="utf-8")
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute("""units = {}
