@@ -512,10 +512,10 @@ def all_out(s: dict, memory, cfg: dict, ratio=None, ids=()) -> str:
     if isinstance(let, int) and since <= let < abs_tick(s):
         days = (abs_tick(s) - let) / TICKS_PER_DAY
     wait = float(cfg.get("siege_wait_max_days", 4))
-    from planner_siege_hold import days_count, fort_dry, worn_on
-    from planner_lastout import only_dry
+    from planner_siege_hold import days_count, worn_on
+    from planner_lastout import dry_long, only_dry
     if only_dry(s, memory, cfg, ids):       # (0.119) a great beast, a destroyer or a flier at the shut gate: nothing else counts
-        return fort_dry(s, cfg)
+        return dry_long(s, memory, cfg)
     why = worn_on(s, rec, cfg, _worn(s, memory, cfg, rec))
     if why:
         return why
