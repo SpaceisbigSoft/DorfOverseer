@@ -1,8 +1,8 @@
 # The rules that never acted (0.118)
 
-Written by `tools/idle_rules.py --md` from 661 rules, the journals of four forts of the night of 24 Dec (0.109) and of the games of 26 Dec (0.115 and 0.116: fourteen runs, six fort types). Don't edit: the reasons live in `brain/planner_waits.py`.
+Written by `tools/idle_rules.py --md` from 662 rules, the journals of four forts of the night of 24 Dec (0.109) and of the games of 26 Dec (0.115 and 0.116: fourteen runs, six fort types). Don't edit: the reasons live in `brain/planner_waits.py`.
 
-**261 have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. 29 of the old list acted since.
+**262 have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. 29 of the old list acted since.
 
 | Why | Rules |
 | --- | --- |
@@ -16,6 +16,7 @@ Written by `tools/idle_rules.py --md` from 661 rules, the journals of four forts
 | Proposed, and held by the cycle's limits (`held`) | 2 |
 | Can't come true in an unattended fort (`dead`) | 1 |
 | Asked, and refused every time | 16 |
+| **On no list** | 1 |
 
 ## Proposed for deletion (a list only: nothing goes without the owner)
 
@@ -186,7 +187,7 @@ Written by `tools/idle_rules.py --md` from 661 rules, the journals of four forts
 | `siege_operator` | a built engine (28 operators stand ready) | `test_siege` |
 | `siege_parts` | a planned engine | `test_siege` |
 | `soil_floor` | Grandeur or Craftsmanship high (Monastery, Merchant city), a finished hall on soil and the blocks for it (60 wanted, 8 free) | `test_construct_planner` |
-| `tame_wild` | a high Husbandry band (Garden fort +80), a caged wild animal and a fort no longer young | `test_husbandry` |
+| `tame_wild` | a high Husbandry band (Garden fort +80) or, in a middling one, a beast on show; a caged wild animal and a fort no longer young | `test_husbandry` |
 | `waterworks_check` | a finished waterwork: C's farm level was retired, none finished | `test_r29_w3_water` |
 | `waterworks_power` | a finished pump stack | `test_x_e3` |
 | `waterworks_power_run` | a running power work | `test_x_fix` |
