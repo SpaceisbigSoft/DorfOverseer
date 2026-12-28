@@ -351,6 +351,7 @@ def _():
         if d.land_holder_assigned_hfid[0] == 903:
             d.selecting_land_holder_position = False
     G.on_click = closed
+    assert env.answer_meeting(T({"barony": True})).step == "scrolled", "(0.118q) the list is scrolled to the name first"
     r = env.answer_meeting(T({"barony": True}))
     assert r.ok and r.unit_id == 3 and r.via == "written" and r.pressed == "Confirm", dict(r)
     # the name on the screen is clicked first; nothing to press: said, not "ok"

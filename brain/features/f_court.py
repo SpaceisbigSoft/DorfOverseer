@@ -22,7 +22,9 @@ The smoothing and engraving stay planner_nobles'; its stone statues too, as long
   the suite      a titled noble whose rooms are far from their worth: bedroom, office, dining room and tomb dug as one
                  level by the dining hall (start_project suites{royal}), furnished, then given together. (0.118) Wanted for
                  `court_suite_wait_days` with no place free, or the free one kept for a landmark, it goes ahead of the
-                 places: A had none free in the queen's first year, and after it a landmark had the next.
+                 places: A had none free in the queen's first year, and after it a landmark had the next. (0.118q) And for any
+              titled noble with a room that can never be worthy (`stuck`): the tomb of a tombs level is one tile under its
+              coffin, 14 of the 500 B's baroness is owed, and her three worthy rooms spoke against a suite.
 
 ext: {"no": [zone, best, tick], "zone", "worth", "at", "rest": {zone: tick}, "want": bars, "shut": {unit|what: tick},
       "suite": {unit: tick dug for}, "suite_unit": unit, "suite_since": [unit, tick it was first wanted and could be dug],
@@ -48,6 +50,7 @@ CONFIG = {
     "court_artifacts_on": True,     # (0.111) the fort's own artifact furniture in the court's room
     "court_suite_on": True,         # (0.111) the royal suite dug as one work and given
     "court_suite_share": 0.5,       # the best room at under this share of its worth: a suite
+    "court_suite_stuck_on": True,   # (0.118q) a room of a titled noble's that can never be worthy: a suite, whatever the others are
     "court_suite_adults": 25,         # workers (fort A with its queen: 31 of 101 adults)
     "court_suite_miners": 3,
     "court_suite_wait_days": 56,    # (0.118)
@@ -371,13 +374,26 @@ def suite_for(s: dict, cfg: dict, memory):
     from planner_nobles import noble_room_plan, noble_rank
     by: dict = {}
     for r in noble_room_plan(s, cfg, memory):
-        if r.get("title") and r["given"] and r["need"] >= opt(cfg, "court_need"):
+        if r.get("title") and r["given"]:
             by.setdefault(r["unit_id"], []).append(r)
     dug = _d(_d(memory.ext.get("court")).get("suite"))
     for uid, rs in sorted(by.items(), key=lambda x: (noble_rank(x[1][0]), str(x[0]))):
-        if len(rs) == 4 and str(uid) not in dug and max((r["value"] or 0) / r["need"] for r in rs) < opt(cfg, "court_suite_share"):
+        if len(rs) != 4 or str(uid) in dug:
+            continue
+        if min(r["need"] for r in rs) >= opt(cfg, "court_need") and max((r["value"] or 0) / r["need"] for r in rs) < opt(cfg, "court_suite_share"):
             return rs[0]
+        no = next((r for r in rs if stuck(s, cfg, memory, r)), None)
+        if no:
+            return dict(no, stuck=True)
     return None
+
+
+def stuck(s: dict, cfg: dict, memory, r: dict) -> bool:
+    """(0.118q) Far from its worth, nothing left to smooth or engrave, and twice in a row no floor for a statue."""
+    if not opt(cfg, "court_suite_stuck_on") or r["zone_id"] is None or r["need"] <= 0 or (r["value"] or 0) / r["need"] >= opt(cfg, "court_suite_share"):
+        return False
+    row, no = _row(s, r["zone_id"]), _d(_d(getattr(memory, "place_full", None)).get(str(r["zone_id"])))
+    return (_int(no.get("n")) or 0) >= 2 and not any(_int(row.get(k)) for k in ("smooth_left", "engrave_left", "polish_pending", "statues_pending"))
 
 
 def suite(s: dict, ctx, proposals: list, notes: list) -> None:
@@ -423,8 +439,10 @@ def suite(s: dict, ctx, proposals: list, notes: list) -> None:
         if not late or n is not None and room is not None and n + 1 >= room:
             return
     proposals.append(Proposal("court_suite_dig", action,
-                              f"{r['name'] or 'a noble'}'s best room is far from the {r['need']} the office asks: a royal suite dug as one "
-                              "work, bedroom, office, dining room and tomb"
+                              (f"{r['name'] or 'a noble'}'s {ROOM_WORD.get(r['kind'], r['kind'])} is worth {r['value'] or 0} of the {r['need']} the office "
+                               "asks and has no floor for more: a suite dug as one " if r.get("stuck") else
+                               f"{r['name'] or 'a noble'}'s best room is far from the {r['need']} the office asks: a royal suite dug as one ")
+                              + "work, bedroom, office, dining room and tomb"
                               + (f" (wanted for {round((now - since[1]) / TICKS_PER_DAY)} days: ahead of the building places)" if late else ""), 7))
 
 

@@ -332,7 +332,7 @@ WAITS = {
     "clothes_home": ("occasion", "somebody in no squad bare beside free clothes: switched off until 0.118, unplayed since", "111_soldiers_life"),
     "court_place": ("gated", "a titled noble's room under its worth and a free statue worth 200: the best free one was 52", "110_world_court"),
     "court_statue": ("gated", "a titled noble's room under its worth: no baron yet", "110_world_court"),
-    "court_suite": ("gated", "a monarch or duke in the fort", "111_court_suite"),
+    "court_suite": ("gated", "a monarch or duke in the fort, or a titled noble with a room that has no floor to be worthy", "111_court_suite"),
     "court_suite_dig": ("gated", "as court_suite", "111_court_suite"),
     "crafts_porcelain": ("map", "kaolinite and a kiln", "110_stores_plan"),
     "crafts_toys": ("settled", "14 toys in store", "111_crafts_bees_potash"),
