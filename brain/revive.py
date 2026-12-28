@@ -367,8 +367,14 @@ def save_written_within(seconds: float, clock=time.time) -> bool:
                 continue
             # (0.118f: a clock set back made every save "just written" for hours; 0.118p: each file by itself, or one from
             # before the clock was set back hides those being written now)
-            if any(-60 <= now - p.stat().st_mtime < seconds for p in (f, *f.iterdir())):
-                return True
+            for p in (f, *f.iterdir()):
+                try:
+                    if -60 <= now - p.stat().st_mtime < seconds:
+                        return True
+                except FileNotFoundError:
+                    return True              # (0.118u) gone while we looked: the game is at it this moment
+                except OSError:
+                    continue                 # (0.118u) one that can't be read hides no other
         except OSError:
             continue
     return False

@@ -73,7 +73,8 @@ def read(p):
 
 
 def fort_of(path) -> str:
-    return next((x for x in Path(path).parts if x.startswith("DF-AI")), "?")
+    """The nearest folder so named: the code (and the tests' temp folder beside it) may itself lie in a DF-AI folder."""
+    return next((x for x in reversed(Path(path).parts) if x.startswith("DF-AI")), "?")
 
 
 def own_culture(path) -> dict:
