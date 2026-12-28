@@ -135,7 +135,7 @@ def _strike(s: dict, left: dict, proposals: list, notes: list, also=frozenset())
         kill = {i for i in _l(q.get("kill_ids")) if _int(i)}
         if kill & set(left):
             i = min(kill & set(left))
-            idle = {x for k in ("kill_dead", "kill_spared") for x in _l(q.get(k)) if _int(x)}
+            idle = {x for x in _l(q.get("kill_dead")) + _l(q.get("kill_spared")) if _int(x)}
             rest = sorted(kill - set(left) - set(also) - idle)
             if rest:                      # (the bridge puts the new list in the old one's place)
                 proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": rest},

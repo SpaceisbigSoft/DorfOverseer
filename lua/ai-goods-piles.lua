@@ -7,16 +7,20 @@
 -- the saved states of four forts, 9 in 10 go to a bin, not to a free tile: so the bins and their jobs count, not the tiles.)
 --
 --   report()     stores_watch.goods:
---     piles      each finished-goods pile (not the refuse, food or stone ones too): {id, x, y, z, tiles, free (no item on it), bins, busy (of them, in a job: DF fills one bin by one job), boxed (things
+--     piles      each finished-goods pile (not the refuse, food or stone ones too): {id, x, y, z, tiles, free (no item on it), bins, busy (of them, named by a "Store item in bin" job: ai-goods-jobs), boxed (things
 --                in them), max_bins, only (takes from its links alone), far (true: no citizen's walk leads there), out (tiles outside the
 --                work burrow while that holds anybody), lit (of those, how many are roofed: dug or built, lit all the same)}, ROWS_MAX of them
---     shops      {n, oldest (days), refused = {kind = n} (no pile with a free tile or a bin takes that kind), jobs (haul jobs on them now), by = {job = n}}
+--     shops      {n, oldest (days), refused = {kind = n} (no pile with a free tile or a bin takes that kind), jobs (haul jobs on them now), by = {job = n},
+--                 unfit = {kind, material, quality = n} (of UNFIT_MAX without a job: what every such pile's settings refuse them for), fit (the rest)}
+--     filling    (0.118f) what the jobs into the bins are spent on: ai-goods-jobs
 --     bins_out   {n, at = {x, y, z}}: bins in any stockpile that the leashed can't be sent to, and one of them
 --@ module = true
 
 local U = reqscript('ai-util')
 
-ROWS_MAX, ITEMS_MAX = 12, 4000
+ROWS_MAX, ITEMS_MAX, UNFIT_MAX = 12, 4000, 200
+-- DF's age counter goes up once in ten ticks: B's oldest piece read 147, 155, 163 at looks 82 and 87 days apart (it was taken for ticks till 0.118f)
+AGE_DAY = 120
 KINDS = {'FIGURINE', 'AMULET', 'BRACELET', 'EARRING', 'RING', 'CROWN', 'SCEPTER', 'GOBLET', 'TOY', 'INSTRUMENT', 'TOTEM', 'ARMOR', 'PANTS',
          'SHOES', 'HELM', 'GLOVES'}
 CLOTHES = {ARMOR = true, PANTS = true, SHOES = true, HELM = true, GLOVES = true}
@@ -44,12 +48,12 @@ local function home_groups()
     return ok and type(g) == 'table' and next(g) ~= nil and g or nil
 end
 
-local function row_of(sp, b, groups)
+local function row_of(sp, b, groups, pile_of)
     local r = {id = sp.id, x = sp.x1, y = sp.y1, z = sp.z, tiles = 0, free = 0, bins = 0, boxed = 0, max_bins = sp.storage.max_bins}
     if sp.stockpile_flag.use_links_only then r.only = true end
     for _, it in ipairs(dfhack.buildings.getStockpileContents(sp)) do
         if df.item_type[it:getType()] == 'BIN' then
-            if it.flags.in_job then r.busy = (r.busy or 0) + 1 end
+            pile_of[it.id] = sp.id
             r.bins, r.boxed = r.bins + 1, r.boxed + #dfhack.items.getContainedItems(it)
         end
     end
@@ -83,6 +87,10 @@ end
 
 local function shops(rows)
     local out, refused, seen = {n = 0, oldest = 0, jobs = 0}, {}, 0
+    local open, looked = {}, 0
+    for _, r in ipairs(rows) do
+        if not r.r.only and not r.r.far and (r.r.free > 0 or r.r.bins > 0) then open[#open + 1] = r.sp end
+    end
     for _, kind in ipairs(KINDS) do
         local takes
         for _, it in ipairs(df.global.world.items.other[kind]) do
@@ -94,7 +102,7 @@ local function shops(rows)
                 if not CLOTHES[kind] or okl and level == 0 then
                     out.n = out.n + 1
                     local oka, age = pcall(function() return it.age end)
-                    if oka and type(age) == 'number' then out.oldest = math.max(out.oldest, age // 1200) end
+                    if oka and type(age) == 'number' then out.oldest = math.max(out.oldest, age // AGE_DAY) end
                     if it.flags.in_job then
                         out.jobs = out.jobs + 1
                         pcall(function()
@@ -103,6 +111,14 @@ local function shops(rows)
                             out.by = out.by or {}
                             out.by[t] = (out.by[t] or 0) + 1
                         end)
+                    elseif looked < UNFIT_MAX then
+                        looked = looked + 1
+                        local okr, why = pcall(function() return reqscript('ai-goods-jobs').refusal(it, open) end)
+                        if not okr then out.unread = (out.unread or 0) + 1
+                        elseif why then
+                            out.unfit = out.unfit or {}
+                            out.unfit[why] = (out.unfit[why] or 0) + 1
+                        else out.fit = (out.fit or 0) + 1 end
                     end
                     if takes == nil then takes = taken(rows, kind) end
                     if not takes then refused[kind] = (refused[kind] or 0) + 1 end
@@ -131,10 +147,13 @@ local function bins_out(b)
 end
 
 function report()
-    local rows, out, b, groups = {}, {piles = {}}, work_burrow(), home_groups()
+    local rows, out, b, groups, pile_of = {}, {piles = {}}, work_burrow(), home_groups(), {}
     for _, sp in ipairs(df.global.world.buildings.other.STOCKPILE) do
-        if goods_pile(sp) then table.insert(rows, {sp = sp, r = row_of(sp, b, groups)}) end
+        if goods_pile(sp) then table.insert(rows, {sp = sp, r = row_of(sp, b, groups, pile_of)}) end
     end
+    local okf, fill, busy = pcall(function() return reqscript('ai-goods-jobs').filling(pile_of, groups) end)
+    out.filling = okf and fill or {error = tostring(fill):sub(1, 120)}
+    if okf then for _, row in ipairs(rows) do row.r.busy = busy[row.sp.id] or 0 end end
     for i = 1, math.min(#rows, ROWS_MAX) do out.piles[i] = rows[i].r end
     out.shops = shops(rows)
     if b then out.bins_out = bins_out(b) end
