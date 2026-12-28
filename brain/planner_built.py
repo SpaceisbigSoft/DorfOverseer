@@ -445,7 +445,9 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                         "days": max(0, day - int(rec.get("d") or day)), "what": k.split("|")[0],
                         "text": f"{k.split('|')[0]}: " + ("no longer waiting, built" if stands else
                                                          "no longer waiting, but some were taken away unbuilt")})
-    order = sorted(late, key=lambda k: (late[k]["kind"] not in ("WeaponTrap", "Trap", "Bridge", "Hatch", "Door", "Well",
+    # (0.118y) the groups tried as often as is tried come last: ten of them kept the eleventh from ever being helped
+    spent = {k for k, g in late.items() if all((tried.get(str(r.get("id"))) or [0])[0] >= TRIES for r in g["rows"])}
+    order = sorted(late, key=lambda k: (k in spent, late[k]["kind"] not in ("WeaponTrap", "Trap", "Bridge", "Hatch", "Door", "Well",
                                                                 "Floodgate"), -len(late[k]["rows"]), k))
     again, sent = int(cfg.get("built_again_days", 14)), False
     old = int(cfg.get("built_days", 28)) + again

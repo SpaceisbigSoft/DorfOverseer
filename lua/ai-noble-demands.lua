@@ -124,9 +124,11 @@ function inside_areas(box, areas)
 end
 
 -- (0.110, 1.13) A dining hall is everybody's: one is a noble's own only when the tables in the
--- other halls nobody owns still seat SEAT_SHARE of the fort (planner_config dining_seat_share).
+-- other halls nobody owns still seat SEAT_SHARE of the fort (planner_config lack_tables_seat_cap: the brain digs
+-- halls until then. (0.118y) It was half, where it begins to dig: 27 Dec, a hall dug for one table too few was the
+-- sheriff's five days after it was dug out, and the fort one table short again).
 -- 24 Dec: two halls of 8 tables each given away, and the fort dug 266 tiles for new ones.
-SEAT_SHARE = 0.5
+SEAT_SHARE = 0.75
 
 -- Pure: which of the free halls {{zone, area, common}} may be given, the smallest first. tables: for each table
 -- the set of free halls it stands in ({[zone id] = true}). An empty hall is no dining room, one with a

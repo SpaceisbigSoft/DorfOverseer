@@ -69,9 +69,10 @@ def _():
     assert r.ok and r.zone == 481, "the switch off: the smallest of two goes, as before"
 
 
-@test("the others seat half the fort: the smallest is given, and then none is left to spare")
+@test("the others seat three quarters of the fort (0.118y; was half): the smallest is given, and then none is left to spare")
 def _():
-    env = game(96, 48, 8)
+    assert game(96, 48, 8).rooms_survey().free.dining == 0
+    env = game(64, 48, 8)
     assert env.rooms_survey().free.dining == 1
     r = env.give_room(5, "dining", False)
     assert r.ok and r.zone == 481, dict(r)

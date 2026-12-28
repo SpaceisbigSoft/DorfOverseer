@@ -1153,7 +1153,7 @@ function give_room(unit_id, kind, dry_run, txt, any_hall)
     if owns(u, zt) then return {ok = false, rejected = true, error = 'already has one'} end
     local z = free_zone(zt, any_hall)
     if not z and kind == 'dining' then
-        return {ok = false, rejected = true, error = 'no dining hall to spare: the others would not seat half the fort'}
+        return {ok = false, rejected = true, error = 'no dining hall to spare: the others would not seat three quarters of the fort'}
     end
     if not z then return {ok = false, rejected = true, error = 'no free ' .. kind .. ' to give'} end
     local name = (txt or tostring)(dfhack.units.getReadableName(u))

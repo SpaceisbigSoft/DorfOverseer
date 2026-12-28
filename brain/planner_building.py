@@ -503,6 +503,9 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                 # (0.105.23) the bridge knows "shrine" and "grand" only: this temple
                 # went without a size and was refused 83 times (fort E, 5 Nov)
                 action["size"] = temple_size(traits)
+            if memory is not None and _refused_wait(memory, Proposal("build", action, cap, 2), abs_tick(s),
+                                                    s.get("bridge_version")) is not None:
+                continue                            # (0.118y) refused lately: the other kind isn't kept waiting for it
             proposals.append(Proposal("build", action, cap, 2))
             break                                   # one a cycle
     # (0.104.146) a temple to all gods while many pray to gods no temple here
@@ -691,13 +694,23 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     from planner_level_needed import level_needed      # local: a part's names stay as they were (test_r7_d4)
     action, reason = level_needed(s, traits, cfg, memory, proposals, allow, kinds_open, b, shops, zones, locations,
                                   citizens, young, beds, planned_beds, want_beds)
+    # (0.118y) a level the game refused lately waits its days (select holds it back): the next need gets the place, not nobody
+    refused_ = lambda a, w, rule="build", pri=6: (memory is not None and a is not None and _refused_wait(      # noqa: E731
+        memory, Proposal(rule, a, w, pri), abs_tick(s), s.get("bridge_version")) is not None)
+    passed = set()
+    while refused_(action, reason) and action["kind"] not in passed:
+        passed.add(action["kind"])
+        action, reason = level_needed(s, traits, cfg, memory, proposals, allow, kinds_open | passed, b, shops, zones, locations,
+                                      citizens, young, beds, planned_beds, want_beds)
+    if passed:
+        notes.append(f"refused lately and waiting: the {', '.join(sorted(passed))} level; what the fort needs next goes first")
     # (0.116) the type's own first level goes before spare tombs, and they come after the hospital
     import planner_type_first as type_first
     first_own = None
     from planner_type_work import beds_to_spare, stores_first
     if action is None or action["kind"] in ("tombs", "storage") or beds_to_spare(action, cfg, citizens, beds + planned_beds):
         if action and action["kind"] == "tombs" and type_first.tombs_wait(s, traits, cfg, memory, allow):
-            other_need, why_ = level_needed(s, traits, cfg, memory, proposals, {**allow, "tombs": False}, kinds_open, b, shops, zones,
+            other_need, why_ = level_needed(s, traits, cfg, memory, proposals, {**allow, "tombs": False}, kinds_open | passed, b, shops, zones,
                                             locations, citizens, young, beds, planned_beds, want_beds)
             if other_need:
                 action, reason = other_need, why_
@@ -854,6 +867,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
         action, reason = need_action, need_reason
         if cands:
             scored = sorted(cands, key=lambda c: -ladder_score(c[0], s, traits, cfg, memory))
+            scored = [c for c in scored if not refused_(*c)] or scored       # (0.118y) without a reserved slot too
             reserved = character_slot_reserved(s, traits, cfg, memory, open_)
             if reserved and memory is not None:
                 # (0.105.10 review) a level the game keeps refusing never holds the slot
