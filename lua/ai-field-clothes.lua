@@ -4,10 +4,12 @@
 -- all the map's items 22,000 -> 32,000. The dump took 16 things in that time (20 to 29 DumpItem jobs stood at every look, one or
 -- two taken), and what isn't worn through is no junk for it. An army a season adds 600 to 1,900 more.
 --
--- Taken (dfhack.items.remove, as empty_dump and clear-webs do): non-metal clothes of another race's make and size, lying loose
+-- Taken (dfhack.items.remove, as empty_dump and clear-webs do): non-metal clothes of another race's make, lying loose
 -- outside every stockpile. Kept: the first KEEP of each kind and race (the fort's own goblins and humans, the trade), what is
--- fine (quality 3 and up), a squad's, an artifact, an owned one, a trader's, one a job holds, one near a danger, in a sealed
--- cavern, forbidden for a reason that isn't the dead enemy's. Nothing while a siege is on. Called by ai-disposal.empty_dump
+-- fine (quality 3 and up), a squad's, an artifact or a named one, an owned one (its owner dead or alive), the fort's own dead's,
+-- a trader's, one a job holds, one made here (somebody ordered it for another race), one lying at the depot or in a workshop,
+-- one in the garbage dump, a hidden one, one near a danger, in a sealed cavern, forbidden for a reason that isn't the dead
+-- enemy's (DF doesn't say who forbade it: one of an enemy's make forbidden by hand on the field reads the same). Nothing while a siege is on. Called by ai-disposal.empty_dump
 -- {field = true} and counted by ai-census.
 --@ module = true
 
@@ -34,6 +36,19 @@ local function squads(it)
     return not ok or yes ~= false
 end
 
+-- (0.118s) somebody's, or somebody's wish; what can't be read is kept
+local function wanted(ctx, it, x, y, z)
+    local ok, yes = pcall(function()
+        local f = it.flags
+        if f.owned or f.dead_dwarf or f.artifact or f.artifact_mood or f.hidden then return true end
+        if not f.foreign and (it.maker or -1) >= 0 then return true end      -- made in the fort: its maker is on record
+        local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z))
+        return dfhack.items.getHolderBuilding(it) ~= nil or b ~= nil and b:getType() == df.building_type.TradeDepot
+            or ctx.in_dump(x, y, z)
+    end)
+    return not ok or yes ~= false
+end
+
 -- Every one that may go, handed to fn(item, kind); fn returns false to stop.
 local function each(D, ctx, fn)
     if ctx.race == nil then return end
@@ -47,7 +62,8 @@ local function each(D, ctx, fn)
                 if x and not D.in_stockpile(ctx, x, y, z) then
                     kept[race] = (kept[race] or 0) + 1
                     local why = kept[race] > KEEP and U.forbidden_reason(it, ctx, kind, x, y, z)
-                    if (why == 'free' or why == 'other_dead') and not D.blocked(it, x, y, z, why, ctx) and not squads(it) then
+                    if (why == 'free' or why == 'other_dead') and not D.blocked(it, x, y, z, why, ctx) and not squads(it)
+                            and not wanted(ctx, it, x, y, z) then
                         if fn(it, kind) == false then return end
                     end
                 end
