@@ -461,7 +461,9 @@ local function look(run)
                 table.insert(ids, u.id)
                 shown = shown or live[u.invasion_id].flags.siege and try(dfhack.units.isHidden, u) ~= true
                 local okw, way = pcall(function() return reqscript('ai-siege-way').between(u.pos.x, u.pos.y, u.pos.z) end)      -- (0.114)
-                if inside and inside[G.key(u.pos.x, u.pos.y, u.pos.z)] and not (okw and way) then
+                -- (0.119) nor in the tunnel before a gate held shut: 28 Dec, army 7, "breached on day 6.75" was a goblin at x140,
+                -- two tiles before the raised bridge; the first inside came by the stair on day 11.46
+                if inside and inside[G.key(u.pos.x, u.pos.y, u.pos.z)] and not (okw and way) and not (G.before_shut and G.before_shut(u.pos)) then
                     table.insert(within, u.id)
                     first = first or u
                 end

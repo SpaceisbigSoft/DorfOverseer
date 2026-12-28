@@ -435,7 +435,7 @@ end
 -- (0.119) A raise that waits with an enemy at the gate is asked again 10 ticks on, whoever asked and whatever for: he was
 -- ahead, now he is ON it, and the next look was the watcher's, up to 100 ticks later, or a dwarf's pull taken off for good
 local function wait_near(b, why)
-    pcall(function() reqscript('ai-span-safe').ask_again(b.id) end)
+    pcall(function() reqscript('ai-span-safe').ask_again(b.id, why) end)
     return true, why
 end
 
@@ -503,7 +503,7 @@ function bridge_pull_hold(lever_id, urgent)
         end
         if not why and not enemy and up and bridge_occupied(b) then why = 'occupied' end
         if why then
-            if enemy and close then wait_near(b) end
+            if enemy and close then wait_near(b, why) end
             GATES.pulls_refused = (GATES.pulls_refused or 0) + 1
             return true, why
         end

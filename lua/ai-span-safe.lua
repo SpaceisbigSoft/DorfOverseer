@@ -17,6 +17,10 @@
 
 LOOK = 5
 TOLD_MAX = 3             -- moves with nobody on it that are written down, for the ticks they take
+NEAR_LATE = 6            -- (0.119) ...and always one raised with an enemy so near at the signal (it takes some 100 ticks), or after a wait
+FROM = 25                -- tiles from it: where each of ours was at the signal
+HELD_GAP = 30            -- ticks since it was last asked to wait: the same wait
+HELD = HELD or {}        -- [bridge id] = {since, last, why}: it waits for one of ours with an enemy near
 
 FOLLOW = FOLLOW or {}    -- [lever id] = {at, going = {[bridge id] = {start, up, on}}}
 DONE = DONE or {moved = 0, over = 0, taken_off = 0, called_back = 0, told = 0}
@@ -31,18 +35,20 @@ local function flags(b)
     if ok then return up and true or false, moving and true or false end
 end
 
--- the fort's own (and a caravan's) on its tiles now: {{id, name}}
-function who_on(b)
+-- the fort's own (and a caravan's) on its tiles now, or (r) within r tiles of it, a few levels up or down: {{id, name, at}}
+function who_on(b, r)
     local out = {}
+    local dz = r and 5 or 0
+    r = r or 0
     local okc, civ = pcall(function() return df.global.plotinfo.civ_id end)
     for _, u in ipairs(df.global.world.units.active) do
         pcall(function()
             local p = u.pos
-            if p.z ~= b.z or p.x < b.x1 or p.x > b.x2 or p.y < b.y1 or p.y > b.y2 or dfhack.units.isDead(u) then return end
+            if math.abs(p.z - b.z) > dz or p.x < b.x1 - r or p.x > b.x2 + r or p.y < b.y1 - r or p.y > b.y2 + r or dfhack.units.isDead(u) then return end
             if dfhack.units.isDanger(u) or dfhack.units.isInvader(u) then return end
             if dfhack.units.isCitizen(u, true) or okc and u.civ_id == civ or G().trader_unit(u) then
                 local okn, name = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end)
-                table.insert(out, {id = u.id, name = okn and name or tostring(u.id)})
+                table.insert(out, {id = u.id, name = okn and name or tostring(u.id), at = ('x%d y%d z%d'):format(p.x, p.y, p.z)})
             end
         end)
     end
@@ -54,9 +60,12 @@ local function note(text, b)
     if F and F.note then pcall(F.note, 'bridge_moved', text, {spot = ('%d,%d,%d'):format(b.x1, b.y1, b.z), id = b.id}) end
 end
 
-local function names(list)
+-- from: {[id] = where he stood at the signal}
+local function names(list, from)
     local out = {}
-    for _, r in ipairs(list) do table.insert(out, r.name) end
+    for _, r in ipairs(list) do
+        table.insert(out, r.name .. (from and (' (at the signal %s)'):format(from[r.id] or 'over ' .. FROM .. ' tiles off') or ''))
+    end
     return table.concat(out, ', ')
 end
 
@@ -96,7 +105,16 @@ local function look_lever(lever_id, r)
         local m = r.going[b.id]
         if moving then
             busy = true
-            if not m then m = {start = t, up = up} r.going[b.id] = m end
+            if not m then
+                m = {start = t, up = up, from = {}}
+                r.going[b.id] = m
+                -- (0.119) where each of ours was at the signal, how near the enemy, and how long it had waited for one of ours
+                for _, w in ipairs(who_on(b, FROM)) do m.from[w.id] = w.at end
+                pcall(function() local w = g.bridge_watch(b); m.foe, m.foes = w.foe, w.foes end)
+                local h = HELD[b.id]
+                HELD[b.id] = nil
+                if h and not up and t >= h.last and t - h.last <= HELD_GAP then m.held, m.why = t - h.since, h.why end
+            end
             m.on, m.seen = who_on(b), t
             local F = feat()
             if #m.on > 0 and F and F.SWITCH and F.SWITCH.call_back == true and not m.tried and g.bridge_watch(b).enemy == false then
@@ -114,15 +132,17 @@ local function look_lever(lever_id, r)
             r.going[b.id] = nil
             DONE.moved = DONE.moved + 1
             local way = up and 'raised' or 'lowered'
+            local signal = (m.foe and ('; at the signal %d enemies within 12 tiles, the nearest %d off'):format(m.foes or 1, m.foe) or '')
+                .. (m.held and ('; it had waited %d ticks (%s)'):format(m.held, m.why or 'one of ours') or '')
             if #m.on > 0 then
                 DONE.over = DONE.over + 1
                 local okf, foe = pcall(function() return g.bridge_watch(b).foe end)
                 note(('the bridge at %d,%d,%d was %s %d ticks after its signal with %s on its tiles %d ticks before; %s'):format(
-                    b.x1, b.y1, b.z, way, t - m.start, names(m.on), t - m.seen,
-                    okf and foe and ('the nearest enemy %d tiles off'):format(foe) or 'no enemy within 12 tiles'), b)
-            elseif DONE.told < TOLD_MAX then
+                    b.x1, b.y1, b.z, way, t - m.start, names(m.on, m.from), t - m.seen,
+                    (okf and foe and ('the nearest enemy %d tiles off'):format(foe) or 'no enemy within 12 tiles') .. signal), b)
+            elseif DONE.told < TOLD_MAX or up and (m.held or m.foe and m.foe <= NEAR_LATE) then
                 DONE.told = DONE.told + 1
-                note(('the bridge at %d,%d,%d was %s %d ticks after its signal, nobody on it'):format(b.x1, b.y1, b.z, way, t - m.start), b)
+                note(('the bridge at %d,%d,%d was %s %d ticks after its signal, nobody on it'):format(b.x1, b.y1, b.z, way, t - m.start) .. signal, b)
             end
         end
         local back = r.back and r.back[b.id]
@@ -167,8 +187,11 @@ end
 -- too late with an enemy 12 tiles off. Asked again every AGAIN ticks until it goes up, or nobody wants it shut any more.
 AGAIN = 10
 ASKING = ASKING or {}    -- [bridge id] = tick of the next asking
-function ask_again(id)
+function ask_again(id, why)
     local t = now()
+    local h = HELD[id]
+    if not h or t < h.last or t - h.last > HELD_GAP then h = {since = t}; HELD[id] = h end
+    h.last, h.why = t, why or h.why
     if ASKING[id] and t <= ASKING[id] and ASKING[id] - t <= AGAIN then return end
     ASKING[id] = t + AGAIN
     dfhack.timeout(AGAIN, 'ticks', function()
@@ -185,5 +208,5 @@ function ask_again(id)
 end
 
 if dfhack.onStateChange then      -- (another fort's bridges bear the same numbers)
-    dfhack.onStateChange['ai-span-safe'] = function(sc) if sc == SC_MAP_UNLOADED then FOLLOW, TIMER, ASKING = {}, {}, {} end end
+    dfhack.onStateChange['ai-span-safe'] = function(sc) if sc == SC_MAP_UNLOADED then FOLLOW, TIMER, ASKING, HELD = {}, {}, {}, {} end end
 end
