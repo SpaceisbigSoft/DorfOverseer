@@ -391,6 +391,11 @@ def _look(x: dict, before: dict, now: dict, day: int, old: bool = False) -> str 
         v = None if v is None else bool(v)
     except Exception as err:  # noqa: BLE001
         v, x["err"] = None, f"{type(err).__name__}: {str(err)[:120]}"
+    if v is not None and e.get("say"):
+        try:
+            x["why"] = str(e["say"](before, now, x["a"], x["r"]) or "")[:300]
+        except Exception:  # noqa: BLE001  (words only)
+            pass
     age, within = day - x["at"], e["within_days"]
     old = now.asked if isinstance(now, _Witness) else old
     if v is not None:
@@ -561,7 +566,7 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
         if x["verdict"] is not None:
             _write(key, {"kind": "effect", "day": day, **{k: x[k] for k in ("file", "package", "action", "what", "rule", "target", "asked", "at", "took")},
                          "class": x["e"]["class"], "within": x["e"]["within_days"], "verdict": x["verdict"],
-                         **({"err": x["err"]} if x.get("err") else {})})
+                         **({"why": x["why"]} if x.get("why") else {}), **({"err": x["err"]} if x.get("err") else {})})
             _tell(f, x, x["verdict"], memory, state, cfg)
     gone = {id(x) for x in ended}
     left = f["open"] = sorted((x for x in f["open"] if id(x) not in gone), key=lambda x: x["next"])      # what LOOK_S cut off today comes first tomorrow

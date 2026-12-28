@@ -29,18 +29,33 @@ def _asked(result) -> dict:
     return {r.get("id"): r for r in rows if isinstance(r, dict)} if isinstance(rows, list) else {}
 
 
+def _lost(before, now) -> dict:
+    """(0.118q) {unit id: his row}: who of `wounded.lost` died since."""
+    old, new = ({(r.get("id"), r.get("at")): r for r in _w(x).get("lost") or [] if isinstance(r, dict)} for x in (before, now))
+    return {k[0]: r for k, r in new.items() if k not in old}
+
+
+def another_died(before, now, asked) -> bool | None:
+    """One more died waiting, and none of those the order was for: no word on it. None: no names to tell it by."""
+    gone = _lost(before, now)
+    return not set(gone) & set(asked) if gone and asked else None
+
+
 def _helped(before, now, asked):
     """Of those the order was for: carried to a hospital's bed, or their thirst lower. Eleven orders of the seventh and eighth
     game were for fallen or thirsty dwarves who didn't bleed, and every one was judged "unknown"."""
-    if (_n(now, "died") or 0) > (_n(before, "died") or 0):
+    if (_n(now, "died") or 0) > (_n(before, "died") or 0) and not another_died(before, now, asked):
         return False
+    gone = _lost(before, now)
     here = {r.get("id") for r in _w(now).get("list") or [] if isinstance(r, dict)}
     bedded = {i for i, _at in _beds(now) - _beds(before)}
     thirst = (now.get("thirst") or {}).get("list")
     timers = {x.get("id"): x.get("timer") for x in thirst if isinstance(x, dict)} if isinstance(thirst, list) else None
     said = []
     for uid, r in asked.items():
-        if r.get("what") == "water":
+        if uid in gone:
+            said.append(False)
+        elif r.get("what") == "water":
             was, at = r.get("thirst"), (timers or {}).get(uid)
             if uid in ((now.get("_since") or {}).get("reset") or ()):
                 said.append(False)                 # (the AI set it back itself: nobody brought water)
@@ -70,6 +85,27 @@ def _fetched(before, now, action, result):
     return False if was & here else None
 
 
+def _why(before, now, action, result):
+    """(0.118q) What became of those the order was for, in words: 134249's shot recruit read "never" like a bed that never came."""
+    from features.f_health import carry_words, fate_words
+    gone, bedded = _lost(before, now), {i for i, _at in _beds(now) - _beds(before)}
+    here, out = {r.get("id"): r for r in _w(now).get("list") or [] if isinstance(r, dict)}, []
+    for uid, r in _asked(result).items():
+        if uid in gone:
+            out.append(f"{gone[uid].get('name') or uid}: {fate_words(gone[uid])}")
+        elif uid in bedded:
+            out.append(f"{uid}: in a hospital's bed")
+        elif uid in here and r.get("what") != "water":
+            out.append(f"{here[uid].get('name') or uid}: waits {here[uid].get('hours')} hours{carry_words(here[uid])}")
+    return "; ".join(out)
+
+
+def _fight(report):
+    from features.f_health import fate
+    rows = _w(report).get("lost")
+    return sum(1 for r in rows if isinstance(r, dict) and fate(r) == "fight") if isinstance(rows, list) else None
+
+
 def _worst(report):
     rows = _w(report).get("waits")
     if not isinstance(rows, list):
@@ -86,12 +122,13 @@ def _late(report):
         (r.get("hours") or 0) >= 24 or (r.get("thirst") or 0) >= 50000 or (r.get("hunger") or 0) >= 75000))
 
 
-EFFECTS = [{"action": "wounded_first", "what": "the bleeding or fallen in a hospital, the thirsty given a drink", "within_days": 1, "check": _fetched}]
+EFFECTS = [{"action": "wounded_first", "what": "the bleeding or fallen in a hospital, the thirsty given a drink", "within_days": 1, "check": _fetched, "say": _why}]
 MEASURES = [
     {"name": "hours to a hospital, mean", "read": lambda r: _n(r, "mean_hours"), "good": "<= 24"},
     {"name": "hours to a hospital, the worst of the bleeding", "read": _worst, "good": "<= 24"},
     {"name": "died before a hospital (all so far)", "read": lambda r: _n(r, "died"), "good": "<= 0"},
     {"name": "died for want of care (the last 30 lost)", "read": _late, "good": "<= 0"},
+    {"name": "killed in the fight itself (the last 30 lost)", "read": _fight},
     {"name": "wounded waiting now", "read": lambda r: _n(r, "waiting"), "good": "<= 3"},
 ]
 DONE = "every bleeding dwarf is in a hospital within 24 hours (1,200 ticks) and nobody dies waiting for one, outside a fight"

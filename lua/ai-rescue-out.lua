@@ -9,6 +9,9 @@
 -- Only with a way in (his walk group is the fort's): no gate is opened. Dangers are asked for near him
 -- and near the straight way to the nearest gate. One already sent is not called back (DF gives no way to
 -- take a rescue off a dwarf without losing it): hence the wide distances. Run by ai-gear-far's timer.
+-- (0.118q) And one who lies inside, but in the strip the shelter leaves out round an open way in (12 tiles, 2 levels):
+-- 134249, 22 Moonstone 257: 904 tiles left out by the gates at x133 y127 and x108 y149, and a marksdwarf waited 215 hours,
+-- his one job marked first seven times, 25 who may carry, till the alarm was over. The same distances hold for him.
 -- Off: gear_rescue_on.
 --@module = true
 
@@ -17,6 +20,7 @@ local U = reqscript('ai-util')
 NEAR, CLOSE = 40, 25              -- tiles: none this near to begin; it ends when one is nearer than the second
 FLY_NEAR, FLY_CLOSE = 70, 50      -- ...a flier's
 MOST = 3                          -- wounded at once
+STRIP, STRIP_Z = 12, 2            -- what the shelter leaves out round an open way in (ai-society-fill)
 -- Site data (the tiles are in the save's burrow, so their record is too): unit id -> {tiles, x, y, z}.
 -- A record goes only when every tile of it is out of the shelter again.
 KEY = 'ai-overseer/rescue-out'
@@ -48,6 +52,32 @@ local function on_gate_bridge(G, x, y, z)
         for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
             for _, g in ipairs(list) do
                 if g.kind == 'bridge' and g.x1 and z == g.z and x >= g.x1 and x <= g.x2 and y >= g.y1 and y <= g.y2 then return true end
+            end
+        end
+    end
+    return false
+end
+
+-- (0.118q) Is this tile out of the AI's shelter while the alarm holds the civilians in it? nil: no such alarm
+function left_out(x, y, z)
+    local b = shelter()
+    if not b then return nil end
+    return not dfhack.burrows.isAssignedTile(b, xyz2pos(x, y, z))
+end
+
+-- (0.118q) in that strip, with the shelter itself close by: with the civilians kept on far levels nobody is sent up to him
+local function in_strip(G, b, x, y, z, group)
+    local near = false
+    for _, e in ipairs(G.GATES.entrances or {}) do
+        if e.kind ~= 'cavern' and e.x and math.abs(e.x - x) <= STRIP and math.abs(e.y - y) <= STRIP
+            and math.abs((e.z or z) - z) <= STRIP_Z then near = true end
+    end
+    if not near then return false end
+    for dz = -STRIP_Z - 1, STRIP_Z + 1 do
+        for dx = -STRIP - 4, STRIP + 4, 2 do
+            for dy = -STRIP - 4, STRIP + 4, 2 do
+                local p = xyz2pos(x + dx, y + dy, z + dz)
+                if dfhack.maps.isValidTilePos(p) and dfhack.burrows.isAssignedTile(b, p) and group_at(p.x, p.y, p.z) == group then return true end
             end
         end
     end
@@ -117,12 +147,14 @@ function look()
             if not r and n >= MOST or not lying(u) then return end
             local x, y, z = dfhack.units.getPosition(u)
             local spanned = x and on_gate_bridge(G, x, y, z)
-            if not x or G.GATES.inside[G.key(x, y, z)] and not spanned or group_at(x, y, z) ~= group then return end
+            if not x or group_at(x, y, z) ~= group then return end
+            local within = G.GATES.inside[G.key(x, y, z)] and not spanned       -- (0.118q: in the strip the shelter leaves out)
             if r and math.max(math.abs(r.x - x), math.abs(r.y - y)) > 1 then return end        -- (carried, or crawled off)
             local des = dfhack.maps.getTileFlags(x, y, z)
-            if not des or des.subterranean and not spanned or not safe(G, {x = x, y = y, z = z}, r ~= nil) then return end
+            if not des or des.subterranean and not spanned and not within or not safe(G, {x = x, y = y, z = z}, r ~= nil) then return end
             if not r then
                 if dfhack.burrows.isAssignedTile(b, xyz2pos(x, y, z)) then return end          -- (in it already)
+                if within and not in_strip(G, b, x, y, z, group) then return end
                 r = {x = x, y = y, z = z, tiles = {}}
                 for dx = -1, 1 do
                     for dy = -1, 1 do
@@ -136,8 +168,8 @@ function look()
                 n = n + 1
                 WATCH.offered = WATCH.offered + 1
                 pcall(function()
-                    reqscript('ai-feat-gates').note('rescue_out', ('%s lies wounded outside at x%d y%d z%d, no enemy near: he may be fetched during the alarm')
-                        :format(U.name_of(u, dfhack.df2utf), x, y, z), {unit = u.id})
+                    reqscript('ai-feat-gates').note('rescue_out', ('%s lies wounded %s at x%d y%d z%d, no enemy near: he may be fetched during the alarm')
+                        :format(U.name_of(u, dfhack.df2utf), within and 'by an open way in, out of the shelter,' or 'outside', x, y, z), {unit = u.id})
                 end)
             end
             for _, t in ipairs(r.tiles) do dfhack.burrows.setAssignedTile(b, xyz2pos(t.x, t.y, t.z), true) end   -- (the shelter drawn again)

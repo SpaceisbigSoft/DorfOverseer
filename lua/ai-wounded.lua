@@ -8,6 +8,10 @@
 --           (0.112) lost = {{id, name, hours, bed, bled, blood, thirst, hunger, need, job, taken}}: who died while DF still
 --           wanted care for him, in a bed or not, as the last look saw him: hours since he was hurt, the blood left, the
 --           timers, the first treatment still asked, whether a job for it stood and whether anybody had taken it
+--           (0.118q) and how he ended: cause (DF's word), lived (hours from the first look that saw him hurt to his death), foe
+--           (who struck him still stood then), x, y, z, out (out of the alarm's shelter), down (he lay). Fort B, 134249: of eleven
+--           lost eight were killed in the fight itself, and nothing in the rows said so
+--           list rows of one who waits to be carried, untaken: out, reach = the grown of no squad with the labour who can walk to him
 --   action wounded_first   the jobs of a bleeding patient (carried in, dressed, stitched, operated) before other work, the
 --                          emptiest of blood first (ai-feat-donow, class wounded); then, behind the cells, the gates and
 --                          the weapons, whoever waits to be carried and doesn't bleed, and a drink for the thirsty in bed (class fallen)
@@ -111,6 +115,34 @@ local function standing()
     return out
 end
 
+local function shut_out(p) return read(function() return reqscript('ai-rescue-out').left_out(p.x, p.y, p.z) end) == true or nil end
+
+-- (0.118q) who could carry him: grown, of no squad, with the labour, in his walk group (as DF's own rescuers)
+local function reach(p)
+    return read(function()
+        local g, n = dfhack.maps.getWalkableGroup(p), 0
+        for _, u in ipairs(U.citizens(true)) do
+            if u.status.labors[df.unit_labor.RECOVER_WOUNDED] and dfhack.units.isAdult(u) and u.military.squad_id == -1
+                and g > 0 and dfhack.maps.getWalkableGroup(u.pos) == g then n = n + 1 end
+        end
+        return n
+    end)
+end
+
+-- (0.118q) how he died, by DF's incident, into his row of the lost
+local function ended(u, was)
+    local inc = read(function() return df.incident.find(u.counters.death_id) end)
+    if not inc then return end
+    was.cause = read(function() return df.death_type[inc.death_cause] end)
+    local t = read(function() return inc.event_year * 403200 + inc.event_time end)
+    local from = tonumber(was.at)
+    if t and from and t >= from then was.lived = (t - from) // HOUR end
+    was.foe = read(function()
+        local k = inc.criminal ~= -1 and df.unit.find(inc.criminal)
+        return k and k.id ~= u.id and not dfhack.units.isDead(k)
+    end) or nil
+end
+
 -- everybody DF wants care for, as he is at this look; one of them dead since the last: into `lost`
 local function watch(st, now, zs, units)
     local jobs_, care, changed = read(standing) or {}, {}, false
@@ -126,6 +158,8 @@ local function watch(st, now, zs, units)
             local old = type(was) == 'table' and was or {}
             rec.carry = j.id or old.carry
             rec.carries = (tonumber(old.carries) or 0) + (j.id and j.id ~= old.carry and 1 or 0)
+            rec.x, rec.y, rec.z = u.pos.x, u.pos.y, u.pos.z
+            rec.out, rec.down = shut_out(u.pos), read(function() return u.flags1.on_ground == true end) or nil
             rec.carrier = (old.carrier or j.id and j.taken) and true or nil      -- somebody was seen at one of them
             for _, n in ipairs(NEEDS) do
                 if not rec.need and read(function() return u.health.flags[n] end) == true then rec.need = n:gsub('^rq_', '') end
@@ -136,6 +170,7 @@ local function watch(st, now, zs, units)
     for key, was in pairs(st.care) do
         local u = not care[key] and type(was) == 'table' and read(function() return df.unit.find(tonumber(key)) end)
         if u and read(function() return dfhack.units.isDead(u) end) == true then
+            ended(u, was)
             was.id, was.hours, was.at, was.seen = tonumber(key), ((tonumber(was.seen) or now) - (tonumber(was.at) or now)) // HOUR, now, nil
             table.insert(st.lost, was)
             while #st.lost > LOST_MAX do table.remove(st.lost, 1) end
@@ -230,7 +265,10 @@ function report()
     for i, r in ipairs(rows) do
         if r.bleeding then out.bleeding = out.bleeding + 1 end
         local c = st.care[tostring(r.id)]
-        if type(c) == 'table' then r.need, r.job, r.taken, r.carries, r.carrier = c.need, c.job, c.taken, c.carries, c.carrier end
+        if type(c) == 'table' then r.need, r.job, r.taken, r.carries, r.carrier = c.need, c.job, c.taken, c.carries, c.carrier
+            r.out, r.down = c.out, c.down
+            if i <= LIST_MAX and c.job == 'RecoverWounded' and not c.taken then r.reach = reach(xyz2pos(r.x, r.y, r.z)) end
+        end
         if i <= LIST_MAX then table.insert(out.list, r) end
     end
     local okj, js = pcall(jobs)
@@ -259,7 +297,10 @@ function first(a)
     end
     if #list == 0 then return {ok = false, rejected = true, error = 'no untaken job for a bleeding, a fallen or a parched dwarf'} end
     local dry, D = a.dry_run == true or nil, reqscript('ai-feat-donow')
-    local out = {ok = true, jobs = #list, bleeding = #by.wounded, first = 0, waiting = 0, already = 0, dry_run = dry, units = units}
+    local ids = {}                       -- (0.118q) each set of patients judged by itself: the ledger had asks for others in one row
+    for _, r in ipairs(units) do table.insert(ids, r.id .. ' ' .. r.what) end
+    table.sort(ids)
+    local out = {ok = true, key = table.concat(ids, ', '), jobs = #list, bleeding = #by.wounded, first = 0, waiting = 0, already = 0, dry_run = dry, units = units}
     for _, class in ipairs({'wounded', 'fallen'}) do
         local w = D.want(class, by[class], {whole = true, dry = dry})
         for _, k in ipairs({'first', 'waiting', 'already'}) do out[k] = out[k] + (w[k] or 0) end

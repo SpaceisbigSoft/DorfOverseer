@@ -289,8 +289,44 @@ def lost_why(r: dict) -> str | None:
     return ("" if r.get("bed") else "never in a bed, ") + what + job
 
 
+FATAL = {"STRUCK_DOWN": "struck down", "SHOT": "shot", "BLEED": "bled to death", "SUFFOCATE": "choked"}
+
+
+def fate(r: dict) -> str | None:
+    """(0.118q) How one of `wounded.lost` ended: "care" (came too late), "fight" (struck down or shot, or dead with his slayer still
+    standing, within two hours of the first look), "wound" (of the wound, within a day); None: an older bridge, nobody can tell.
+    134249: of eleven, eight in the fight, three of the wound, none for want of care."""
+    if lost_why(r):
+        return "care"
+    if not r.get("cause"):
+        return None
+    return "fight" if r["cause"] in ("STRUCK_DOWN", "SHOT") or r.get("foe") and (_num(r.get("lived")) or 0) <= 2 else "wound"
+
+
+def fate_words(r: dict) -> str:
+    n = _num(r.get("lived"))
+    n = (_num(r.get("hours")) or 0) if n is None else n
+    how = FATAL.get(r.get("cause"), str(r.get("cause") or "died").lower().replace("_", " "))
+    return (how + (" by an enemy" if r.get("cause") in ("STRUCK_DOWN", "SHOT") else " in the fight" if fate(r) == "fight" else "") + f" {n} hour{'' if n == 1 else 's'} after he was first seen hurt"
+            + (", in a hospital bed" if r.get("bed") else "") + (", out of the shelter" if r.get("out") else ""))
+
+
+def fates_line(w: dict, now: int) -> str | None:
+    n = {}
+    for r in _l(w.get("lost")):
+        if isinstance(r, dict) and 0 <= now - (_num(r.get("at")) or 0) < 28 * TICKS_PER_DAY:
+            n[fate(r)] = n.get(fate(r), 0) + 1
+    said = [f"{n[k]} {words}" for k, words in (("fight", "killed in the fight"), ("wound", "died of the wound within a day"), ("care", "for want of care")) if n.get(k)]
+    return f"the wounded lost in four weeks: {', '.join(said)}" if said and any(k in n for k in ("fight", "wound")) else None
+
+
 def carry_words(r: dict) -> str:
     """(0.118) Three jobs to carry him and still not in a bed: let go again each time, or never taken?"""
+    if r.get("job") == "RecoverWounded" and not r.get("taken"):          # (0.118q) why nobody comes
+        if r.get("reach") == 0:
+            return ", nobody who carries can walk to him"
+        if r.get("out"):
+            return ", he lies out of the shelter the alarm keeps the carriers in" + (f" ({r['reach']} can walk to him)" if _num(r.get("reach")) else "")
     n = _num(r.get("carries")) or 0
     return "" if n < 3 else f", {n} jobs to carry him so far, " + ("each let go again" if r.get("carrier") else "none seen taken")
 
@@ -309,6 +345,9 @@ def wounded_rule(s, ctx, proposals, notes) -> None:
                         for r in _l(w.get("list"))[:3] if isinstance(r, dict))
         notes.append(f"{w['waiting']} wounded out of a hospital bed: {who}"
                      + (f"; so far {w['n']} waited {w.get('mean_hours')} hours on average, {w.get('worst_hours')} at worst" if w.get("n") else ""))
+    line = fates_line(w, ctx.now)
+    if line:
+        notes.append(line)
     lost = [(r, lost_why(r)) for r in _l(w.get("lost")) if isinstance(r, dict) and 0 <= ctx.now - (_num(r.get("at")) or 0) < 28 * TICKS_PER_DAY]
     late = [f"{r.get('name')} ({r.get('hours')} hours after the wound: {why})" for r, why in lost if why]
     if late:

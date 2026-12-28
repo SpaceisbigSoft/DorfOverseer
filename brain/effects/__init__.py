@@ -18,6 +18,7 @@ May also be there:
     an effect's "rule"    "mandate" or a list: only when that rule asked
                           (which variants of an action a check is for belongs in these two. A check that answers None
                           for the others is borne: its "unknown" is not written once another check of the action told)
+    an effect's "say"         (0.118q) the same call as "check": a few words for the verdict's line ("why"), or None
     an effect's "hold_days"   how long after "seen" a way back is "undone" (3; 0: not looked at)
     an effect's "adds"    True: each ask adds to it (men sent home): `count` in the action the check gets is the sum of
                           what was asked since `before`
@@ -72,12 +73,14 @@ def _effect(e) -> dict:
         raise ValueError("no action type")
     if not callable(e.get("check")):
         raise ValueError("no check function")
+    if e.get("say") is not None and not callable(e["say"]):
+        raise ValueError("`say` is no function")
     if e.get("when") is not None and not callable(e["when"]):
         raise ValueError("`when` is no function")
     if e.get("rule") is not None and not (isinstance(e["rule"], str) or (isinstance(e["rule"], (list, tuple, set)) and all(isinstance(x, str) for x in e["rule"]))):
         raise ValueError("`rule` is no name and no list of names")
     cls, rule = e.get("class"), e.get("rule")
-    return {"rule": None if rule is None else frozenset([rule] if isinstance(rule, str) else rule), "action": e["action"], "what": str(e.get("what") or e["action"]), "check": e["check"], "when": e.get("when"),
+    return {"rule": None if rule is None else frozenset([rule] if isinstance(rule, str) else rule), "action": e["action"], "what": str(e.get("what") or e["action"]), "check": e["check"], "when": e.get("when"), "say": e.get("say"),
             "within_days": max(1.0, _days(e.get("within_days"), WITHIN_DAYS)), "hold_days": _days(e.get("hold_days"), HOLD_DAYS),
             "adds": e.get("adds") is True, "class": cls if cls in CLASSES else None}
 
