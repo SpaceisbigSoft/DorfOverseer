@@ -108,7 +108,7 @@ def _():
     assert c, ([(x.rule, x.action) for x in p], n)
     # early autumn: not urgent; (0.107.2) three tiles, filled before its well stands
     assert c[0].action == {"type": "place_well", "filled": True, "tiles": 2, "fill_first": True}, c[0].action
-    assert "a chamber of 3 tiles in solid rock" in c[0].reason and "flowing river or brook" not in c[0].reason, c[0].reason
+    assert "a chamber of 2 tiles in solid rock" in c[0].reason and "flowing river or brook" not in c[0].reason, c[0].reason
     assert "open water on the surface" in c[0].reason, c[0].reason
     p, n = winter(s, cfg=dict(PLANNER_CONFIG, water_cistern_tiles=0, water_filled_first_pop=0))     # as before 0.107.2
     c = cistern_props(p)
