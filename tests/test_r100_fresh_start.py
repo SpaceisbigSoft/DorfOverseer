@@ -428,7 +428,6 @@ def _():
 def _():
     rv = RV(world_since=None)
     _keeper_reset(rv)
-    dfhack.CONFIG_PATH.write_text(json.dumps({"dfhack_port": 5000, "df_launch": "steam://rungameid/975370"}), encoding="utf-8")
     pin.PIN_FILE.write_text(json.dumps({"world": "W", "site": "7"}), encoding="utf-8")
     fs.write_mark({"phase": "closed", "closed_at": time.time() - 20, "folder": "region1",
                    "run_start": "2026-11-24T00:00:00", "last_check": 123.0})

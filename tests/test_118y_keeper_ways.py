@@ -165,6 +165,7 @@ def _():
 
 @test("no df_launch: no planned restart is begun (it closed a game nobody could open again); with one: as before")
 def _():
+    import fresh_start
     saved = dfhack.CONFIG_PATH, long_run.game_lock
     dfhack.CONFIG_PATH = TMP / "config.json"
     long_run.game_lock = lambda *a, **k: (True, None)
@@ -182,7 +183,11 @@ def _():
             dfhack.CONFIG_PATH.write_text(json.dumps({"df_launch": launch} if launch else {}), encoding="utf-8")
             keeper.EXTRAS.pop("fresh", None)
             keeper.main(["--revive"], popen=lambda *a, **k: Done(), sleep=lambda s: None, max_runs=1)
-            assert (keeper.EXTRAS.get("fresh") is not None) is has, launch
+            fs = keeper.EXTRAS["fresh"]
+            fs.rv.world_since, fs.offset, fs.me = time.time() - 4 * 3600, 0, "y"
+            fresh_start.PC_DIR = TMP / "pc"
+            fs.pace.slow, fresh_start.read_calm = lambda now: None, lambda now=None: (True, [], False)
+            assert (fs.check() is not None) is has, launch
     finally:
         dfhack.CONFIG_PATH, long_run.game_lock = saved
 

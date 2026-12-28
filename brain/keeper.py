@@ -1020,12 +1020,11 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
                 import fresh_start
                 fs = fresh_start.FreshStart(log, rv, after_fresh=bool(mark))
                 fs.pace.carry((mark or {}).get("fps_usual"))
-                if fs.on() and not revive.launch_command():
-                    # (0.118y) it was saved and closed all the same, and nobody could open it again
-                    log("Fresh start is off: config.json has no \"df_launch\", so a game closed here could not be opened again.")
-                elif fs.on():
+                fs.can_open = bool(revive.launch_command())
+                if fs.on():
                     EXTRAS["fresh"] = fs
-                    log(fs.first_line())
+                    log(fs.first_line() if fs.can_open else "Fresh start is off: config.json has no \"df_launch\", so a game closed "
+                        "for it could not be opened again.")
             except Exception as e:  # noqa: BLE001
                 log(f"Fresh start couldn't start ({e}); running without it.")
             try:
