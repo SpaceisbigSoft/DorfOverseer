@@ -597,6 +597,7 @@ end
 
 function OverseerWindow:set_field(field, value)
     self.settings[field] = value
+    if field == 'attack_policy' then pcall(S.own_rule, field) end      -- (0.119) his own word, not the preset's
     self:persist()
 end
 

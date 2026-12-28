@@ -772,6 +772,7 @@ function act_set_rules(a)
                       .. ') of the Rules tab: ' .. table.concat(unknown, ', '))
     end
     if next(changed) and a.dry_run ~= true then S.save_settings(cur) end
+    if a.rules.attack_policy ~= nil and a.dry_run ~= true then S.own_rule('attack_policy') end      -- (0.119) asked for: his own word
     return {ok = true, changed = changed, dry_run = a.dry_run == true or nil}
 end
 

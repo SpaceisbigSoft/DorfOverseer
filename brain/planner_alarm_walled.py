@@ -27,6 +27,7 @@ def _bridged(s: dict) -> bool:
         return False
     ways = [x for x in _l(e.get("entrances")) if isinstance(x, dict) and x.get("kind") != "cavern"]
     return bool(ways) and all(x.get("closed") is True and (_l(x.get("equipment")) or _l(x.get("outer"))) and not door_only(x)
+                              and any(_d(b).get("kind") == "bridge" for b in _l(x.get("equipment")) + _l(x.get("outer")))
                               and not _l(x.get("bridges_unworked")) for x in ways)
 
 
@@ -62,7 +63,8 @@ def view(s: dict, cfg: dict) -> dict:
 def raise_for_squads(s: dict, memory, cfg: dict) -> str:
     """The alarm up again before the gates open for squads sent at one of these."""
     g = _d(getattr(memory, "alarm_gov", None))
-    if s.get("civ_alert") is not False or s.get("civ_alert_ready") is not True or not g.get("held_down"):
+    if s.get("civ_alert") is not False or s.get("civ_alert_ready") is not True or not (
+            g.get("held_down") or g.get("reach_capped")):
         return ""
     ids = walled_ids(s, cfg)
     return "the squads go out at the beast held off outside: the civilians in while the gates are open" if ids and _on_them(s, ids) else ""
