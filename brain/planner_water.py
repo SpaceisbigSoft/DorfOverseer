@@ -511,8 +511,10 @@ def _parts_orders(kind, row: dict, s: dict, stage, words: str, proposals: list, 
     has none free and none carried to a job, and no order queued. Magma, dug:
     the magma-safe parts short (stone ones: most rock is magma-safe; one of an
     unsafe rock is refused by the step and the brain orders again)."""
-    if stage == "building":
-        for piece in dict.fromkeys(_l(row.get("build_wait"))):
+    # (0.118y) a water work's floodgate while it is dug: ordered once all was dug, it stood a month for a mason
+    early = ["Floodgate"] if stage == "digging" and kind in ("moat", "irrigation", "pump") and not row.get("shut") else []
+    if stage == "building" or early:
+        for piece in early or dict.fromkeys(_l(row.get("build_wait"))):
             if piece not in WORK_PARTS:
                 continue
             recipe, key, what = WORK_PARTS[piece]

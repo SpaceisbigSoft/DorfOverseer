@@ -131,10 +131,10 @@ local env = setmetatable({reqscript = function(n)
 assert(load(src, 'water', 't', env))()
 env.GAME.tick = function() return G.t end
 env.GAME.alarm = function() return G.alarm == true end
-env.GAME.ponds = function() return {{id = 77, x1 = 83, y1 = 179, x2 = 83, y2 = 179, z = 167, depth = G.depth}} end
+env.GAME.ponds = function() return {{id = 77, x1 = 83, y1 = 179, x2 = 83, y2 = 179, z = 167, depth = G.depth, unread = G.unread}} end
 env.GAME.pond_of = function() return 77 end
 env.GAME.jobs = function() return G.ice and {} or G.jobs end
-env.GAME.load = function() return G.pond_book or {} end
+env.GAME.load = function() if G.no_book then error('no book') end return G.pond_book or {} end
 env.GAME.save = function(d) G.pond_book = d end
 return env
 """
@@ -186,6 +186,23 @@ def _():
     f.days(40)
     f.G.ice = False
     assert f.days(15) == 15
+
+
+@lua_test("a depth or a book that can't be read never takes the bucket's mark away, and counts as no time without a rise")
+def _():
+    for what in ("unread", "depth", "no_book"):
+        f = cistern()
+        if what == "depth":
+            f.G.depth = None
+        else:
+            f.G[what] = True
+        assert f.days(40) == 40, what
+        f.G.depth, f.G.unread, f.G.no_book = 0, None, None
+        assert f.days(20) == 20, what
+        assert f.days(20) < 20, "read again, it counts as before"
+    f = cistern()
+    f.G.pond_book = f.L.eval("{['77'] = {best = 2, tried = 5, rest = 'x'}}")
+    assert f.days(10) == 10
 
 
 @test("a level's piece is asked for from its fifth day, not its tenth")

@@ -98,6 +98,9 @@ def level(s: dict, traits: dict, cfg: dict, memory, allow: dict, open_: list) ->
             return None
         a["beds"] = 4
     elif kind == "storage":
+        # (0.118y) 300 tiles and more: beside the first hospital they held every new level up, the beds too, for 30 days of digging
+        if allow.get("hospital", True) and not _d(_d(s.get("locations")).get("count")).get("HOSPITAL"):
+            return None
         # (any pile at all counted as the stores: the first new fort played had two by summer, both for food by the kitchen)
         from planner_building_stores import BASIC_STOCKPILES
         from planner_stores import storage_gap, storage_rows
@@ -121,7 +124,7 @@ def level(s: dict, traits: dict, cfg: dict, memory, allow: dict, open_: list) ->
         if not a["shops"]:
             return None
     from planner_core import Proposal, _refused_wait
-    if _refused_wait(memory, Proposal("build", a, "", 6), abs_tick(s), s.get("bridge_version")) is not None:
+    if _refused_wait(memory, Proposal("build", a, "", 6), abs_tick(s), s.get("bridge_version"), s) is not None:
         return None                                     # (one the game keeps refusing holds nothing up)
     what = ", ".join(a["shops"]) if shops else {"barracks": "the barracks", "storage": "the stores, with rooms to spare", "library": "a library"}[kind]
     return a, f"{WORDS[slider]} ({slider.capitalize()} {_slider(traits, slider):+.0f}): {what} before the spare tombs"

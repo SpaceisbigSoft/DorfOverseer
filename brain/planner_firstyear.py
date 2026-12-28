@@ -170,7 +170,7 @@ def basics_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     well = "Mechanics" in lack and any(p.get("kind") == "well" for p in _open(s))
     if digs and not (well and room_for(s, lack, cfg)) or any(
             p.action.get("type") == "start_project" and p.action.get("kind") == "workshops"
-            and not p.action.get("crossbows") and len(_l(p.action.get("shops"))) < most and _refused_wait(memory, p, now, v) is None
+            and not p.action.get("crossbows") and len(_l(p.action.get("shops"))) < most and _refused_wait(memory, p, now, v, s) is None
             for p in proposals):
         return
     what = ("nothing to sell to the caravans without the craftsdwarf's" if "Craftsdwarfs" in lack

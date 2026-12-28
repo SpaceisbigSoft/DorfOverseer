@@ -43,6 +43,9 @@ def fort_short(s: dict, memory, cfg: dict) -> str:
     return fort_dry(s, cfg)
 
 
+DRY = ("the fort has no drink left and no water to drink", "the fort has no food left")
+
+
 def fort_dry(s: dict, cfg: dict) -> str:
     """The fort itself, not its shelter: no drink and no water, or no food at all ("" if not, or not read)."""
     st = s.get("stocks")
@@ -51,9 +54,9 @@ def fort_dry(s: dict, cfg: dict) -> str:
     from planner_core_fort import ALL_FOOD
     from planner_wells_caverns import usable_wells, water_zones_usable
     if _int(st.get("drink")) and st["drink"] <= 0 and not usable_wells(s) and not water_zones_usable(s):
-        return "the fort has no drink left and no water to drink"
+        return DRY[0]
     if all(_num(st.get(k)) for k in ALL_FOOD) and sum(st[k] for k in ALL_FOOD) <= 0:
-        return "the fort has no food left"
+        return DRY[1]
     return ""
 
 

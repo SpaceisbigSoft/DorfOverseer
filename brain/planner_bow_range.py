@@ -69,6 +69,11 @@ def lends(s: dict, memory, cfg: dict, q: dict) -> bool:
             or has > men * float(cfg.get("gear_bow_quiver_share", 0.6))
             or a["units"] - a["reserve_units"] - a["train_metal"] < THIN * men):      # (nothing to fetch when the lent stack is shot)
         return False
+    # (0.118z) nor with invaders on the map: held off by shut gates with the alarm down, the squads train on, and what is
+    # shot at the range (25 metal bolts a man) is wanted at the wall
+    if any(isinstance(t, dict) and t.get("invader") and not str(t.get("layer") or "").startswith("Cavern")
+           for t in _l(_d(s.get("others_on_map")).get("threats"))):
+        return False
     t = _d(gear_mem(memory).get("bow_lent")).get(str(q["id"]))
     return not isinstance(t, int) or not 0 <= abs_tick(s) - t < int(cfg.get("gear_bow_quiver_days", 28)) * TICKS_PER_DAY
 

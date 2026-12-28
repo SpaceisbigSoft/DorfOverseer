@@ -450,7 +450,8 @@ def _cistern_parts(s: dict, st: dict, proposals: list, notes: list | None = None
             notes.append("the cistern's well waits for " + "; ".join(stuck))
         return
     fg_free, fg_res = st.get("floodgates_free"), st.get("floodgates_reserved")
-    if (stage == "building" and st.get("gate") == "planned" and isinstance(fg_free, int)
+    # (0.118y) while it is dug already: it is wanted for certain, and a mason may take a month
+    if ((stage == "digging" or stage == "building" and st.get("gate") == "planned") and isinstance(fg_free, int)
             and fg_free + int(fg_res or 0) == 0 and not queued(s, {"stone_floodgate"})):
         proposals.append(Proposal("cistern_parts", {"type": "work_order", "recipe": "stone_floodgate", "amount": 1},
                                   "the cistern's floodgate waits for a floodgate the fort doesn't have: "

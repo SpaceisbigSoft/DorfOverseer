@@ -65,7 +65,10 @@ def _():
             assert starts(name, f"raise:{hall}", **two)[0] == [hall], (name, hall, starts(name, f"raise:{hall}", **two)[0])
             assert starts(name, f"raise:{hall}", OFF, **two)[0] == [other], (name, starts(name, f"raise:{hall}", OFF, **two)[0])
         assert starts(name, "raise:jail")[0] == [], "one place: the temple's"
-    assert starts("f-y252-summer", "raise:barracks", **two)[0] == [], "households without a bedroom and a dining hall first"
+    # (0.118y: 19 tables of 21 are no need any more; the bedrooms for four households have the first place, the season's hall the second)
+    for places, got in ((1, []), (2, ["barracks"])):
+        props = planned(report("f-y252-summer", places), "raise:barracks")[0]
+        assert "bedrooms" in ordinary(props) and starts("f-y252-summer", "raise:barracks", places=places)[0] == got, (places, ordinary(props))
     got, notes = starts("a-y254-summer", "raise:library", **two)
     assert got == ["library"] and any("ahead of the storage level, which is only ahead of need" in n for n in notes), notes
 

@@ -81,6 +81,13 @@ class Lua:
         self.actions, self.sections = {}, {}
         for p in sorted(folder.glob("ai-*.lua")):
             self.files[p.stem] = lua_tokens(p.read_text(encoding="utf-8", errors="replace"))
+        # (0.118) a part of another name that a hub loads into its own environment (local name = 'ai-gatewatch-split' in
+        # ai-feat-gates ... loadfile(path, 't', _ENV)): each finds the other's functions
+        self.part = {}
+        for f, T in self.files.items():
+            for i in range(len(T) - 3):
+                if T[i:i + 3] == ["local", "name", "="] and T[i + 3][1:] in self.files and "loadfile" in T[i:i + 200]:
+                    self.part[f], self.part[T[i + 3][1:]] = T[i + 3][1:], f
         for f, T in self.files.items():
             self._functions(f, T)
         self.bridge = {f for f in self.files if f == "ai-bridge" or f.startswith("ai-bridge-")}
@@ -231,6 +238,9 @@ class Lua:
         a = self.alias[m].get(n)
         if isinstance(a, tuple) and a != (m, n):
             return self.find(*a)
+        there = self.fns.get((self.part.get(m), n), [])
+        if there:
+            return own + there
         # parts share one environment: ai-gates and ai-gates-scan, the bridge and all its parts; a facade hands on
         base = "-".join(m.split("-")[:2])
         near = [x for ff, v in self.by_name[n] if ff == base or ff.startswith(base + "-") for x in v]

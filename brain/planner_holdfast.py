@@ -392,6 +392,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
         rows = _target_rows(s, key)
         few, rest = int(cfg.get("lone_intruder_max", 2)), _rest_of_army(s, key, inside, memory, cfg)
         great = {t.get("id") for t in rows if t.get("great_danger")}
+        off = False                      # (0.118z) the army a great danger leads was judged just now, and not beaten
         # (0.118x) ...but not for the army it came with: fight_or_hide found the one beast beatable (2.6x), and every squad
         # went at 53, 65 and 127 enemies, whom nobody judged (27 Dec, 14:17, 14:19, 15:39)
         if not rows:
@@ -407,10 +408,11 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
                 add.extend(replace(p, action=dict(p.action, kill=ins))
                            for p in ps if _kill_set(squads[p.action["squad_id"]]) & alive != set(ins))
                 continue
+            off = True
         if len(rows) <= few and rest:
             rows = rows + _beside(rows, rest, inside, cfg)
             rest = [t for t in rest if t not in rows]
-        many, here = len(rows) > few, key | {t.get("id") for t in rows}
+        many, here = len(rows) > few or off, key | {t.get("id") for t in rows}
         sent = [squads[p.action["squad_id"]] for p in ps]
         if any(_num(_d(q.get("power")).get("power")) is None for q in sent):
             continue                     # an older bridge: no power to judge by (as before)
@@ -425,7 +427,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
             # ones inside, or all-out once the wait is over (0.105.54)
             met = met or not here <= inside
             _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside, bar, drop, add, notes,
-                          bar_why=bar_why, retreat=retreat, rest=rest,
+                          bar_why=bar_why, retreat=retreat, rest=rest, off=off,
                           tied=_asked([p for p in proposals if id(p) not in drop and _orders(p)] + add))
             continue
         names = ", ".join(sorted({str(t.get("name") or "an enemy") for t in rows}))[:80]
@@ -446,7 +448,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
             r_every = _ratio(rows, on + every, memory)
             ao = all_out(s, memory, cfg, r_every, key)
             if ao:
-                if r_every >= all_out_floor(s, cfg):
+                if r_every >= all_out_floor(s, cfg, memory):
                     party, r_all = every, r_every
                     how = f"all-out, every squad: {ao}"
             if how is None:
@@ -509,11 +511,12 @@ def _standing_lost(s, memory, cfg, squads: dict, proposals: list, notes: list) -
     if len(rows) <= int(cfg.get("lone_intruder_max", 2)):
         return proposals
     ids = {t.get("id") for t in rows}
-    skip = inside | were_ids(s) | {i for i, t in th.items() if t.get("great_danger")}
+    skip, few = inside | were_ids(s), int(cfg.get("lone_intruder_max", 2))
+    led = {i for i, t in th.items() if t.get("great_danger")}      # (0.118z) theirs alone is fight_or_hide's; not the army it leads
     asked = _asked([p for p in proposals if _orders(p)])
     out = [q for q in squads.values() if q.get("ai_orders") and not q.get("guarding") and not q.get("sheltering")
            and q.get("hunting") is None and not _players(q) and q["id"] not in asked and _kill_set(q) & ids
-           and not _kill_set(q) & skip and not judged(memory, _kill_set(q))
+           and not _kill_set(q) & skip and (not _kill_set(q) & led or len(_kill_set(q) & ids) > few) and not judged(memory, _kill_set(q))
            and _num(_d(q.get("power")).get("power")) is not None]
     if not out or all_out(s, memory, cfg, _ratio(rows, out, memory), ids):
         return proposals
@@ -527,11 +530,15 @@ def _standing_lost(s, memory, cfg, squads: dict, proposals: list, notes: list) -
     return proposals + add
 
 
-def all_out_floor(s: dict, cfg: dict) -> float:
+def all_out_floor(s: dict, cfg: dict, memory=None) -> float:
     """The odds an all-out attack needs at least. (0.118y) None once the fort itself has no drink and no water, or no food:
-    behind the gate they die for certain (the owner: then all go)."""
-    from planner_siege_hold import fort_dry
-    return 0.01 if fort_dry(s, cfg) else float(cfg.get("all_out_min_ratio", 0.25))
+    behind the gate they die for certain (the owner: then all go). (0.118z) Nor in the day that reason stands on with squads
+    out for it (planner_siege_hold.worn_on): one meal cooked, and 0.25x called all of them back half way."""
+    from planner_siege_hold import DRY, fort_dry
+    w = _d(_d(_d(getattr(memory, "holdfast", None)).get("siege")).get("worn"))
+    stands = w.get("why") in DRY and _int(w.get("t")) is not None and 0 <= abs_tick(s) - w["t"] < TICKS_PER_DAY and any(
+        q.get("ai_orders") and _kill_set(q) for q in _squads(s))
+    return 0.01 if stands or fort_dry(s, cfg) else float(cfg.get("all_out_min_ratio", 0.25))
 
 
 def _asked(proposals: list) -> set:
@@ -644,7 +651,7 @@ def _opening(rows: list, on: list, pool: list, cfg: dict, retreat: set, memory):
 
 
 def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside, bar, drop, add, notes,
-                  bar_why: str = "", retreat=None, rest=(), tied=None) -> None:
+                  bar_why: str = "", retreat=None, rest=(), tied=None, off: bool = False) -> None:
     """(0.105.48, K1) Kill orders on more than `lone_intruder_max` ordinary
     enemies (an ambush, a siege): the smallest party of the strongest squads
     that clears the bar goes (the others stay home: a reserve). (0.105.54)
@@ -687,7 +694,7 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
     army = listed + [t for t in rest if t.get("id") not in inside]
     # (0.118y) of any size, when the order names a part of it: at 51 they held the gate, one fell, and at 50 all went out
     big = len(army) > ARMY or len(army) > len(listed)
-    weak = r < bar
+    weak = r < bar or off
     if big:
         r = _ratio(army, on + _fit(army, pool), memory)
         bar, bar_why = strike_bar(army, cfg, retreat)           # (0.118y) fifty wounded in front lower no bar for the rest
@@ -731,7 +738,7 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
             are fought: when they lose against the enemies round them, as ever (_fall_back_lost)."""
             # (0.118y) whose list names others of the army too has not that group alone
             ours = [q for q in on + sent + far if _kill_set(q) & away - set(ids) and q["id"] not in {x["id"] for x in party}]
-            if big and ours:
+            if ours:                      # (0.118z) an army all on the list too: beside a strike at strays nobody looked at them
                 _fall_back_lost(s, memory, cfg, rows, {t.get("id") for t in rows}, ours, bar, names, add, busy)
         in_rows = [t for t in rows if t.get("id") in inside]
         if in_rows:
@@ -763,7 +770,7 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
             r_every = _ratio(rows, on + every, memory)
             ao = all_out(s, memory, cfg, r_every, key)
             if ao:
-                lo = all_out_floor(s, cfg)
+                lo = all_out_floor(s, cfg, memory)
                 # (0.109.4) all of them or none: the squads that hold the gate are not free, and the one or two
                 # let off it to drink (planner_parley.drink_rule) went at the whole army as "every squad"
                 # (archers behind their fortifications are not waited for)

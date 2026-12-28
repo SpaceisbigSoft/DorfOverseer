@@ -17,7 +17,8 @@ GAME.ponds = function()
     for _, b in ipairs(df.global.world.buildings.other.ANY_ZONE) do
         if b.type == df.civzone_type.Pond and b.name == B.FILLED_WELL_ZONE and b.zone_settings.pond.flag.keep_filled then
             local t = B.tile_info(b.centerx, b.centery, b.z - 1)
-            table.insert(out, {id = b.id, x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z, depth = t and t.liquid and tonumber(t.depth) or 0})
+            table.insert(out, {id = b.id, x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z, depth = t and t.liquid and tonumber(t.depth) or 0,
+                               unread = not t or t.liquid and not tonumber(t.depth) or nil})
         end
     end
     return out
@@ -65,12 +66,14 @@ KEY = 'ai-overseer/ponds-first'
 DAY, STALL_DAYS, REST_DAYS = 1200, 28, 84
 GAME.load = function() return reqscript('ai-util').site_get(KEY, {}) end
 GAME.save = function(d) return reqscript('ai-util').site_put(KEY, d) end
+-- What can't be read (the depth, the book) never takes the mark away: no time counts then, and ponds_first takes an error for a yes.
 local function rises(p, t, past)
+    if p.unread or type(p.depth) ~= 'number' then return true end
     local d = S.ponds
     if not d then d = GAME.load(); d = type(d) == 'table' and d or {}; S.ponds = d end
     local k = tostring(p.id)
     local r = d[k]
-    if type(r) ~= 'table' or type(r.best) ~= 'number' or type(r.tried) ~= 'number' or r.rest and (t >= r.rest or r.rest - t > REST_DAYS * DAY) then
+    if type(r) ~= 'table' or type(r.best) ~= 'number' or type(r.tried) ~= 'number' or r.rest and (type(r.rest) ~= 'number' or t >= r.rest or r.rest - t > REST_DAYS * DAY) then
         r = {best = p.depth, tried = 0}
         d[k], S.dirty = r, true
     end
@@ -97,13 +100,17 @@ function ponds_first()
     local past = S.at and t > S.at and math.min(t - S.at, 3 * PONDS_EVERY) or 0
     S.at = t
     local low = {}
-    for _, p in ipairs(GAME.ponds()) do if p.depth < FULL then table.insert(low, p) end end
+    for _, p in ipairs(GAME.ponds()) do if p.unread or type(p.depth) ~= 'number' or p.depth < FULL then table.insert(low, p) end end
     if #low == 0 then return 0 end
     local jobs, up = {}, {}
     for _, j in ipairs(GAME.jobs()) do
         for i, p in ipairs(low) do
             if of_pond(j, p) then
-                if up[i] == nil then up[i] = p.id == nil or rises(p, t, past) end
+                if up[i] == nil then
+                    local ok, yes = true, true
+                    if p.id ~= nil then ok, yes = pcall(rises, p, t, past) end
+                    up[i] = not ok or yes ~= false
+                end
                 if up[i] then table.insert(jobs, j) end
                 break
             end
