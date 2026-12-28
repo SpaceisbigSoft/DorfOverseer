@@ -557,7 +557,7 @@ end
 -- chests; `list` the first orders; `staff` its scribes and scholars and what each does now.
 COPY_LIST = 6
 
-local function doing(u)
+function doing(u)                    -- (0.118q) ai-society-study asks it, too
     local j = u.job.current_job
     if j then return tostring(df.job_type[j.job_type]) end
     local ok, ev = pcall(dfhack.units.getMainSocialEvent, u)

@@ -190,11 +190,12 @@ local CACHE = {}
 function report()
     local now = U.now_tick(0)
     if CACHE.out and now >= CACHE.t and now - CACHE.t < 1200 then return CACHE.out end
-    local out = {grounds = grounds(), stale = tidy(true), trained = finished(), orders = #training_list(), beasts = #beasts(), shown = 0}
+    local out = {grounds = grounds(), stale = tidy(true), trained = finished(), orders = #training_list(), beasts = #beasts(), shown = 0, shown_tame = 0}
     for _, id in ipairs(shown()) do
         local u = df.unit.find(id)
         local cage = u and not dfhack.units.isDead(u) and u.flags1.caged and dfhack.units.getContainer(u)
         if cage and cage.flags.in_building then out.shown = out.shown + 1 end
+        if u and not dfhack.units.isDead(u) and dfhack.units.isTame(u) then out.shown_tame = out.shown_tame + 1 end   -- (0.118q)
     end
     out.asked = #shown()
     local okw, who = pcall(waiting)

@@ -7,12 +7,13 @@
 -- they eat, sleep and walk where they like. What each did before is kept in the save and given back.
 --   action study_term {max, days}      up to `max` scholars begin a term
 --   action study_term {release = true}  every term ended now
---   section taverns.study: {n, last (tick the last term began), ended = {why = n}}
+--   section taverns.study: {n, last (tick the last term began), ended = {why = n}, did = {what a member did at a look = looks}}
 
 local U = reqscript('ai-util')
 
 SITE_KEY = 'ai-overseer/study'
 AGAIN = 42 * 1200        -- ticks before the same scholar studies again
+SHORT = 7 * 1200         -- (0.118q) called back sooner than this, a term was none: the same one may begin again
 STALE = 21 * 1200        -- a term never lasts longer, whatever the save says
 
 local function S() return reqscript('ai-society-burrows') end
@@ -56,9 +57,19 @@ end
 
 local function finish(d, id, u, why, now)
     if u then S().rec_labors_back(d, id, u) end
+    local m = d.members[id]
+    local since = int(type(m) == 'table' and m.since)
     d.labors[id], d.members[id] = nil, nil
-    d.out[id] = now
+    if not (why == 'called back' and since and now >= since and now - since < SHORT) then d.out[id] = now end
     d.ended[why] = (int(d.ended[why]) or 0) + 1
+end
+
+-- (0.118q) what those studying were at, look by look since the scripts were loaded: does a dwarf with no labour ponder and
+-- write, or stand in the tavern? No log could say.
+local DID = {}
+local function look(u)
+    local ok, what = pcall(function() return reqscript('ai-paper').doing(u) end)
+    if ok and what then DID[what] = (DID[what] or 0) + 1 end
 end
 
 -- Every report: the terms over are ended, and labours the work details gave back meanwhile taken off again.
@@ -78,12 +89,13 @@ function tend()
                 changed = true
             else
                 n = n + 1
+                look(u)
                 if S().rec_labors_off(d, id, u) > 0 then changed = true end
             end
         end
     end
     if changed then U.site_put(SITE_KEY, d) end
-    return {n = n, last = int(d.last), ended = next(d.ended) ~= nil and d.ended or nil}
+    return {n = n, last = int(d.last), ended = next(d.ended) ~= nil and d.ended or nil, did = next(DID) ~= nil and DID or nil}
 end
 
 -- the units studying now: {[id] = true} (ai-labor: no labour rule picks them)

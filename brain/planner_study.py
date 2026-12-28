@@ -6,7 +6,12 @@ three at most by the fort's type, has the labours off for two weeks a season (lu
 presses: an enemy, patients, a crisis, hunger. Judged by the fort's own works (paper.writing.own): four terms without a new
 one and it rests a year.
 
-ext["taverns"]["study"]: {"own": works at the first term counted, "terms": n, "rest": tick}"""
+(0.118q) A term called back before half its time is no try, and the next may begin two weeks later: fort B in 257-259
+(231208) began five terms, and an enemy ended three of them after 5, 3 and 12 days; the first two counted as whole ones, so
+after some 37 days of study in all it rested from autumn 258 to autumn 259.
+
+ext["taverns"]["study"]: {"own": works at the first term counted, "terms": n, "rest": tick, "at": tick the last began,
+"back": tick it was called back, too short to count}"""
 
 from __future__ import annotations
 
@@ -20,6 +25,7 @@ CONFIG = {
     "taverns_study_on": True,          # off: the scholars work as everybody does
     "taverns_study_days": 14,
     "taverns_study_every": 84,         # days from the start of one term to the next
+    "taverns_study_back": 14,          # (0.118q) days after a term cut short before the next
     "taverns_study_tries": 4,          # terms without a new work, then a year's rest
     "taverns_study_cooldown_ticks": 3 * 1200,
 }
@@ -68,9 +74,13 @@ def study_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     libs = [e for e in _l(_d(s.get("locations")).get("list")) if _d(e).get("type") == "LIBRARY" and not e.get("inactive")]
     filled = sum(int(_int(_d(_d(e.get("jobs")).get("SCHOLAR")).get("filled")) or 0) for e in libs)
     paper = sum(int(_int(_d(e.get("have")).get("paper")) or 0) + int(_int(e.get("blank")) or 0) for e in libs)
-    last, rest = _int(sec.get("last")), _int(_d(_d(ctx.memory.ext.get("taverns")).get("study")).get("rest"))
+    st = _d(_d(ctx.memory.ext.get("taverns")).get("study"))
+    last, rest, back = _int(sec.get("last")), _int(st.get("rest")), _int(st.get("back"))
+    every = int(_opt(ctx.cfg, "taverns_study_every"))
+    if last is not None and back is not None and last <= back <= now:       # (an older save loaded: back lies ahead)
+        last, every = back, int(_opt(ctx.cfg, "taverns_study_back"))
     if n or not filled or not paper or rest is not None and 0 <= now - rest < TICKS_PER_YEAR \
-            or last is not None and 0 <= now - last < int(_opt(ctx.cfg, "taverns_study_every")) * TICKS_PER_DAY:
+            or last is not None and 0 <= now - last < every * TICKS_PER_DAY:
         return
     from planner_fort_type import study_most
     k = min(study_most(s, ctx.cfg), (filled + 1) // 2)
@@ -91,10 +101,20 @@ def note(s: dict, x: dict) -> None:
 
 
 def record(action: dict, reply: dict, x: dict, now: int) -> None:
-    if action.get("type") != "study_term" or action.get("release") or reply.get("ok") is not True:
+    if action.get("type") != "study_term" or reply.get("ok") is not True:
         return
     st = dict(_d(x.get("study")) or {"own": 0, "terms": 0})
-    st["terms"] = int(st.get("terms") or 0) + 1
+    if action.get("release"):
+        at = _int(st.get("at"))
+        if reply.get("released") and at is not None and 0 <= now - at < CONFIG["taverns_study_days"] * TICKS_PER_DAY // 2:
+            st["terms"], st["back"] = max(0, int(st.get("terms") or 0) - 1), now
+            if st.get("rest") == at:                     # (the fourth: its rest began with it)
+                del st["rest"]
+            del st["at"]
+            x["study"] = st
+        return
+    st["terms"], st["at"] = int(st.get("terms") or 0) + 1, now
+    st.pop("back", None)
     if st["terms"] >= CONFIG["taverns_study_tries"]:
         st["rest"] = now
     x["study"] = st

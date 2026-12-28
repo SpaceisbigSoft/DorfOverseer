@@ -21,7 +21,11 @@ one for war and one for the hunt in its first winter. DF takes the war or huntin
 the list, so both stood "in training" for good and were counted twice. Taken off now, under a rule of its own name
 (zoo_trained): the morning page counts it.
 
-Switches: zoo_training_on, zoo_show_on, zoo_catch_on, zoo_share_on.
+(0.118q) Not one beast was ever tamed: only a fort of high Husbandry (a Garden fort) asks for it, and the two beasts
+that went on show in all the logs, coatis, stood in fort B, whose Husbandry is middling. There the trainers now tame the beast on show, one a
+call, where it stands; a fort of few animals leaves it wild, a Garden fort keeps its own rule (planner_husbandry).
+
+Switches: zoo_training_on, zoo_show_on, zoo_catch_on, zoo_share_on, zoo_tame_shown_on.
 """
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ from digest import _d
 from planner_core import Proposal, TICKS_PER_DAY, _has_shop, abs_tick, queued, stone_short, young_fort
 
 CONFIG = {"zoo_training_on": True, "zoo_show_on": True, "zoo_retry_days": 56, "zoo_show_max": 3,
-          "zoo_catch_on": True, "zoo_share_on": True}
+          "zoo_catch_on": True, "zoo_share_on": True, "zoo_tame_shown_on": True}
 
 
 def conf(cfg, k):
@@ -120,6 +124,21 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
             and not any(p.rule == "tame_wild" for p in proposals) and not _failed(ctx.memory, "show", now, ctx.cfg)):
         proposals.append(Proposal("zoo_show", {"type": "zoo_show"},
                                   f"{w['beasts']} caged wild beast(s) stand in the store: one on show in a meeting hall", 8))
+    if conf(ctx.cfg, "zoo_tame_shown_on"):
+        tame_shown(s, ctx, proposals)
+
+
+def tame_shown(s: dict, ctx, proposals: list) -> None:
+    """(0.118q) A fort of middling Husbandry tames the beast it shows."""
+    from planner_husbandry import herd_band, herd_cap
+    w, herd = _d(s.get("zoo_watch")), _d(s.get("herd"))
+    if ("herd" in _d(s.get("_errors")) or herd.get("error") or not _n(w.get("shown")) or not _n(herd.get("tameable")) or not _n(herd.get("trainers"))
+            or herd_band(ctx.traits, ctx.cfg) != "mid" or _n(herd.get("tame")) >= herd_cap(ctx.traits, ctx.cfg, ctx.citizens)
+            or any(p.rule == "tame_wild" for p in proposals)):
+        return
+    kinds = ", ".join(str(_d(k).get("name") or "?").lower() for k in (herd.get("tameable_kinds") or [])[:3])
+    proposals.append(Proposal("tame_wild", {"type": "tame_wild", "max": 1},
+                              f"a beast stands on show in the hall and can be tamed ({kinds}): the animal trainers tame it", 8))
 
 
 def record(action: dict, reply: dict, memory, now: int) -> None:
