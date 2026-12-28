@@ -54,7 +54,7 @@ def world():
     return env, w, add, clear, bury
 
 
-@test("lua: a pet and a stranger are not the fort's own dead; indoors first in the list; what stands in the tomb of one with no job")
+@test("lua: a pet and a stranger are not the fort's own dead; ours first in the list; what stands in the tomb of one with no job")
 def _():
     env, w, add, _c, _b = world()
     kogan, visitor, out = add(61029, "CORPSE", 5, own=True), add(2, "CORPSE", 150, own=True), add(3, "CORPSE", 151, own=True)
@@ -65,7 +65,7 @@ def _():
     assert (o.n, o.indoors, o.indoors3, o.oldest_days, o.others, o.tomb_no_job) == (1, 0, 0, 0, 1, 1), dict(o)
     assert (o.pets.n, o.pets.indoors3, o.pets.oldest_days) == (1, 1, 4), dict(o.pets)
     assert (o.outside, o.outside_tomb) == (1, 1), dict(o)
-    assert (o.list[1].id, o.list[1].who) == (61029, "pet")
+    assert [(r.id, r.who) for r in o.list.values()] == [(3, None), (61029, "pet"), (2, "other")], "(0.119) ours first"
     row = [r for r in o.list.values() if r.id == 3][0]
     assert (row.coffin, row.walk, row.who) == ("other", True, None), dict(row)
 

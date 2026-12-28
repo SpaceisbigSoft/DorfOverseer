@@ -308,6 +308,7 @@ local function unit_doing(R, uid)
         if j then e.job = df.job_type[j.job_type] end
     end)
     pcall(function() e.on_map = not u.flags1.inactive end)
+    pcall(function() e.x, e.y, e.z = dfhack.units.getPosition(u) end)      -- (0.119) where he waits: planner_missions_way note_waiting
     return e
 end
 
