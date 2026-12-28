@@ -36,7 +36,8 @@ All three stay off.
 
 - **A beast does come to it, and is hit** [seen]. A forgotten beast of 1,018,757 (scales, no pain, no breath) was set down 9 tiles from the way's door. Some 1,300 ticks later, two shooters in the gallery, it had the door open and stood in the tunnel, 2 tiles inside (x110). 300 ticks on it was out again, with three wounds where it had none. Nobody else could reach it: the drawbridge was up [thought: so they were bolts].
 - **Then the post was given up** [seen]: the first cycle it was more than 25 tiles from the door (day 2; in the second run day 1.2) the squad was called up, or sent after it with no way to it. It came within 22 tiles again on day 9; the hatch opened, and it was gone before the squad was asked.
-- So (0.118d) the squad stays while the beast lives in that cavern, up to seven days after it was last within 25 tiles, but for its drink. The shooters are the living prey: no other bait is needed behind the openings [thought].
+- So (0.118d) the squad stays while the beast lives in that cavern, up to seven days after it was last within 25 tiles, but for its drink. (That the shooters are bait enough was thought here; 28 Dec says no.)
+- **28 Dec, two runs: it never came** [seen]. 7 and 8 shooters at most, at 150 of 169 and 91 of 135 looks; the beast, set down 9 tiles from the door, wandered off. No cavern tile sees into the gallery, the way's door open or not (reckoned on the drawing): the shooters are no bait. So (0.119) the scene sets the beast before the openings itself; what would draw one there is open.
 - **Open: can bolts kill it?** Three wounds in one visit are few. If the next game has the squad there throughout and the beast before the openings, and it lives, the gallery is worth no more work: then the squads' sally at good odds (`hunt`) is the answer to such a beast.
 
 ## What works on a beast that avoids traps

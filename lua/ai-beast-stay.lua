@@ -133,6 +133,13 @@ local function move(u, t)
     return ok
 end
 
+-- (0.119) the bench sets one before the gallery's openings (ai-scenario-prey lead): moved, the way it was walking forgotten
+function lead(u, t)
+    if not move(u, t) then return false end
+    drop_path(u)
+    return true
+end
+
 local function put_back(u, r)
     local at = r.home
     if not at then return false end
