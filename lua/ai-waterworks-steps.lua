@@ -275,7 +275,7 @@ function step(kind, opts)
             wk.why, wk.opened_once, wk.open_from, wk.opened_at, wk.relinks = nil, nil, nil, nil, nil
             wk.rise_at, wk.test_from = nil, nil
             -- (0.109 u3) a new gate has its own proof to give
-            if p.style == 'hall' then wk.gate_proven, wk.gate_seen_open, wk.proof_from, wk.proof_pull, wk.proof_seen = nil, nil, nil, nil, nil end
+            if p.style == 'hall' then wk.gate_proven, wk.gate_seen_open, wk.proof_from, wk.proof_pull, wk.proof_seen, wk.magma_from = nil end
             return advance('building')
         end
         if g.built and not g.closed then shut_now(g) end
@@ -613,15 +613,11 @@ function step(kind, opts)
             works_watch_resume(st)
             return {ok = true, stage = 'filling', plug_dug = true, opening = true}
         end
-        -- (0.109 u3) opened only when the magma has stood at the shut gate for a day, nothing past it
         if p.style == 'hall' and g.closed and not wk.opened_once and not wk.opened_at then
-            local at_gate = depth_at(p.plug)
-            if not dry and now() - (wk.breached_at or now()) > FORGE_PROOF_DAYS * DAY then
-                return hold(('no magma came to the gate in %d days of the breach'):format(FORGE_PROOF_DAYS))
-            end
-            if at_gate < FORGE_WANT or now() - (wk.breached_at or now()) < DAY then
-                return wait(('the shut gate is watched: %d/7 at the breach, nothing past it'):format(at_gate))
-            end
+            local why, never = forge_stands(p, wk, dry)
+            if never then return hold(why) end
+            save()
+            if why then return wait(why) end
         end
         if g.closed and not wk.opened_once then
             -- (0.105.33) not waited on for ever: held when nobody opened it
@@ -706,6 +702,8 @@ function step(kind, opts)
         end
     end
     if wk.stage == 'drying' then
+        local open = st.watch_off and not dry and dry_gate(p, wk)
+        if open then return (now() - (wk.since or now()) > IRR_DRY_DAYS * DAY and hold or wait)(open) end
         local r, wet = p.room, dry_look(p, wk, st).wet
         wk.wet = wet
         if wet > 0 then
@@ -717,22 +715,20 @@ function step(kind, opts)
             if d and d.ready then
                 if dry then return {ok = true, dry_run = true, stage = 'drying', planted = d.planted + #d.bare, wet = wet} end
                 local n = designate(d.bare, r.z, 'build', true) and dry_look(p, wk, st).planted or 0
-                if n > d.planted then
-                    wk.planted = n
+                -- (0.118p) late: a plot cancelled and placed again is no headway
+                if n > (d.late and wk.planted or d.planted) then
+                    wk.planted = math.max(n, wk.planted or 0)
                     save()
                     return {ok = true, stage = 'drying', planted = n, wet = wet}
                 end
+                if n > 0 and dry_look(p, wk, st).over then return advance('finishing', {wet = wet}) end
             end
             -- (0.105.0 review) not waited on for ever: held, with why
             if now() - math.max(wk.dry_low_at or 0, wk.since or now()) > IRR_DRY_DAYS * DAY then
                 wk.slow = true
                 shut_now(gate_of(p))
-                -- (0.118e) how much lies there: no more than when the gate was seen shut is no leak
-                local units, was = d and d.units, wk.shut_seen and wk.shut_seen.units
-                return hold(('the farm room is still wet after %d days (%d tile(s)): water is still getting in '
-                             .. '(the floodgate leaks, or a second way in)%s; the AI keeps it watched, its floodgate shut, '
-                             .. 'and looks again every few days'):format(IRR_DRY_DAYS, wet, units and was
-                             and (', or it lies too deep to dry: %d sevenths now, %d when the gate was seen shut'):format(units, was) or ''))
+                return hold(('the farm room is still wet after %d days (%d tile(s)): %s; the AI keeps it watched, its floodgate shut, '
+                             .. 'and looks again every few days'):format(IRR_DRY_DAYS, wet, dry_why(d and d.units, wk.shut_seen and wk.shut_seen.units)))
             end
             save()
             return wait(('the farm room is drying: %d tile(s) still wet'):format(wet))
@@ -742,6 +738,7 @@ function step(kind, opts)
     if wk.stage == 'finishing' then
         if p.kind == 'irrigation' then
             local r = p.room
+            if opts.fixes ~= false and not dry_look(p, wk, st).fit then return advance('drying') end      -- (0.118p) wet again
             local cells, muddy = {}, 0
             for x = r.x1, r.x2 do for y = r.y1, r.y2 do
                 if not (x == r.x1 and y == r.y1) and mud(x, y, r.z) then
@@ -770,12 +767,11 @@ function step(kind, opts)
                     return out
                 end
                 local left = bare()
-                if #left > 0 and designate(left, r.z, 'build', true) then
-                    local n = #bare()
-                    if n > 0 then return wait(('%d muddy tile(s) have no farm plot yet'):format(n)) end
-                elseif #left > 0 then
-                    if #left == muddy then return {ok = false, error = 'the game would not place the farm plots'} end
-                    return advance('done', {muddy = muddy, bare = #left})
+                local n = #left > 0 and designate(left, r.z, 'build', true) and #bare() or #left
+                if n > 0 and n < #left then return wait(('%d muddy tile(s) have no farm plot yet'):format(n)) end
+                if n > 0 then
+                    if n == muddy then return {ok = false, error = 'the game would not place the farm plots'} end
+                    return advance('done', {muddy = muddy, bare = n})
                 end
             end
             return advance('done', {muddy = muddy})

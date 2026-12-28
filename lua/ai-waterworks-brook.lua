@@ -289,11 +289,11 @@ function dry_look(p, wk, st)
     local watered, left, deep = 0, 0, 0
     d.units, d.wet = room_water(p)
     for x = r.x1, r.x2 do for y = r.y1, r.y2 do
-        if not (x == r.x1 and y == r.y1) then            -- (the stair)
+        local depth = depth_at({x = x, y = y, z = r.z})
+        deep = math.max(deep, depth)
+        if not (x == r.x1 and y == r.y1) then            -- (the stair: no plot there, but its water counts)
             d.tiles = d.tiles + 1
-            local depth = depth_at({x = x, y = y, z = r.z})
             local wet, muddy = depth > 0, mud(x, y, r.z)
-            deep = math.max(deep, depth)
             if wet or muddy then watered = watered + 1 end
             local b = building(x, y, r.z, 'FarmPlot')
             if b then d.planted, d.built = d.planted + 1, d.built + (b.built and 1 or 0)
@@ -305,16 +305,43 @@ function dry_look(p, wk, st)
     d.late = now() - math.max(wk.dry_low_at or 0, wk.since or now()) > IRR_DRY_DAYS * DAY
     d.ready = #d.bare > 0 and (#d.bare >= left or d.late and wk.planted ~= nil) and not again
     d.over = wk.planted and #d.bare == 0 and (left == 0 or d.late and d.planted * 2 >= d.tiles) and deep <= 1 or false
+    -- (0.118p) all dry, or no more than a film on a room planted by half or that has no wet tile to plant
+    d.fit = d.wet == 0 or deep <= 1 and (left == 0 or d.planted * 2 >= d.tiles)
     return d
 end
 
+-- (0.118p) no watcher: the step itself shuts the farm room's gate and clears its tile. nil once it is shut (or gone)
+function dry_gate(p, wk)
+    local g = building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate')
+    if (gate_state(g) or 'closed') == 'closed' then return nil end
+    gate_shut(wk.lever_id, g)
+    gate_clear(p)
+    return "the farm room's floodgate is not shut yet: water is still getting in"
+end
+
+-- (0.118p) why the room is still wet, by the water in it now and when its gate was seen shut. "water is still getting
+-- in" stands in each: by these words the hold is kept watched (LEAK_WATCH_HOLDS)
+function dry_why(units, was)
+    if not units or not was then return 'water is still getting in (the floodgate leaks, or a second way in), or it lies too deep to dry' end
+    local both = ('%d sevenths now, %d when the gate was seen shut'):format(units, was)
+    if units > was then return 'water is still getting in (the floodgate leaks, or a second way in): ' .. both end
+    return ('no more than came in (%s): it lies too deep to dry, or water is still getting in as slowly as it dries'):format(both)
+end
+
 -- (0.118q) the fewest wet tiles so far and when they last grew fewer: kept here, for the step isn't asked meanwhile
+-- (0.118p) the first look after the spreading counts afresh, for this watering (dry_base: its `since`): asked seldom, a
+-- step saw 2 wet tiles, then 18, and the 2 stood for good
 function dry_clock(wk, t)
     if wk.kind ~= 'irrigation' or wk.stage ~= 'drying' or not wk.plan.room then return false end
     local _, wet = room_water(wk.plan)
-    local spreads = t - (wk.since or t) < 2 * DAY          -- (what came in still runs out over the floor: no clock yet)
-    if wk.dry_low and (wet == wk.dry_low or wet > wk.dry_low and not spreads) then return false end
-    if wk.dry_low and not spreads then wk.dry_low_at = t end
+    local since, low = wk.since or t, wk.dry_low
+    if t - since < 2 * DAY then                            -- (what came in still runs out over the floor: no clock yet)
+        if wet == low then return false end
+    else
+        if wk.dry_base == since and low and wet >= low then return false end
+        if low and wet < low then wk.dry_low_at = t end
+        wk.dry_base = since
+    end
     wk.dry_low = wet
     return true
 end

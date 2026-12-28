@@ -496,6 +496,7 @@ def _():
     while not g.breached(0):
         g.step()
     g.magma(7, past=False)
+    g.step()                                       # (0.118p) seen there: its day begins
     g.W.tick += 1300
     g.step()
     g.magma(5)
@@ -603,6 +604,7 @@ def watched(g):
     while not g.breached(0):
         g.step()
     g.magma(7, past=False)
+    g.step()                                       # (0.118p) seen there: its day begins
     g.W.tick += 1300
 
 

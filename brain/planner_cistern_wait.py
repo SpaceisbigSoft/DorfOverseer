@@ -53,8 +53,8 @@ def cistern_waits(st: dict) -> str | None:
                                               if st.get(k) == "planned")
     # (0.118d) asked without them it was refused, and each refusal held the next asking longer (15 days: 2 lay free meanwhile)
     free = _count(st.get("mechanisms_free"))
-    # (0.118q) not before both stand: the lever itself is made of the one that lies free
-    if (stage == "linking" or stage == "building" and st.get("gate") in ("shut", "open") and st.get("lever") == "built") \
+    # (0.118q) not before both stand: the lever itself is made of the one that lies free (0.118p: nor once one is gone again)
+    if stage in ("building", "linking") and st.get("gate") in ("shut", "open") and st.get("lever") == "built" \
             and free is not None and free < LINK_MECHANISMS and link_wanted(st):
         return f"its lever's link takes {LINK_MECHANISMS} free mechanisms, {free} there"
     if stage == "linking" and st.get("link_pending") and not st.get("linked"):
