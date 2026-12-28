@@ -149,12 +149,13 @@ CISTERN_LOW_DAYS = 28       # (0.118y) a built cistern under 3/7 this long gives
 
 def _cistern_low(s: dict, memory) -> bool:
     """(0.118y) The built cistern has stood under 3/7 for CISTERN_LOW_DAYS (its source gone or frozen): it counted as
-    winter water for good, whatever was in it."""
+    winter water for good, whatever was in it. (0.118z) One still filling too: at 1-2/7 it is neither dry nor full enough, and
+    held every other source up until the stuck sweep's 84 days."""
     book, st, now = _book(memory), _d(_d(s.get("water")).get("cistern_status")), abs_tick(s)
     if book is None:
         return False
     depth = st.get("depth")
-    if st.get("stage") != "done" or not isinstance(depth, int) or isinstance(depth, bool) or depth >= WELL_MIN_DEPTH:
+    if st.get("stage") not in ("filling", "done") or not isinstance(depth, int) or isinstance(depth, bool) or depth >= WELL_MIN_DEPTH:
         book.pop("low", None)
         return False
     if not isinstance(book.get("low"), int) or book["low"] > now:
@@ -234,9 +235,10 @@ def _filling_step(s: dict, memory, cfg: dict, proposals: list, notes: list, need
           and all(isinstance(f.get(k), int) for k in ("x", "y", "z"))):
         # (0.118y) another zone is asked for already: the chamber is its last resort, for when the bridge finds no bank at the
         # others (that ask, refused every time, kept this one from ever being made)
-        asked = [x.action for x in proposals if x.rule == "water_zone" and isinstance(x.action.get("points"), list)]
+        asked = [x for x in proposals if x.rule == "water_zone" and isinstance(x.action.get("points"), list)]
         if asked:
-            asked[0]["points"] = asked[0]["points"][:5] + [{k: f[k] for k in ("x", "y", "z")}]
+            asked[0].action["points"] = asked[0].action["points"][:5] + [{k: f[k] for k in ("x", "y", "z")}]
+            asked[0].priority = min(asked[0].priority, 1)      # (0.118z) as urgent as the ask it stands for
             return
         proposals.append(Proposal("water_zone", {"type": "water_zone",
                                                  "points": [{k: f[k] for k in ("x", "y", "z")}]},
@@ -448,7 +450,7 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
         what = "the winter cistern" if _d(coming[0].get("summary")).get("filled") else "a well off the surface water"
         notes.append(f"{need}: {what} is being made (project {coming[0].get('id')})")
         return
-    if _cistern_coming(s):
+    if _cistern_coming(s) and not _cistern_low(s, memory):
         notes.append(f"{need}: the cistern is being made")
         return
     from planner_ice import ice_season
