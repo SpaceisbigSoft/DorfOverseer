@@ -44,6 +44,18 @@ function remove_building(id)
     return ok and r == true
 end
 
+-- (0.118v; tests replace this) does its removal still wait for a dwarf? nil: not read. A cancelled one was waited for for ever.
+function removal_waits(id)
+    local ok, r = pcall(function()
+        local b = df.building.find(id)
+        if not b then return false end
+        for _, j in ipairs(b.jobs) do if j.job_type == df.job_type.DestroyBuilding then return true end end
+        return false
+    end)
+    if ok then return r end
+    return nil
+end
+
 local function shape_words(t)
     if not t then return 'off the map' end
     if is_tree(t) then return 'a tree' end
@@ -135,13 +147,14 @@ function deep_wagon_check(d)
         local b = {x = x, y = y, z = z, elevation = ez(z), what = what, fix = fix}
         for k, v in pairs(extra or {}) do b[k] = v end
         b.text = b.text or ('%s at x%d y%d elevation %d on the depot road'):format(what, x, y, ez(z))
-        local t = info(x, y, z)
+        local at = b.at or b                    -- (0.118v) where the mark goes: a missing ramp's is a level under it
+        local t = info(at.x, at.y, at.z)
         if fix == 'fell' or fix == 'redig' then
             b.pending = t ~= nil and t.designated == true
         elseif fix == 'smooth' then
             b.pending = t ~= nil and (t.smoothing == true or t.designated == true)
         elseif fix == 'remove' then
-            b.pending = b.id ~= nil and DEEP_REMOVING[b.id] == true
+            b.pending = b.id ~= nil and DEEP_REMOVING[b.id] == true and removal_waits(b.id) ~= false
         end
         return {state = 'blocked', block = b, opens = opens}
     end
@@ -265,13 +278,13 @@ local function deep_fix(b)
         end
     elseif b.fix == 'smooth' then
         for _, p in ipairs(b.tiles or {b}) do
-            local ok = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 's'}}, p.z, p.x, p.y)
-            if ok then n = n + 1 end
+            local ok, r = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 's'}}, p.z, p.x, p.y)
+            if ok and stat(r, 'dig_designated') > 0 then n = n + 1 end          -- (0.118v) what the game took
         end
     elseif b.fix == 'redig' then
         local at = b.at or b
-        local ok = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = b.key or 'd'}}, at.z, at.x, at.y)
-        if ok then n = 1 end
+        local ok, r = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = b.key or 'd'}}, at.z, at.x, at.y)
+        if ok and stat(r, 'dig_designated') > 0 then n = 1 end
     elseif b.fix == 'remove' and b.id then
         if remove_building(b.id) then DEEP_REMOVING[b.id] = true; n = 1 end
     end
@@ -434,7 +447,8 @@ function place_deep_depot(dry_run, opts)
         for _, z in ipairs(zs) do pcall(quickfort_apply, 'dig', by_z[z], z, 0, 0) end
         save_deep_depot({stage = 'digging', tiles = plan.tiles, depot = plan.depot, hall = plan.hall,
                          levels = plan.levels, road = plan.road, start = plan.start,
-                         dir = {plan.dir[1], plan.dir[2]}, inside = opts.inside == true or nil})
+                         dir = {plan.dir[1], plan.dir[2]}, inside = opts.inside == true or nil,
+                         way_boxes = plan.way_boxes, tick = deep_now()})
         return out
     end
     if d.stage == 'digging' then

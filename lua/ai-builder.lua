@@ -758,6 +758,22 @@ end
 function add_work_boxes(list)
     pcall(function() for _, b in ipairs(reqscript('ai-feat-works_finish').boxes()) do table.insert(list, b) end end)
     pcall(function() for _, b in ipairs(reqscript('ai-feat-taverns').boxes()) do table.insert(list, b) end end)   -- (0.110) no room beside the visitors'
+    pcall(depot_way, list)
+    return list
+end
+
+-- (0.118v) The way planned from the depot hall to the fort, till its passage is dug or given up: it was drawn when the hall
+-- was, and the levels dug before the gate stood were put across it. A year at most.
+DEPOT_WAY_TICKS = 403200
+function depot_way(list)
+    local d = deep_depot_data()
+    if not d or d.stage == 'no_road' or d.passage or d.no_passage or type(d.way_boxes) ~= 'table' then return list end
+    local t = df.global.cur_year * 403200 + df.global.cur_year_tick - (tonumber(d.tick) or 0)
+    if t < 0 or t >= DEPOT_WAY_TICKS then return list end
+    for _, b in ipairs(d.way_boxes) do
+        table.insert(list, {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z, depot_way = true,
+                            why = 'the way from the depot hall to the fort is kept there'})
+    end
     return list
 end
 

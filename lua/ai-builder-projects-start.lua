@@ -109,6 +109,9 @@ function start_project(params, now, dry_run)
     end
     for _, r in ipairs(refused_sites()) do table.insert(reserved, r) end
     add_work_boxes(reserved)            -- (0.110 3.5)
+    if params.urgent == true then       -- (0.118v) what can't wait may cross the depot's planned way
+        for i = #reserved, 1, -1 do if reserved[i].depot_way then table.remove(reserved, i) end end
+    end
     -- (0.105.26) the area reserve holds on its own level only: B's stair
     -- column nobody reached was still offered at every other level. A stair
     -- a level was given up on as out of reach isn't used again, at any

@@ -42,6 +42,7 @@ LEVER_NAME = 'AI depot gate lever'      -- until it is linked (no other gate's r
 RAISE_DAYS = 3               -- the pull given this long to lift the bridge
 SCAN_DAYS = 3                -- between two scans that don't see the gate
 NO_PASSAGE_DAYS = 84         -- no rock for a passage: looked for again after a season
+NO_PASSAGE_SOON = 14         -- (0.118v) ...or after this long when a dig under way was in the way (26 Dec, a02b: 84 days later it was gone)
 NEAR = 60                    -- tiles: a danger this close stops the raising, digging, lowering and moving
 PROOF_DAYS = 28              -- the game's own flag not read: our wagon check clear this long is the proof
 PROOF_DAYS_NO = 336          -- ...and it reads no: a year (it is looked at as a caravan comes, and starts as no)
@@ -70,7 +71,10 @@ end
 -- beside the fort's inside, on the hall's level. ctx: tile(x, y, z), inside(x, y, z), barred(x, y, z),
 -- taken(x, y, z). Beside no open tile but the hall's own and, at its end, the fort's; never beside the
 -- road or the gate (that would be a way round it). {{x, y, z}} from the hall on, or nil and why.
--- breath: a search spread over several calls pauses there (ai-slices hunt).
+-- breath: a search spread over several calls pauses there (ai-slices hunt). (0.118v) Third value with nil: a dig still
+-- under way was in the way. A room under the way is no hindrance: digging leaves the floor over it (27 Dec, 99de and d0ec:
+-- the levels under the hall were dug while the road and gate were made, and the finished hall was never joined to the fort).
+UNDER = {WALL = true, FLOOR = true, PEBBLES = true, BOULDER = true}
 function plan_passage(plan, ctx, breath)
     local h, z = plan.hall, plan.hall.z
     local none = ('no rock for a passage of %d tiles at most from the depot hall to the fort'):format(PASSAGE_MAX)
@@ -80,18 +84,22 @@ function plan_passage(plan, ctx, breath)
     for _, t in ipairs(plan.tiles) do
         if not (t.z == z and in_hall(t.x, t.y)) then road[key(t.x, t.y, t.z)] = true end
     end
-    local B, memo, why = B(), {}, nil
+    local B, memo, soon = B(), {}, nil
     -- 0: not diggable, 1: rock, 2: rock beside the fort's inside, 3: the fort touched, but not to end at
     local function rock(x, y)
         local k = key(x, y, z)
         if memo[k] ~= nil then return memo[k] end
         memo[k] = 0
-        if in_hall(x, y) or road[k] or ctx.barred(x, y, z) then return 0 end
-        if not B.natural_wall(ctx.tile(x, y, z)) then return 0 end
+        if in_hall(x, y) or road[k] then return 0 end
+        local bar, own = ctx.barred(x, y, z), ctx.tile(x, y, z)
+        if bar == 'busy' or own and own.designated then soon = true end
+        if bar or not B.natural_wall(own) then return 0 end
         for _, dz in ipairs({1, -1}) do
             local t = ctx.tile(x, y, z + dz)
-            if not t or t.liquid or t.aquifer or t.feature or t.designated or t.shape == 'EMPTY' or t.shape == 'RAMP_TOP'
-                    or t.shape:find('^STAIR') or (dz == -1 and t.shape ~= 'WALL') then return 0 end
+            local marked = t and t.designated and t.dig ~= 'Default'        -- (a plain dig leaves the floor between)
+            if marked then soon = true end
+            if not t or t.liquid or t.aquifer or t.feature or marked or t.shape == 'EMPTY' or t.shape == 'RAMP_TOP'
+                    or t.shape:find('^STAIR') or (dz == -1 and not UNDER[t.shape]) then return 0 end
         end
         local ends, touch = false, false
         for dx = -1, 1 do
@@ -145,7 +153,7 @@ function plan_passage(plan, ctx, breath)
             end
         end
     end
-    return nil, none
+    return nil, none, soon
 end
 
 -- The passage in straight runs, as boxes (kept out of by the other digs)
@@ -296,7 +304,7 @@ local function passage_ctx()
             local t = tile(x, y, z)
             return fort.set[key(x, y, z)] == true and t ~= nil and not t.outside and B.walk_group(x, y, z) == fort.group
         end,
-        barred = function(x, y, z) return B.inside_any(busy, x, y, z) or B.dig_forbidden(x, y, z) and true or false end}
+        barred = function(x, y, z) return B.inside_any(busy, x, y, z) and 'busy' or B.dig_forbidden(x, y, z) and true or false end}
 end
 
 -- The ground before each gatehouse where its walled lane goes (ai-feat-siege): the road's mouth
@@ -684,6 +692,7 @@ function DO.plan(d, dry)
         if on_lane(plan, front) then return false, 'the gatehouse\'s lane goes there' end
         if breath then ctx.renew() end
         local p, w = plan_passage(plan, ctx, breath and function() if breath() then ctx.renew() end end)
+        plan.way_boxes = p and boxes_of(p) or nil          -- (0.118v) kept free till the passage is dug (ai-builder depot_way)
         return p ~= nil, w
     end})
 end
@@ -728,9 +737,9 @@ end
 local function passage_now(d, dry)
     local ctx, why = passage_ctx()
     if not ctx then return nil, wait(why, 'passage') end
-    local p, w = plan_passage({hall = d.hall, tiles = d.tiles}, ctx)
+    local p, w, soon = plan_passage({hall = d.hall, tiles = d.tiles}, ctx)
     if p then return p end
-    if not dry then d.no_passage = now(); save(d) end
+    if not dry then d.no_passage = now() - (soon and NO_PASSAGE_DAYS - NO_PASSAGE_SOON or 0) * DAY; save(d) end
     return nil, {ok = false, error = w}
 end
 

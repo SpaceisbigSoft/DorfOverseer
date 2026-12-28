@@ -457,7 +457,8 @@ function build_stages(bp, q)
                         for _, j in ipairs(stuck) do
                             if S.stand(seen, j.i, j.x, j.y, STAIR_KEY[j.text]) then gain = gain + 1 end
                         end
-                        for k, v in pairs(saved) do S.sc[k] = v end
+                        -- (0.118v) by its tiles: `saved` holds no key for one that was empty, and every trial stair stayed
+                        for i = from, L do local k = K(i, x, y); S.sc[k] = saved[k] end
                         if gain > 0 then
                             local over = 0          -- the finished shape above it (later levels)
                             for i = L + 1, n do if cell(P.g, i, x, y) ~= '_' then over = over + 1 end end
