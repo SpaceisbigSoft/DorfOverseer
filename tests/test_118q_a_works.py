@@ -112,7 +112,7 @@ def _():
     st = {"stage": "building", "mechanisms_free": 1}
     assert CW.cistern_waits(st) is None and CW.cistern_waits({**st, "gate": "shut"}) is None
     assert "2 free mechanisms" in CW.cistern_waits({**st, "gate": "shut", "lever": "built"})
-    assert "2 free mechanisms" in CW.cistern_waits({**st, "stage": "linking"})
+    assert "2 free mechanisms" in CW.cistern_waits({**st, "stage": "linking", "gate": "shut", "lever": "built"})
 
 
 @test("magma forge: where the citizens can walk is not known: the order stays anyone's")

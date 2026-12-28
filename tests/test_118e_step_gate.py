@@ -63,7 +63,7 @@ def _():
     assert g.step("irrigation", pressure_step=True).waiting
     g.W.tick = g.W.tick + 29 * 1200
     a = g.step("irrigation", pressure_step=True)
-    assert w.stage == "held" and "(25 tile(s)): water is still getting in" in w.why, dict(a)
+    assert w.stage == "held" and "(25 tile(s)): no more than came in" in w.why, dict(a)
     assert "50 sevenths now, 50 when the gate was seen shut" in w.why, w.why
     row = g.t()
     g.env.brook_row(row, w)

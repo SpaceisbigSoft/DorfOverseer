@@ -18,7 +18,7 @@
 if not WATERWORKS_PART_LOCALS then qerror('ai-waterworks-forge is a part of ai-waterworks; run ai-waterworks') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-forge'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local OPEN, key, N4, N8, wet_beside, item_magma_safe = WATERWORKS_PART_LOCALS.OPEN, WATERWORKS_PART_LOCALS.key, WATERWORKS_PART_LOCALS.N4, WATERWORKS_PART_LOCALS.N8, WATERWORKS_PART_LOCALS.wet_beside, WATERWORKS_PART_LOCALS.item_magma_safe
+local OPEN, key, N4, N8, wet_beside, item_magma_safe, depth_at = WATERWORKS_PART_LOCALS.OPEN, WATERWORKS_PART_LOCALS.key, WATERWORKS_PART_LOCALS.N4, WATERWORKS_PART_LOCALS.N8, WATERWORKS_PART_LOCALS.wet_beside, WATERWORKS_PART_LOCALS.item_magma_safe, WATERWORKS_PART_LOCALS.depth_at
 local ROCK = {STONE = true, MINERAL = true, SOIL = true, LAVA_STONE = true}
 
 -- over a dug tile these leave no roof
@@ -863,6 +863,20 @@ function forge_leak(p, wk)
         end
     end
     return nil
+end
+
+-- (0.109 u3) The gate is opened only when the magma has stood at it, shut, for a day, nothing past it. nil, or why it
+-- waits, and true to hold. (0.118p) The day counts from the magma's coming, not from the breach: it may be days on its
+-- way. Begun at FORGE_WANT, begun anew only when it falls two under it (it sways by one)
+function forge_stands(p, wk, dry)
+    local d, t = depth_at(p.plug), now()
+    local from = d >= FORGE_WANT and (wk.magma_from or t) or d > FORGE_WANT - 2 and wk.magma_from or nil
+    if not dry and from ~= wk.magma_from then wk.magma_from = from end
+    if d >= FORGE_WANT and t - from >= DAY then return nil end
+    if not dry and d < FORGE_WANT and t - (wk.breached_at or t) > FORGE_PROOF_DAYS * DAY then
+        return ('no magma came to the gate in %d days of the breach'):format(FORGE_PROOF_DAYS), true
+    end
+    return ('the shut gate is watched: %d/7 at the breach, nothing past it'):format(d)
 end
 
 -- The gate opened on magma: at once (no dwarf's walk to the lever between the look and the opening), with nobody in
