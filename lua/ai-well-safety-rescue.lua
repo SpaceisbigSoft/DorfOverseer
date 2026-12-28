@@ -237,7 +237,10 @@ function rescue(x, y, z, pid, dry_run)
     for _, s in ipairs(g.stairs) do if not bottom or s.z < bottom.z then bottom = s end end
     local joined = bottom and B.walk_group(bottom.x, bottom.y, bottom.z) == target
     -- (0.106) or their walk reaches the rescue stair under its own locked hatch (it cuts DF's walk there)
-    for _, c in ipairs(type(p.rescue) == 'table' and type(p.rescue.cells) == 'table' and p.rescue.cells or {}) do
+    -- (0.119) not one whose wall the game would not take down: its hatches unlocked open nothing, and it read as an open way
+    local walled = okw and down and down.refused and type(p.rescue) == 'table' and type(p.rescue.plug) == 'table'
+        and (B.tile_info(p.rescue.plug.x, p.rescue.plug.y, p.rescue.plug.z) or {}).shape == 'WALL'
+    for _, c in ipairs(not walled and type(p.rescue) == 'table' and type(p.rescue.cells) == 'table' and p.rescue.cells or {}) do
         joined = joined or B.walk_group(c.x, c.y, c.z) == target
     end
     if joined then

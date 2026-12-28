@@ -50,12 +50,12 @@ def far_rescue(s: dict, cfg: dict, rows: list, proposals: list, notes: list, whe
     after = float(cfg.get("caverns_far_after_days", 2)) * TICKS_PER_DAY
     due = [r for r in rows if r.get("cause") == "no_path" and int(r.get("out_ticks") or 0) >= after
            and all(isinstance(r.get(k), int) for k in ("x", "y", "z"))]
+    from planner_water_facts import rescue_no_way
+    # (one with no way is asked for again when they move; 0.119: the longest lost, had he none, kept everybody else down there)
+    due = [r for r in due if memory is None or not rescue_no_way(memory, r, {})]
     if not due:
         return rows
-    from planner_water_facts import rescue_no_way
     r = max(due, key=lambda q: int(q.get("out_ticks") or 0))
-    if memory is not None and rescue_no_way(memory, r, {}):
-        return rows                                          # (asked again when they move)
     proposals.append(Proposal("well_rescue", {"type": "well_rescue", "x": r["x"], "y": r["y"], "z": r["z"], "far": True,
                                               **({"skip": ids} if (ids := [i for i in skip if isinstance(i, int)]) else {})},
                               f"{where(r)} is lost in the caverns for {days([r])}, far from any well: a stair dug down onto that "

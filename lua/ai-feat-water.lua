@@ -166,10 +166,25 @@ function tanks_watch()
     if S.tanks_at and t >= S.tanks_at and t - S.tanks_at < PONDS_EVERY then return end
     S.tanks_at = t
     local tanks = GAME.tanks()
-    if #tanks == 0 then return end
+    if #tanks == 0 and S.tanks_none then return end
+    S.tanks_none = #tanks == 0
     local book = GAME.tanks_load()
     book = type(book) == 'table' and book or {}
     local changed, off, source, need = false, GAME.given_up(), nil, nil
+    -- (0.119) a tank whose pond zone is gone: the well shut for it is opened, nobody else would
+    local there = {}
+    for _, p in ipairs(tanks) do there[tostring(p.id)] = true end
+    for k, r in pairs(book) do
+        if not there[k] and type(r) == 'table' and r.since and r.x then GAME.shut(r, false); book[k], changed = nil, true end
+    end
+    -- (0.119) another tank whose well gives water would be the nearest source: one tank filled out of the other
+    local function other_gives(p)
+        for _, q in ipairs(tanks) do
+            local r = book[tostring(q.id)]
+            if q.id ~= p.id and (q.depth >= FULL or q.depth >= WELL_MIN and not (type(r) == 'table' and r.since)) then return true end
+        end
+        return false
+    end
     for _, p in ipairs(tanks) do
         local k = tostring(p.id)
         local r = type(book[k]) == 'table' and book[k] or {}
@@ -179,6 +194,7 @@ function tanks_watch()
             if (r.since ~= nil) ~= (since ~= nil) then changed = true end
             if since == nil and r.since then GAME.shut(p, false) end
             r.off, r.since = not keep or nil, since
+            r.x, r.y, r.z = p.x, p.y, p.z
             book[k] = r
         end
         if off or not p.keep and not r.off then
@@ -189,7 +205,7 @@ function tanks_watch()
             if source == nil then source = GAME.source(tanks) end
             if need == nil then need = GAME.need() end
             if r.rest and (t >= r.rest or r.rest - t > REST_DAYS * DAY) then r.rest, r.best, changed = nil, nil, true end
-            if not source or r.rest or p.depth >= WELL_MIN and need then set(false, nil)
+            if not source or r.rest or other_gives(p) or p.depth >= WELL_MIN and need then set(false, nil)
             else
                 if not r.since or not r.best or p.depth > r.best or r.at > t then r.best, r.at, changed = p.depth, t, true end
                 if t - r.at >= STALL_DAYS * DAY then r.rest, changed = t + REST_DAYS * DAY, true; set(false, nil)
@@ -255,5 +271,5 @@ FEATURE = {
     pulse = {'lake_cistern'},
     on_load = watch,
     ensure = watch,
-    on_unload = function() S.ponds, S.dirty, S.at, S.tanks_at = nil, nil, nil, nil; pcall(function() reqscript('ai-util').dig_keep_off('lake_cistern', nil) end) end,
+    on_unload = function() S.ponds, S.dirty, S.at, S.tanks_at, S.tanks_none = nil, nil, nil, nil, nil; pcall(function() reqscript('ai-util').dig_keep_off('lake_cistern', nil) end) end,
 }

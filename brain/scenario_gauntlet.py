@@ -357,6 +357,8 @@ class Gauntlet(SL.Long):
 
     def play(self) -> None:
         self.away: list = []
+        # (0.119) the copy the game was loaded from: a game that broke before the first part's own save had nothing to go on from
+        self.last_save = self.last_save or getattr(self.slot, "copy", None)
         self.check()
         todo, again, between = [n for n in self.names if n not in self.never], [], 0
         while todo or again:
