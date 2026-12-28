@@ -115,7 +115,7 @@ def judged(tr, rule, final):
     f = _d(w.get("field"))
     if rule.get("field") and f:
         said += f", {f.get('planted') or 0} of {f.get('tiles')} tiles under farm plots, {f.get('wet') or 0} still wet"
-        if not done and not lk and w.get("gate") == "closed" and (f.get("planted") or 0) * 2 >= (f.get("tiles") or 1):
+        if not done and not lk and stage not in ("held", "retired") and w.get("gate") == "closed" and (f.get("planted") or 0) * 2 >= (f.get("tiles") or 1):
             return "pass", [f"day {tr.day():.0f}, {said}, its gate shut, nobody in its water"]
     if rule.get("done") and not lk and stage in ("held", "retired"):       # (0.117: done and then given up is given up)
         return "fail", [f"given up: {w.get('why') or 'no reason read'}"]
