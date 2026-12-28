@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import time
 import zlib
 from datetime import datetime
@@ -284,6 +285,10 @@ def note_actions(results, state: dict, key, cfg=None) -> int:
     return new
 
 
+# what stock_word, order_remake and stuck_order say of an order taken off because the goods were not there
+WANTING = re.compile(r"the dwarves turned down|the dwarves can reach\)|for want of material")
+
+
 def _note_did(f: dict, results, tick: float) -> None:
     """(0.111) What the AI does itself that would look like an effect: [tick, kind, value]."""
     did = f.setdefault("did", [])
@@ -294,6 +299,8 @@ def _note_did(f: dict, results, tick: float) -> None:
         t = a.get("type")
         if t == "cancel_work_order" and a.get("order_id") is not None and r.get("cancelled") is not False:
             did.append([tick, "cancelled", a["order_id"]])
+            if WANTING.search(str(getattr(p, "reason", ""))):      # (0.119) for want of an animal or a material: no word on the hands
+                did.append([tick, "wanting", a["order_id"]])
         elif t in ("patient_water", "insane_water"):
             did.extend([tick, "reset", q.get("id")] for q in r.get("units") or [] if isinstance(q, dict) and q.get("watered"))
         elif t == "bodies_clear":
@@ -305,7 +312,7 @@ def _note_did(f: dict, results, tick: float) -> None:
 
 def _since(f: dict, tick: float, now: float) -> dict:
     """What of that came at or after this tick, for the checks (report key `_since`)."""
-    out: dict = {"cancelled": set(), "reset": set(), "crumbled": 0}
+    out: dict = {"cancelled": set(), "wanting": set(), "reset": set(), "crumbled": 0}
     for at, kind, v in f.get("did") or []:
         if tick <= at <= now:                        # (a later day of an older save never was)
             if kind == "crumbled":

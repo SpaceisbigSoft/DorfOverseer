@@ -73,6 +73,17 @@ def share(part: str, whole: str):
     return read
 
 
+HERD_ORDERS = ("shear_creature", "milk_creature")       # they wait for an animal that is ready
+
+
+def no_goods(report, q: dict | None, order_id) -> bool:
+    """(0.119) This order waits, or was taken off, for want of an animal or a material: that nobody was at it says nothing of the hands.
+    The night of 28 Dec: 41 of 178 "never" of work_order were milk and wool, 15 quicklime the kiln never had stone for."""
+    if q is None:
+        return order_id in (since(report, "wanting") or ())
+    return q.get("recipe") in HERD_ORDERS and not at(q, "jobs.working")
+
+
 def since(report, kind: str):
     """(0.111) What the AI itself did after the order (effect_ledger._since): "cancelled" order ids, "reset" units, the
     number of bodies that "crumbled". Empty where nothing says so."""

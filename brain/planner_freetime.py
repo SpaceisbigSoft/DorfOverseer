@@ -43,6 +43,7 @@ CONFIG = {
     "free_days_cooldown_ticks": 3 * 1200,      # (the bridge ends all leaves after 7 days without a word)
 }
 BACK = "free_days_end"             # its own rule: the call back never waits out the days given's own pause
+WORD_DAYS = 5                      # (the bridge's STALE_DAYS are 7)
 NEEDS = ("PrayOrMeditate", "MakeMerry", "TakeItEasy", "Socialize")
 WORDS = {"PrayOrMeditate": "prayer", "MakeMerry": "merriment", "TakeItEasy": "rest", "Socialize": "company"}
 
@@ -85,16 +86,39 @@ def matched(s: dict) -> tuple[float, float, float] | None:
 def worth_it(s: dict, cfg: dict) -> bool:
     from planner_friends import beats
     judged, worth, like = int(cfg["freetime_judged"]), float(cfg["freetime_worth"]), matched(s)
+    if like is None and not others(s)[0] and _d(_d(_d(s.get("freetime")).get("tally")).get("need")):
+        return bool(helped(s, cfg))                    # (0.119) need by need: those who miss rest don't end the days of those who pray
     if like is None:
         return beats(*verdict(s), *others(s), judged, worth)
     return beats(*verdict(s), 0, 0, judged, worth) and (verdict(s)[0] < judged or like[0] < judged or 2 * like[1] >= 3 * like[2])
 
 
-def lacking(s: dict) -> tuple[str, int]:
-    """The need of free time most soldiers badly miss, and how many."""
+def helped(s: dict, cfg: dict) -> list:
+    """(0.119) The needs a leave is still given for, each judged by itself. The night of 28 Dec: of the leaves of those who missed rest
+    1 in 26, 0 in 15 (War-hold) and 1 in 38 (armies) met it, prayer 15 in 42: one count for all kept them all. The bridge counts
+    anew each year, so each has its trial again."""
+    need = _d(_d(_d(s.get("freetime")).get("tally")).get("need"))
+    out = []
+    for k in NEEDS:
+        n, met = (_num(_d(need.get(k)).get(x)) or 0 for x in ("n", "met"))
+        if n < int(cfg["freetime_judged"]) or met >= n * float(cfg["freetime_worth"]):
+            out.append(k)
+    return out
+
+
+def lacking(s: dict, among=NEEDS) -> tuple[str, int]:
+    """The need of free time most soldiers badly miss (of `among`), and how many."""
     needs = _d(_d(s.get("needs")).get("needs"))
-    n, i = max((_num(_d(needs.get(k)).get("badly_soldiers")) or 0, -i) for i, k in enumerate(NEEDS))
+    n, i = max((_num(_d(needs.get(k)).get("badly_soldiers")) or 0, -i) for i, k in enumerate(NEEDS) if k in among)
     return NEEDS[-i], n
+
+
+def nobody_new(v: dict, among: list, away: int, most: int) -> bool:
+    """(0.119) The report says that an ask now could give nobody a leave, nor call one back."""
+    can = v.get("can")
+    if not isinstance(can, dict) or away > most:             # (an older bridge: asked as before)
+        return False
+    return away >= most or not any(_num(_d(can.get("need")).get(k)) for k in among)
 
 
 def hindrance(s: dict, cfg: dict, away: int = 0) -> str:
@@ -125,7 +149,8 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
                                       f"{why}: the soldiers on free days back to work", 3))
         return
     from planner_off_duty import off_squads
-    need, n = lacking(s)
+    among = helped(s, cfg)
+    need, n = lacking(s, among) if among else (NEEDS[0], 0)
     grown = _num(_d(s.get("dwarves")).get("adults")) or 0
     most = min(int(cfg["freetime_most"]), grown // max(1, int(cfg["freetime_one_in"])))
     if away and most < 1 and _num(_d(s.get("dwarves")).get("adults")) is not None:
@@ -135,10 +160,17 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     off = off_squads(s, cfg)
     if not off or most < 1 or n < 1 and not away:
         return
-    act = {"type": "free_days", "most": most, "days": int(cfg["freetime_days"]), **({"pray": True} if cfg.get("freetime_pray_on") else {})}
+    act = {"type": "free_days", "most": most, "days": int(cfg["freetime_days"]), **({"pray": True} if cfg.get("freetime_pray_on") else {}),
+           **({"needs": among} if among and len(among) < len(NEEDS) else {})}
     if away and hindrance(s, cfg):
         # (0.114) enough in store for those who are on them, not to give new ones: one away let nine more go
         proposals.append(Proposal("free_days", {**act, "hold": True}, f"drink or food is short of new free days: the {away} on them stay, nobody joins", 5))
+        return
+    if not among or nobody_new(v, among, away, most):
+        # (0.119) 278 of 556 asks found nobody and 152 changed nothing: only the word, before the bridge takes the brain for silent
+        if (away or cfg.get("freetime_pray_on")) and (_num(v.get("word")) is None or v["word"] >= WORD_DAYS):
+            proposals.append(Proposal("free_days", {**act, "hold": True}, "nobody else off duty can have free days now: who is on them stays, and "
+                                      "who badly misses prayer is kept out of the tavern's corner", 5))
         return
     proposals.append(Proposal("free_days", act,
                               f"{n} soldiers badly miss {WORDS[need]}, and {sum(off.values())} are off duty but at work most of "

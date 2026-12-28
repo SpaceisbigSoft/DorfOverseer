@@ -60,7 +60,8 @@ PLACE = {"place": "orders_first_place_on", "rivals": "orders_first_rivals_on"}  
 HALL_DAYS = 2                       # (0.119) a table, chair, bed or door that a dug dining or bedroom level waits for: one such order at a time
 MARK_DAYS = 14                      # a hurried job counts against the most for so long
 LUXURY = ("crafts", "ring", "bracelet", "earring", "amulet", "statue", "figurine", "scepter", "crown", "toy")
-NEVER = {"encrust_goods", "encrust_furniture", "cut_gems", "ballista_parts", "catapult_parts", "ballista_arrows", "ballista_arrowheads"}
+NEVER = {"shear_creature", "milk_creature",      # (0.119) they wait for an animal that is ready, not for hands: 21 of 117 "never"
+         "encrust_goods", "encrust_furniture", "cut_gems", "ballista_parts", "catapult_parts", "ballista_arrows", "ballista_arrowheads"}
 SOON = {"wooden_bed", "wooden_bucket", "wooden_splint", "wooden_crutch", "cloth_rope", "yarn_rope", "silk_rope",
         "metal_chain", "mechanisms", "stone_blocks", "traction_bench"}
 

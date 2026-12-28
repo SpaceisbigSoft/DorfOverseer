@@ -113,6 +113,10 @@ def keep_rule(s, ctx, proposals, notes) -> None:
     for r in rows:
         if r.get("unbuilt"):                         # (0.112, B 257: a rescue stair's hatch "locked" 68 times in 20 days, never built)
             notes.append(f"the cavern seal's door {r.get('door')} is ordered and not built yet: it holds nothing till then")
+        elif r.get("state") == "walling" and isinstance(r.get("no_way"), dict):      # (0.119, armies y257-259: 2 of 3 walls for three years)
+            w = r["no_way"]
+            notes.append(f"the cavern seal's door {r.get('door')} has {r.get('built')} of {r.get('need')} walls and holds by its lock: "
+                         f"nobody can walk to where the last goes (x{w.get('x')} y{w.get('y')} z{w.get('z')})")
         elif r.get("state") in ("round", "wide", "parts", "built", "well", "stairs", "beyond", "lost", "way_open", "unread", "lever") and r.get("why"):
             notes.append(f"the cavern seal's door {r.get('door')} holds by its lock only: {r['why']}")
 
