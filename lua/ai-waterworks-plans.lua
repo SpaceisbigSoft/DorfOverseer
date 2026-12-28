@@ -358,7 +358,7 @@ function plan_irrigation()
     local why
     local far_deadline, far_out
     local n_pressed, n_other = 0, 0           -- (0.111) sites tried; of them, those the source would push up into the fort
-    local tries = {}
+    local tries, ice = {}, false
     for zf = fb.z_high, math.max(fb.z_low, fb.z_high - 3), -1 do table.insert(tries, {zf = zf}) end
     -- (r2h1) the river-fed cistern last: the fort's own still water first
     local okc, cf = pcall(cistern_feed)
@@ -373,6 +373,7 @@ function plan_irrigation()
             if cf then break end
             local t = T(fb.x + dx, fb.y + dy, z)
             if still_water(t) then table.insert(waters, {x = fb.x + dx, y = fb.y + dy, d = math.max(math.abs(dx), math.abs(dy))}) end
+            if t and t.material == 'FROZEN_LIQUID' then ice = true end
         end end
         table.sort(waters, function(a, b) return a.d < b.d end)
         while #waters > 12 do table.remove(waters) end
@@ -497,6 +498,8 @@ function plan_irrigation()
     -- (fix148 W5) no site at all (no other reason met): a fact of the map
     -- (0.111) every site refused for the water's height is one too: said once, then rested
     if why then return nil, why, nil, (n_pressed > 0 and n_pressed == n_other) or nil end
+    -- (0.118y) seen under ice: no fact of the map (held a game year, it was asked in the next frost again)
+    if ice then return nil, 'the still water under a fort level is frozen: looked for again after the thaw' end
     return nil, 'no still, fresh water beside solid rock under a fort level within reach', nil, true
 end
 

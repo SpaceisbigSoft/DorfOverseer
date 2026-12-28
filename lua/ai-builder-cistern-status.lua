@@ -225,6 +225,32 @@ function cistern_dig_left(d)
     return left
 end
 
+-- (0.118y) Of those tiles (and the well's hole), the ones with neither a mark nor a job: nobody will ever dig them.
+function cistern_unmarked(d)
+    local p, out = d.plan, {}
+    local z, zi, zw = p.cistern.z, p.intake_z or p.cistern.z, p.well.z
+    local function look(x, y, zz, text, dug)
+        local t = tile_info(x, y, zz)
+        if t and not dug(t) and not t.designated and not job_tiles()[x .. ',' .. y .. ',' .. zz] then
+            table.insert(out, {x = x, y = y, z = zz, text = text})
+        end
+    end
+    local function open_(t) return t.shape ~= 'WALL' end
+    if d.stage == 'hole' then
+        look(p.well.x, p.well.y, zw, 'h', function(t) return t.shape == 'EMPTY' or t.shape == 'RAMP_TOP' end)
+    elseif d.stage == 'digging' then
+        look(p.well.x, p.well.y, zw, 'j', function(t) return t.shape == 'STAIR_DOWN' or t.shape == 'STAIR_UPDOWN' end)
+        for _, c in ipairs(room_tiles(p.cistern)) do
+            look(c.x, c.y, z, c.x == p.well.x and c.y == p.well.y and 'u' or 'd', open_)
+        end
+        for i = 1, d.tseg or (#p.tunnel_path - 1) do look(p.tunnel_path[i].x, p.tunnel_path[i].y, zi, 'd', open_) end
+        if p.shaft then
+            for zz = z, zi do look(p.shaft.x, p.shaft.y, zz, zz == zi and 'j' or zz == z and 'u' or 'i', open_) end
+        end
+    end
+    return out
+end
+
 -- (0.109.2) The stages past the link: a lever or its link lost there is made
 -- again by cistern_relink (the linking stage watches its own).
 CISTERN_LINKED_STAGES = {opening = true, plug = true, filling = true, hole = true, well = true, done = true}
@@ -338,6 +364,14 @@ function cistern_status()
     -- (0.92.1) while its parts wait: the lever's state, and the floodgates and
     -- mechanisms there are (free, or taken by a job): the floodgate waited two
     -- years in region2 for a floodgate nobody made, the lever for a mechanism
+    -- (0.118y) the floodgate while it is dug too: ordered once all was dug, the Deep mine of 27 Dec waited 31 days for it
+    if d.stage == 'digging' or d.stage == 'building' or d.stage == 'linking' then
+        out.floodgates_free, out.floodgates_reserved = count_items('FLOODGATE')
+    end
+    if d.stage == 'opening' then
+        out.plug_why = d.plug_why
+        out.plug_dead = (math.tointeger(d.plug_fails) or 0) >= PLUG_TRIES or nil
+    end
     if d.stage == 'building' or d.stage == 'linking' then
         local lever = p.lever and building_info(p.lever.x, p.lever.y, p.well.z, 'Trap')
         out.lever = lever and (lever.built and 'built' or 'planned') or nil
@@ -392,7 +426,6 @@ function cistern_status()
                 end
             end)
         end
-        out.floodgates_free, out.floodgates_reserved = count_items('FLOODGATE')
         -- (0.94.1) counted as the lever's link takes them (ai-gates), with
         -- what holds the ones it can't use
         local okg, mc = pcall(function() return reqscript('ai-gates').mechanism_counts() end)
@@ -414,7 +447,11 @@ function cistern_status()
             out.dig_left = (th and th.shape ~= 'EMPTY' and th.shape ~= 'RAMP_TOP') and 1 or 0
         elseif d.stage == 'well' then
             local w = building_info(p.well.x, p.well.y, p.well.z, 'Well')
-            out.well_built = (w and w.built) and true or false
+            if w then out.well_built = w.built and true or false end      -- (0.118y) gone: not told, so the step is asked and places it
+        end
+        if (out.dig_left or 0) > 0 and reqscript('ai-waterworks').marks_again() then
+            local n = #cistern_unmarked(d)
+            out.dig_again = n > 0 and n or nil                  -- (0.118y) the step is asked: it marks them again
         end
     end)
     -- (fix148 W3) the source gone beside the plug before any water came in:
@@ -423,7 +460,8 @@ function cistern_status()
     pcall(function()
         local since = math.tointeger(d.source_gone_since)
         if since and not p.river then
-            if not still_water(tile_info(p.water.x, p.water.y, p.intake_z or p.cistern.z)) then
+            local src = tile_info(p.water.x, p.water.y, p.intake_z or p.cistern.z)
+            if not still_water(src) and not (src and src.material == 'FROZEN_LIQUID') then      -- (0.118y) ice is no source gone
                 local days = math.max(0, (game_tick() - since) // 1200)
                 out.source_gone = days
                 out.source_dead = days >= CISTERN_DRY_DAYS or nil
@@ -506,6 +544,8 @@ function cistern_retire(dry_run, why)
                         .. tostring(out) .. '): it is not retired until it is shut'}
         end
     end
+    -- (0.118y) shut, and a dwarf on his way to open it: nobody watches it from now on
+    if gate and gate.closed and d.lever_id and lever_pull_pending(d.lever_id) then cancel_lever_pulls(d.lever_id) end
     table.insert(old, {cistern = p.cistern, source = p.source, tunnel_path = p.tunnel_path, intake_z = p.intake_z,
                        shaft = p.shaft, why = type(why) == 'string' and why:sub(1, 120) or 'retired by the AI',
                        by_ai = true, at = game_tick()})

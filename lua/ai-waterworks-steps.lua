@@ -638,6 +638,14 @@ function step(kind, opts)
         end
         if not dry and not wk.opened_once then wk.opened_once = true; wk.test_from = now(); save() end
         local t = p.test
+        -- (0.118y) its source under ice: no day of the winter counts as a stall (28 of its 84 gave the work up, and given up twice it
+        -- is never begun again)
+        local src = p.kind ~= 'magma' and (p.river or p.src) or nil
+        local st_ = type(src) == 'table' and T(src.x, src.y, src.z) or nil
+        if st_ and st_.material == 'FROZEN_LIQUID' and not dry then
+            wk.test_from, wk.rise_at = now(), wk.rise_at and now()
+            save()
+        end
         -- (0.105.33) the last rise, for the stall test
         local function rose(d)
             if not dry and (wk.best == nil or d > wk.best) then

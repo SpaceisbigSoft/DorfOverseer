@@ -25,6 +25,43 @@ local function swim_ask(what, a)
     return ok and type(why) == 'string' and why or nil
 end
 
+-- (0.118y) ice where the water stood: it thaws in spring, and is no source gone
+local function iced(t) return t ~= nil and t.material == 'FROZEN_LIQUID' end
+
+-- (0.118y) the floodgate and the lever, each placed only where it does not stand yet (one placed, the other refused: every
+-- later try failed at the first). The lever's floor taken by something else: another spot. false: the game would not
+local function place_pieces(d, p, zi, zw)
+    local fg, lv = p.floodgate, p.lever
+    if not building_info(fg.x, fg.y, zi, 'Floodgate') and not designate({{x = fg.x, y = fg.y, text = 'x'}}, zi, 'build') then return false end
+    if lv and (building_info(lv.x, lv.y, zw, 'Trap') or designate({{x = lv.x, y = lv.y, text = 'Tl'}}, zw, 'build')) then return true end
+    lv = cistern_lever_spot(p.well.x, p.well.y, zw)
+    if not lv or not designate({{x = lv.x, y = lv.y, text = 'Tl'}}, zw, 'build') then return false end
+    p.lever = lv
+    save_cistern(d)
+    return true
+end
+
+-- (0.118y) tiles still to dig that lost their mark (DF takes it off damp rock as it is found), marked again
+local function mark_lost(d)
+    pcall(function()
+        if not reqscript('ai-waterworks').marks_again() then return end
+        for _, c in ipairs(cistern_unmarked(d)) do designate({{x = c.x, y = c.y, text = c.text}}, c.z, 'dig') end
+    end)
+end
+
+-- (0.118y) the plug marked and dug at once: nil, or why it still stands (27 Dec: four times "didn't dig it", and nothing said why)
+PLUG_TRIES = 3
+local function cut_plug(p, zi)
+    local cells = {{x = p.plug.x, y = p.plug.y, text = 'd'}}
+    local ok, _, stats = qf_try('dig', cells, zi, 0, 0, false, 1, true)
+    local pos = ('%d,%d,%d'):format(p.plug.x, p.plug.y, zi)
+    pcall(dfhack.run_command_silent, 'dig-now', pos, pos)
+    local t = tile_info(p.plug.x, p.plug.y, zi)
+    if t and t.shape ~= 'WALL' then return nil end
+    return ('%s of %s at x%d y%d%s'):format(t and tostring(t.shape):lower() or 'no tile', t and tostring(t.material):lower() or '?', p.plug.x, p.plug.y,
+        ok and ', marked' or (', the mark refused' .. (type(stats) == 'table' and stats.dig_guard_why and ': ' .. tostring(stats.dig_guard_why) or '')))
+end
+
 CISTERN_TUNNEL_ASKED = nil       -- (0.105.3) the brain's cistern_tunnel_max, set by cistern_step's caller
 CISTERN_SEARCH = CISTERN_SEARCH or nil   -- (R29 W3) the level-a-call search's progress: {i, tick, tunnel, best, why, cut}
 CISTERN_SEARCH_DAYS = 14         -- (R29 W3) a search older than this (game days) begins again
@@ -266,9 +303,12 @@ function cistern_step(dry_run, prefs, tunnel, instant)
         end
         local top = tile_info(wx, wy, zw)
         if not top or top.shape ~= 'STAIR_DOWN' and top.shape ~= 'STAIR_UPDOWN' then left = left + 1 end
-        if left > 0 then return wait(('the cistern is being dug: %d tile(s) left'):format(left)) end
+        if left > 0 then
+            if not dry_run then mark_lost(d) end
+            return wait(('the cistern is being dug: %d tile(s) left'):format(left))
+        end
         if dry_run then return {ok = true, dry_run = true, stage = 'build'} end
-        local fg, lv = p.floodgate, p.lever
+        local lv = p.lever
         if not lv then
             -- (0.105.33 L5) looked for again (an old plan, or a floor dug since)
             lv = cistern_lever_spot(wx, wy, zw)
@@ -276,16 +316,18 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             p.lever = lv
             save_cistern(d)
         end
-        if not designate({{x = fg.x, y = fg.y, text = 'x'}}, zi, 'build')
-                or not designate({{x = lv.x, y = lv.y, text = 'Tl'}}, zw, 'build') then
-            return {ok = false, error = 'the game would not place the floodgate or the lever'}
-        end
+        if not place_pieces(d, p, zi, zw) then return {ok = false, error = 'the game would not place the floodgate or the lever'} end
         return advance('building')
     end
     local gate = building_info(p.floodgate.x, p.floodgate.y, zi, 'Floodgate')
     local lever = p.lever and building_info(p.lever.x, p.lever.y, zw, 'Trap')
     if d.stage == 'building' then
-        if not gate or not lever then return {ok = false, error = 'the floodgate or the lever is gone'} end
+        if not gate or not lever then          -- (0.118y) placed again, as in the linking stage: it was refused for ever
+            if not dry_run and not place_pieces(d, p, zi, zw) then
+                return {ok = false, error = 'the floodgate or the lever is gone and the game would not place it again'}
+            end
+            return wait('the floodgate or the lever is gone: placed again')
+        end
         if not gate.built or not lever.built then return wait('the floodgate and the lever are being built') end
         if dry_run then return {ok = true, dry_run = true, stage = 'link'} end
         local okg, G = pcall(reqscript, 'ai-gates')
@@ -372,6 +414,10 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                 return wait(wt and wt.material == 'FROZEN_LIQUID' and 'the river beside the plug is frozen: the plug waits for the thaw'
                             or 'the river beside the plug is low or gone: the plug waits for its water')
             end
+        elseif iced(tile_info(p.water.x, p.water.y, zi)) then
+            -- (0.118y) a pool under ice counted as gone: a cistern linked in winter was given up after 28 of its 84 days
+            if not dry_run and d.source_gone_since then d.source_gone_since = nil; save_cistern(d) end
+            return wait('the water beside the plug is frozen: the plug waits for the thaw')
         elseif not still_water(tile_info(p.water.x, p.water.y, zi)) then
             -- (fix148 W3) a dead end the brain gives up: waited CISTERN_DRY_DAYS
             -- (a pool low for a while may fill again), then dead (the brain
@@ -398,6 +444,7 @@ function cistern_step(dry_run, prefs, tunnel, instant)
     end
     if d.stage == 'opening' then
         if gate and gate.closed and d.plug_by_hand then
+            if not dry_run and not lever_pull_pending(d.lever_id) then pull(d.lever_id) end      -- (0.118y) the job dropped or refused: it was waited for, for ever
             return wait('a dwarf is on the way to pull the lever (open the floodgate)')
         end
         -- (0.105.33 L5) the gate open before the plug is dug (the player opened
@@ -465,11 +512,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                 r.swim = true
                 return r
             end
-            designate({{x = p.plug.x, y = p.plug.y, text = 'd'}}, zi, 'dig')
-            local pos = ('%d,%d,%d'):format(p.plug.x, p.plug.y, zi)
-            pcall(dfhack.run_command_silent, 'dig-now', pos, pos)
-            local pt = tile_info(p.plug.x, p.plug.y, zi)
-            if pt and pt.shape ~= 'WALL' then
+            local stands = cut_plug(p, zi)
+            if not stands then
                 local ok, out = pull(d.lever_id, true)
                 if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
                 return advance('filling', {plug = 'dug at once', opened = true})
@@ -485,8 +529,11 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                     W.cancel_dig_jobs({{x = p.plug.x, y = p.plug.y, z = zi}})
                     job_tiles(true)
                 end)
-                return {ok = false, rejected = true, needs_player = true,
-                        error = 'DFHack\'s dig-now didn\'t dig the plug, and a miner digging it would drown in the shaft'}
+                -- (0.118y) after PLUG_TRIES the brain gives this place up (cistern_status: plug_dead), not the stuck sweep 84 days on
+                d.plug_fails, d.plug_why = (math.tointeger(d.plug_fails) or 0) + 1, stands
+                save_cistern(d)
+                return {ok = false, rejected = true, needs_player = true, plug_fails = d.plug_fails,
+                        error = 'DFHack\'s dig-now didn\'t dig the plug (' .. stands .. '), and a miner digging it would drown in the shaft'}
             end
             d.plug_by_hand = true
             save_cistern(d)
@@ -500,6 +547,10 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                     error = 'the plug can\'t be dug by hand: a miner digging it would drown in the shaft'}
         end
         if not designate({{x = p.plug.x, y = p.plug.y, text = 'd'}}, zi, 'dig') then
+            if not dry_run then
+                d.plug_fails, d.plug_why = (math.tointeger(d.plug_fails) or 0) + 1, 'the game takes no mark on it'
+                save_cistern(d)
+            end
             return {ok = false, error = 'the game would not designate the plug'}
         end
         return advance('plug')
@@ -583,7 +634,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                         return cistern_close_gaps(d, p, gaps, dry_run, save_cistern)
                     end
                     d.unsealed, d.sealing, d.unsealed_why = nil, nil, nil
-                    local ok, out = pull(d.lever_id)
+                    -- (0.118y) at once: a dwarf's pull dropped three times counted as three floods, and it stayed shut for good
+                    local ok, out = pull(d.lever_id, true)
                     if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
                     d.reopens, d.shut_seen = (d.reopens or 0) + 1, nil
                     save_cistern(d)
@@ -601,8 +653,10 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             -- afresh (this room no longer counts as solid rock)
             local src = tile_info(p.water.x, p.water.y, zi)
             -- (r2h1) a river frozen in winter is not dried up: it flows again in spring
-            local frozen = p.river and src and src.material == 'FROZEN_LIQUID'
-            local dry = st.depth == 0 and not (src and src.liquid) and not frozen
+            -- (0.118y) nor is a pool
+            local frozen = iced(src)
+            -- (0.118y) under CISTERN_LOW, not at 0/7 alone: a pool gone after its first water left it at 2/7 for ever
+            local dry = st.depth < CISTERN_LOW and not (src and src.liquid) and not frozen
             local now_t = game_tick()
             if frozen and st.depth == 0 then
                 return wait(('the cistern is filling: 0/7; its source (%s) is frozen: it fills after the thaw%s')
@@ -612,7 +666,11 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                 d.dry_since = d.dry_since or now_t
                 save_cistern(d)
                 if now_t - d.dry_since >= CISTERN_DRY_DAYS * 1200 then
-                    if gate and gate.built and not gate.closed and d.lever_id then pull(d.lever_id) end
+                    -- (0.118y) at once, and not forgotten while it stands open: nothing looks after a retired one's gate
+                    if gate and gate.built and not gate.closed and d.lever_id then
+                        local ok, out = pull(d.lever_id, true)
+                        if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
+                    end
                     local old = site_get(CISTERN_KEY .. '/retired')
                     table.insert(old, {cistern = p.cistern, source = p.source, why = 'the source dried up', at = now_t})
                     site_put(CISTERN_KEY .. '/retired', old)
@@ -621,8 +679,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                             error = ('the cistern\'s source (%s) dried up for %d days: its floodgate shut and the cistern '
                                      .. 'retired; the next one is planned afresh'):format(tostring(p.source), CISTERN_DRY_DAYS)}
                 end
-                return wait(('the cistern is filling: 0/7; its source (%s) is dry for %d day(s)%s')
-                            :format(tostring(p.source), (now_t - d.dry_since) // 1200, why))
+                return wait(('the cistern is filling: %d/7; its source (%s) is dry for %d day(s)%s')
+                            :format(st.depth, tostring(p.source), (now_t - d.dry_since) // 1200, why))
             elseif d.dry_since then
                 d.dry_since = nil
                 save_cistern(d)
@@ -664,7 +722,11 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             end
         end
         if dry_run then return {ok = true, dry_run = true, stage = 'hole'} end
-        if gate and not gate.closed then pull(d.lever_id) end
+        -- (0.118y) at once: nothing asked again for a dwarf's pull that was dropped, and hole and well were made over running water
+        if gate and not gate.closed then
+            local ok, out = pull(d.lever_id, true)
+            if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
+        end
         if not designate({{x = wx, y = wy, text = 'h'}}, zw, 'dig') then
             return {ok = false, error = 'the game would not channel the well\'s hole'}
         end
@@ -672,7 +734,10 @@ function cistern_step(dry_run, prefs, tunnel, instant)
     end
     if d.stage == 'hole' then
         local t = tile_info(wx, wy, zw)
-        if t and t.shape ~= 'EMPTY' and t.shape ~= 'RAMP_TOP' then return wait('the well\'s hole is being dug') end
+        if t and t.shape ~= 'EMPTY' and t.shape ~= 'RAMP_TOP' then
+            if not dry_run then mark_lost(d) end
+            return wait('the well\'s hole is being dug')
+        end
         if dry_run then return {ok = true, dry_run = true, stage = 'well'} end
         if not designate({{x = wx, y = wy, text = 'l'}}, zw, 'build') then
             return {ok = false, error = 'the game would not place the well'}
@@ -681,7 +746,13 @@ function cistern_step(dry_run, prefs, tunnel, instant)
     end
     if d.stage == 'well' then
         local w = building_info(wx, wy, zw, 'Well')
-        if not w or not w.built then return wait('the well is being built') end
+        if not w then                 -- (0.118y) its site called off or toppled: it was waited for, for ever
+            if not dry_run and not designate({{x = wx, y = wy, text = 'l'}}, zw, 'build') then
+                return {ok = false, error = 'the game would not place the well'}
+            end
+            return wait('the well is gone: placed again')
+        end
+        if not w.built then return wait('the well is being built') end
         return advance('done', {depth = st.depth})
     end
     -- done: keep it topped up

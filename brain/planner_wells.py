@@ -450,7 +450,8 @@ def _cistern_parts(s: dict, st: dict, proposals: list, notes: list | None = None
             notes.append("the cistern's well waits for " + "; ".join(stuck))
         return
     fg_free, fg_res = st.get("floodgates_free"), st.get("floodgates_reserved")
-    if (stage == "building" and st.get("gate") == "planned" and isinstance(fg_free, int)
+    # (0.118y) while it is dug already: it is wanted for certain, and a mason may take a month
+    if ((stage == "digging" or stage == "building" and st.get("gate") == "planned") and isinstance(fg_free, int)
             and fg_free + int(fg_res or 0) == 0 and not queued(s, {"stone_floodgate"})):
         proposals.append(Proposal("cistern_parts", {"type": "work_order", "recipe": "stone_floodgate", "amount": 1},
                                   "the cistern's floodgate waits for a floodgate the fort doesn't have: "
@@ -618,6 +619,11 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
                 notes.append(f"the cistern's source ({st.get('source') or '?'}) is gone beside its plug "
                              f"({st.get('source_gone')} day(s) so far): the AI waits for it, then retires the "
                              "cistern and plans another")
+            return
+        if st.get("plug_dead"):                # (0.118y) no water will ever come through it
+            _cistern_retire(st, proposals, notes, Proposal(
+                "cistern", {"type": "cistern_step", "retire": True, "why": f"its plug can't be dug ({st.get('plug_why')})"[:120]},
+                f"the cistern's plug can't be dug ({st.get('plug_why')}): no water will come in: retire it; another is planned elsewhere", 4))
             return
         if swim_held(st):
             notes.append(f"the cistern ({st.get('depth') or 0}/7 deep): {swim_held(st)}; its watch opens it again")
