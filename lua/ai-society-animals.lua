@@ -332,9 +332,10 @@ end
 -- (0.119) What lies before a gate, and its bridges: no post. 28 Dec, armies, 15 Sandstone 258: the wagon road's mouth is
 -- x137 y123, its bridge x142, 5 tiles in. All 24 tiles of the burrow lay before the bridge or on it: five squads told to hold
 -- the gate "inside it" stood shut outside for 9 days, went back there whenever it opened, and two died on the bridge.
--- {set of tiles, the entrance here}
+-- {set of tiles, the entrance here, the tiles beside its bridges}: one of ours standing there keeps a bridge from coming down
+-- (ai-gates-watch bridge_hold `near`), and a guard stands: those shut out would wait on him
 local function before_gates(x, y, z)
-    local out, here = {}, nil
+    local out, here, ring = {}, nil, {}
     pcall(function()
         local G = reqscript('ai-gates')
         for _, e in ipairs(G.GATES.entrances or {}) do
@@ -349,24 +350,29 @@ local function before_gates(x, y, z)
                     for xx = b and b.x1 or 0, b and b.x2 or -1 do
                         for yy = b.y1, b.y2 do out[('%d,%d,%d'):format(xx, yy, b.z)] = true end
                     end
+                    for xx = b and b.x1 - 1 or 0, b and b.x2 + 1 or -1 do
+                        for yy = b.y1 - 1, b.y2 + 1 do
+                            for zz = b.z - 1, b.z + 1 do ring[('%d,%d,%d'):format(xx, yy, zz)] = true end
+                        end
+                    end
                 end
             end
         end
     end)
-    return out, here
+    return out, here, ring
 end
 
 function guard_gate(squad_ids, x, y, z, radius, dry_run)
     radius = radius or 5
     local tiles = {}
-    local before, here = before_gates(x, y, z)
+    local before, here, ring = before_gates(x, y, z)
     local okw, front = pcall(function() return reqscript('ai-siege-way').fronts() end)      -- (0.114) never before a second line
     local function box(x, y, z)
         for zz = z, z - 2, -1 do
             for xx = x - radius, x + radius do
                 for yy = y - radius, y + radius do
                     local k = ('%d,%d,%d'):format(xx, yy, zz)
-                    if not before[k] and inside_tile(xx, yy, zz) and not (okw and front[k]) then table.insert(tiles, xyz2pos(xx, yy, zz)) end
+                    if not before[k] and not ring[k] and inside_tile(xx, yy, zz) and not (okw and front[k]) then table.insert(tiles, xyz2pos(xx, yy, zz)) end
                 end
             end
         end
@@ -375,6 +381,11 @@ function guard_gate(squad_ids, x, y, z, radius, dry_run)
     local okp, p = pcall(function() return here and here.porch and reqscript('ai-muster-call').post(reqscript('ai-gates'), here) end)
     if okp and p then box(p.x, p.y, p.z) end
     if #tiles == 0 then box(x, y, z) end
+    if #tiles == 0 then         -- (no room but beside the bridge: there, then)
+        ring = {}
+        if okp and p then box(p.x, p.y, p.z) end
+        if #tiles == 0 then box(x, y, z) end
+    end
     if #tiles == 0 and okw and next(front) ~= nil then      -- all of it lies before that line: behind its bridge then
         local okb, p = pcall(function() return reqscript('ai-siege-way').behind_near(x, y, z, radius) end)
         if okb and p then box(p.x, p.y, p.z) end
