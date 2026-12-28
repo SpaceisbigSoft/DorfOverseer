@@ -74,7 +74,9 @@ def _():
         assert PL.inside_few(fort(r2, [1, 2]), CFG, [1, 2], {t["id"]: t for t in r2}) == [], bad
     many = [raven(i) for i in range(1, 9)]
     assert PL.inside_few(fort(many, list(range(1, 9))), CFG, list(range(1, 9)), {t["id"]: t for t in many}) == []
-    assert not attacks(fort(rs, [1, 2]))               # one outside: the Rules tab's 'never' holds
+    # (0.118s) one outside: the two inside are met all the same, and the Rules tab's 'never' holds for the third
+    a = attacks(fort(rs, [1, 2]))
+    assert a and all(set(p.action["kill"]) == {1, 2} for p in a), [(p.rule, p.action) for p in a]
 
 
 if __name__ == "__main__":

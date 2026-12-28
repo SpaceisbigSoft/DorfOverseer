@@ -202,8 +202,8 @@ def _():
 def _():
     watcher = sq(181, ai_orders=1, orders=1, stationed={"x": 100, "y": 168, "z": 159})
     m = Memory()
-    m.holdfast = {"named": {"tick": 1, "name": "The Profane Blister Escort"}}
     s = _arts(fort([dict(OM, thief="thief", crowd=9, location="INN_TAVERN")], squads=[watcher]))
+    m.holdfast = {"named": {"tick": abs_tick(s) - 1200, "name": "The Profane Blister Escort"}}      # (0.118s: a word of 14 days at most)
     props, notes = plan(s, m)
     assert not [p for p in props if p.rule == "squad_recall" and p.action.get("squad_id") == 181], \
         [p.reason for p in props if p.rule == "squad_recall"]

@@ -61,7 +61,8 @@ def hide_lupa() -> str:
 
 def run_one(path: Path, shard: tuple[int, int] | None) -> dict:
     tmp = tempfile.mkdtemp(prefix="dfai-test-logs-")
-    env = dict(os.environ, DFAI_LOG_DIR=tmp, PYTHONIOENCODING="utf-8")
+    own = tempfile.mkdtemp(prefix="dfai-t-")       # (0.118) each file its own temp folder: a save one test left in the shared one turned nine files red
+    env = dict(os.environ, DFAI_LOG_DIR=tmp, PYTHONIOENCODING="utf-8", TMPDIR=own, TEMP=own, TMP=own)
     if NO_LUPA:
         env["PYTHONPATH"] = os.pathsep.join([NO_LUPA[0]] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
     if shard:
@@ -72,6 +73,7 @@ def run_one(path: Path, shard: tuple[int, int] | None) -> dict:
                            encoding="utf-8", errors="replace", env=env, cwd=str(HERE.parent))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+        shutil.rmtree(own, ignore_errors=True)
     lines = r.stdout.strip().splitlines()
     m = TOTALS.match(lines[-1]) if lines else None
     return {"code": r.returncode, "stdout": lines, "stderr": r.stderr.strip(),
