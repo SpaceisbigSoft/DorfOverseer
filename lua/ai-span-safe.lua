@@ -184,7 +184,7 @@ function follow(lever_id)
 end
 
 -- (0.119) A gate kept down for one of ours ahead of the enemy (ai-gates-watch ours_ahead): the watcher looks every 100 ticks,
--- too late with an enemy 12 tiles off. Asked again every AGAIN ticks until it goes up, or nobody wants it shut any more.
+-- too late with an enemy 12 tiles off; and for a caravan's wagon (wagon_waits, up to a day: not once the AI is halted). Asked again every AGAIN ticks until it goes up, or nobody wants it shut any more.
 AGAIN = 10
 ASKING = ASKING or {}    -- [bridge id] = tick of the next asking
 function ask_again(id, why)
@@ -200,7 +200,8 @@ function ask_again(id, why)
             local g, F = G(), feat()
             local e = F and select(1, g.entrance_of_piece(id))
             local b = df.building.find(id)
-            if not e or not b or not g.GATES.armed or not g.GATES.closed[e.id] or (g.GATES.opening or {})[e.id] then return end
+            if not e or not b or not g.GATES.armed or not g.GATES.closed[e.id] or (g.GATES.opening or {})[e.id]
+                or g.ai_halted and g.ai_halted() then return end
             local up, moving = flags(b)
             if up == false and not moving then F.set_now(g, e, true) end
         end, 'span_safe')
