@@ -30,7 +30,7 @@ five that never came, nothing dug, nobody buried, no trade. Four rules, each its
     sealed in"). The alarm's cap did this only for enemies in reach.
 
 State: memory.alarm_gov: held {since}, sortie {since, ids}, sortie_tried {id: tick}, afar {since,
-on, ids}, clear {since}, shut {since, unhappy, last}, lifts [ticks], raise_near, held_down (it came down by `held`), out_raise tick. Written only in note(), once a cycle (planner_cycle.note_cycle)."""
+on, ids}, out {n, since}, clear {since}, shut {since, unhappy, last}, lifts [ticks], raise_near, held_down (it came down by `held`), out_raise tick. Written only in note(), once a cycle (planner_cycle.note_cycle)."""
 
 from __future__ import annotations
 
@@ -42,6 +42,11 @@ HELD_CONFIG = {
     "alarm_held_on": True,
     "alarm_held_ticks": 2 * TICKS_PER_DAY,
     "alarm_walled_on": True,            # (0.119) a door-breaker outside raised bridges is held off too (planner_alarm_walled)
+    # (0.119 n5) shut in, life goes on: a beast that breathes fire, or a way in it could break (planner_alarm_walled)
+    "alarm_shutin_on": True,
+    "alarm_shutin_far_tiles": 45,       # the alarm comes down with it farther than this from every such way...
+    "alarm_shutin_near_tiles": 30,      # ...and is up again with it this near one
+    "alarm_shutin_out_ticks": 7 * TICKS_PER_DAY,    # those outside so long, and no more of them: nobody inside hides on for them
     "alarm_shut_out_ticks": 14 * TICKS_PER_DAY,     # up again for citizens shut out, no oftener than this
     "alarm_sortie_on": True,
     "alarm_sortie_ratio": 2.0,          # the squads with weapons in hand against all of them: they go...
@@ -83,9 +88,33 @@ def _unread(s: dict) -> bool:
     return any(k in err or not isinstance(s.get(k), dict) for k in ("others_on_map", "entrances")) or "civ_alert" in err
 
 
-def held_rows(s: dict, cfg: dict, inside_ok: bool = False) -> list:
+def _out_known(memory, cfg: dict, now) -> int:
+    """(0.119 n5) How many citizens have been outside for `alarm_shutin_out_ticks` (`out` in note): the alarm called them all that time."""
+    r = _d(_gov(memory).get("out"))
+    old = _int(now) and _int(r.get("since")) and now - r["since"] >= _c(cfg, "alarm_shutin_out_ticks")
+    return r["n"] if old and _int(r.get("n")) and _c(cfg, "alarm_shutin_on") else 0
+
+
+def _cut_off(s: dict):
+    """(0.119 n5) How many citizens the shut ways keep out. `citizens_outside` counts whoever stands off the map of the inside: old fort
+    A's own archers at their post behind the fortifications (one to three of them, `stranded_total` 0) kept its alarm up for a year."""
+    e = _d(s.get("entrances"))
+    n = e.get("stranded_total")
+    return n if _int(n) and not e.get("stranded_error") else e.get("citizens_outside")
+
+
+def _shutin_rows(s: dict, memory, cfg: dict) -> list:
+    """held_rows as the alarm asks it: with a door-breaker or great beast that the shut ways hold, the archers at their post and
+    those long outside don't count."""
+    from planner_alarm_walled import view
+    v, n = view(s, cfg), _cut_off(s)
+    return held_rows(v, cfg, out_ok=bool(v is not s and _c(cfg, "alarm_shutin_on") and _int(n)
+                                         and n <= _out_known(memory, cfg, abs_tick(s))))
+
+
+def held_rows(s: dict, cfg: dict, inside_ok: bool = False, out_ok: bool = False) -> list:
     """The enemies held off outside when they are all there is and a shut gate (or their own
-    ground) stops them; [] otherwise. inside_ok: the citizens still out aren't looked at."""
+    ground) stops them; [] otherwise. inside_ok: the citizens still out aren't looked at (out_ok: nor by the alarm)."""
     if _unread(s) or _reach(s, cfg) or great_present(s):
         return []
     rows, e = held_off_threats(s), s["entrances"]
@@ -98,7 +127,7 @@ def held_rows(s: dict, cfg: dict, inside_ok: bool = False) -> list:
     lurk = _d(s.get("alarm_foes")).get("lurk")
     if _int(lurk) and lurk > 0 or _d(s.get("alarm_foes")).get("lurk_unread"):
         return []
-    return rows if inside_ok or e.get("citizens_outside") == 0 else []
+    return rows if inside_ok or out_ok or e.get("citizens_outside") == 0 else []
 
 
 def _entrance_gap(s: dict, rows: list):
@@ -126,8 +155,12 @@ def note(s: dict, memory, cfg: dict) -> None:
         return
     from planner_alarm import siege_party
     g = dict(_gov(memory))
-    from planner_alarm_walled import view            # (0.119)
-    held = held_rows(view(s, cfg), cfg)
+    n = _cut_off(s)
+    if _int(n) and not _unread(s):                   # (0.119 n5) how many are shut out, and since when no more than that
+        was = _d(g.get("out"))
+        g["out"] = {"n": n, "since": _since(was, now) if _int(was.get("n")) and n <= was["n"] else now} if n > 0 else {}
+        memory.alarm_gov = dict(_gov(memory), out=g["out"])
+    held = _shutin_rows(s, memory, cfg)
     if held:
         g["held"] = {"since": _since(g.get("held"), now)}
     elif not _unread(s):
@@ -204,8 +237,7 @@ def held_over(s: dict, memory, cfg: dict) -> str:
     if on.get("cause") not in ("reach", "other", "intruder", "snatcher"):
         return ""                            # fire, a cloud, a cavern beast, weather: their own ends
     from planner_alarm_walled import view            # (0.119) a door-breaker the raised bridges hold
-    s = view(s, cfg)
-    rows = held_rows(s, cfg)
+    rows, s = _shutin_rows(s, memory, cfg), view(s, cfg)
     if not rows or now - _since(g["held"], now) < _c(cfg, "alarm_held_ticks") * 2 ** min(on.get("back") or 0, 2):
         return ""
     # (0.118y) as planner_alarm.siege_party and _near_quiet: shut in with nothing to drink or eat is no safety
@@ -217,7 +249,8 @@ def held_over(s: dict, memory, cfg: dict) -> str:
     from planner_siegecraft import no_wall
     if hazard_alert(s, cfg) or unseen_intrusion(s, memory, cfg) or alarm_held(s, memory, cfg) or no_wall(s, memory, cfg):
         return ""                            # (0.112: besiegers who cut through the rock are held off by no gate)
-    return (f"{HELD_WHY} ({len(rows)}) and every citizen has been in for {(now - g['held']['since']) // TICKS_PER_DAY} "
+    left = _cut_off(s) if _out_known(memory, cfg, now) else 0
+    return (f"{HELD_WHY} ({len(rows)}) and every citizen " + (f"but {left} long outside " if left else "") + f"has been in for {(now - g['held']['since']) // TICKS_PER_DAY} "
             "days: the shut gates protect them, so the alarm comes down and work goes on inside (the gates stay "
             "shut; it sounds again for one that gets near a dwarf, or a new one)")
 
@@ -227,10 +260,12 @@ def out_raise(s: dict, memory, cfg: dict) -> str:
     enemies: ai-gate-call calls them to the gate only under it."""
     from planner_gates_lockdown import ai_gates_shut
     g, now = _gov(memory), abs_tick(s)
-    n = _d(s.get("entrances")).get("citizens_outside")
+    from planner_alarm_walled import walled_ids
+    beast = _c(cfg, "alarm_shutin_on") and walled_ids(s, cfg)       # (0.119 n5) one held off, near nobody: it hunts those shut out all the same
+    n = _cut_off(s) if beast else _d(s.get("entrances")).get("citizens_outside")
     if (not _c(cfg, "alarm_held_on") or s.get("civ_alert") is not False or s.get("civ_alert_ready") is not True or _unread(s)
             or not _int(n) or n <= 0 or not _int(now) or not g.get("held_down") or not ai_gates_shut(s, memory)
-            or not _reach(s, cfg)):
+            or not (beast or _reach(s, cfg)) or beast and n <= _out_known(memory, cfg, now)):
         return ""
     last = g.get("out_raise")
     if _int(last) and 0 <= now - last < _c(cfg, "alarm_shut_out_ticks"):

@@ -275,6 +275,10 @@ def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if not calm(s):
         notes.append(f"{wood} logs in reach, {floor} wanted: no tree is marked while the alarm is up or can't be read")
         return
+    from planner_core import great_present
+    if ctx.cfg.get("alarm_shutin_on", True) and great_present(s):      # (0.119 n5) the alarm down with one before the shut gates
+        notes.append(f"{wood} logs in reach, {floor} wanted: no tree is marked while a great danger is outside")
+        return
     # near trees first
     lack = cfg["wood_near_marks"] - int(w.get("near_open") or 0)
     if room is not None:

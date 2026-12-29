@@ -185,9 +185,9 @@ def _held_rules(s: dict, memory, cfg: dict, proposals: list) -> None:
     down = held_off.held_over(s, memory, cfg)
     from planner_siegecraft import alarm_up          # (0.112)
     from planner_lastout import alarm_why           # (0.119)
-    from planner_alarm_walled import raise_for_squads
+    from planner_alarm_walled import raise_for_squads, raise_for_way
     from planner_beast_gate import alarm_why as beast_why
-    up = alarm_why(s, memory, cfg) or beast_why(s, memory, cfg) or raise_for_squads(s, memory, cfg) or held_off.sortie_raise(s, memory, cfg) or held_off.out_raise(s, memory, cfg) or alarm_up(s, memory, cfg)
+    up = alarm_why(s, memory, cfg) or beast_why(s, memory, cfg) or raise_for_squads(s, memory, cfg) or raise_for_way(s, memory, cfg) or held_off.sortie_raise(s, memory, cfg) or held_off.out_raise(s, memory, cfg) or alarm_up(s, memory, cfg)
     if down or up:
         proposals.append(Proposal("threat_alert", dict(OFF if down else ON), down or up, 0))
 
@@ -276,6 +276,8 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
     near = enemy_within(s, _c(cfg, "switch_emergency_tiles"))
     urgent = any((near if alarm_cause(p.reason)[0] == "reach" else alarm_cause(p.reason)[0] not in GOVERNED)
                  for p in ons)
+    from planner_alarm_walled import WAY_WHY
+    urgent = urgent or any(WAY_WHY in str(p.reason) for p in ons)      # (0.119 n5) a beast at a hatch it breaks
     if ons and not urgent:
         from feature_part import call
         urgent = bool(call("alarm", "new_great", "", s, memory, cfg)        # (0.107.3)
@@ -336,7 +338,8 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
     gates still shut and the squads still go for them; only the alarm waits.
     Only the "can reach" raise is held here (the governed causes have their
     own cooldowns; a snatcher, the walking dead... are emergencies)."""
-    if not ons or not all(alarm_cause(p.reason)[0] == "reach" for p in ons):
+    from planner_alarm_walled import WAY_WHY
+    if not ons or not all(alarm_cause(p.reason)[0] == "reach" for p in ons) or any(WAY_WHY in str(p.reason) for p in ons):
         return ""
     rec = sw.record()
     if rec.get("on") is not False:
