@@ -246,8 +246,8 @@ def _():
         assert p[0].action["keep_shut"] == [1, 2] and p[0].action["reach"] is False
 
 
-@test("the brain: thirst wins over a beast far off, not one near: a patient ten days short of dehydrated opens the farthest shaft, "
-      "(0.119 n4) by a spell of the close look (it was `dry`, to 40 tiles by looks 100 ticks apart); none with a beast within 65")
+@test("the brain: (0.119 n4) thirst opens nothing over a great beast unless water_shaft_spell_on is set (it opened the farthest shaft to 40 "
+      "tiles by looks 100 ticks apart); set: one spell for the farthest; none with a beast within 65")
 def _():
     def row(pid, x, d):
         near = {"id": 1, "name": "Paddlecrevice", "d": d, "reach": 114, "great": True, "flier": True, "mobile": True, "by_reach": True}
@@ -257,10 +257,16 @@ def _():
     s["thirst"] = {"list": [dict(G.THIRSTY, timer=36000, level="thirsty")]}
     with switched(True):
         p, _n = G.run(s)
+        assert [x.action["keep_shut"] for x in p] == [[1, 2]] and "spell" not in p[0].action and "dry" not in p[0].action, [x.action for x in p]
+    PLANNER_CONFIG["water_shaft_spell_on"] = True
+    try:
+        p, _n = G.run(s)
         assert len(p) == 1 and p[0].action["keep_shut"] == [1] and p[0].action["spell"] == 2 and "dry" not in p[0].action, [x.action for x in p]
         s["projects"]["well_lids"][1] = row(2, 160, 64)
         p, _n = G.run(s)
         assert all(x.action["keep_shut"] == [1, 2] and "spell" not in x.action for x in p), [x.action for x in p]
+    finally:
+        PLANNER_CONFIG["water_shaft_spell_on"] = False
     with switched(False):
         for g in s["projects"]["well_lids"]:
             g["watch_near"] = None

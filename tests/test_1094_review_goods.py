@@ -51,7 +51,7 @@ def _():
     assert dict(run(lua.table_from({"hold_break": lua.table_from([89, 90])}))) == {89: True, 90: True}
 
 
-@test("a dwarf dying of thirst: a given-up shaft, or one with the beast at its mouth, is no water: the new one is dug")
+@test("a dwarf dying of thirst: the new shaft is not dug into the beast's layer, whatever the others are (0.119 n4: it was)")
 def _():
     for extra in ({"cancelled": True}, {"watch_near": {"name": "Paddlecrevice", "flier": True, "great": True}}):
         s = wells(32)
@@ -59,7 +59,7 @@ def _():
         lids = s["projects"]["well_lids"]
         assert 89 in SG.held_shaft_beast(s, lids)
         lids[0].update(extra)
-        assert not SG.held_shaft_beast(s, lids), extra
+        assert 89 in SG.held_shaft_beast(s, lids), extra
 
 
 @test("nine civilians, one hauling, three relieved, 8 jobs waiting (no stall): hauling given back; no flapping after")

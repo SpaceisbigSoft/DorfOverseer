@@ -124,10 +124,11 @@ end
 function shaft_hold(pid, sg, now)
     now = now or abs_now()
     local g = (SHAFT_WATCH.gates or {})[pid] or {}
-    if SHAFT_WATCH.dry then      -- (0.119 n4) thirst waits for no hold, but half a day after a flier or climber at the opening
-        local t = g.great_at
-        return (t and now >= t) and math.max(0, SHAFT_CLEAR - (now - t)) or 0
-    end
+    local R = reach_module()
+    if R and R.only and R.only(pid) then return SHAFT_CLEAR end      -- (0.119 n4) one shaft at a time while a spell is on the book
+    -- (0.119 n4) thirst waits for no hold, but the whole of it after a flier or climber (the brain opens nothing over one for thirst)
+    local t = g.great_at
+    if SHAFT_WATCH.dry and not (t and now >= t and now - t < SHAFT_MIN_SHUT) then return 0 end
     local shut_at = g.shut_at or (type(sg) == 'table' and sg.shut_at) or nil
     if not shut_at or now < shut_at then return 0 end
     local seen = g.seen or shut_at
@@ -221,7 +222,8 @@ end
 
 -- The worst danger for each well: {[i] = {u, v}} (v: shaft_judge's verdict),
 -- the nearest one, one in the shaft first. wells: {x, y, z, hz, shut}.
--- units: those to ask (the close look's great beasts); none: every danger on the map.
+-- units: those to ask (the close look's great beasts; the second answer tells of one that could not be judged: no clear
+-- look then); none: every danger on the map.
 function shaft_threats(wells, units)
     local out = {}
     for _, w in ipairs(wells) do
@@ -229,10 +231,13 @@ function shaft_threats(wells, units)
     end
     local dry = SHAFT_WATCH.dry == true
     local reach = reach_module()        -- (0.119 n4) short of water too: one shaft is opened by a spell, not all by a shorter reach
+    local unread
     for _, u in ipairs(units or shaft_dangers()) do
-        pcall(function()
+        local read, err = pcall(function()
             local danger = dfhack.units.isDanger(u)
             local okg, great = pcall(dfhack.units.isGreatDanger, u)
+            if units and not okg then error(great) end
+            if units then local _ = u.enemy.caste_flags.FLIER end
             if not (danger or (reach and okg and great) or hostile_wild(u)) then return end
             local c = {x = u.pos.x, y = u.pos.y, z = u.pos.z, great = (okg and great) or nil,
                        flier = unit_flies(u)}
@@ -266,8 +271,9 @@ function shaft_threats(wells, units)
                 end
             end
         end)
+        if units and not read then unread = err or 'unread' end
     end
-    return out
+    return out, unread
 end
 
 -- (0.105.48, K3) the AI halted in the game: false when it can't be read
@@ -333,10 +339,16 @@ function shaft_seen(id, hit, now)
     local v = type(hit.v) == 'table' and hit.v or {}
     g.seen = now
     g.seen_far = (v.by_reach and not v.close) or nil      -- (0.119 n4) only by the wide marks: a spell passes over it
-    if v.great and v.mobile and not g.seen_far then g.great_at = now end
+    if v.great and v.mobile then g.great_at = now end
     local okw, tw = pcall(function() return os.time() end)
     g.seen_wall = (okw and type(tw) == 'number') and tw or nil      -- (fix148 S4)
     return g, v
+end
+
+-- The hatch's own flag, read now: a spell is over only by it (a flag that can't be read is not shut).
+function shaft_reads_shut(w)
+    local ok, c = pcall(function() return hatch_at(w.x, w.y, w.hz).b.door_flags.closed end)
+    return ok and c == true
 end
 
 -- One danger at one shaft: its hatch shut (a shut one's pull on order called off). Two answers: the record is to be saved;
@@ -396,7 +408,11 @@ local function shaft_watch_tick()
     local ok, err = (dfhack.ai_watched or pcall)(function()
         local data = watch_projects(SHAFT_WATCH)      -- (K48-K4b, A4 17) not decoded every beat
         local wells = shaft_linked(data)
-        if #wells == 0 then return end
+        if #wells == 0 then
+            local R = reach_module()
+            if R and R.spell_beat then R.spell_beat() end
+            return
+        end
         local now, saved = abs_now(), SHAFT_WATCH.unsaved == true
         local hits = shaft_threats(wells)
         for i, hit in pairs(hits) do

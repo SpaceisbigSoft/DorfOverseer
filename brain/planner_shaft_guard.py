@@ -1,5 +1,5 @@
 """(item2) The cavern wells' shafts kept shut for a great beast in the
-cavern layer they open into, and the one thirst that may open one anyway.
+cavern layer they open into.
 
 Why (B, 24 Nov, live journal): Paddlecrevice, a forgotten beast that flies
 and breaks buildings, was in Cavern2 about 40 tiles from shaft 128. The
@@ -14,9 +14,8 @@ can't be seen to be near, so "no danger near" says nothing of them.
 
 planner_wells_caverns._shaft_turn uses these: a guarded shaft stays shut
 (the bridge told by the action's `keep_shut` ids, so its watcher doesn't
-open it either), short of water or not, unless a dwarf is dying of thirst
-with only well water to save them and no other water comes: then the one
-guarded shaft farthest from the beast is opened, and said.
+open it either), short of water or not, whoever thirsts ((0.119 n4) the one
+way round it is the spell, planner_shaft_reach, off as shipped).
 (A module of its own: planner_wells' parts keep the names they had at the
 r7 d4 split, tests/test_r7_d4.py.)
 """
@@ -29,7 +28,7 @@ from real_hold import as_written, hold_s, switch_hold_s
 
 __all__ = ["SHAFT_LAYER_FLIER_TILES", "SHAFT_BEAST_MEMORY_DAYS", "SHAFT_GUARD_HOLD_TICKS", "SHAFT_BEAST_CLEAR_S",
            "SHAFT_GUARD_HOLD_S", "SHAFT_GUARD_HOLD_CYCLES", "shaft_layer", "shaft_layer_guard", "shaft_thirst_lethal",
-           "guard_distance", "remember_shaft_beasts", "shaft_gates", "shaft_switches", "shaft_switch_expect"]
+           "remember_shaft_beasts", "shaft_gates", "shaft_switches", "shaft_switch_expect"]
 
 # (item16) B (24 Nov 23:25-23:35): the flier Urnut in Cavern1 left
 # others_on_map.threats for minutes at a time (it flew over cavern tiles the
@@ -211,14 +210,10 @@ def held_shaft_beast(s: dict, lids: list) -> dict:
     """(0.109.4) {project_id: why} for the shafts whose last level is still undug and that the guard
     would keep shut if they were finished: not opened into the cavern now. A, 28 Opal 256: shafts 32, 70
     and 74 held shut for Paddlecrevice, a forgotten beast that flies, and in the same call 89 dug open
-    into that layer; its hatch took months more. Let go while a dwarf dies of thirst and no finished shaft can be
-    opened for him (_shaft_turn's own: a given-up one never is, nor one with a danger at its mouth)."""
+    into that layer; its hatch took months more. (0.119 n4) Whoever
+    thirsts: a shaft dug open has no hatch for days, so nothing shuts it in time (it was let go for one dying of thirst)."""
     held = [x for x in lids if x.get("held") and x.get("gate") == "no_hatch"]
     if not held or not WELL_BREAK_BEAST_ON:
-        return {}
-    if shaft_thirst_lethal(s) and not any(
-            x.get("gate") in ("open", "closed", "pulling") and not x.get("cancelled") and not _d(x.get("watch_near"))
-            for x in lids):
         return {}
     guard = shaft_layer_guard(s, [x for x in lids if x.get("gate")])
     return {x["project_id"]: str(guard[x["project_id"]].get("why") or "a great beast is in its layer")
@@ -436,13 +431,3 @@ def shaft_thirst_lethal(s: dict) -> str:
     names = ", ".join(str(r.get("name") or f"unit {r.get('id')}") for r in rows[:3])
     more = f" and {len(rows) - 3} more" if len(rows) > 3 else ""
     return f"{names}{more} dehydrated, with only well water to save them"
-
-
-def guard_distance(x: dict, info: dict) -> int:
-    pos = info.get("pos")
-    gx, gy = _gate_xy(x)
-    if not isinstance(pos, dict) or not isinstance(gx, int) or not isinstance(gy, int):
-        return -1
-    if not (isinstance(pos.get("x"), int) and isinstance(pos.get("y"), int)):
-        return -1
-    return max(abs(pos["x"] - gx), abs(pos["y"] - gy))
