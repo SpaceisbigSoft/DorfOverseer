@@ -301,7 +301,7 @@ def _note_did(f: dict, results, tick: float) -> None:
             did.append([tick, "cancelled", a["order_id"]])
             if WANTING.search(str(getattr(p, "reason", ""))):      # (0.119) for want of an animal or a material: no word on the hands
                 did.append([tick, "wanting", a["order_id"]])
-        elif t in ("patient_water", "insane_water"):
+        elif t in ("patient_water", "insane_water", "held_thirst"):
             did.extend([tick, "reset", q.get("id")] for q in r.get("units") or [] if isinstance(q, dict) and q.get("watered"))
         elif t == "bodies_clear":
             n = sum(r[k] for k in ("rotted", "unmarked") if isinstance(r.get(k), int))

@@ -56,6 +56,7 @@ CHEAT_ACTIONS = {
     "call_migrants",          # a migrant wave forced (DFHack's force Migrants): units made
     "insane_water",           # the insane's thirst and hunger timers set back
     "patient_water",          # an unconscious patient's, the same
+    "held_thirst",            # one held fast by a meeting or a job, the same
     "thirst_probe",           # a probe
     "free_caravan",           # merchants teleported to the map's edge or dismissed
     "clear_caravan_goods",    # goods taken out of the game

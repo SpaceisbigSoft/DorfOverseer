@@ -419,21 +419,24 @@ def hold_rule(s, ctx, proposals, notes) -> None:
 def patient_rule(s, ctx, proposals, notes) -> None:
     from planner_patient_water import rule
     rule(s, _d(getattr(ctx, "cfg", None)), proposals, notes)
+    from planner_held_thirst import rule as held        # (0.119 n5)
+    held(s, _d(getattr(ctx, "cfg", None)), proposals, notes)
 
 
 FEATURE = {
     "name": "safety",
     "config": CONFIG,
     "rules": [("safety", _strip), ("safety", hold_rule), ("safety", patient_rule), ("filter", spare_rule)],
-    "classes": {"berserk_hold": "defence", "berserk_kill": "defence", "patient_water": "survival"},
+    "classes": {"berserk_hold": "defence", "berserk_kill": "defence", "patient_water": "survival", "held_thirst": "survival"},
     "words": {"berserk_hold": "whoever goes berserk shut away", "berserk_kill": "the soldiers and a dwarf gone berserk",
-              "patient_water": "set an unconscious patient's thirst back through DFHack (nobody can give them water)"},
+              "patient_water": "set an unconscious patient's thirst back through DFHack (nobody can give them water)",
+              "held_thirst": "free a dwarf held fast by a meeting or a job who doesn't drink, at the last set their thirst back"},
     "themes": {"berserk_hold": "the berserk kept from the others", "berserk_kill": "the berserk kept from the others"},
-    "emergency": ["patient_water"],
-    "no_cooldown": ["patient_water"],
-    "limit_exempt": ["berserk_kill", "patient_water"],
+    "emergency": ["patient_water", "held_thirst"],
+    "no_cooldown": ["patient_water", "held_thirst"],
+    "limit_exempt": ["berserk_kill", "patient_water", "held_thirst"],
     "note_cycle": note_cycle,
     "journal": journal,
     "off": hold_rule,         # safety_on False reaches the game's own look too
-    "sections": {"insane_spared": {}, "patient_water": {}},
+    "sections": {"insane_spared": {}, "patient_water": {}, "held_thirst": {}},
 }

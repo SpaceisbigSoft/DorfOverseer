@@ -493,11 +493,11 @@ def record(action, reply, memory, now) -> None:
     planner_minds_worn.record(a, memory, now)
     import planner_minds_pick
     planner_minds_pick.record(a, memory, now)
-    if a.get("type") in ("thirst_patient", "patient_water", "wounded_first"):
+    if a.get("type") in ("thirst_patient", "patient_water", "held_thirst", "wounded_first"):
         # the bridge's own list where it answers with one: whoever it passed by got nothing
         # (0.118s) wounded_first puts a standing water job first: asked for as well (Udil, Monastery: four times, thirst still rising)
         rows = [_d(u).get("id") for u in _l(r.get("units")) if _d(u).get("what") == "water"] if a["type"] == "wounded_first" else \
-            [_d(u).get("id") for u in _l(r.get("units")) if _d(u).get("watered")] if a["type"] == "patient_water" and "units" in r else \
+            [_d(u).get("id") for u in _l(r.get("units")) if _d(u).get("watered")] if a["type"] in ("patient_water", "held_thirst") and "units" in r else \
             [a.get("unit_id"), a.get("unit")] + _l(a.get("units"))
         for uid in {str(i) for i in rows if i is not None}:
             if uid in _d(book.get("thirst")):

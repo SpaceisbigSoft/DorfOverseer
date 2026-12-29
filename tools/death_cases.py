@@ -30,7 +30,7 @@ ANSWERS = {
     "bird": {"civ_alert", "arrivals_leash", "squad_station", "squad_orders", "hunt_send", "near_gates", "muster_stay", "weather_burrow", "tree_far"},
     "beast": {"civ_alert", "squad_station", "squad_orders", "hunt_send", "shelter_squads", "seal_cavern", "seal_keep"},
     "were": {"civ_alert", "squad_station", "squad_orders", "hunt_send", "weres_watch", "were_vault", "arm_gates", "shelter_squads"},
-    "thirst": {"thirst_patient", "patient_water", "thirst_way", "thirst_unforbid", "thirst_probe", "hospital_burrow", "insane_water"},
+    "thirst": {"thirst_patient", "patient_water", "held_thirst", "thirst_way", "thirst_unforbid", "thirst_probe", "hospital_burrow", "insane_water"},
     "mood": {"mood_free_items", "mood_rush", "mood_shelter", "mood_place_shop", "place_mood_shop", "mood_fell", "mood_keep", "work_order", "slaughter_one", "hospital_release"},
     "berserk": {"squad_orders", "berserk_kill", "berserk_hold", "hunt_send", "civ_alert", "squad_station"},
     "stranded": {"open_entrance", "open_gates", "dig_way_in", "way_out_open"},

@@ -105,7 +105,7 @@ local ORDERS = {SmoothWall = true, SmoothFloor = true, DetailWall = true, Detail
 -- cancel reasons of its own for one out of reach (df.job.xml: PATHFAILED, CANNOTREACH, PATIENTINACCESSIBLE)
 local KEEP = {'Rest', 'Sleep', 'Eat', 'Drink', 'Water', 'Food', 'Strange', 'Wound', 'Patient', 'Surgery', 'Suture',
               'SetBone', 'ImmobilizeBreak', 'Traction', 'Crutch', 'ApplyCast'}
-local function never_cancelled(kind)
+function never_cancelled(kind)            -- (0.119 n5) ai-held-thirst asks it too
     if type(kind) ~= 'string' then return true end      -- (not known: not cancelled)
     for _, k in ipairs(KEEP) do if kind:find(k, 1, true) then return true end end
     return false
