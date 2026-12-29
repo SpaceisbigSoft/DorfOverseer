@@ -53,3 +53,19 @@ def _lane(tr, rule, final):
 
 
 KINDS = {"open_lane": _lane}
+
+
+def grouped(name: str) -> bool:
+    return name in SCENARIOS
+
+
+def fake(name: str, play: str, zero, t: int) -> dict | None:
+    if zero is None:
+        return None
+    over = t - zero >= 6 * DAY
+    s = {"mode": "siegeway", "size": 35, "entered": 0, "peak": 0, "open_ticks": 0, "deaths": [], "samples": [], "done": over}
+    if play != "void":
+        s.update(arrived=zero + DAY, opened_at=zero + DAY, open_ticks=4 * DAY)
+    if play == "pass":
+        s.update(entered=20, peak=12, first_at=zero + DAY + 200)
+    return {"op": name, "scene": s}
