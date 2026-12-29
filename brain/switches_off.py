@@ -31,7 +31,7 @@ KEY_ON = "switches_on"
 # with their squad's kill order coming in on one (muster_call came_in, 26-27 Dec). To be seen: journal (gates) call_soldier "to the gate at", he
 # stands there also under his squad's shelter or gate order; the gate's pulse line names him; call_soldier "in through the open
 # gate" and he is in before it shuts ("1 came in"), given before DF's walk map joins the two sides; his order gone after, his mates' as they were.
-TRIAL = ("seal_round_on", "gates_call_back_on", "gates_call_soldier_on", "lurkers_no_civ_on", "water_reserve_on", "water_brook_on", "water_pool_cistern_on", "water_swim_hold_on", "defence_refuge_on", "defence_line_on", "caverns_choke_on", "drop_on",
+TRIAL = ("seal_round_on", "gates_call_back_on", "gates_call_soldier_on", "lurkers_no_civ_on", "water_reserve_on", "water_shaft_spell_on", "water_brook_on", "water_pool_cistern_on", "water_swim_hold_on", "defence_refuge_on", "defence_line_on", "caverns_choke_on", "drop_on",
          "caverns_apart_on", "caverns_plug_wells_on", "caverns_cut_on", "caverns_lost_on", "caverns_far_rescue_on", "caverns_cut_lids_on", "caverns_lids_stair_on", "beast_waves_on", "magma_pit_on", "magma_forge_on", "mist_on", "grandplan_on", "orders_turns_work_on", "dryland_small_on", "pump_stack_on", "lone_builder_on", "gates_tree_stair_on", "defence_siegeway_on", "defence_fire_on", "upgrade_ease_copies_on", "memory_close_on",
          "water_layers_alone_on", "cartline_on", "bees_on", "gear_life_share_on", "gear_bolts_stock_on", "tradefeel_home_envoy_on", "beastgate_lure_on")      # (0.111: docs/unseen.md says what shows each)
 

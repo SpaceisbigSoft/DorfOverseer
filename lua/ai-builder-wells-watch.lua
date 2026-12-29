@@ -122,9 +122,12 @@ end
 
 -- Ticks before a shut gate may be opened again (0: now).
 function shaft_hold(pid, sg, now)
-    if SHAFT_WATCH.dry then return 0 end
     now = now or abs_now()
     local g = (SHAFT_WATCH.gates or {})[pid] or {}
+    if SHAFT_WATCH.dry then      -- (0.119 n4) thirst waits for no hold, but half a day after a great beast at the opening (no flapping)
+        local t = g.great_at
+        return (t and now >= t) and math.max(0, SHAFT_CLEAR - (now - t)) or 0
+    end
     local shut_at = g.shut_at or (type(sg) == 'table' and sg.shut_at) or nil
     if not shut_at or now < shut_at then return 0 end
     local seen = g.seen or shut_at
@@ -218,14 +221,15 @@ end
 
 -- The worst danger for each well: {[i] = {u, v}} (v: shaft_judge's verdict),
 -- the nearest one, one in the shaft first. wells: {x, y, z, hz, shut}.
-function shaft_threats(wells)
+-- units: those to ask (the close look's great beasts); none: every danger on the map.
+function shaft_threats(wells, units)
     local out = {}
     for _, w in ipairs(wells) do
         if w.cave == nil then w.cave = feature_at(w.x, w.y, w.hz - 1) or feature_at(w.x, w.y, w.hz) or false end
     end
     local dry = SHAFT_WATCH.dry == true
     local reach = not dry and reach_module() or nil        -- (short of water: only a danger near the opening counts)
-    for _, u in ipairs(shaft_dangers()) do
+    for _, u in ipairs(units or shaft_dangers()) do
         pcall(function()
             local danger = dfhack.units.isDanger(u)
             local okg, great = pcall(dfhack.units.isGreatDanger, u)
@@ -305,6 +309,58 @@ local function breach_locked(pid)
     return ok and held == true
 end
 
+-- The linked shafts: {x, y, z, hz, id, p, lever_id, shut}. A linked gate (its ids saved): only its hatch and lever read,
+-- not every building's links.
+function shaft_linked(data)
+    local wells = {}
+    for _, p in ipairs(data.list) do
+        local sg = p.shaft_gate
+        if p.kind == 'well' and sg and sg.lever_id and sg.hatch_id and not sg.impossible then
+            local a = anchor_of(p)
+            local h = hatch_at(a.x, a.y, shaft_bottom(p))
+            if h and h.built and h.id == sg.hatch_id then
+                table.insert(wells, {x = a.x, y = a.y, z = p.z, hz = shaft_bottom(p), id = p.id, p = p,
+                                     lever_id = sg.lever_id, shut = h.closed and true or false})
+            end
+        end
+    end
+    return wells
+end
+
+-- One danger at one shaft: its hatch shut (a shut one's pull on order called off). true: the record is to be saved.
+function shaft_shut(w, hit, now)
+    local g = gate_mem(w.id)
+    local v = type(hit.v) == 'table' and hit.v or {}
+    g.seen = now
+    g.seen_far = v.by_reach or nil          -- (0.119 n4) only by how fast it could come, not in the watcher's own ranges
+    if v.great and not v.by_reach then g.great_at = now end
+    local okw, tw = pcall(function() return os.time() end)
+    g.seen_wall = (okw and type(tw) == 'number') and tw or nil      -- (fix148 S4)
+    -- (0.114) shut, but a pull on order would open it to the danger
+    local pending = job_of(w.lever_id, df.job_type.PullLever)
+    if pending then pcall(dfhack.job.removeJob, pending) end
+    if w.shut then return false end
+    pull(w.lever_id, true)
+    g.shut_at = now
+    w.p.shaft_gate.shut_at = now
+    -- (fix148 S4) a danger that is not a great one: the real-time minimum too
+    local wall = (g.seen_wall and not v.great) and {tick = now, t = g.seen_wall} or nil
+    g.shut_wall = wall
+    w.p.shaft_gate.shut_wall = wall
+    w.p.shaft_gate.auto_shut = true       -- (K48-K4) shut for a danger: the watcher opens it again
+    SHAFT_WATCH.last = {project_id = w.id, tick = df.global.cur_year_tick, year = df.global.cur_year,
+                        unit = hit.u and hit.u.id or nil}
+    return true
+end
+
+-- (0.119 n4) the close look (ai-shaft-reach) kept going while a hatch stands open over a great beast
+local function close_look()
+    pcall(function()
+        local r = reach_module()
+        if r and r.close_start then r.close_start() end
+    end)
+end
+
 local function shaft_watch_tick()
     SHAFT_WATCH.timer = nil
     if not SHAFT_WATCH.on then return end
@@ -320,53 +376,15 @@ local function shaft_watch_tick()
     end
     SHAFT_WATCH.halted = halted or nil
     local ok, err = (dfhack.ai_watched or pcall)(function()
-        local wells = {}
         local data = watch_projects(SHAFT_WATCH)      -- (K48-K4b, A4 17) not decoded every beat
-        for _, p in ipairs(data.list) do
-            -- a linked gate (its ids saved): only its hatch and lever read, not every
-            -- building's links (this runs 12 times a game day)
-            local sg = p.shaft_gate
-            if p.kind == 'well' and sg and sg.lever_id and sg.hatch_id and not sg.impossible then
-                local a = anchor_of(p)
-                local h = hatch_at(a.x, a.y, shaft_bottom(p))
-                if h and h.built and h.id == sg.hatch_id then
-                    table.insert(wells, {x = a.x, y = a.y, z = p.z, hz = shaft_bottom(p), id = p.id, p = p,
-                                         lever_id = sg.lever_id, shut = h.closed and true or false})
-                end
-            end
-        end
+        local wells = shaft_linked(data)
         if #wells == 0 then return end
         local now, saved = abs_now(), SHAFT_WATCH.unsaved == true
         local hits = shaft_threats(wells)
         for i, hit in pairs(hits) do
             local w = wells[i]
             if halted and not (hit.v and hit.v.great) then goto next_hit end
-            local g = gate_mem(w.id)
-            g.seen = now
-            local okw, tw = pcall(function() return os.time() end)
-            g.seen_wall = (okw and type(tw) == 'number') and tw or nil      -- (fix148 S4)
-            if w.shut then
-                -- (0.114) shut, but a pull on order would open it to the danger
-                local pending = job_of(w.lever_id, df.job_type.PullLever)
-                if pending then pcall(dfhack.job.removeJob, pending) end
-            else
-                local pending = job_of(w.lever_id, df.job_type.PullLever)
-                if pending then pcall(dfhack.job.removeJob, pending) end
-                pull(w.lever_id, true)
-                g.shut_at = now
-                w.p.shaft_gate.shut_at = now
-                -- (fix148 S4) a danger that is not a great one: the real-time minimum too
-                local okc, t = pcall(function() return os.time() end)
-                t = (okc and type(t) == 'number') and t or nil
-                local great = type(hit.v) == 'table' and hit.v.great
-                local wall = (t and not great) and {tick = now, t = t} or nil
-                g.shut_wall = wall
-                w.p.shaft_gate.shut_wall = wall
-                w.p.shaft_gate.auto_shut = true       -- (K48-K4) shut for a danger: the watcher opens it again
-                saved = true
-                SHAFT_WATCH.last = {project_id = w.id, tick = df.global.cur_year_tick, year = df.global.cur_year,
-                                    unit = hit.u and hit.u.id or nil}
-            end
+            if shaft_shut(w, hit, now) then saved = true end
             ::next_hit::
         end
         -- (K48-K4) the watcher opens what it (or well_shaft, for a danger)
@@ -396,6 +414,7 @@ local function shaft_watch_tick()
             end
         end
         if saved and save_projects then watch_projects_save(SHAFT_WATCH, data) end
+        close_look()
     end, 'well_hatches')
     SHAFT_WATCH.error = (not ok) and tostring(err):sub(1, 160) or nil
     SHAFT_WATCH.timer = dfhack.timeout(SHAFT_WATCH_TICKS, 'ticks', shaft_watch_tick)
@@ -503,7 +522,7 @@ function well_lids(probe, data)
                     local an = anchor_of(p)
                     local shut = g.state ~= 'open'
                     r.watch_rule = 2
-                    local okn, hits = pcall(shaft_threats, {{x = an.x, y = an.y, z = p.z, hz = shaft_bottom(p), shut = shut}})
+                    local okn, hits = pcall(shaft_threats, {{x = an.x, y = an.y, z = p.z, hz = shaft_bottom(p), id = p.id, shut = shut}})
                     local hit = okn and type(hits) == 'table' and hits[1] or nil
                     if hit and hit.u then
                         local u, v = hit.u, hit.v
@@ -519,7 +538,7 @@ function well_lids(probe, data)
                     local okr, rv = pcall(function()
                         local R = reqscript('ai-shaft-reach')
                         if not greats and R.on() then greats, greats_read = R.greats() end       -- (one walk a report)
-                        return R.verdict({x = an.x, y = an.y, z = p.z, hz = shaft_bottom(p)}, shut, {greats = greats, read = greats_read})
+                        return R.verdict({x = an.x, y = an.y, z = p.z, hz = shaft_bottom(p), id = p.id}, shut, {greats = greats, read = greats_read})
                     end)
                     if okr then r.reach = rv end
                     if shut then
