@@ -102,6 +102,7 @@ def _():
     rv = revive.Reviver(lambda s: None, dfhack=TitleDF('{"ok":false,"error":"no save called region1 on the title screen"}'))
     rv.candidates = lambda: (["region1", "autosave 1"], None)
     rv.restore = lambda log: None
+    rv.close_game = lambda *a, **k: False       # (0.119: not listed = started again first, if it can be closed: test_119_relist.py)
     run_day(rv, minutes=200)
     loaded = [c[2] for c in rv.df.calls if c[0] == "ai-title" and c[1] != "status"]
     assert loaded[:3] == ["region1", "region1", "autosave 1"], loaded
