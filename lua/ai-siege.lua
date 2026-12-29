@@ -265,12 +265,18 @@ local function note_engine(id)
 end
 
 -- (0.114) How it is set, the bolts or arrows lying in it, and whether somebody is asked to load it.
-function engine_store(b, row)
-    row.use, row.loaded = df.siegeengine_action[b.action], 0
+function engine_ammo(b)
+    local n = 0
     for _, c in ipairs(b.contained_items) do
         local kind = df.item_type[c.item:getType()]
-        if kind == 'AMMO' or kind == 'SIEGEAMMO' then row.loaded = row.loaded + c.item:getStackSize() end
+        if kind == 'AMMO' or kind == 'SIEGEAMMO' then n = n + c.item:getStackSize() end
     end
+    return n
+end
+
+function engine_store(b, row)
+    row.use = df.siegeengine_action[b.action]
+    row.loaded = engine_ammo(b)
     for _, j in ipairs(b.jobs) do
         if tostring(df.job_type[j.job_type]):find('^Load') then
             row.loading = true

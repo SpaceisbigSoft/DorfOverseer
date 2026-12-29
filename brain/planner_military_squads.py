@@ -611,6 +611,8 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
     # (item2) one open order at a time, sized to the gap; a stalled or held recipe gives way
     from planner_bolts import bolts_order
     bolts_order(s, g, cfg, proposals, memory, members, want, shop, wood)
+    from planner_bolt_store import rule as store_rule
+    store_rule(s, cfg, proposals, memory)
     # (0.100) a crossbow soldier carries bolts in a quiver and picks a spare
     # one up himself: leather quivers until there is one for each
     sup = _d(s.get("supplies"))

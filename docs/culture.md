@@ -33,11 +33,20 @@ leans its area away from that option (0.15 per signal, at most 0.45), shown as
 
 Two things keep forts individual but steady:
 
-- **Close calls** (runner-up within 0.15; 0.08 before 0.95) are settled by a number seeded from
-  the fort, so two forts with the same sliders differ a little, but a reload
-  never changes a choice.
-- **Choices stick:** once made, a choice stays until another option beats it by
-  0.15, so nudging a slider doesn't flip the fort's style.
+- **Close calls in taste** use the fort's seed and the kinds and years of its
+  lasting events. Halls and rooms, Finish, Statues, Materials, Worship and
+  Layout pattern are taste. Defence, Level doors and Traps keep their existing
+  rules. Choices within the active close-call band (normally 0.15 score points)
+  enter the draw, with more weight for higher scores. A low-scoring option
+  elsewhere in the area cannot widen the band.
+- **Choices stick.** An age can reopen a taste choice. A score change can also
+  reopen it when a challenger clears the stickiness margin and exceeds the
+  gap the choice started with. When a style change begins an era, that choice
+  already counts for the new era. The Culture tab keeps the draw's explanation
+  with the choice across routine reports and reloads.
+- `culture_lots_on` defaults to `true` in `config.json`. Set it to `false` to
+  use the founding-seed rule. `fort_seed: 0` and histories without a seed
+  also use that rule. Existing choices carry over when lots are enabled.
 
 The **Culture** tab lists each area's choice and the two or three sliders (or
 history) that pushed it most, e.g. "Defence: Two doors, one behind the other -

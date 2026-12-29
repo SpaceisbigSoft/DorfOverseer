@@ -29,6 +29,8 @@ import hashlib
 import json
 from pathlib import Path
 
+import lots
+
 DATA_FILE = Path(__file__).resolve().parent / "choices.json"
 
 TRAIT_NAMES = {     # (0.94) the panel's names
@@ -163,7 +165,8 @@ def _setting(name: str, quirks: list[str]) -> float:
 
 def choose(area_id: str, traits: dict, history: dict | None = None, _extra: list | None = None) -> dict:
     """The area's choice: {area, name, key, id, value, label, score, drivers,
-    kept, runner_up}. drivers: up to 3 texts for what pushed it most."""
+    kept, runner_up}. drivers: up to 3 texts for what pushed it most.
+    Taste choices using lots also carry the record to keep at the era update."""
     h = history or {}
     quirks = held_quirks(h)
     ranked = score_area(area_id, traits, h, quirks, _extra)
@@ -171,7 +174,9 @@ def choose(area_id: str, traits: dict, history: dict | None = None, _extra: list
     pick = top
     seed = h.get("seed")
     near = _setting("near", quirks)
-    if seed and len(ranked) > 1 and near > 0:
+    area = areas()[area_id]
+    use_lots = lots.enabled(h) and area_id not in EXPLORE_AREAS and lots.taste(area)
+    if not use_lots and seed and len(ranked) > 1 and near > 0:
         gap = top["score"] - ranked[1]["score"]
         if gap < near and _seeded(str(seed), area_id) < 0.5 * (1 - gap / near):
             pick = ranked[1]
@@ -191,18 +196,21 @@ def choose(area_id: str, traits: dict, history: dict | None = None, _extra: list
     current = h.get("choices") if isinstance(h.get("choices"), dict) else {}
     current = current.get(area_id)
     cur = next((r for r in ranked if r["id"] == current), None)
-    if (not trying and cur and cur is not pick
+    lot = None
+    if use_lots:
+        pick, kept, lot = lots.select(ranked, h, area_id, current, near, _setting("stickiness", quirks))
+    elif (not trying and cur and cur is not pick
             and pick["score"] - cur["score"] < _setting("stickiness", quirks)):
         pick, kept = cur, True
     drivers = [t for t, amt in sorted(pick["parts"], key=lambda p: -p[1]) if amt > 0][:3]
     if trying:
         drivers = ["trying something new this year (Caution)"] + drivers[:2]
-    area = areas()[area_id]
     avoided = [r["label"] for r in ranked if any(t == "you turned this down" for t, _ in r["parts"])]
     return {"area": area_id, "name": area["name"], "key": area["key"], "id": pick["id"],
             "value": pick["value"], "label": pick["label"], "score": pick["score"],
             "drivers": drivers, "kept": kept, "trying": trying, "later": area.get("later"), "avoided": avoided,
-            "runner_up": next((r["label"] for r in ranked if r is not pick), None)}
+            "runner_up": next((r["label"] for r in ranked if r is not pick), None),
+            **({"lot": lot} if lot is not None else {})}
 
 
 def choose_all(traits: dict, history: dict | None = None) -> dict:
@@ -217,6 +225,9 @@ def why_text(c: dict) -> str:
         text = "kept: the sliders don't push hard enough to change it"
     else:
         text = ", ".join(c["drivers"]) or "the default: no slider leans another way"
+    lot = c.get("lot")
+    if lot and lot.get("why"):
+        text += ". " + lot["why"]
     if c.get("avoided"):
         text += "; leaning away from " + ", ".join(a.lower() for a in c["avoided"][:2]) + " (you turned it down)"
     return text

@@ -29,6 +29,8 @@ import pickle
 import re
 import unicodedata
 
+import lots
+
 from weights import areas, choose_all, why_text
 from rests import citizen_death  # (r5 p2)
 
@@ -89,15 +91,18 @@ def note_events(history: dict, events: list[dict]) -> list[str]:
             history["sieges"] = history.get("sieges", 0) + 1
             if isinstance(e.get("year"), int):
                 history["last_siege_year"] = e["year"]      # (Grudge-keepers fade 3 years after)
+            lots.note(history, "siege", e.get("year"))
             changed.append("a siege hardened the fort")
         elif citizen_death(e):        # (r5 p2) no ghost laid to rest
             history["citizen_deaths"] = history.get("citizen_deaths", 0) + 1
+            lots.note(history, "citizen death", e.get("year"))
         elif kind == "death" and e.get("hostile") and is_great_beast(e) and '"' in name:
             # only named beasts (forgotten beasts, titans, megabeasts): not
             # every unnamed demon or night creature gets a hall
             n = beast_name(name)
             if n not in history.setdefault("beasts_slain", []):
                 history["beasts_slain"].append(n)
+                lots.note(history, "great beast slain", e.get("year"))
                 changed.append(f"{n} was slain and will be remembered")
     return changed
 
@@ -157,7 +162,8 @@ def _copy(profile: dict) -> dict:
 def _profile_from(traits: dict, history: dict | None = None) -> dict:
     h = history or new_history()
     t = effective_traits(traits, h)
-    profile = {c["key"]: c["value"] for c in choose_all(traits, h).values()}
+    chosen = choose_all(traits, h)
+    profile = {c["key"]: c["value"] for c in chosen.values()}
     import design
     own = (traits or {}).get("spacing", 0) or 0                      # (dev109) + the ruler's charter
     profile["spacing"] = _clamp(t.get("spacing", 0) + design.spacing(own, h) - own, -200, 200)   # a direct effect, not a choice
@@ -169,6 +175,9 @@ def _profile_from(traits: dict, history: dict | None = None) -> dict:
         profile[k] = ov.get("value")
     # (D0) the fort's design language, last (none at Scripts: nothing changes)
     design.apply(profile, h, traits)
+    if lots.enabled(h):
+        # Profile reads are pure. The era update keeps what the planner chose.
+        profile["_lot_choices"] = copy.deepcopy({a: c["lot"] for a, c in chosen.items() if "lot" in c})
     return profile
 
 
@@ -225,6 +234,9 @@ def update_eras(history: dict, profile: dict, year: int) -> str | None:
     """Start a new era when the style changes. Returns the new era's title."""
     eras = history.setdefault("eras", [])
     style = {k: profile[k] for k in STYLE_KEYS}
+    records = profile.get("_lot_choices")
+    if lots.enabled(history) and isinstance(records, dict):
+        lots.keep(history, copy.deepcopy(records))
     if eras and eras[-1].get("style") == style:
         return None
     title = era_title(profile)

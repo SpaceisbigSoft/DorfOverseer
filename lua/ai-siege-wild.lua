@@ -75,24 +75,103 @@ end
 -- (0.114) A bolt thrower is built "not in use": nobody ever loads it. Ours are set to be kept loaded, or with `fire` to fire
 -- at enemies; one already set some other way is the player's and stays his. on = false: ours back to not in use.
 USE_KEY = 'ai-overseer/siege-use'
-function engines_use(on, fire)
-    local set = PART_LOCALS.U.site_get(USE_KEY, {}) or {}
-    if not on and next(set) == nil then return 0 end
-    local want, n = on and (fire and 'FireAtWill' or 'KeepLoaded') or 'NotInUse', 0
-    for id in pairs(PART_LOCALS.engine_ids()) do
-        local b, k = df.building.find(id), tostring(id)
-        if b and b:getType() == df.building_type.SiegeEngine and (b.type == df.siegeengine_type.BoltThrower or b.type == df.siegeengine_type.Ballista)      -- (0.118: a ballista too)
-                and b:getBuildStage() >= b:getMaxBuildStage() then
-            local now = df.siegeengine_action[b.action]
-            if set[k] ~= want and now == (set[k] or 'NotInUse') then
-                b.action, set[k], n = df.siegeengine_action[want], want, n + 1
-            end
+ENGINE_USE_GAME = {}
+function ENGINE_USE_GAME.load() return PART_LOCALS.U.site_get(USE_KEY, {}) end
+function ENGINE_USE_GAME.save(set) return PART_LOCALS.U.site_put(USE_KEY, set) end
+function ENGINE_USE_GAME.ids() return PART_LOCALS.engine_ids() end
+function ENGINE_USE_GAME.engine(id)
+    local b = df.building.find(id)
+    if b and b:getType() == df.building_type.SiegeEngine
+            and (b.type == df.siegeengine_type.BoltThrower or b.type == df.siegeengine_type.Ballista)
+            and b:getBuildStage() >= b:getMaxBuildStage() then
+        local now = df.siegeengine_action[b.action]
+        assert(type(now) == 'string', 'engine action unread')
+        return b, now
+    end
+end
+function ENGINE_USE_GAME.write(b, want)
+    local action = df.siegeengine_action[want]
+    assert(type(action) == 'number', 'engine action unavailable')
+    b.action = action
+end
+
+local use_set, dirty
+
+function engines_use_unload()
+    use_set, dirty = nil, false
+end
+
+local function copy_use(set)
+    local out = {}
+    for k, v in pairs(set) do out[k] = v end
+    return out
+end
+
+local function save_use()
+    if not dirty then return true end
+    local ok, saved = pcall(ENGINE_USE_GAME.save, copy_use(use_set))
+    if not ok or saved == false then return false end
+    dirty = false
+    return true
+end
+
+local function change_use(b, k, want)
+    local old = use_set[k]
+    if want == 'FireAtWill' then
+        -- A save made while firing must say who set the engine.
+        use_set[k], dirty = want, true
+        if not save_use() then
+            use_set[k], dirty = old, true
+            return false
         end
     end
-    if not on then set = {} end
-    if n > 0 or not on then PART_LOCALS.U.site_put(USE_KEY, set) end
-    return n
+    if not pcall(ENGINE_USE_GAME.write, b, want) then
+        if want == 'FireAtWill' then use_set[k], dirty = old, true end
+        return false
+    end
+    -- Apply the brake even if the record needs another try.
+    if want ~= 'FireAtWill' then use_set[k], dirty = want, true end
+    return true
 end
+
+-- The watch stops taking up engines when loading is off. Its firing engines still need the brake.
+function engines_set(on, fire, watched)
+    if not use_set then
+        local ok, set = pcall(ENGINE_USE_GAME.load)
+        if not ok or type(set) ~= 'table' then return 0, false end
+        use_set = copy_use(set)
+    end
+    if not on and next(use_set) == nil then return 0, save_use(), {} end
+    local ok, ids = pcall(ENGINE_USE_GAME.ids)
+    if not ok or type(ids) ~= 'table' then return 0, false end
+    local want = 'NotInUse'
+    if on then want = fire and 'FireAtWill' or 'KeepLoaded'
+    elseif watched then want = 'KeepLoaded' end
+    local n, complete, shooting = 0, true, {}
+    for id in pairs(ids) do
+        local read, b, now = pcall(ENGINE_USE_GAME.engine, id)
+        local k = tostring(id)
+        if not read then
+            complete = false
+        elseif b then
+            local target = watched and now == 'NotInUse' and want == 'FireAtWill' and 'KeepLoaded' or want
+            if (on or not watched or use_set[k] == 'FireAtWill')
+                    and now == (use_set[k] or 'NotInUse') and now ~= target then
+                if change_use(b, k, target) then
+                    n, now = n + 1, target
+                else
+                    complete = false
+                end
+            end
+            if watched and now == 'FireAtWill' and use_set[k] == now then shooting[id] = b end
+        end
+    end
+    if not on and not watched and complete then use_set, dirty = {}, true end
+    local saved = save_use()
+    return n, complete and saved, shooting
+end
+-- how many were set another way
+function engines_use(on, fire) return (engines_set(on, fire)) end
 
 -- (0.110) A new engine named, kept as the AI's and turned (its resting way too) to shoot along {dx, dy}
 ENGINE_WAY = {Up = {0, -1}, Down = {0, 1}, Left = {-1, 0}, Right = {1, 0}}

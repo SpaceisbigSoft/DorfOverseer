@@ -22,6 +22,7 @@ is made for the range is bolts_practice_year lots a soldier a year at most.
 from __future__ import annotations
 
 from digest import _d, _l
+from planner_bolt_store import available
 from planner_core import (GEAR_METALS, TICKS_PER_DAY, Proposal, _has_shop, abs_tick, order_job_state, stuck_days,
                           stuck_hold_days)
 
@@ -144,7 +145,7 @@ def bolts_low(s: dict, memory, cfg: dict) -> bool:
     ext = getattr(memory, "ext", None)
     was = isinstance(ext, dict) and _d(ext.get("bolts")).get("low") is True
     from planner_bolt_supply import idle_bolts
-    low = have - idle_bolts(memory) < want * (0.5 if was else 0.25)
+    low = available(g) - idle_bolts(memory) < want * (0.5 if was else 0.25)
     if isinstance(ext, dict) and low != was:
         ext["bolts"] = {"low": low}
     return low
@@ -255,7 +256,7 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
     if moving > 0:
         return                                          # one order at a time: it is being worked
     from planner_bolt_supply import idle_bolts
-    gap = want - int(g.get("bolts") or 0) + idle_bolts(memory)
+    gap = want - available(g) + idle_bolts(memory)
     if gap <= 0:
         return
     jobs = min(int(cfg.get("bolts_order_max", 10)), max(1, -(-gap // 25)))
@@ -279,7 +280,7 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
     if wood_first and len(cands) == 2:
         cands.reverse()
     # (106 gear) metal bolts for the combat reserve; what the range shoots away is wood, then bone
-    practice = on(cfg, "gear_bolts_on") and int(g.get("bolts") or 0) >= members * int(
+    practice = on(cfg, "gear_bolts_on") and available(g) >= members * int(
         cfg.get("bolts_reserve_per_soldier") or 0)
     if _has_shop(s["buildings"], "Craftsdwarfs") and bones >= 1 + bone_keep:
         # (r2h4) bone bolts at the craftsdwarf's: no forge bars, no bowyer's
@@ -324,7 +325,7 @@ def _propose(s: dict, g: dict, cfg: dict, proposals: list, memory, members: int,
             if not on(cfg, "gear_bolt_supply_on"):
                 action["whole_lots"] = True          # (record_practice has no cfg: a lot is a lot, as in 0.113)
         proposals.append(Proposal("arms", action,
-                                  f"{g.get('bolts') or 0} bolts for {members} crossbow soldiers ({want} wanted"
+                                  f"{available(g)} bolts for {members} crossbow soldiers ({want} wanted"
                                   + (f"; {idle} of them nobody can be given" if idle else "") + "): "
                                   f"make {n} lot(s) {words}"
                                   + (f" ({'; '.join(skipped)})" if skipped else ""), 3 if low else 4, True))
@@ -335,7 +336,7 @@ def _thrifty(s: dict, g: dict, cfg: dict, memory, members: int, cands: list, bar
              low: bool) -> tuple:
     """(0.110) (the ways to make bolts in the order of the wood they spare, why one is left out, for the range?)."""
     from planner_bolt_supply import idle_bolts
-    have, said = max(0, int(g.get("bolts") or 0) - idle_bolts(memory)), []     # (0.118u) as bolts_low counts: what nobody can be given is no fight's
+    have, said = max(0, available(g) - idle_bolts(memory)), []     # Count the same bolts as bolts_low.
     year = _d(s.get("date")).get("year")
     fight = members * (int(cfg.get("bolts_per_soldier", 50)) - int(_n(cfg, "bolts_practice_per_soldier")))
     practice, lack = have >= fight, -(-(fight - have) // 25)     # (what goes past the fight's share is the range's)

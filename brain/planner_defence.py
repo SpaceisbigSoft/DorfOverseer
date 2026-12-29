@@ -50,7 +50,7 @@ CONFIG = {
     "defence_cages_cooldown_ticks": TICKS_PER_DAY,
     "defence_sneaks_on": True,          # 5.6  a lone thief or were is no siege; a few cage traps inside each main gate
     "defence_loaded_on": True,          # (0.114 5.4) the AI's bolt thrower is set to be kept loaded (it is built "not in use")
-    "defence_fire_on": False,           # ...and to fire at enemies: a civilian stays at it, and the squads outside stand in its way
+    "defence_fire_on": True,            # Fire only at a seen invasion with the gates shut and the fort's people inside.
     "defence_feed_on": True,            # (0.118n2) one stack at a time that no squad may claim, till the bolt thrower holds 50; its loading first
     "defence_cages_a_gate": 3,
     "defence_cages_retry_days": 56,
@@ -182,7 +182,9 @@ def _bridged(e: dict) -> bool:
 
 
 def works_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    from planner_bolt_store import rule as store_rule
     from planner_siege_lane import _links_short, lane_quiet
+    store_rule(s, ctx.cfg, proposals, ctx.memory, engines_only=True)
     sec, cfg = section(s), ctx.cfg
     if not sec or young_fort(s, cfg) or not lane_quiet(s, ctx.memory, ctx.traits, cfg):
         return

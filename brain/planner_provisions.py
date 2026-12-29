@@ -107,7 +107,8 @@ def hunters_wanted(s: dict, cfg: dict) -> tuple[int, str]:
     ranged = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and is_ranged(q)]
     members = sum(_int(q.get("members")) for q in ranged)
     crossbows = _int(g.get("spare_crossbows")) - max(0, members - _int(g.get("ranged_armed")))
-    bolts = _int(g.get("bolts")) - members * cfg["bolts_per_soldier"]
+    from planner_bolt_store import available
+    bolts = available(g) - members * cfg["bolts_per_soldier"]
     n = max(0, min(cfg["hunters_max"], crossbows, bolts // max(1, cfg["hunt_bolts_per_hunter"])))
     why = f"{max(0, crossbows)} crossbow(s) and {max(0, bolts)} bolts to spare"
     return n, why

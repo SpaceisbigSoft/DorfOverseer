@@ -60,9 +60,18 @@ def share(seed) -> list[int] | None:
 
 def settle(culture: dict, key: str, run) -> str:
     """The fort's seed: the one it has, else its own from now on."""
-    if not culture.get("seed"):
-        try:
-            culture["seed"] = make(key, run)
-        except Exception:  # noqa: BLE001  (a config that can't be read never stops the fort)
+    from lots import configure
+    from util import as_dict
+    try:
+        from dfhack import read_config
+        cfg = as_dict(read_config())
+        if not culture.get("seed"):
+            culture["seed"] = make(key, run, cfg)
+    except Exception:  # noqa: BLE001  (a config that can't be read never stops the fort)
+        if not culture.get("seed"):
             culture["seed"] = key
+        return culture["seed"]
+    want = cfg.get(KEY)
+    twin = type(want) in (int, float) and want == 0
+    configure(culture, cfg.get("culture_lots_on", True) is True and not twin)
     return culture["seed"]

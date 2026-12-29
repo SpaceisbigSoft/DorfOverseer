@@ -20,13 +20,13 @@ local U, key, unkey, gate_name = U, key, unkey, gate_name   -- (13e) the hub's a
 -- (0.105.0 review) a cut entrance's porch (the open area above its hatches)
 -- reads as inside on the map, but a dwarf there is shut out when the hatches
 -- lock: counted as outside
-function citizens_outside()
+function citizens_outside(strict)
     if not GATES.inside then return 0 end
     local porches = {}
     for _, e in ipairs(GATES.entrances or {}) do
         if e.porch then table.insert(porches, e.porch) end
     end
-    local n, kept = 0, nil
+    local n, kept = 0, strict and {} or nil
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         local k = key(u.pos.x, u.pos.y, u.pos.z)
         local out = not GATES.inside[k]

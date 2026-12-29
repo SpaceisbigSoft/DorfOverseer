@@ -40,6 +40,7 @@ LIST = {
     {file = 'ai-choke', timers = 2, name = {'cavern_gallery'}, every = 100, reads = 'units near the way', acts = 'its hatch', away = 'on', ends = 'its hatch shut'},
     {file = 'ai-defence-works', timers = 1, name = {'refuge_bridges'}, every = '25, 200 when calm', reads = 'units', acts = 'the refuge\'s and the line\'s bridge', away = 'on', ends = 'no such work'},
     {file = 'ai-defence-breach', timers = 2, name = {'breach'}, every = '100, 600 when calm', reads = 'units', acts = 'a map of the ways in; one wall', away = 'on', ends = 'never'},
+    {file = 'ai-thrower-fire', timers = 1, name = {'thrower_fire'}, every = 50, reads = 'surface gates, citizens and units', acts = 'the AI\'s siege engine actions', away = 'on', ends = 'no seen invader or switched off'},
     {file = 'ai-feat-depot', timers = 1, name = {'depot_passage'}, every = 100, reads = 'its own pieces', acts = 'its door and bridge', away = 'on', ends = 'no passage'},
     -- people and soldiers
     {file = 'ai-feat-safety', timers = 1, name = {'insane_orders', 'mad', 'berserk'}, every = '25, 3 while one is judged', reads = 'units; squads', acts = 'kill orders; the squads sent at a berserk dwarf', away = 'on', ends = 'never'},
@@ -95,7 +96,7 @@ LIST = {
 -- what ends what they hold.
 ENSURE = {
     bench_crew = 'halted, or the overseer away: all back', dig_crew = 'halted, or the overseer away: all back',
-    built = 'reads what is owed', defence = 'starts refuge_bridges and breach', depot = 'starts depot_passage',
+    built = 'reads what is owed', defence = 'starts refuge_bridges, breach and thrower_fire', depot = 'starts depot_passage',
     donow = 'each mark has a term', finished = 'its marks have a term (ai-build-hours)', freetime = 'halted, or not asked for 7 days', gear = 'starts gear_far',
     health = 'a mood\'s workshop', lone_builder = 'starts lone_builder', marks = 'once a day',
     reuse = 'a few rooms at a time', ['ruler-stance'] = 'its orders have a term', showhalls = 'its own list', showpieces = 'its own list',

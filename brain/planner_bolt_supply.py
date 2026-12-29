@@ -16,6 +16,7 @@ after it, though 400 were asked. So:
 from __future__ import annotations
 
 from digest import _d, _l
+from planner_bolt_store import available, held
 from planner_core import TICKS_PER_DAY, Proposal, _has_shop, abs_tick, is_ranged
 from planner_bow_dose import CONFIG as DOSE_CONFIG, THIN, season_words, stock_lots
 from planner_gear_state import on, resting
@@ -151,13 +152,15 @@ def note_idle(s: dict, memory) -> None:
     have, free = _int(g.get("bolts")), _int(g.get("bolts_free"))
     if not isinstance(ext, dict) or have is None or free is None or "military" in _d(s.get("_errors")):
         return
-    left = max(0, have - free - _listed(mil))
+    left = max(0, have - held(g) - free - _listed(mil))
     b = _d(ext.get("bolt_idle"))
-    if _int(b.get("from")) is None or not 0 <= now - b["from"] < 2 * IDLE_DAYS * TICKS_PER_DAY:      # (none yet, or an older save)
+    store = _int(_d(g.get("bolt_store")).get("units")) is not None
+    # The old samples may include bolts the bridge now reports separately.
+    if bool(b.get("store")) != store or _int(b.get("from")) is None or not 0 <= now - b["from"] < 2 * IDLE_DAYS * TICKS_PER_DAY:
         b = {"from": now, "low": left, "was": 0}
     elif now - b["from"] >= IDLE_DAYS * TICKS_PER_DAY:
         b = {"from": now, "low": left, "was": b.get("low", 0)}
-    ext["bolt_idle"] = dict(b, low=min(b["low"], left))
+    ext["bolt_idle"] = dict(b, low=min(b["low"], left), **({"store": True} if store else {}))
 
 
 def idle_bolts(memory) -> int:
@@ -192,7 +195,7 @@ def candidates(s: dict, g: dict, cfg: dict, memory, members: int, shop: bool, wo
         k = min(k, f)
         lent = max(0, min(rest, f // 2 - k))                       # (what gear_bolts_sort fills up to the half with)
         kept, steel, soft = kept + k + lent, steel + min(m, f - k - lent), soft + rest - lent      # steel: sorted onto the reserve next
-    new = max(0, (_int(g.get("bolts")) or 0) - _listed(_d(s.get("military"))) - idle_bolts(memory))     # made, not handed out yet
+    new = max(0, available(g) - _listed(_d(s.get("military"))) - idle_bolts(memory))     # made, not handed out yet
     short, said, bars = fight - kept - steel - new, [], _d(g.get("bars"))
     can_carve = _has_shop(_d(s.get("buildings")), "Craftsdwarfs")
     bones = _bones(s, cfg) if can_carve else 0

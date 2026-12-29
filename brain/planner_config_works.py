@@ -4,6 +4,8 @@ threat triage, gates and ways in, missions, the insane, world clean-up,
 evil weather, hauling, the food store, wheelbarrows, alloys, traffic.
 Moved verbatim: keys, values, order and comments as they were."""
 
+from planner_bolt_store import CONFIG as BOLT_STORE_CONFIG
+
 __all__ = ["PART"]
 
 PART = {
@@ -59,6 +61,7 @@ PART = {
     "well_parts_days": 3,          # a well waiting this long for parts: say what to make
     "ranged_from_squads": 2,           # a crossbow squad once the fort has this many squads
     "bolts_per_soldier": 50,
+    **BOLT_STORE_CONFIG,
     "bolt_bars_keep": 20,              # metal bolts only while this many bars are left for armour
     # (item2) bolts: one open order at a time, sized to the gap (lots of 25) up
     # to this; one standing still this many days gets another material beside it

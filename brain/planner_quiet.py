@@ -43,7 +43,8 @@ def _bolts(s: dict, cfg: dict) -> str:
     if members <= 0:
         return ""
     want = members * int(cfg.get("bolts_per_soldier", 50))
-    have = int(g.get("bolts") or 0)
+    from planner_bolt_store import available
+    have = available(g)
     if have * 2 >= want:
         return ""
     return f"{have} bolts for {members} crossbow soldiers ({want} wanted)"

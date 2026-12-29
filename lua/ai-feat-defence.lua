@@ -14,12 +14,13 @@ local function BR() return reqscript('ai-defence-breach') end
 local function ST() return reqscript('ai-store-watch') end      -- (0.114) what comes into the refuge's and the cells' piles, what goes
 
 local function G_dangers() return reqscript('ai-gates').visible_dangers() end
+local function TF() return reqscript('ai-thrower-fire') end
 
 local function ensure()
+    pcall(function() TF().ensure() end)
     W().watch_ensure()
     BR().ensure()
     pcall(function() ST().ensure() end)
-    pcall(function() reqscript('ai-siege').engines_use(A().switch('loaded'), A().switch('fire')) end)      -- (0.114)
     pcall(function() reqscript('ai-thrower-feed').settle(A().switch('loaded') and A().switch('feed')) end)      -- (0.118n2)
 end
 
@@ -34,6 +35,7 @@ FEATURE = {
         defence_switch = function(a)
             local r = A().set_switches(a.switches, a.dry_run == true)
             if a.dry_run ~= true and #r.changed > 0 then
+                pcall(function() TF().ensure() end)
                 -- off: the refuge is nobody's shelter any more, and the watcher lets its bridges down once
                 if not A().switch('refuge') then pcall(W().leave_refuge) end
                 pcall(W().watch_start)
@@ -67,9 +69,22 @@ FEATURE = {
         out.traps = okt and t or {error = tostring(t):sub(1, 120)}
         local oks, st = pcall(function() return ST().report() end)
         out.stores = oks and st or {error = tostring(st):sub(1, 120)}
+        local okf, fire = pcall(function() return TF().report() end)
+        out.thrower_fire = okf and fire or {error = tostring(fire):sub(1, 120)}
         return out
     end},
-    on_load = function() W().unload(); BR().unload(); pcall(function() ST().unload(true) end); ensure() end,
-    on_unload = function() W().unload(); BR().unload(); pcall(function() ST().unload() end) end,
+    on_load = function()
+        pcall(function() TF().unload() end)
+        W().unload()
+        BR().unload()
+        pcall(function() ST().unload(true) end)
+        ensure()
+    end,
+    on_unload = function()
+        pcall(function() TF().unload() end)
+        W().unload()
+        BR().unload()
+        pcall(function() ST().unload() end)
+    end,
     ensure = ensure,
 }
