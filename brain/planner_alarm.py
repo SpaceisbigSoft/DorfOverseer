@@ -826,8 +826,8 @@ def reach_gates_lift(s: dict, memory, cfg: dict, ids) -> str:
     from planner_core import held_off_threats
     from planner_alarm_walled import walled_ids
     want = set(ids)
-    if want & walled_ids(s, cfg):
-        return ""                                   # (0.119) the raised bridges are all that holds it
+    if want & walled_ids(s, cfg) or reach_never_capped(s, cfg, ids):
+        return ""                                   # (0.119) the raised bridges are all that holds it (a great one far off too)
     o = s.get("others_on_map") if isinstance(s.get("others_on_map"), dict) else {}
     rows = [t for t in _l_(o.get("threats")) if isinstance(t, dict) and t.get("id") in want]
     rows += [t for t in held_off_threats(s) if t.get("id") not in want]

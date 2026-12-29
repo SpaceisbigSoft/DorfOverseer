@@ -186,7 +186,7 @@ end
 -- at the foot of a hill, and goblins on it at x136 y136 z171, 13 tiles off, were "nowhere". The gate stayed open until one had
 -- come down the last slope, a look before the bridge (28 Dec, armies, battle 5: this gate and the hatch beside it, both late).
 -- ai-feat-gates reach_distance counts levels as well.
-local function open_ground(pos)
+function hill_ground(pos)
     local ok, yes = pcall(function() return dfhack.maps.getTileFlags(pos.x, pos.y, pos.z).subterranean == false end)
     return ok and yes == true
 end
@@ -198,7 +198,7 @@ function distance_to(e, pos)
         if dz > 3 then
             d = math.max(d, dz)
             if d >= best then return end
-            if open == nil then open = e.kind ~= 'cavern' and open_ground(pos) end
+            if open == nil then open = e.kind ~= 'cavern' and hill_ground(pos) end
             if not open then return end
         end
         if d < best then best = d end

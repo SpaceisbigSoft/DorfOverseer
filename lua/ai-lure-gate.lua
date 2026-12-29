@@ -89,10 +89,11 @@ end
 
 local function set(e, close)
     local g = G()
-    local was = g.GATES.out_now
+    local was, now = g.GATES.out_now, g.GATES.pull_now
     g.GATES.out_now = true                     -- (its lever pulled at once: everybody is in the shelter)
+    if close then g.GATES.pull_now = true end  -- (out_now is for opening alone: the shutting waited for a dwarf)
     local ok, err = pcall(g.set_entrance, e, close, close or nil)
-    g.GATES.out_now = was
+    g.GATES.out_now, g.GATES.pull_now = was, now
     return ok, err
 end
 
