@@ -108,7 +108,7 @@ def _():
     assert not N.row(env).get("idle") and K.cell(lua, env, [3])["locked"] == ["Dent"] and inside(u)
 
 
-@test("lua: a room that loses him four times in three days is given up for another, and he is locked into that by the same action; nowhere to go: set back twice a day at most")
+@test("lua: a room that loses him four times in three days is given up for another, and he is locked into that by the same action; nowhere to go: set back each time, the fifth too")
 def _():
     for other in (True, False):
         lua, env, w, u, d = fort()
@@ -124,18 +124,15 @@ def _():
             assert r["locked"] == ["Dent"] and u.pos.x == 31 and d2.door_flags.forbidden is True and d.door_flags.forbidden is False, r
             K.cell(lua, env, [3])                         # its pile made, and filled
             K.cell(lua, env, [3])
-            assert N.row(env)["drink"] == 25 and N.row(env)["slips"] == 4 and not N.row(env).get("slippery")
+            assert N.row(env)["drink"] == 25 and N.row(env)["slips"] == 4
         else:
             assert not N.row(env).get("leaks")
-            slip(lua, u, d)
             n = w.moves
-            for _i in range(36):                          # three days
-                if d.door_flags.forbidden:
-                    slip(lua, u, d)
+            for _i in range(6):                           # the fifth, the sixth...: in again each time
+                slip(lua, u, d)
                 beat(env)
-                if not N.row(env).get("idle") and not N.row(env).get("locked") and _i % 24 == 23:
-                    K.cell(lua, env, [3])
-            assert 1 <= w.moves - n <= 6, w.moves - n
+                assert inside(u) and d.door_flags.forbidden is True
+            assert w.moves == n + 6
 
 
 @test("lua: raging in his locked cell with an empty pile: it is filled all the same, no door opens")
@@ -236,7 +233,7 @@ def _():
     assert len(said) == 2, said
 
 
-@test("brain: a chronic case taken in at a tantrum stays 28 days, not one look; one locked in a cell is not convicted")
+@test("brain: a chronic case taken in at a tantrum stays 28 days, not one look; one with a cell is not convicted")
 def _():
     t = {"id": 41, "name": "Raging", "year": 5, "stress": "unhappy", "now": False, "ticks": [], "unmet": [], "posts": []}
     for days, stay in ((2, True), (30, False)):
@@ -244,9 +241,163 @@ def _():
         cells = K.run(s, Memory())[0]
         assert any(41 not in p.action["units"] for p in cells) != stay, (days, [p.action for p in cells])
     from planner_tantrums import _convict_blockers
-    for lock in (True, None):
-        s = {"settings": {}, "killers": {"cells": [{"unit_id": 41, "locked": lock}]}}
-        assert ("locked in a cell of the AI's" in _convict_blockers(s, dict(PLANNER_CONFIG), t)) == bool(lock)
+    for lock in (41, 7):
+        s = {"settings": {}, "killers": {"cells": [{"unit_id": lock}]}}
+        assert ("has a cell of the AI's" in _convict_blockers(s, dict(PLANNER_CONFIG), t)) == (lock == 41)
+
+
+def mate(lua, w, at=IN):
+    return w.unit(K.T(lua, {"id": 8, "name": "Urist", "citizen": True, "pos": at}))
+
+
+@test("lua: out of it though his door reads locked: back in; the moment wrong: tried again by the watch until he is in, no brain asked")
+def _():
+    lua, env, w, u, d = fort()
+    locked(lua, env, w, u, d)
+    u.pos = K.T(lua, OUT)
+    beat(env)
+    assert inside(u) and d.door_flags.forbidden is True and N.row(env)["slips"] == 1
+    other = mate(lua, w)
+    slip(lua, u, d)
+    for _i in range(8):
+        beat(env)
+        assert not inside(u) and not N.row(env).get("locked")
+    other.pos = K.T(lua, {"x": 1, "y": 1, "z": 100})
+    for _i in range(7):
+        beat(env)
+    assert inside(u) and d.door_flags.forbidden is True
+
+
+@test("lua: one of the fort's own locked in with him: opened until he is alone, then locked again; no beast opens it")
+def _():
+    lua, env, w, u, d = fort()
+    locked(lua, env, w, u, d)
+    pet = w.unit(K.T(lua, {"id": 9, "name": "Cat", "pos": IN}))
+    beat(env)
+    assert d.door_flags.forbidden is True
+    pet.pos = K.T(lua, OUT)
+    other = mate(lua, w)
+    beat(env)
+    assert d.door_flags.forbidden is False and not N.row(env).get("locked") and not N.row(env).get("slips")
+    other.pos = K.T(lua, OUT)
+    for _i in range(7):
+        beat(env)
+    assert d.door_flags.forbidden is True and N.row(env)["locked"] is True
+
+
+def floor(lua, env, w, tiles, stairs=()):
+    """What can be walked on level 100 beside the cell; everything else is rock."""
+    w.walk = lua.table_from({f"{x},{y}": 2 if (x, y) in stairs else 1 for x, y in tiles})
+    lua.execute("""local env, w = ...
+        env.df.tiletype_shape = setmetatable({}, {__index = function(_, k) return k end})
+        env.dfhack.maps.getWalkableGroup = function(p) return w.walk[p.x .. ',' .. p.y] and 1 or 0 end
+        env.df.tiletype.attrs[3] = {shape = 'STAIR_UPDOWN'}
+        local old = env.dfhack.maps.getTileType
+        env.dfhack.maps.getTileType = function(x, y, z) if w.walk[x .. ',' .. y] == 2 then return 3 end return old(x, y, z) end""", env, w)
+
+
+@test("lua: a neighbour whose only way out is a door on the cell's rim, or one in the doorway, is not shut in; with a stair on his side it is locked")
+def _():
+    side = {(x, y) for x in (24, 25) for y in (20, 21, 22)}
+    for at, stairs, shut in (((25, 21), (), False), ((25, 21), {(24, 20)}, True), ((23, 21), (), False), ((40, 40), (), True)):
+        lua, env, w, u, d = fort()
+        floor(lua, env, w, side, stairs)
+        mate(lua, w, {"x": at[0], "y": at[1], "z": 100})
+        K.advance(env, DAY + 10)
+        r = K.cell(lua, env, [3])
+        assert (d.door_flags.forbidden is True) == shut == bool(r["locked"]), (at, stairs, r)
+
+
+@test("lua: another room, but he can't be moved now (a patient, the move refused): the old one stays locked, he in it")
+def _():
+    for how in ("care", "stuck"):
+        lua, env, w, u, d = fort()
+        locked(lua, env, w, u, d)
+        for _i in range(4):
+            slip(lua, u, d)
+            beat(env)
+        N.second(lua, w, 1)
+        w[how] = "hospital" if how == "care" else True
+        r = K.cell(lua, env, [3])
+        assert inside(u) and d.door_flags.forbidden is True and N.row(env)["locked"] is True and env.state().cells["3"].zone == 500, (how, r)
+
+
+@test("lua: into the other room with its pile made and filled before anybody could let him out for thirst")
+def _():
+    lua, env, w, u, d = fort()
+    locked(lua, env, w, u, d)
+    for _i in range(4):
+        slip(lua, u, d)
+        beat(env)
+    N.second(lua, w, 1)
+    K.cell(lua, env, [3])
+    r = N.row(env)
+    assert u.pos.x == 31 and r["locked"] is True and r["drink"] == 25, r
+
+
+@test("lua: four escapes in three days count wherever the first of them lies")
+def _():
+    lua, env, w, u, d = fort()
+    locked(lua, env, w, u, d)
+    N.second(lua, w, 1)
+    for n, gap in enumerate((100, 2900, 400, 400, 400)):
+        slip(lua, u, d)
+        beat(env, gap)
+        assert bool(N.row(env).get("leaks")) == (n >= 4), n
+
+
+@test("lua: the drink gone an hour after the meals were set down: filled again, no door opened; what failed is tried again after the gap, across a load of the save")
+def _():
+    lua, env, w, u, d = fort()
+    locked(lua, env, w, u, d)
+    K.advance(env, 4 * DAY)
+    env.state().cells["3"].stock_at = tick(env)
+    w.contents[701] = lua.table_from([w.item(2, 5)])
+    r = K.cell(lua, env, [3])
+    assert not r.get("stocking") and d.door_flags.forbidden is True and N.row(env)["drink"] == 25, r
+    # nothing to be had, tried in vain, and then a barrel comes within the gap: the door stays shut, it is set down at the next try
+    w.contents[701], w.fort["DRINK"] = None, 0
+    env.fed_held()
+    at = env.state().cells["3"].stock_at
+    assert at == tick(env) and N.row(env)["stock_error"]
+    env.state().cells["3"].stock_error = None
+    w.fort["DRINK"] = 25
+    K.advance(env, 100)
+    K.cell(lua, env, [3])
+    assert d.door_flags.forbidden is True
+
+
+@test("lua: what a failed try leaves in the books is saved by the watch, or every beat would look through all the piles again")
+def _():
+    lua, env, w, u, d = fort(food=0)
+    locked(lua, env, w, u, d)
+    lua.execute("""local env, w = ...; local old = env.dfhack.persistent.saveSiteData
+        env.dfhack.persistent.saveSiteData = function(k, v) w.saves = (w.saves or 0) + 1 return old(k, v) end""", env, w)
+    K.advance(env, 700)
+    w.saves = 0
+    env.fed_held()
+    assert w.saves == 1
+    env.fed_held()
+    assert w.saves == 1
+
+
+@test("brain: no meals to be had for a locked cell with drink: not asked for every cycle")
+def _():
+    c = dict(K.empty_cell(5, locked=True), drink=20)
+    s = K.state([K.krow(5, "Dent", ago=5 * DAY)], cells=[c])
+    assert K.run(s, Memory())[0]
+    c["no_meals"] = True
+    assert not K.run(s, Memory())[0]
+
+
+@test("brain: the 28 days hold when a tantrum of his leaves the year, or he is on no list; not for the law, a werebeast or a vampire")
+def _():
+    t = {"id": 41, "name": "Raging", "year": 2, "stress": "unhappy", "now": False, "ticks": [], "unmet": [], "posts": []}
+    def kept(rows, tant, **kw):
+        cells = K.run(K.state(rows, cells=[K.empty_cell(41, days=2, **dict({"drink": 5, "food": 5}, **kw))], tantrums=tant), Memory())[0]
+        return not any(41 not in p.action["units"] for p in cells)
+    assert kept([], [t]) and kept([], [])
+    assert not kept([K.krow(41, "Raging", kind="werebeast", people=0)], [t]) and not kept([K.krow(41, "Raging", law=True)], [t]) and not kept([], [], foodless=True)
 
 
 if __name__ == "__main__":

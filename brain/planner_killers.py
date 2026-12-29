@@ -177,7 +177,8 @@ def _meals_wait(c: dict) -> bool:
     with no meals (fort_meals 0, or an older bridge without the field) waits
     for none."""
     n = c.get("fort_meals")
-    return bool(c.get("pile")) and c.get("food") == 0 and isinstance(n, int) and n > 0
+    # (0.119 n5) no_meals: none could be set down and no door is opened for one: the watch tries again, there is nothing to ask for
+    return bool(c.get("pile")) and c.get("food") == 0 and isinstance(n, int) and n > 0 and not c.get("no_meals")
 
 
 
@@ -669,7 +670,12 @@ def _kept_holds(s: dict, cfg: dict, memory, held: dict, cell_ids: list) -> dict:
             continue                                  # the law and children: the rules above say
         t = tant.get(i)
         k = _d(_d(book.get("kills")).get(str(i)))
-        if not k and not (t and int(t.get("year") or 0) >= int(cfg.get("chronic_tantrums", 3))):
+        # (0.119 n5) CHRONIC_DAYS at least, though the oldest of his tantrums leaves the year or he is on no list: one put in at a tantrum was
+        # let go at the next look, five times over (18310's fort, 29 Dec)
+        days = held[i].get("since_days", held[i].get("days"))
+        fresh = cfg.get("cell_hold_on", True) is not False and isinstance(days, int) and days < CHRONIC_DAYS \
+            and (r is None or r.get("kind") == "killer") and not held[i].get("foodless")
+        if not k and not fresh and not (t and int(t.get("year") or 0) >= int(cfg.get("chronic_tantrums", 3))):
             continue
         who = (r or t or {}).get("name") or k.get("name") or f"unit {i}"
         stress = _stress_of(r, t, held[i])
@@ -681,12 +687,9 @@ def _kept_holds(s: dict, cfg: dict, memory, held: dict, cell_ids: list) -> dict:
                 out[i] = (f"{who} killed a citizen and {why}: kept in the AI's cell (never let out while in a "
                           f"tantrum, miserable or very unhappy, nor within {hold // TICKS_PER_DAY} days of the killing)")
             continue
-        # (0.119 n5) and CHRONIC_DAYS at least: one put in at a tantrum was let go at the next look, five times over (18310's fort, 29 Dec)
-        days = held[i].get("since_days", held[i].get("days"))
-        fresh = cfg.get("cell_hold_on", True) is not False and isinstance(days, int) and days < CHRONIC_DAYS
         if _d(t).get("now") or stress == "miserable" or fresh:
-            out[i] = (f"{CHRONIC_HEAD}: {who} ({t.get('year')} tantrums this year, "
-                      f"{'in a tantrum' if t.get('now') else 'miserable' if stress == 'miserable' else f'{CHRONIC_DAYS} days in it are not over'}) attacked a citizen: kept in the AI's cell "
+            out[i] = (f"{CHRONIC_HEAD}: {who} ({_d(t).get('year') or 0} tantrums this year, "
+                      f"{'in a tantrum' if _d(t).get('now') else 'miserable' if stress == 'miserable' else f'{CHRONIC_DAYS} days in it are not over'}) attacked a citizen: kept in the AI's cell "
                       "until no longer miserable")
     # the chronic attackers not held yet
     attack_win = int(cfg.get("chronic_hold_attack_days", 336)) * TICKS_PER_DAY

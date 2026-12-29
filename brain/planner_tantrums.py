@@ -499,10 +499,10 @@ def _convict_blockers(s: dict, cfg: dict, r: dict) -> list:
     if any(isinstance(p, dict) and p.get("id") == r.get("id")
            for p in _l(_d(s.get("justice")).get("prisoners"))):
         out.append("already serving time in the jail")
-    # (0.119 n5) nor one locked in a cell of the AI's: DF's guard would fetch him out of it to a chain or a beating
+    # (0.119 n5) nor one with a cell of the AI's: DF's guard would fetch him out of it, or on the way to it, to a chain or a beating
     if cfg.get("cell_hold_on", True) is not False and any(
-            isinstance(c, dict) and c.get("unit_id") == r.get("id") and c.get("locked") for c in _l(_d(s.get("killers")).get("cells"))):
-        out.append("locked in a cell of the AI's")
+            isinstance(c, dict) and c.get("unit_id") == r.get("id") for c in _l(_d(s.get("killers")).get("cells"))):
+        out.append("has a cell of the AI's")
     if r.get("hurt"):
         out.append("they are hurt")
     if int(_d(s.get("dwarves")).get("needs_medical_care") or 0):
