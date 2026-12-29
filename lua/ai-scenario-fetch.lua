@@ -9,6 +9,9 @@
 --     grown civilian is set on a seen cavern floor more than FAR_MIN tiles from every cavern well, where the rescue's own search
 --     finds a stair for him ('both': by two wells), and the rescue's own dry run says yes. From there on all is the AI's: that he
 --     is asked for, the digging, the hatches, the miner, the way up.
+--     (0.119 n5) No well with such ground beside its stairs (B, 29 Dec: void three times): an arm of that floor is led to a well
+--     through whole rock, one tile wide, ARM_LOW levels or more below its stairs; the staging asked again once the game knows the
+--     new ground. The well, its door and its stairs stay as the AI made them: one that can hold no lock is left, and said by name.
 --     low, top, both: at the rescue's stage `open`, as soon as somebody is in the lock (after WAIT_IN ticks another civilian is set
 --     there), the lower, the upper or both hatches are gone, as a beast would leave them.
 --     off = true: played with the switch off (its own proof: nobody comes).
@@ -24,6 +27,8 @@ CLEAR = 30                      -- no danger so near the spot (ai-far-rescue CLE
 TRIES = 200                     -- spots looked at closely
 BEAT, ASK = 10, 400
 WAIT_IN = 100
+ARM_LOW, ARM_HIGH = 4, 12       -- the arm so many levels under the stairs' lowest step: three steps in rock alone and the last one above it
+ARM_MAX, ARM_LOOKS = 60, 20000  -- tiles of the arm; tiles looked at for one well
 HOLD = 300                      -- so long what holds must go on holding
 LOOSE = 50
 
@@ -82,6 +87,13 @@ function GAME.take(p)
     df.global.world.reindex_pathfinding = true
     return dfhack.buildings.findAtTile(at) == nil
 end
+-- the corridor tile and the stair's column on side d of the well's lowest step, as the rescue's own plan has them
+function GAME.side(bottom, g, d) return reqscript('ai-stair-plug').side(bottom, g, d) end
+function GAME.open_tile(c)
+    local ok = reqscript('ai-scenario-works').open_tile({x = c.x, y = c.y, z = c.z})
+    df.global.world.reindex_pathfinding = true
+    return ok
+end
 function GAME.begin(scene, fn, T) return reqscript('ai-scenario-scenes').begin_scene('fetch', scene, BEAT, fn, T) end
 
 -- a grown civilian inside who may go out, one who digs last of all (the fort's only miner is wanted at the stair); or nil and why
@@ -101,24 +113,36 @@ end
 
 -- == Where ==
 
--- {x, y, z, tiles, wells, cavern}: a floor far from every cavern well, with `want` wells that have a way down to it; or nil and why
-function spot(T, ig, want)
-    local FR, W, wells = GAME.far(), GAME.safety(), {}
+-- the fort's cavern wells: {p, x, y, hz, done}
+local function cavern_wells()
+    local W, wells = GAME.safety(), {}
     for _, p in ipairs(GAME.data().list or {}) do
         if W.is_cavern_well(p) then
             local g = W.geom(p)
             wells[#wells + 1] = {p = p, x = g.x, y = g.y, hz = g.hz, done = p.phase == 'done'}
         end
     end
-    if #wells < want then return nil, ('the fort has %d cavern well(s), %d are needed'):format(#wells, want) end
-    local ways, why, list, any = {}, nil, {}, false
-    -- the wells with a way down to this ground, asked once for each
+    return wells
+end
+
+-- {x, y, z, tiles, wells, cavern}: a floor far from every cavern well, with `want` wells that have a way down to it; or nil, why, and
+-- the ground looked at: {[walk area] = seen floors far enough}
+function spot(T, ig, want)
+    local FR, W, wells = GAME.far(), GAME.safety(), cavern_wells()
+    local ready = 0
+    for _, w in ipairs(wells) do if w.done then ready = ready + 1 end end
+    if ready < want then return nil, ('the fort has %d cavern well(s), %d are needed'):format(ready, want) end
+    local ways, whys, list, any, areas = {}, {}, {}, false, {}
+    -- the wells with a way down to this ground, asked once for each. (0.119 n5) A finished one alone, and what each said kept: the last
+    -- word was that of a well given up long ago or of one just begun, and what was wrong with the two that count was never said
     local function by(g)
         if not ways[g] then
             ways[g] = {}
             for _, w in ipairs(wells) do
-                local ok, plan, no = pcall(FR.plan_at, w.p, g)
-                if w.done and ok and plan then table.insert(ways[g], w) else why = tostring(not ok and plan or no or why) end
+                if w.done then
+                    local ok, plan, no = pcall(FR.plan_at, w.p, g)
+                    if ok and plan then table.insert(ways[g], w) else whys[w.p.id] = tostring(not ok and plan or no or '?') end
+                end
             end
         end
         return ways[g]
@@ -132,6 +156,7 @@ function spot(T, ig, want)
                 near = math.min(near or d, d)
             end
             local g = near > FAR_MIN and T.group(p)
+            if g and g > 0 and g ~= ig then areas[g] = (areas[g] or 0) + 1 end
             if g and g > 0 and g ~= ig and #by(g) >= want then
                 local d
                 for _, w in ipairs(ways[g]) do
@@ -146,8 +171,10 @@ function spot(T, ig, want)
     end
     if not any then return nil, 'no cavern is found yet' end
     if #list == 0 then
+        local said = {}
+        for _, w in ipairs(wells) do if whys[w.p.id] then said[#said + 1] = ('well %s: %s'):format(tostring(w.p.id), whys[w.p.id]) end end
         return nil, ('no seen cavern floor more than %d tiles from every well that %d well(s) can dig a way up from%s')
-            :format(FAR_MIN, want, why and ': ' .. why or '')
+            :format(FAR_MIN, want, #said > 0 and ': ' .. table.concat(said, '; ') or ''), areas
     end
     table.sort(list, function(a, b)
         local x, y = math.abs(a.tiles - FAR_BEST), math.abs(b.tiles - FAR_BEST)
@@ -161,6 +188,136 @@ function spot(T, ig, want)
         if not near and GAME.stand(p) then return p end
     end
     return nil, 'every such cavern floor is taken or has a danger near'
+end
+
+-- == The cavern's arm (0.119 n5) ==
+
+LAID = LAID or {}                -- [well] = the arm's first tile, by its stairs
+
+-- Where an arm of the ground g (`levels`: those with seen floor of it) could come up to this well's stairs: {tiles, from its stairs on},
+-- or nil, why
+local function arm(w, g, T, levels)
+    local W, FR = GAME.safety(), GAME.far()
+    local B, L = W.builder(), W.WELL_SAFETY_LOCALS
+    if W.door_state(w.p) ~= 'built' then return nil, 'its own door or hatch is ' .. tostring((W.door_state(w.p))) end
+    local old = FR.older_open(w.p)
+    if old then return nil, old end
+    local memo, looks = {}, 0
+    local function tile(x, y, z)
+        local at = x .. ',' .. y .. ',' .. z
+        if memo[at] == nil then memo[at] = B.tile_info(x, y, z) or false end
+        return memo[at] or nil
+    end
+    local function wall(x, y, z) local t = tile(x, y, z) return t ~= nil and t.shape == 'WALL' end
+    -- whole dry rock the rescue may dig (ai-well-safety diggable)
+    local function rock(x, y, z)
+        local t = tile(x, y, z)
+        if not t or t.shape ~= 'WALL' or t.liquid or t.aquifer or t.warm or t.designated or t.building
+                or t.material and not L.NATURAL[t.material] then return false end
+        for _, d in ipairs(L.DIR8) do
+            local n = tile(x + d[1], y + d[2], z)
+            if n and (n.liquid or n.aquifer) then return false end
+        end
+        return true
+    end
+    local function ground(x, y, z) return not wall(x, y, z) and T.group({x = x, y = y, z = z}) == g end
+    -- an arm's tile: rock over it, and round it rock or that ground alone
+    local function fit(x, y, z)
+        if not rock(x, y, z) or not wall(x, y, z + 1) then return false end
+        for _, d in ipairs(L.DIR8) do
+            if not wall(x + d[1], y + d[2], z) and not ground(x + d[1], y + d[2], z) then return false end
+        end
+        return true
+    end
+    local function walk(col, z)
+        local queue, from = {}, {[col.x .. ',' .. col.y] = 0}
+        local function add(x, y, back, n)
+            if from[x .. ',' .. y] == nil and n <= ARM_MAX and fit(x, y, z) then
+                queue[#queue + 1] = {x = x, y = y, z = z, back = back, n = n}
+                from[x .. ',' .. y] = #queue
+            end
+        end
+        for _, d in ipairs(L.DIR4) do add(col.x + d[1], col.y + d[2], nil, 1) end
+        local i = 1
+        while queue[i] and looks < ARM_LOOKS do
+            local c = queue[i]
+            looks = looks + 1
+            for _, d in ipairs(L.DIR4) do
+                if ground(c.x + d[1], c.y + d[2], z) then
+                    local out = {}
+                    while c do table.insert(out, 1, {x = c.x, y = c.y, z = z}); c = c.back end
+                    return out
+                end
+            end
+            for _, d in ipairs(L.DIR4) do add(c.x + d[1], c.y + d[2], c, c.n + 1) end
+            i = i + 1
+        end
+    end
+    local geom = W.geom(w.p)
+    local bottom
+    for _, s in ipairs(geom.stairs) do if not bottom or s.z < bottom.z then bottom = s end end
+    local best, leak
+    for _, d in ipairs(L.DIR4) do
+        local plug, col = GAME.side(bottom, geom, d)
+        if plug and rock(plug.x, plug.y, plug.z) and rock(col.x, col.y, bottom.z) then
+            local cells = {{x = col.x, y = col.y, z = bottom.z}}
+            for z = bottom.z - 1, bottom.z - ARM_HIGH, -1 do
+                if not rock(col.x, col.y, z) then break end
+                cells[#cells + 1] = {x = col.x, y = col.y, z = z}
+                local tiles = bottom.z - z >= ARM_LOW and levels[z] and walk(col, z)
+                if tiles then
+                    -- (a way past the well's door into its stairs: no arm helps there)
+                    leak = FR.way_round(w.p, plug, cells)
+                    if leak then return nil, leak end
+                    if not best or #tiles < #best then best = tiles end
+                    break
+                end
+                local shut = true
+                for _, e in ipairs(L.DIR8) do shut = shut and wall(col.x + e[1], col.y + e[2], z) end
+                if not shut then break end
+            end
+        end
+    end
+    if best then return best end
+    return nil, ('no whole rock for an arm of the cavern\'s floor to its stairs (%d tiles, %d to %d levels down)'):format(ARM_MAX, ARM_LOW, ARM_HIGH)
+end
+
+-- Arms laid to as many wells as are wanted; the words for the refusal that goes with it
+local function lay_arms(T, areas, want, dry)
+    local B, order, words = GAME.safety().builder(), {}, {}
+    for g, n in pairs(areas or {}) do order[#order + 1] = {g = g, n = n} end
+    table.sort(order, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.g < b.g end)
+    if not order[1] then return '' end
+    local g, have, levels = order[1].g, 0, {}              -- (the widest ground alone: two wells must come down on the same)
+    for _, seen in pairs(GAME.seen()) do for _, p in ipairs(seen) do if not levels[p.z] and T.group(p) == g then levels[p.z] = true end end end
+    for _, w in ipairs(cavern_wells()) do
+        local ok, way = pcall(GAME.far().plan_at, w.p, g)
+        if w.done and ok and way then have = have + 1 end
+    end
+    for _, w in ipairs(cavern_wells()) do
+        local id = w.p.id
+        local l = LAID[id]
+        local t = l and B.tile_info(l.x, l.y, l.z)
+        local ok, way = pcall(GAME.far().plan_at, w.p, g)
+        if not w.done or have >= want or ok and way then      -- (not needed)
+        elseif t and t.shape ~= 'WALL' then
+            have = have + 1
+            words[#words + 1] = ('the arm to well %s is laid'):format(tostring(id))
+        else
+            local oka, tiles, no = pcall(arm, w, g, T, levels)
+            if oka and tiles then
+                have = have + 1
+                local all = true
+                for _, c in ipairs(dry and {} or tiles) do all = GAME.open_tile(c) and all end
+                if not dry then LAID[id] = tiles[1] end
+                words[#words + 1] = ('an arm of %d tiles %s to well %s at x%d y%d z%d%s'):format(#tiles, dry and 'can be led' or 'led', tostring(id),
+                    tiles[1].x, tiles[1].y, tiles[1].z, all and '' or ' (not all of it could be opened)')
+            else
+                words[#words + 1] = ('no arm to well %s: %s'):format(tostring(id), tostring(not oka and tiles or no))
+            end
+        end
+    end
+    return #words > 0 and ' [' .. table.concat(words, '; ') .. ']' or ''
 end
 
 -- == What is seen ==
@@ -320,8 +477,9 @@ function stage(a, dry, T)
         if not dry then GAME.vanish(u) end
     end
     local off = #removed > 0 and not dry and (' (taken off the map: %s)'):format(table.concat(removed, ', ')) or ''
-    local p, why = spot(T, ig, take == 'both' and 2 or 1)
-    if not p then return reject(why .. off) end
+    local want = take == 'both' and 2 or 1
+    local p, why, areas = spot(T, ig, want)
+    if not p then return reject(why .. off .. lay_arms(T, areas, want, dry)) end
     local u, no = one(T)
     if not u then return reject(no .. off) end
     if dry then return {ok = true, dry_run = true, spot = p, removed = removed} end

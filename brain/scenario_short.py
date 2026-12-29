@@ -51,8 +51,9 @@ def _rows(v) -> list:
 
 
 def from_journal(rows: list[dict]) -> dict:
-    """Each drawing of the shelter by the AI, and what it was told is short in it: [[tick, "" or what]]."""
-    out = []
+    """Each drawing of the shelter by the AI, and what it was told is short in it: [[tick, "" or what]]; and the food it counted
+    in each: [[tick, units]] (0.119 n5: "did not draw it again" was said of runs with three to five drawings that counted 86 to 120)."""
+    out, food = [], []
     for r in rows:
         a, res, d = _d(r.get("action")), _d(r.get("result")), _d(r.get("date"))
         if r.get("kind") != "decision" or a.get("dry_run") or not (is_int(d.get("year")) and is_int(d.get("tick"))):
@@ -61,12 +62,14 @@ def from_journal(rows: list[dict]) -> dict:
         why = [str(sh[k]) for k in SHORT if sh.get(k)]
         if is_int(sh.get("tiles")) and sh.get("ok") is not False:
             out.append([d["year"] * YEAR + d["tick"], "; ".join(why)])
-    return {"shelter_short": out}
+            food.append([out[-1][0], sh.get("food_units")])
+    return {"shelter_short": out, "shelter_food": food}
 
 
 def from_evidence(tr, evidence: dict) -> None:
     if tr.rule["kind"] == "short_siege":
         tr.shelter_short = [x for x in evidence.get("shelter_short") or [] if x[0] >= tr.start]
+        tr.shelter_food = evidence.get("shelter_food") or []
 
 
 def odds(s: dict) -> float | None:
@@ -96,6 +99,14 @@ def _reason(drawn: list, starts: list):
     return run
 
 
+def _drawn_since(tr, since) -> str:
+    """What the AI's drawings after `since` said of the food, when none of them called the shelter short."""
+    got = [x for x in getattr(tr, "shelter_food", None) or [] if x[0] >= since]
+    if not got:
+        return "but the AI did not draw it again"
+    return f"but the AI drew it {len(got)} time(s) after that and never read it as short (the last {_on(tr, got[-1][0])}, {got[-1][1]} food counted)"
+
+
 def _short(tr, rule, final, s):
     t, foes = tr.now, s.get("foes")
     every = _rows(s.get("squads"))
@@ -116,7 +127,7 @@ def _short(tr, rule, final, s):
         if gone:
             return "void", [f"the army was gone before the AI read the shelter as short ({now})"]
         if final or t - s["placed_at"] > rule["come_days"] * DAY:
-            return "void", ["the reason never came: " + (f"the shelter had no food from {_on(tr, s['short_at'])}, but the AI did not draw it again"
+            return "void", ["the reason never came: " + (f"the shelter had no food from {_on(tr, s['short_at'])}, " + _drawn_since(tr, s["short_at"])
                             if is_int(s.get("short_at")) else "the food inside was never gone with the alarm up") + f" ({now})"]
         return None
     # (one with fewer than three fit men left can't be asked for; one that has gone stays in the count)

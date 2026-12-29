@@ -1,0 +1,194 @@
+"""0.119 n5 scenes: five jobs of the night of 29 Dec gave no verdict.
+
+short_siege, twice, and its counter-run: the AI drew the emptied shelter again three to five times and counted 86 to 120 food in it: the
+sown seeds of the farm plots, which DF's ANY_GOOD_FOOD list holds (df-structures, items_other_id: SEEDS, and BAG). A farming fort's shelter
+never read as without food, in play as little as in the scene.
+cavern_fetch, _one, _both: never staged on fort B. The refusal gave the words of a well given up or just begun, not those of the two that
+count; no finished well has cavern floor beside its stairs. The scene leads an arm of the floor to one.
+
+    python tests/test_119_n5_scenes.py
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "brain")]
+import harness  # noqa: E402
+from harness import finish, need_lua, test  # noqa: E402
+
+need_lua()
+_test, harness.test = harness.test, (lambda name, *_a, **_k: (lambda f: f))
+with contextlib.redirect_stdout(io.StringIO()):
+    import test_118y_cavernfetch_scene as CF  # noqa: E402
+    import test_119_short_siege as SH  # noqa: E402
+    import test_r33_society as SO  # noqa: E402
+harness.test = _test
+import scenario_short as SS  # noqa: E402
+
+DAY, C6 = 1200, CF.C6
+SEEDS = """local env = ...
+    local other, seeds = env.df.global.world.items.other, {}
+    for i = 1, 40 do seeds[i] = {flags = {in_building = true}, pos = {x = 116 + i % 8, y = 150, z = 166}, stack_size = 1} end
+    other.SEEDS, other.ANY_GOOD_FOOD = seeds, seeds"""
+
+
+@test("the shelter holds sown seeds alone: no food; a meal, a raw plant or a raw fish in it is food, whatever DF's own list of good food says")
+def _():
+    lua, env, _got, w = SO.shelter_world()
+    lua.execute(SEEDS, env)
+    r = env.refresh_shelter()
+    assert r.food_units == 0 and r.no_food, (r.food_units, r.food_tiles, r.no_food)
+    for name in ("FOOD", "MEAT", "FISH", "CHEESE", "EGG", "PLANT", "PLANT_GROWTH", "FISH_RAW"):
+        lua.execute(f"local env = ...; env.df.global.world.items.other.{name} = {{{{flags = {{}}, pos = {{x = 121, y = 150, z = 166}}, stack_size = 5}}}}", env)
+        r = env.refresh_shelter()
+        assert r.food_units == 5 and not r.no_food, (name, r.food_units)
+        lua.execute(f"local env = ...; env.df.global.world.items.other.{name} = nil", env)
+
+
+@test("the scene counts and takes away what the fill counts, no more: the lists are the same, and the seeds are left")
+def _():
+    f = SH.Fort()
+    lists = sorted(f.lua("return w.mods['ai-scenario-short'].LISTS").values())
+    _lua, env, _got, _w = SO.shelter_world()
+    assert lists == sorted(env.SHELTER_FOOD_LISTS.values()), lists
+
+
+@test("food under a tree outside is taken away like the food inside: the fill takes such ground back when it is short of food")
+def _():
+    f = SH.Fort()
+    f.stage()
+    f.w.run(300)
+    f.lua("""local old = w.env.dfhack.maps.getTileFlags
+        w.env.dfhack.maps.getTileFlags = function(x, y, z) if x == 70 then return {outside = false, subterranean = false} end return old(x, y, z) end
+        w.mods['ai-scenario-beyond'] = {open_air = function() return true end}      -- (as in the game: out in the open all the same)
+        w.bring(3, 70)""")
+    f.alarm()
+    f.w.run(100)
+    assert f.scene["phase"] == "short" and all(i.pos.x != 70 for i in f.w["items"].values()), f.scene
+
+
+@test("void: what the AI's drawings counted is said")
+def _():
+    f = SH.short(told=False)
+    g = f.env.df["global"]
+    f.rows.append({"kind": "decision", "date": {"year": g.cur_year, "tick": g.cur_year_tick}, "action": {"type": "refresh_shelter"},
+                   "result": {"ok": True, "tiles": 8890, "food_units": 86, "food_tiles": 66}})
+    f.w.run(8 * DAY)
+    got = f.judge()
+    assert got[0] == "void" and "drew it 1 time(s)" in got[1][0] and "86 food counted" in got[1][0], got
+    f = SH.short(told=False)
+    f.w.run(8 * DAY)
+    assert "did not draw it again" in f.judge()[1][0], f.judge()
+    assert SS.from_journal([])["shelter_short"] == []
+
+
+class Rock(CF.Scene):
+    """Whole rock round the well's stairs as at B's wells: the cavern's floor begins at x150, fifteen tiles off and farther."""
+
+    def __init__(self, wells=1, **kw):
+        super().__init__(wells=wells, **kw)
+        for x in range(120, 200 if wells == 2 else 150):
+            for y in range(120, 145):
+                if x < 150 or 160 <= x < 185 or y != 131:
+                    self.w.tiles[f"{x},{y},137"] = None
+                    self.w.groups[f"{x},{y},137"] = None
+        self.X.arms = self.L.table()
+        self.L.execute("""local X, w, src = ...
+            local e = X.env
+            e.GAME.side = function(b, g, d) return w.F.reqscript('ai-stair-plug').side(b, g, d) end
+            e.GAME.open_tile = function(c) X.arms[#X.arms + 1] = c; w.set(c.x, c.y, c.z, 'FLOOR', false, {}); return true end""", self.X, self.w)
+        if wells == 2:                                       # (his floor lies between the two)
+            self.L.execute("local X = ...; X.env.GAME.seen = function() return {Cavern1 = {{x = 152, y = 131, z = 137}, {x = 155, y = 131, z = 137}}} end", self.X)
+
+    def settle(self):
+        """The game's next look at who can walk where."""
+        for c in self.X.arms.values():
+            self.w.groups[f"{c.x},{c.y},{c.z}"] = 5
+
+
+CF.LOAD = CF.LOAD.replace("return X\n", "X.env = e\nreturn X\n")
+
+
+@test("no cavern floor beside the well's stairs: an arm of it is led there through whole rock, the staging asked again; then the whole scene: pass")
+def _():
+    f = Rock()
+    r = f.stage(dry=True)
+    assert r.rejected and "well 18: more than 25 levels" in r.error and "can be led to well 18" in r.error and not len(f.X.arms), r.error
+    r = f.stage()
+    assert r.rejected and "led to well 18" in r.error and f.X.run is None and f.w.cits[1].z == 166, r.error
+    arm = [(c.x, c.y, c.z) for c in f.X.arms.values()]
+    assert arm and all(z == 137 for *_xy, z in arm) and len(arm) <= 60, arm
+    n = len(arm)
+    r = f.stage()                                            # (not walked by the game yet: not laid twice)
+    assert r.rejected and "the arm to well 18 is laid" in r.error and len(f.X.arms) == n, r.error
+    f.settle()
+    r = f.stage()
+    assert r.ok and r.spot.tiles > 15 and f.w.cits[1].z == 137, CF.py(r)
+    f.tick()
+    f.to_open()
+    f.tick()
+    f.put(1, 134, 131, 143)
+    f.put(2, 134, 131, 150)
+    assert f.tick().stage == "over"
+    f.put(1, *CF.FORT)
+    f.put(2, 101, 131, 166)
+    f.tick()
+    f.wall("{},{},{}".format(*f.seen[0][:3]))
+    f.tick(DAY)
+    got = f.verdict()
+    assert got[0] == "pass", (got, f.s)
+
+
+@test("the arm keeps to whole dry rock: round water, never beside another hollow; none where the well can hold no lock, and that is said")
+def _():
+    f = Rock()
+    for y in range(126, 137):
+        f.tile(142, y, 137, "FLOOR", 0, liquid=True)
+    f.stage()
+    arm = [(c.x, c.y) for c in f.X.arms.values()]
+    assert arm and all(max(abs(x - 142), 0) > 1 or y < 125 or y > 137 for x, y in arm), arm
+    f = Rock()
+    f.tile(133, 131, 150, "FLOOR", 1)                        # (a room dug to the well's stairs since)
+    r = f.stage()
+    assert not len(f.X.arms) and "no arm to well 18: ground at x133 y131 z150 leads past its door into the lock" in r.error, r.error
+    f = Rock()
+    f.w.bld["127,131,166"] = None
+    r = f.stage()
+    assert not len(f.X.arms) and "well 18: its well has no door or hatch" in r.error and "no arm to well 18: its own door or hatch is gone" in r.error, r.error
+
+
+@test("both hatches: an arm to each of the two wells, at one staging")
+def _():
+    f = Rock(wells=2)
+    r = f.stage("both")
+    assert r.rejected and "to well 18" in r.error and "to well 19" in r.error, r.error
+    f.settle()
+    r = f.stage("both")
+    assert r.ok and r.spot.wells == 2, CF.py(r)
+
+
+@test("a well given up or just begun is not asked, and does not have the last word; two wells wanted are two finished ones")
+def _():
+    f = CF.Scene()
+    f.w.list[2] = C6.T(f.L, {"id": 7, "kind": "well", "phase": "cancelled", "z": 166, "anchor": {"x": 60, "y": 60}, "shaft": [165, 164],
+                             "shaft_stairs": [{"x": 61, "y": 60, "z": 166}, {"x": 61, "y": 60, "z": 165}]})
+    f.door.locked = True
+    r = f.stage()
+    assert "well 18: its well's own door is locked" in r.error and "well 7" not in r.error, r.error
+    r = f.stage("both")
+    assert "1 cavern well(s), 2 are needed" in r.error, r.error
+
+
+@test("the three play with the cavern way's last tile left undug: else he walks home by it and the wells' hatches are locked for it")
+def _():
+    for name in ("cavern_fetch", "cavern_fetch_one", "cavern_fetch_both"):
+        c = CF.SD.SCENARIOS[name]["config"]
+        assert c["caverns_breach_lids_on"] is False and c["caverns_far_rescue_on"] is True, c
+        assert CF.features and not __import__("scenario_switches").unknown([], [], c)
+
+
+finish()

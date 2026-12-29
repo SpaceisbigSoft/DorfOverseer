@@ -25,7 +25,11 @@ HELD = DAY                      # ticks a danger may hold it up before a late re
 STAGES = ("dig", "hatch", "break", "open", "closing", "damaged")
 # (`caverns_far_after_days` 0: asked at once, not after two days down there; the seal may need days to let the well's door go once
 # the beast it was shut for is off the map)
-_SAME = {"when": {"day": 1}, "tries_days": 14, "ask": {"scenes": True}, "config": {"caverns_far_rescue_on": True, "caverns_far_after_days": 0}}
+# (0.119 n5) `caverns_breach_lids_on` False: with a well over that cavern the AI's own cavern way then never digs its last tile. On B's
+# copy it dug it on day 8 of the wait (29 Dec, "cavern_way_build ... breach 922"), the wells' hatches locked for it: the lost one would
+# have walked home by it (void), and a well whose hatch is its lock could not be used
+_SAME = {"when": {"day": 1}, "tries_days": 14, "ask": {"scenes": True}, 
+         "config": {"caverns_far_rescue_on": True, "caverns_far_after_days": 0, "caverns_breach_lids_on": False}}
 
 SCENARIOS: dict[str, dict] = {
     "cavern_fetch": {

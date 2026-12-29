@@ -323,7 +323,7 @@ def _():
     f = short(told=False)
     f.told("tiles_only")
     f.w.run(8 * DAY)
-    assert "did not draw it again" in got(f)
+    assert "drew it 1 time(s) after that and never read it as short" in got(f)
     f = short(told=False)                       # (at them before the AI knew: the order that stands on is no answer)
     f.order(1, 2)
     f.w.run(50)
@@ -433,7 +433,7 @@ def _():
         local function it(id, ty, o) local x = {id = id, flags = {}, getType = function() return ty end, getStackSize = function() return 5 end}
             for k, v in pairs(o or {}) do x.flags[k] = v end return x end
         local a, b, c, e = it(1, 2), it(2, 2, {forbid = true}), it(3, 1), it(4, 2, {trader = true})
-        d.global.world.items = {other = {PLANT = {a, b, e}, ANY_GOOD_FOOD = {a, c, it(5, 9)}}}
+        d.global.world.items = {other = {PLANT = {a, b, e}, FOOD = {it(5, 9)}, ANY_GOOD_FOOD = {a, c, it(6, 3)}}}
         env.dfhack.items = {getPosition = function(x) return x.id, 7, 3 end, getHolderUnit = function(x) return x.id == 5 and {} or nil end}
         w.got = w.REAL.food()
         d.job_skill = {AXE = 11, SWORD = 12}
@@ -448,7 +448,7 @@ def _():
         d.squad = {find = function(id) return {orders = id == 3 and {{units = {900, 901, 7}}, {}} or {}} end}
         w.ord = w.REAL.ordered({[900] = true, [901] = true})""")
     rows = {r["it"]["id"]: r for r in f.w.got.values()}
-    assert sorted(rows) == [1, 2, 4, 5] and rows[1]["counted"] and not rows[2]["counted"] and rows[4]["trader"] and rows[5]["busy"] and not rows[5]["counted"], list(rows)
+    assert sorted(rows) == [1, 2, 4, 5] and rows[1]["counted"] and not rows[2]["counted"] and rows[4]["trader"] and rows[5]["busy"] and rows[5]["counted"], list(rows)
     sk = lambda u: [x["rating"] for x in u.status.current_soul.skills.values()]  # noqa: E731
     assert f.w.n == 2 and sk(f.w.a) == [0, 5] and sk(f.w.b) == [9, 5], (f.w.n, sk(f.w.a), sk(f.w.b))
     assert [(m["squad"], bool(m["fit"])) for m in f.w.sol.values()] == [(3, True), (3, False)], "a pick is no weapon"

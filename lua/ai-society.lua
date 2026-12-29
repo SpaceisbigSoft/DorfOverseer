@@ -333,8 +333,12 @@ end
 -- of shape EMPTY that the inside scan never takes: they are added apart),
 -- and the food units on each tile.
 SHELTER_DRINK_SCAN = 4000
-local function item_spots(list, out, units)
-    local n = 0
+-- (0.119 n5) the food the report counts (planner_core_fort ALL_FOOD), the meals first. Not DF's ANY_GOOD_FOOD: that list holds the
+-- seeds and the bags too, so every sown farm tile was "food" (B's copy, 29 Dec: 86 to 120 units on as many tiles in a shelter
+-- without a bite, and no farming fort's shelter was ever without food to the AI)
+SHELTER_FOOD_LISTS = {'FOOD', 'MEAT', 'FISH', 'CHEESE', 'EGG', 'PLANT', 'PLANT_GROWTH', 'FISH_RAW'}
+local function item_spots(list, out, units, n)          -- n: looked at before; returns how many now
+    n = n or 0
     for _, it in ipairs(list) do
         n = n + 1
         if n > SHELTER_DRINK_SCAN then break end
@@ -366,6 +370,7 @@ local function item_spots(list, out, units)
             units[k] = (units[k] or 0) + st
         end
     end
+    return n
 end
 
 -- (r1 g3) the walk groups the citizens stand in (nil when the game can't say:
@@ -397,14 +402,10 @@ end
 local function drink_and_wells()
     local out, units, wells, food = {}, {}, {}, {}
     pcall(function() item_spots(df.global.world.items.other.DRINK, out, units) end)
-    -- food: the good food (meals among it), else the meals alone (pcall: an
-    -- id this DF lacks)
-    for _, id in ipairs({'ANY_GOOD_FOOD', 'FOOD'}) do
-        local okf, list = pcall(function() return df.global.world.items.other[id] end)
-        if okf and list then
-            pcall(item_spots, list, nil, food)
-            break
-        end
+    local n = 0
+    for _, id in ipairs(SHELTER_FOOD_LISTS) do          -- (pcall: an id this DF lacks)
+        local okf, m = pcall(function() return item_spots(df.global.world.items.other[id], nil, food, n) end)
+        n = okf and m or n
     end
     pcall(function()
         local okb, B = pcall(reqscript, 'ai-society-burrows')

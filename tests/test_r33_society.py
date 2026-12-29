@@ -172,11 +172,11 @@ def _():
     lua, env, got, w = shelter_world()
     lua.execute("""local env, w = ...
         w.live[1].closed = false; w.hatch.door_flags.closed = false
-        env.df.global.world.items.other.ANY_GOOD_FOOD = {{flags = {}, pos = {x = 113, y = 151, z = 170}, stack_size = 9}}""",
+        env.df.global.world.items.other.FOOD = {{flags = {}, pos = {x = 113, y = 151, z = 170}, stack_size = 9}}""",
                 env, w)
     r = env.refresh_shelter()
     assert r.food_back == 1 and r.food_units == 9 and got["113,151,170"] and not r.no_food, dict(r)
-    lua.execute("local env = ...; env.df.global.world.items.other.ANY_GOOD_FOOD = {}", env)
+    lua.execute("local env = ...; env.df.global.world.items.other.FOOD = {}", env)
     assert env.refresh_shelter().no_food
 
 

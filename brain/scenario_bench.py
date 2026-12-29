@@ -436,7 +436,7 @@ class Slot:
     def ask(self, op: str, **q) -> dict:
         # (0.117) a water or magma work's place is tried on paper for up to 12 s in the game: at the ten seconds of any other
         # question it was no answer, and the pool already in the rock
-        more = {"timeout": WORKS_S} if op in ("works", "short_siege") else {}      # ((0.119) ninety goblins armed in one frame)
+        more = {"timeout": WORKS_S} if op in ("works", "short_siege", "fetch") else {}      # ((0.119) ninety goblins armed in one frame; n5: an arm of the cavern looked for)
         return self.bridge.df.run_json("ai-feat-scenario", json.dumps(
             {"op": op, "run": self.run_id, **q}, separators=(",", ":")), **more)
 
