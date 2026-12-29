@@ -87,7 +87,12 @@ end
 --                       then `caravan leave <id>`; what each returned is said),
 --                       (0.118c) 'depot' (trading or leaving: a merchant who can
 --                       reach neither the depot nor the edge, his fellows there,
---                       taken to them)
+--                       taken to them), (0.119 n4) for one shut in, leaving:
+--                       'open' (the AI's own shut surface gate beside his ground,
+--                       by its lever, ai-way-out open_way: never with an enemy
+--                       near), 'dig' (rock on his level to ground that reaches the
+--                       edge, ai-thirst open_way's checks), 'lift' (taken to a free
+--                       border tile under the sky with no walkable way)
 
 local function trade_state_name(c)
     local ok, n = pcall(function() return df.caravan_state.T_trade_state[c.trade_state] end)
@@ -163,6 +168,27 @@ local function held(u)
     return nil
 end
 
+-- (0.119) the game's wagon is EQUIPMENT_WAGON: looked for as WAGON, it was taken for a merchant (the night of 28 Dec: 145
+-- moves in three forts, all in caravans of peoples that bring wagons, the same one again two days later)
+local function wagon(u)
+    local ok, w = pcall(function() return df.creature_raw.find(u.race).creature_id:find('WAGON$') ~= nil end)
+    return ok and w
+end
+
+-- (0.119 n4) In the four games of 28 Dec those were no wagons but one of the yaks before each ("who": "YAK 17702", 31 times). By DFHack's
+-- own teleport (53.17, Units.cpp) a draft animal is its wagon's rider; moved alone it was cut off again two days later each time.
+-- 'wagon': before a wagon on the map; 'gone': its wagon has left without it (it does not walk by itself then); nil: neither
+local function hitched(u)
+    local ok, h = pcall(function()
+        local id = u.relationship_ids[df.unit_relationship_type.RiderMount]
+        if type(id) ~= 'number' or id < 0 then return nil end
+        local m = df.unit.find(id)
+        if not m or m.flags1.left or m.flags1.inactive then return 'gone' end
+        return wagon(m) and 'wagon' or nil
+    end)
+    return ok and h or nil
+end
+
 -- (0.118c) The merchants of a caravan at the depot who stand where they can reach neither their fellows there nor the map's
 -- edge, and the depot tiles they can be taken to. Game 8's Garden fort: one stood in a pool from day 17 of the visit, DF's
 -- trade screen said "still unloading" for the whole month, nothing was sold, and he froze there with his guard.
@@ -173,12 +199,6 @@ local function cut_off(list)
     local function group(p)
         local ok, g = pcall(function() return dfhack.maps.getWalkableGroup(p) end)
         return ok and type(g) == 'number' and g or 0
-    end
-    -- (0.119) the game's wagon is EQUIPMENT_WAGON: looked for as WAGON, it was taken for a merchant (the night of 28 Dec: 145
-    -- moves in three forts, all in caravans of peoples that bring wagons, the same one again two days later)
-    local function wagon(u)
-        local ok, w = pcall(function() return df.creature_raw.find(u.race).creature_id:find('WAGON$') ~= nil end)
-        return ok and w
     end
     for _, u in ipairs(list) do
         for _, b in ipairs(deps) do
@@ -191,7 +211,7 @@ local function cut_off(list)
     if not goal then return {}, nil end
     local out, eg = {}, nil
     for _, u in ipairs(list) do
-        if group(u.pos) ~= there and not wagon(u) and not held(u) then
+        if group(u.pos) ~= there and not wagon(u) and not held(u) and hitched(u) ~= 'wagon' then
             eg = eg or edges_for(list)
             if can_leave(u, eg) == false then table.insert(out, u) end
         end
@@ -216,6 +236,76 @@ local function to_depot(state, list, dry)
     end
     return {ok = moved > 0, rejected = moved == 0 or nil, step = 'depot', state = state, dry_run = dry or nil, moved = moved, who = who,
             error = moved == 0 and 'DFHack could not move them' or nil}
+end
+
+-- --- (0.119 n4) shut in, leaving ----------------------------------------------------------
+--
+-- The Monastery, y251-254: a wagon was taken to the map's edge and left, one of its yaks stayed at x1 y77 z168, one tile from
+-- the border, on ground with no way. No gate was in its way. Each step passed it over as "no way out" and the player was asked for
+-- 886 days; no caravan of that people came again and another people's, long gone, could not be dismissed.
+
+-- what is under him, for the report: DF's tile shape, water, a building
+local function ground_of(p)
+    local bits = {}
+    pcall(function() table.insert(bits, tostring(df.tiletype_shape[df.tiletype.attrs[dfhack.maps.getTileType(p.x, p.y, p.z)].shape])) end)
+    pcall(function()
+        local d, o = dfhack.maps.getTileFlags(p.x, p.y, p.z)
+        if d.flow_size > 0 then table.insert(bits, ('%s %d/7'):format((d.liquid_type == true or d.liquid_type == 1) and 'magma' or 'water', d.flow_size)) end
+        if (tonumber(o.building) or 0) ~= 0 then table.insert(bits, 'building ' .. tonumber(o.building)) end
+        if d.hidden then table.insert(bits, 'hidden') end
+    end)
+    return table.concat(bits, ', ')
+end
+
+local function group_of(p)
+    local ok, g = pcall(function() return dfhack.maps.getWalkableGroup(p) end)
+    return ok and type(g) == 'number' and g or 0
+end
+
+-- the surface entrances the AI itself holds shut that border walk group g ({entrance id}); the caverns' are never among them
+local function our_gates(g)
+    local out, seen = {}, {}
+    if g == 0 then return out end
+    pcall(function()
+        local G = reqscript('ai-gates')
+        for _, p in ipairs((reqscript('ai-way-out').shut_by(G, G.lever_links()))) do
+            local b = p.ai and not seen[p.entrance] and df.building.find(p.id)
+            if b then
+                for z = b.z - 1, b.z + 1 do for x = b.x1 - 1, b.x2 + 1 do for y = b.y1 - 1, b.y2 + 1 do
+                    if not seen[p.entrance] and group_of(mkpos(x, y, z)) == g then
+                        seen[p.entrance] = true
+                        table.insert(out, p.entrance)
+                    end
+                end end end
+            end
+        end
+    end)
+    return out
+end
+
+-- the merchants with no way to the edge that a step may move: none fighting or held, none before a wagon still here
+local function shut_in(list, eg)
+    local out = {}
+    for _, u in ipairs(list) do
+        if can_leave(u, eg) == false and not held(u) and hitched(u) ~= 'wagon' then table.insert(out, u) end
+    end
+    return out
+end
+
+local function shut_report(e, list, eg)
+    local shut = shut_in(list, eg)
+    if #shut == 0 then return end
+    e.shut, e.shut_in = #shut, {}
+    for i, u in ipairs(shut) do
+        local g = group_of(u.pos)
+        if g ~= 0 then e.shut_dig = true end
+        if #our_gates(g) > 0 then e.shut_ours = true end
+        if i <= 3 then
+            local r = {id = u.id, x = u.pos.x, y = u.pos.y, z = u.pos.z, group = g, ground = ground_of(u.pos), wagon = hitched(u)}
+            pcall(function() r.race = df.creature_raw.find(u.race).creature_id end)
+            table.insert(e.shut_in, r)
+        end
+    end
 end
 
 -- is this caravan done trading (DF's Leaving, or out of time and not coming)?
@@ -246,6 +336,7 @@ function caravans()
                 local n, known = 0, leg ~= nil
                 for _, u in ipairs(list) do if can_leave(u, leg) then n = n + 1 end end
                 e.can_leave = known and n or nil
+                if known and n < #list then pcall(shut_report, e, list, leg) end      -- (0.119 n4)
                 e.leaving = true
             elseif leaving(c, state) then
                 e.leaving = true
@@ -356,12 +447,15 @@ local function to_edge(entity, state, list, dry)
     local W, H, lo, hi = map_box()
     if not W then return {ok = false, error = 'the map could not be read'} end
     local memo, moved, shut, kept, notile, failed = {}, 0, 0, 0, 0, 0
+    local team = 0               -- (0.119 n4) the animals before a wagon: DFHack moves them with it
     for _, u in ipairs(list) do
         if moved >= CARAVAN_UNITS_MAX then break end
         local why = held(u)
         local can = can_leave(u, eg)
         if why then
             kept = kept + 1
+        elseif not can and hitched(u) == 'wagon' then
+            team = team + 1
         elseif not can then
             shut = shut + 1
         else
@@ -385,7 +479,7 @@ local function to_edge(entity, state, list, dry)
     end
     local function nz(n) return n > 0 and n or nil end
     local out = {step = 'edge', state = state, dry_run = dry or nil, moved = moved, told = moved, shut = nz(shut),
-                 held = nz(kept), no_tile = nz(notile), failed = nz(failed)}
+                 held = nz(kept), team = nz(team), no_tile = nz(notile), failed = nz(failed)}
     if moved == 0 then
         out.ok, out.rejected = false, true
         out.error = ('%d merchant(s) on the map, none taken to the edge (%d with no way out, %d fighting or held, '
@@ -393,6 +487,118 @@ local function to_edge(entity, state, list, dry)
         return out
     end
     out.ok = true
+    return out
+end
+
+-- (0.119 n4) a border tile he can be set down on: walked, under the sky, dry, nobody and nothing there, no danger near
+local function spot_free(t, dangers)
+    local ok, free = pcall(function()
+        local d, o = dfhack.maps.getTileFlags(t.x, t.y, t.z)
+        return d.outside and not d.hidden and d.flow_size == 0 and not o.unit and not o.unit_grounded
+            and (tonumber(o.building) or 0) == 0 and not reqscript('ai-util').near_danger(dangers, t.x, t.y, t.z, LIFT_DANGER)
+    end)
+    return ok and free
+end
+LIFT_DANGER = 15
+
+local function lift_spot(pos, eg, box, memo, dangers)
+    for dz = 0, math.max(pos.z - box.lo, box.hi - pos.z, 0) do
+        local best, bd
+        for _, z in ipairs(dz == 0 and {pos.z} or {pos.z - dz, pos.z + dz}) do
+            if z >= box.lo and z <= box.hi then
+                memo[z] = memo[z] or edge_tiles_at(box.W, box.H, z, edge_group_at)
+                for _, t in ipairs(memo[z]) do
+                    local d = math.abs(t.x - pos.x) + math.abs(t.y - pos.y)
+                    if eg[t.g] and (not bd or d < bd) and spot_free(t, dangers) then best, bd = t, d end
+                end
+            end
+        end
+        if best then return best end
+    end
+end
+
+-- a draft animal whose wagon has left: DF moves it with the wagon only. The link undone as DFHack's own teleport does it for a rider
+local function unhitch(u)
+    pcall(function()
+        u.flags1.rider = false
+        u.relationship_ids[df.unit_relationship_type.RiderMount] = -1
+        local all = df.global.world.units.other.ANY_RIDER
+        for i = #all - 1, 0, -1 do if all[i] == u then all:erase(i) end end
+    end)
+end
+
+-- steps 'open', 'dig', 'lift' (waiting: a danger is near; asked again, no try spent)
+local function free_shut(step, state, list, dry)
+    local eg = edges_for(list)
+    if not eg then return {ok = false, waiting = true, step = step, error = 'the map edge groups could not be read'} end
+    local shut = shut_in(list, eg)
+    local out = {step = step, state = state, dry_run = dry or nil, shut = #shut, moved = 0, opened = 0, dug = 0, who = {}}
+    local why
+    if #shut == 0 then why = 'none of its merchants is shut in' end
+    if step == 'open' then
+        local seen = {}
+        for _, u in ipairs(shut) do
+            for _, id in ipairs(our_gates(group_of(u.pos))) do
+                if not seen[id] then
+                    seen[id] = true
+                    local ok, r = pcall(function() return reqscript('ai-way-out').open_way(id, {dry_run = dry}) end)
+                    if ok and r.ok and (dry or (r.opened or 0) + (tonumber(r.waiting) or 0) > 0) then
+                        out.opened = out.opened + 1
+                        if not dry then walk_off(u) end
+                    else
+                        why = ok and r.error or ok and 'the gate did not open' or tostring(r)
+                        out.waiting = ok and r.waiting == true or out.waiting
+                    end
+                end
+            end
+        end
+        why = why or 'no shut gate of the AI\'s beside them'
+    elseif step == 'dig' then
+        for _, u in ipairs(shut) do
+            if out.dug == 0 then
+                local ok, r = pcall(function()
+                    return reqscript('ai-thirst').open_way(u.id, dry, nil, {groups = eg, word = 'the map\'s edge'})
+                end)
+                if ok and r.ok and (r.rock or 0) > 0 then
+                    out.dug = r.rock
+                    if not dry then walk_off(u) end
+                else
+                    why = ok and (r.error or r.note) or tostring(r)
+                    if ok and (r.siege or tostring(r.error):find('danger')) then out.waiting = true end
+                end
+            end
+        end
+    else
+        local W, H, lo, hi = map_box()
+        local okd, dangers = pcall(function() return reqscript('ai-util').danger_spots() end)
+        if not W or not okd then
+            return {ok = false, waiting = true, step = step, error = 'the map or its dangers could not be read'}
+        end
+        local memo = {}
+        for i, u in ipairs(shut) do
+            if i > CARAVAN_UNITS_MAX then break end
+            local from, stray = {x = u.pos.x, y = u.pos.y, z = u.pos.z}, hitched(u) == 'gone'
+            local t = lift_spot(from, eg, {W = W, H = H, lo = lo, hi = hi}, memo, dangers)
+            local done = t and dry
+            if t and not dry then
+                local okm, r = pcall(function() return dfhack.units.teleport(u, mkpos(t.x, t.y, t.z)) end)
+                done = okm and r ~= false
+            end
+            if done then
+                out.moved = out.moved + 1
+                table.insert(out.who, ('%d: x%d y%d z%d to x%d y%d z%d'):format(u.id, from.x, from.y, from.z, t.x, t.y, t.z))
+                if not dry then
+                    if stray then unhitch(u) end
+                    walk_off(u)
+                end
+            else
+                why = t and 'DFHack could not move them' or 'no free tile at the map\'s edge without a danger near'
+                if not t and #dangers > 0 then out.waiting = true end
+            end
+        end
+    end
+    out.ok = out.moved + out.opened + out.dug > 0
+    if out.ok then out.waiting = nil else out.rejected, out.error = true, why end
     return out
 end
 
@@ -449,8 +655,8 @@ local function dismiss(entity, idx, dry)
 end
 
 function free_caravan(entity, dry, step)
-    if step ~= nil and step ~= 'walk' and step ~= 'edge' and step ~= 'dismiss' and step ~= 'depot' then
-        return {ok = false, rejected = true, error = 'free_caravan step is walk, edge or dismiss (or depot), not ' .. tostring(step)}
+    if step ~= nil and not ({walk = 1, edge = 1, dismiss = 1, depot = 1, open = 1, dig = 1, lift = 1})[step] then
+        return {ok = false, rejected = true, error = 'free_caravan step is walk, edge, dismiss, depot, open, dig or lift, not ' .. tostring(step)}
     end
     local c, idx = find_caravan(entity)
     if not c then return {ok = false, rejected = true, error = 'no caravan of entity ' .. tostring(entity)} end
@@ -462,6 +668,7 @@ function free_caravan(entity, dry, step)
     if step == 'dismiss' then return dismiss(entity, idx, dry) end
     local list = merchants_by_civ()[entity] or {}
     if #list > 0 and step == 'edge' then return to_edge(entity, state, list, dry) end
+    if #list > 0 and (step == 'open' or step == 'dig' or step == 'lift') then return free_shut(step, state, list, dry) end
     if #list == 0 then return {ok = false, rejected = true, error = 'none of its merchants is on the map'} end
     local eg = edges_for(list)
     local told, shut = 0, 0

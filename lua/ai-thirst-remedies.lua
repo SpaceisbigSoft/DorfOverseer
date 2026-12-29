@@ -545,7 +545,9 @@ local function open_to(why)
         or (why:find('outside', 1, true) or why:find('edge', 1, true)) and 'out' or nil
 end
 
-function open_way(uid, dry_run, max_dig)
+-- goal (0.119 n4, a merchant shut in, ai-recovery): {groups = the walk groups to reach, word}: only rock is dug for it, no wall
+-- taken down, no door unlocked
+function open_way(uid, dry_run, max_dig, goal)
     max_dig = math.max(1, math.min(tonumber(max_dig) or WAY_DIG_MAX, 60))
     local u = df.unit.find(uid)
     if not u or is(dfhack.units.isDead, u) then return {ok = false, rejected = true, error = 'no such living unit'} end
@@ -558,9 +560,10 @@ function open_way(uid, dry_run, max_dig)
     end
     local g = group_at(p.x, p.y, p.z)
     if not g or g == 0 then return {ok = false, rejected = true, error = 'the dwarf stands on no walkable tile'} end
-    local targets = drink_groups()
+    local targets = goal and goal.groups or drink_groups()
+    local what = goal and goal.word or 'drink'
     if targets[g] then
-        return {ok = true, nothing = true, group = g, note = 'drink or water is already in their walk group'}
+        return {ok = true, nothing = true, group = g, note = goal and 'their walk group reaches it' or 'drink or water is already in their walk group'}
     end
     if next(targets) == nil then
         return {ok = false, rejected = true, error = 'no drink nor water anywhere a dwarf can walk to'}
@@ -577,6 +580,7 @@ function open_way(uid, dry_run, max_dig)
     -- and halls (or a gate's inner line) and none on the AI's records
     local function T(x, y)
         local t = T0(x, y)
+        if goal and t and (t.kind == 'wall' or t.kind == 'door') then return {kind = 'blocked', why = 'a wall or a locked door'} end
         if t and t.kind == 'wall' then
             if not WAY_WALL_CATS[t.cat] then
                 return {kind = 'blocked', why = 'the AI\'s ' .. tostring(t.cat) .. ' wall (never taken down)'}
@@ -598,7 +602,7 @@ function open_way(uid, dry_run, max_dig)
         for w, n in pairs(blocked or {}) do table.insert(bits, ('%s x%d'):format(w, n)) end
         table.sort(bits)
         return {ok = false, rejected = true, blocked = blocked, capped = capped or nil,
-                error = ('no way to drink found on their level within %d tiles%s'):format(WAY_RADIUS,
+                error = ('no way to %s found on their level within %d tiles%s'):format(what, WAY_RADIUS,
                     #bits > 0 and (': ' .. table.concat(bits, ', ')) or '')}
     end
     local walls, doors, rock = {}, {}, {}
@@ -615,7 +619,7 @@ function open_way(uid, dry_run, max_dig)
     end
     if #rock > max_dig then
         return {ok = false, rejected = true, rock = #rock, walls = #walls,
-                error = ('the way to drink needs %d tiles dug (at most %d)'):format(#rock, max_dig)}
+                error = ('the way to %s needs %d tiles dug (at most %d)'):format(what, #rock, max_dig)}
     end
     if #walls + #doors > WAY_CHANGE_MAX then
         return {ok = false, rejected = true, walls = #walls, doors = #doors,

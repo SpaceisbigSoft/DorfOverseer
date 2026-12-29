@@ -290,6 +290,10 @@ PART.update({
     "h9_caravan_dismiss_max": 1,          # tries at DFHack's fix/stuck-merchants + caravan leave once they're gone
     "h9_caravan_step_days": 14,           # a try (any step) this long after the one before; a dismiss this long
                                           # after its last merchant left the map (DF may end it itself)
+    # (0.119 n4) one shut in (the Monastery's yak, 886 days): the AI's own gate opened, rock dug, last taken to the edge without a way
+    "caravan_shut_in_on": True,
+    "caravan_lift_days": 28,              # leaving this long before that last move
+    "caravan_lift_max": 2,                # such moves, h9_caravan_step_days apart, then a Needs you
     "h9_caravan_cooldown_ticks": 14 * 1200,   # (0.105.97: was a month) the rule's cooldown, as the step's wait
     # petitions to stay from a fort between closed and welcoming (A3 finding 3: E 30 waiting, 78 days)
     "h9_residency_neutral_beds": 2,       # spare beds the fort keeps after taking a visitor in
