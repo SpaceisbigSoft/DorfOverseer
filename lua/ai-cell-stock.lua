@@ -45,22 +45,22 @@ end
 -- is there drink that could be set down?
 function ready() return #GAME.sources('DRINK') > 0 end
 
--- wants: {{kind = 'DRINK' or 'FOOD', b = the pile}}. {units by kind}, and why something could not be
+-- wants: {{kind = 'DRINK' or 'FOOD', b = the pile}}. {units by kind}, and why the drink, the meals could not be
 function fill(wants)
-    local out, why = {}, nil
+    local out, why = {}, {}
     for _, w in ipairs(wants) do
         local s = pick(GAME.sources(w.kind))
-        if not s then why = 'the fort has no free ' .. (w.kind == 'DRINK' and 'drink' or 'meals')
+        if not s then why[w.kind] = 'the fort has no free ' .. (w.kind == 'DRINK' and 'drink' or 'meals')
         else
             local ok, done = pcall(GAME.move, s.it, GAME.tile(w.b))
             if ok and done then
                 pcall(GAME.unclaim, s.it, w.b)
                 pcall(GAME.told, s.it)
                 out[w.kind] = s.units
-            else why = 'the game would not move the ' .. (w.kind == 'DRINK' and 'drink' or 'meals') end
+            else why[w.kind] = 'the game would not move the ' .. (w.kind == 'DRINK' and 'drink' or 'meals') end
         end
     end
-    return out, why
+    return out, why.DRINK, why.FOOD
 end
 
 -- What the pile of a locked cell lacks, set down. K: ai-killers; c: the cell's record (stock_at, stock_error, no_meals, stocked are kept
@@ -70,13 +70,15 @@ function give(K, c, t, memo)
     local drink, food = K.larder_stock(c, memo)
     if drink == nil then return false end
     if drink > 0 and food > 0 then c.stock_error, c.no_meals = nil, nil return true end
-    if c.stock_at and t >= c.stock_at and t - c.stock_at < GAP or try(function() return reqscript('ai-status').is_halted() end) then return drink > 0 end
+    -- (only what failed waits: a barrel drunk up an hour after the meals came is filled again at once)
+    local failed = drink <= 0 and c.stock_error or drink > 0 and c.no_meals
+    if failed and c.stock_at and t >= c.stock_at and t - c.stock_at < GAP or try(function() return reqscript('ai-status').is_halted() end) then return drink > 0 end
     c.stock_at = t
     local sp, wants = K.larder_pile(c), {}
     if drink <= 0 then table.insert(wants, {kind = 'DRINK', b = sp}) end
     if food <= 0 then table.insert(wants, {kind = 'FOOD', b = type(c.meals) == 'table' and K.larder_pile(c.meals) or sp}) end
-    local got, why = fill(wants)
-    c.stock_error = why
+    local got, why_drink = fill(wants)
+    c.stock_error = drink <= 0 and not got.DRINK and (why_drink or 'no drink came') or nil      -- (the meals' failure: no_meals)
     c.no_meals = food <= 0 and not got.FOOD or nil
     if next(got) then c.stocked = (tonumber(c.stocked) or 0) + 1 end
     if memo then memo[sp.id] = nil end

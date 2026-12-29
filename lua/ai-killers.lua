@@ -1095,6 +1095,7 @@ local function larder_check(uid, c, z, t, dry, memo, u)
     if not sp or not c.locked or c.out then return nil end
     if not larder_low(c, memo) then return nil end
     if not dry and cell_stock(c, t, memo) then return nil end      -- (0.119 n5) set down in there: no door opens for it
+    if not c.stock_error and stockable(memo) then return 'wait' end      -- (it will be, at the next beat)
     -- (0.105.97, merge) never opened while the killer rages (B's killings were tantrums)
     if raging(u) or urgent_now(c, u, t) then return 'wait' end   -- (0.105.114) nor while not calm
     if c.restock_end and t - c.restock_end < RESTOCK_GAP then return 'wait' end
@@ -1171,7 +1172,7 @@ end
 
 -- (0.105.113) this file's locals the later part uses (it takes back the ones
 -- it uses as locals of its own): all functions, set once here
-PART_LOCALS = {U = U, assign = assign, burrow_named = burrow_named, changed = changed, citizen = citizen, count_rooms = count_rooms, dead = dead, free = free, in_zone = in_zone, larder_by_name = larder_by_name, larder_check = larder_check, larder_low = larder_low, let_out = let_out, mood_name = mood_name, name_of = name_of, need = need, now_tick = now_tick, other_in_zone = other_in_zone, resident = resident, restocking = restocking, save = save, taken_zones = taken_zones, zone_by_id = zone_by_id}
+PART_LOCALS = {U = U, assign = assign, burrow_named = burrow_named, changed = changed, citizen = citizen, count_rooms = count_rooms, dead = dead, free = free, in_zone = in_zone, larder_by_name = larder_by_name, larder_check = larder_check, larder_low = larder_low, let_out = let_out, mood_name = mood_name, name_of = name_of, need = need, now_tick = now_tick, other_in_zone = other_in_zone, resident = resident, restocking = restocking, save = save, set_doors = set_doors, taken_zones = taken_zones, zone_by_id = zone_by_id}
 
 ---------------------------------------------------------------------------
 -- (0.105.113) The rest of the killers lives in a part beside this file
@@ -1183,7 +1184,7 @@ PART_LOCALS = {U = U, assign = assign, burrow_named = burrow_named, changed = ch
 -- once ai-killers.lua is touched too, or the game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'cell'}
+PARTS = {'hold', 'cell'}      -- (0.119 n5) 'hold' first: 'cell' takes some of its locals
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
 PART_VERSIONS = {['ai-killers'] = '0.110.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
