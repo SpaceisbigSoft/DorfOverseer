@@ -97,9 +97,11 @@ def walled_ids(s: dict, cfg: dict) -> set:
     waited, ways = set(_l(s.get(KEY))), _shut_ways(s)
     if not ways or not _c(cfg, "alarm_shutin_on") and not _bridged(s):
         return set()
+    home = _d(_d(s.get("entrances")).get("interior")).get("group")
     out = {t["id"] for t in _l(s["others_on_map"].get("threats")) if isinstance(t, dict) and _int(t.get("id"))
            and (t.get("destroyer") or t.get("great_danger")) and t.get("can_reach_dwarves") is False and t.get("layer") == "upper_levels"
            and t["id"] not in inside and t.get("inside") is not True and t.get("in_fort") is not True
+           and not (_int(home) and home > 0 and t.get("walk_group") == home)
            and not any(t.get(k) for k in ("flier", "hidden", "ambush", "were_curse", "transformed"))
            and (not t.get("great_danger") or t["id"] in waited)
            and _far(s, cfg, t, ways)}
@@ -125,7 +127,7 @@ def raise_for_squads(s: dict, memory, cfg: dict) -> str:
     """The alarm up again before the gates open for squads sent at one of these."""
     g = _d(getattr(memory, "alarm_gov", None))
     if s.get("civ_alert") is not False or s.get("civ_alert_ready") is not True or not (
-            g.get("held_down") or g.get("reach_capped")):
+            g.get("held_down") or g.get("reach_capped") or g.get("watched")):
         return ""
     ids = walled_ids(s, cfg)
     return "the squads go out at the beast held off outside: the civilians in while the gates are open" if ids and _on_them(s, ids) else ""
@@ -133,7 +135,7 @@ def raise_for_squads(s: dict, memory, cfg: dict) -> str:
 
 def _down_for_them(s: dict, memory, cfg: dict) -> bool:
     g = _d(getattr(memory, "alarm_gov", None))
-    return bool(_c(cfg, "alarm_shutin_on") and s.get("civ_alert") is False and (g.get("held_down") or g.get("reach_capped")))
+    return bool(_c(cfg, "alarm_shutin_on") and s.get("civ_alert") is False and (g.get("held_down") or g.get("reach_capped") or g.get("watched")))
 
 
 def _watched(s: dict) -> list:
@@ -171,15 +173,15 @@ def watch_for(s: dict, memory, cfg: dict, going_down: bool = False) -> dict:
     home = _d(_d(s.get("entrances")).get("interior"))
     if not at or not all(_int(e.get(k)) for e in at + [home] for k in "xyz"):
         return {}
-    held = {"ways": [[e[k] for k in "xyz"] + sorted(t["id"] for t in rows if e in _harmed(t, ways))[:40] for e in at], "near": _c(cfg, "alarm_shutin_near_tiles"),
+    held = {"ways": [[e[k] for k in "xyz"] + sorted(t["id"] for t in rows if e in _harmed(t, ways)) for e in at], "near": _c(cfg, "alarm_shutin_near_tiles"),
             "home": [home[k] for k in "xyz"]}
-    return {"ids": sorted(t["id"] for t in rows if _harmed(t, ways))[:40], "held": held}
+    return {"ids": sorted(t["id"] for t in rows if _harmed(t, ways)), "held": held}
 
 
 def watch_sig(w: dict) -> str:
     """The same words as lua/ai-held-watch.lua sig()."""
     h = w["held"]
-    return ";".join([str(h["near"]), ",".join(map(str, h["home"]))] + [",".join(map(str, x)) for x in h["ways"]])
+    return ";".join([str(int(h["near"]))] + [",".join(str(int(n)) for n in x) for x in [h["home"]] + h["ways"]])
 
 
 def arm_first(s: dict, memory, cfg: dict, foes=()) -> tuple:
@@ -193,7 +195,9 @@ def arm_first(s: dict, memory, cfg: dict, foes=()) -> tuple:
     if not w or a.get("on") is not True or a.get("watch") is not True or a.get("off") or "alarm_foes" in _d(s.get("_errors")):
         return False, {}
     have = _d(f.get("watch"))
-    w["ids"] = sorted(set(w["ids"]) | {i for i in foes if _int(i)})[:40]
+    if len(w["ids"]) > 40:                           # (more than the game's watch takes; of the alarm's foes as many as still fit)
+        return False, {}
+    w["ids"] = sorted(w["ids"] + sorted({i for i in foes if _int(i)} - set(w["ids"]))[:40 - len(w["ids"])])
     if f.get("held") == watch_sig(w) and all(str(i) in have for i in w["ids"]):
         return True, {}
     return False, w

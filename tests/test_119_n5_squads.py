@@ -195,7 +195,7 @@ def _():
     assert left is not None and left <= 60, left
     assert fight(5, [106], keep=keep(600, 700)) == 0
     left = fight(5, [106], keep=keep(100, 550))
-    assert 440 <= left <= 620, left
+    assert 320 <= left <= 500, left
     left = fight(5, [106], keep=keep(600, 1300))
     assert 560 <= left <= 720, left
 

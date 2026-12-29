@@ -420,8 +420,6 @@ function cell(o, dry)
                 if why then table.insert(out.urgent, {name = name_of(u), why = why}) end
                 local to, to_kind                     -- (0.119 n5) the room he moves to: found before the old one may be opened for food
                 if z and c and not dry and leaks(uid, c, u, d, t) then to, to_kind = other_room(uid, u, d, t, taken) end
-                local lk = z and c and not to and larder_check(uid, c, z, t, dry, memo, u)
-                if lk == 'wait' or (lk == 'open' and dry) then table.insert(out.stocking, name_of(u)) end
                 -- (0.118) no door to lock: another room, if one with a door is free (0.118w: also once he counts as locked in)
                 if z and c and not vamp and c.kind ~= 'vault' and next(zone_doors(z)) == nil and cell_room(u.pos, SURE and not_for(uid, d, t, taken) or taken, true) then z = nil end
                 if to and not z then to = nil end
@@ -430,6 +428,8 @@ function cell(o, dry)
                     local err = beside(to, u) or take(c, u, to, t)
                     if err then c.move_error, out.move_error, to = err, err, nil end
                 end
+                local lk = z and c and not to and larder_check(uid, c, z, t, dry, memo, u)
+                if lk == 'wait' or (lk == 'open' and dry) then table.insert(out.stocking, name_of(u)) end
                 if to then
                     d.tried[uid] = type(d.tried[uid]) == 'table' and d.tried[uid] or {}
                     d.tried[uid][tostring(c.zone)] = t
@@ -440,7 +440,7 @@ function cell(o, dry)
                     local kind
                     -- (0.118) its room gone, or no good: its doors, burrow and piles given back (the new room took the old one's pile for its own)
                     if c and c.kind ~= 'vault' and not dry then
-                        if free(uid, c, u, false, to ~= nil) == false then goto next_one end      -- (he is over there already)
+                        if free(uid, c, u, false, to ~= nil) == false and not to then goto next_one end      -- (he is over there already)
                         d.cells[uid] = nil
                     end
                     local not_these = SURE and not vamp and not_for(uid, d, t, taken) or taken
@@ -476,7 +476,10 @@ function cell(o, dry)
                             taken[z.id] = true
                         else
                             out.error = 'the cell\'s burrow could not be made: ' .. tostring(eb):sub(1, 100)
-                            z = nil
+                            if to then      -- (he is over there already: his doors are locked all the same)
+                                d.cells[uid] = {zone = z.id, kind = kind, tick = t, wait = t, was_in = t, doors = {}}
+                                taken[z.id] = true
+                            else z = nil end
                         end
                     end
                     if z then table.insert(out.placed, name_of(u)) end

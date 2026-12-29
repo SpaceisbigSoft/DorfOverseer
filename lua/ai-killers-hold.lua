@@ -114,13 +114,19 @@ local function beside(z, u)
         for k in pairs(shut) do if people[k] then return 'somebody stands in its door' end end
         -- each space beside a door by itself: a search begun on the door saw both its sides as one, the open fort beyond a closed workshop
         local starts = {}
+        local function passable(x, y)                -- (walk groups run through a locked door: one that is no door of his room)
+            local p = xyz2pos(x, y, z.z)
+            if (dfhack.maps.getWalkableGroup(p) or 0) == 0 then return false end
+            local okd, held = pcall(function() return dfhack.buildings.findAtTile(p).door_flags.forbidden end)
+            return not (okd and held)
+        end
         local function stairs(x, y)
             local shape = tostring(df.tiletype_shape[df.tiletype.attrs[dfhack.maps.getTileType(x, y, z.z)].shape])
             return (shape:find('^STAIR') or shape:find('^RAMP')) ~= nil
         end
         for _, d in pairs(shut) do for dy = -1, 1 do for dx = -1, 1 do
             local x, y = d[1] + dx, d[2] + dy
-            if not shut[x .. ',' .. y] and not in_zone(z, x, y, z.z) and (dfhack.maps.getWalkableGroup(xyz2pos(x, y, z.z)) or 0) ~= 0 then table.insert(starts, {x, y}) end
+            if not shut[x .. ',' .. y] and not in_zone(z, x, y, z.z) and passable(x, y) then table.insert(starts, {x, y}) end
         end end end
         for _, d in ipairs(starts) do
             local line, i, found, open = {d}, 1, people[d[1] .. ',' .. d[2]] == true, stairs(d[1], d[2])
@@ -130,7 +136,7 @@ local function beside(z, u)
                 for dy = -1, 1 do for dx = -1, 1 do
                     local x, y = line[i][1] + dx, line[i][2] + dy
                     local k = x .. ',' .. y
-                    if not seen[k] and not shut[k] and not in_zone(z, x, y, z.z) and (dfhack.maps.getWalkableGroup(xyz2pos(x, y, z.z)) or 0) ~= 0 then
+                    if not seen[k] and not shut[k] and not in_zone(z, x, y, z.z) and passable(x, y) then
                         seen[k] = true
                         table.insert(line, {x, y})
                         found = found or people[k] == true

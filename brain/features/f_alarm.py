@@ -439,18 +439,21 @@ def watch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     have = set(_d(f.get("watch")))
     if not want:                            # (0.119 n5) the alarm down with a beast outside: the game's own watch over the ways in
         from planner_alarm_walled import watch_for, watch_sig
+        if f.get("held") and (_unread(s, "entrances") or _unread(s, "others_on_map") or _d(s.get("entrances")).get("scanned") is not True):
+            return                          # (one report not read is no reason to end the watch)
         w = watch_for(s, ctx.memory, ctx.cfg)
         if w:
+            w["ids"] = w["ids"][:40]
             sig = watch_sig(w)
             if f.get("held") != sig or have != {str(i) for i in w["ids"]}:
                 proposals.append(Proposal("alarm_watch", {"type": "alarm_watch", **w},
                                           f"the alarm is down with {len(w['ids'])} beast(s) outside the shut gates: the game itself looks "
                                           f"every hour whether one comes within {w['held']['near']} tiles of a way in it may break or burn", 1))
             return
-    if want and any(str(i) not in have for i in want):
+    if want and any(str(i) not in have for i in want) and not (f.get("held") and len(have) >= 40):      # (full: the beasts at the ways in first)
         proposals.append(Proposal("alarm_watch", {"type": "alarm_watch", "ids": want},
                                   f"the alarm is up for {len(want)} enemy/enemies: watch what becomes of them", 1))
-    elif not want and have:
+    elif not want and have and s.get("civ_alert") is not True:      # (up: the watch may be asked for before the alarm comes down)
         proposals.append(Proposal("alarm_watch", {"type": "alarm_watch", "ids": []},
                                   "the alarm is down: its enemies are no longer watched", 6))
 

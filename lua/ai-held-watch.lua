@@ -26,13 +26,15 @@ function read(h)
     for _, v in ipairs(h.ways) do
         local p = spot(v)
         if not p then return nil, 'a way in is not a place' end
+        local names = {}
         for i = 4, #v do                        -- (whom this way must fear: a door-breaker does a raised bridge no harm; none named = all)
             local id = math.tointeger(tonumber(v[i]))
             if not id then return nil, 'a way in names no beast' end
             p.ids = p.ids or {}
             p.ids[id] = true
+            table.insert(names, id)
         end
-        p.sig = table.concat(v, ',', 4)
+        p.sig = table.concat(names, ',')
         table.insert(out.ways, p)
     end
     return out

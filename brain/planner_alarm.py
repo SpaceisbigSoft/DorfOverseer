@@ -173,6 +173,7 @@ def govern_alarm(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
         _govern_raises(s, memory, cfg, proposals, notes, g, now, ons)
     # 2b. (fix149) a lower whose reason doesn't cover the raise's cause waits for that cause to end
     _cause_holds(s, memory, cfg, proposals, notes, alert_on)
+    _watch_first(s, memory, cfg, proposals)
     # 3. (F2a) the planner's one Switch: the alarm flips at most once a hold
     _alarm_switch(s, memory, cfg, proposals, notes, alert_on, facts)
 
@@ -184,10 +185,33 @@ def _foe_ids(memory) -> list:
     return [int(k) for k in _d(up.get("foes")) if str(k).isdigit()]
 
 
+def _watch_stands(s: dict) -> bool:
+    return isinstance(s.get("alarm_foes"), dict) and bool(s["alarm_foes"].get("held"))
+
+
+def _watch_first(s: dict, memory, cfg: dict, proposals: list) -> None:
+    """(0.119 n5) Whatever lowers the alarm: the game's own watch over the ways in stands, and says so, before it."""
+    g, off = getattr(memory, "alarm_gov", None), any(p.action == OFF for p in proposals)
+    if isinstance(g, dict) and s.get("civ_alert") is True:
+        g.pop("watched", None)
+    if not off:
+        return
+    from planner_core import Proposal
+    from planner_alarm_walled import arm_first
+    may, w = arm_first(s, memory, cfg, _foe_ids(memory))
+    if not may:
+        proposals[:] = [p for p in proposals if p.action != OFF]
+    elif not w and _watch_stands(s) and isinstance(g, dict):
+        g["watched"] = True                          # (kept while it is down, whatever brought it down)
+    if w:
+        proposals[:] = [p for p in proposals if p.action.get("type") != "alarm_watch"]
+        proposals.append(Proposal("alarm_watch", {"type": "alarm_watch", **w}, "the game's own watch over the ways in, before the alarm comes down", 0))
+
+
 def _held_rules(s: dict, memory, cfg: dict, proposals: list) -> None:
     """(0.109.1) planner_alarm_held: down with every enemy held off; up before the squads' sortie."""
     from planner_core import Proposal
-    from planner_alarm_walled import raise_for_squads, raise_for_way, arm_first
+    from planner_alarm_walled import raise_for_squads, raise_for_way
     way = raise_for_way(s, memory, cfg)              # (0.119 n5) first: no other word on the alarm may stand before this one
     if way:
         proposals[:] = [p for p in proposals if p.action != OFF]
@@ -200,10 +224,6 @@ def _held_rules(s: dict, memory, cfg: dict, proposals: list) -> None:
     from planner_lastout import alarm_why           # (0.119)
     from planner_beast_gate import alarm_why as beast_why
     up = alarm_why(s, memory, cfg) or beast_why(s, memory, cfg) or raise_for_squads(s, memory, cfg) or held_off.sortie_raise(s, memory, cfg) or held_off.out_raise(s, memory, cfg) or alarm_up(s, memory, cfg)
-    may, w = arm_first(s, memory, cfg, _foe_ids(memory)) if down else (True, {})
-    down = down if may else ""
-    if w:                                            # (0.119 n5) the game's own watch stands, and says so, before the alarm goes down
-        proposals.append(Proposal("alarm_watch", {"type": "alarm_watch", **w}, "the game's own watch over the ways in, before the alarm comes down", 0))
     if down or up:
         proposals.append(Proposal("threat_alert", dict(OFF if down else ON), down or up, 0))
 
@@ -722,6 +742,7 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None, raiser=None
         if held_off.OUT_WHY in str(reason):
             g["out_raise"] = now
         g.pop("held_down", None)
+        g.pop("watched", None)
         g.pop("held", None)                          # (0.119 n5) held off anew from here: the days before it came near don't count
         soon = (cause == "reach" or held_off.OUT_WHY in str(reason)) and _int(off_t) and 0 <= now - off_t <= 28 * TICKS_PER_DAY
         g["on"]["back"] = min((g["last_off"].get("back") or 0) + 1, 9) if soon else 0

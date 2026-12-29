@@ -289,6 +289,7 @@ def _():
 @test("the alarm waits for the game's own watch: asked for first, down once it says it stands; never where no watch runs")
 def _():
     from planner_alarm_walled import arm_first
+    from planner_core import Proposal
     s, m = state(gap=60), Memory()
     ok, w = arm_first(s, m, CFG, [77])
     assert (ok, w) == (False, {}), "no watch runs"
@@ -299,6 +300,22 @@ def _():
     assert arm_first(s, m, CFG, [77]) == (True, {})
     m.ext = {"alarm": {"up": {"foes": {"77": {}, str(T): {}}}}}
     assert A._foe_ids(m) == [77, T]
+    ok, w = arm_first(s, m, CFG, range(100, 145))
+    assert not ok and len(w["ids"]) == 40 and T in w["ids"], "the beast before the alarm's other foes"
+    s["civ_alert"], mem = True, _down(s)
+    mem.alarm_gov = {}
+    s["alarm_foes"] = {"n": 0, "watch": {}}
+    props = [Proposal("x", dict(A.OFF), "quiet", 0)]
+    A._watch_first(s, mem, CFG, props)
+    assert [p.action["type"] for p in props] == ["alarm_watch"], props
+    s["alarm_foes"] = {"n": 1, "watch": {str(T): "here"}, "held": W.watch_sig(props[0].action)}
+    F.watch_rule(s, Ctx(mem, CFG), props, [])
+    assert len(props) == 1, "the watch asked for is not taken away while the alarm is still up"
+    props = [Proposal("x", dict(A.OFF), "quiet", 0)]
+    A._watch_first(s, mem, CFG, props)
+    assert [p.action for p in props] == [A.OFF] and mem.alarm_gov["watched"] is True
+    s["civ_alert"] = False
+    assert W.watch_for(s, mem, CFG)["ids"] == [T]
     s["others_on_map"]["threats"] = []
     s["alarm_foes"] = {}
     assert arm_first(s, m, CFG) == (True, {}), "none out there: no watch needed"
