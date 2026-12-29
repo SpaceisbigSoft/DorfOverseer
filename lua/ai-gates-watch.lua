@@ -440,6 +440,8 @@ local function a_pack(b)               -- (counted only once all else says wait)
     return n > AHEAD_PACK
 end
 function ours_ahead(b, w)
+    local okg, grips = pcall(function() return reqscript('ai-span-safe').at_grips(b, w) end)      -- (0.119 n5)
+    if okg and grips then return true end
     if not (w.enemy and w.walk and w.foe) or w.fierce or w.foes > AHEAD_PACK or w.walk > AHEAD_STEPS
             or w.foe <= AHEAD_NEVER or w.walk + AHEAD_MARGIN > w.foe or a_pack(b) then return false end
     local t = now_tick_abs()

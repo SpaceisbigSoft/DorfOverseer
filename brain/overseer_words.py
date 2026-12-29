@@ -115,6 +115,8 @@ def death_words(ev: dict) -> str:
                          # (0.105.24) which outsider: a visitor; or an old wound (the killer died first)
                          ev.get("killer_visitor") and "the killer a visitor",
                          ev.get("killer_dead") and "an old wound (the killer died before)",
+                         ev.get("burning") and "burning",
+                         ev.get("beast") and f"no killer named, {' '.join(str(ev['beast']).split())} {ev.get('beast_off')} tiles off",
                          ev.get("patient") and "a patient waiting for care",
                          ev.get("infected") and "infected",
                          # (0.104.148) the victim insane or in a mood (melancholy and raving dwarves stop drinking)

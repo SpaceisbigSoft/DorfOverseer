@@ -208,6 +208,38 @@ function ask_again(id, why)
     end)
 end
 
+-- (0.119 n5) 29 Dec, armies, 24 Granite 258: seven goblins out of an ambush, the nearest 2 tiles from the gate's bridge, 25 soldiers
+-- 2 to 9 tiles behind it and nobody on it: the signal was given, they ran at the goblins, and 105 ticks later it rose with all 25 on it.
+-- So with an enemy within GRIPS_FOE tiles of a surface gate's bridge it is not raised while GRIPS_MEN soldiers or more, and no fewer
+-- than the enemies within 12 tiles, stand within GRIPS_NEAR tiles of it: they fight there. GRIPS_FOR ticks at most, then not again for
+-- GRIPS_REST. Never for a great beast, a flier or one that breaks doors (w.fierce), nor at a cell's, a refuge's or a cavern way's bridge.
+GRIPS_FOE, GRIPS_NEAR, GRIPS_MEN, GRIPS_FOR, GRIPS_REST = 5, 10, 3, 600, 1200
+GRIPS = GRIPS or {}      -- [bridge id] = the tick such a wait began
+function at_grips(b, w)
+    if not w.enemy or w.fierce or not w.foe or w.foe > GRIPS_FOE then return false end
+    local F, e = feat(), G().entrance_of_piece(b.id)
+    if F and F.SWITCH and F.SWITCH.guard_back == false or not e or e.kind == 'cavern' then return false end
+    local n, way = 0, dfhack.maps.getWalkableGroup(xyz2pos(b.x1, b.y1, b.z))
+    for _, u in ipairs(df.global.world.units.active) do
+        local ok, ours = pcall(function()
+            local p = u.pos
+            return math.max(b.x1 - p.x, p.x - b.x2, b.y1 - p.y, p.y - b.y2) <= GRIPS_NEAR and math.abs(p.z - b.z) <= 1
+                and u.military.squad_id >= 0 and u.counters.unconscious == 0 and dfhack.units.isCitizen(u, true)
+                and not dfhack.units.isDead(u) and not dfhack.units.isDanger(u) and way ~= 0 and dfhack.maps.getWalkableGroup(p) == way
+        end)
+        if ok and ours then n = n + 1 end
+    end
+    if n < GRIPS_MEN or n < (w.foes or 1) then return false end
+    local t = now()
+    local since = GRIPS[b.id]
+    if not since or t < since or t - since >= GRIPS_FOR + GRIPS_REST then
+        GRIPS[b.id], since = t, t
+        note(('the bridge at %d,%d,%d stays down: %d soldiers of ours within %d tiles of it, %d enemies within 12, the nearest %d off'):format(
+            b.x1, b.y1, b.z, n, GRIPS_NEAR, w.foes or 1, w.foe), b)
+    end
+    return t - since < GRIPS_FOR
+end
+
 if dfhack.onStateChange then      -- (another fort's bridges bear the same numbers)
-    dfhack.onStateChange['ai-span-safe'] = function(sc) if sc == SC_MAP_UNLOADED then FOLLOW, TIMER, ASKING, HELD = {}, {}, {}, {} end end
+    dfhack.onStateChange['ai-span-safe'] = function(sc) if sc == SC_MAP_UNLOADED then FOLLOW, TIMER, ASKING, HELD, GRIPS = {}, {}, {}, {}, {} end end
 end

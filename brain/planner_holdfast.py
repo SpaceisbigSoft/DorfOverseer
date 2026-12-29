@@ -922,14 +922,29 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
         busy.add(q["id"])
 
 
-def siege_gate(s: dict, rows: list, memory=None) -> dict | None:
+def _no_gate(e: dict) -> bool:
+    """A surface way in that stands open and has nothing to shut it with."""
+    return (e.get("kind") != "cavern" and e.get("closed") is False and e.get("sealed") is not True
+            and isinstance(e.get("equipment"), list) and not e["equipment"] and not _l(e.get("outer"))
+            and all(_int(e.get(k)) is not None for k in "xyz"))
+
+
+def siege_gate(s: dict, rows: list, memory=None, cfg: dict | None = None) -> dict | None:
     """(R29 W2) The surface entrance these enemies come at, from the entrances
     section; None without one. (R32 d) The one most of them are heading to
     (planner_siege_watch.gate_they_come_at), not the one nearest to whichever
     enemy is nearest to any gate (A, 26 Nov: gate 3 held, 31 came at gate 1)."""
     from planner_siege_watch import gate_they_come_at
     from planner_siegecraft import wait_at           # (0.112) a hole they made or are making goes before any gate
-    return wait_at(memory) or gate_they_come_at(s, rows, memory)[0]
+    hole = wait_at(memory)
+    gate = hole or gate_they_come_at(s, rows, memory)[0]
+    # (0.119 n5) 29 Dec, armies, battles 9 and 10: the old stair at x133 y127 had no gate any more; two squads held the shut drawbridge
+    # at x137 y123, the enemy came in by the stair eight times, and the guards ran out by it one by one: some 15 dead on the slope over
+    # the gate. The army comes by the way that stands open, so they stand there
+    if hole or not gate or _no_gate(gate) or not (cfg or {}).get("siege_open_way_on", True):
+        return gate
+    bare = [e for e in _l(_d(s.get("entrances")).get("entrances")) if isinstance(e, dict) and _no_gate(e)]
+    return min(bare, key=lambda e: (_dist(e, gate) if _dist(e, gate) is not None else 999, e.get("id") or 0)) if bare else gate
 
 
 def _siege_hold(s: dict, cfg: dict, rows: list, pool: list, names: str, add: list, busy: set, notes: list,
@@ -945,7 +960,7 @@ def _siege_hold(s: dict, cfg: dict, rows: list, pool: list, names: str, add: lis
         return
     if set(t.get("id") for t in rows) & _inside_ids(s):
         return
-    gate = siege_gate(s, rows, memory)
+    gate = siege_gate(s, rows, memory, cfg)
     if not gate:
         return
     taken = set(busy) - set(sent_ids)          # the kill orders dropped above free their squads
@@ -957,7 +972,7 @@ def _siege_hold(s: dict, cfg: dict, rows: list, pool: list, names: str, add: lis
     kz = {k.get("id"): k for k in _l(_d(s.get("killzones")).get("entrances")) if isinstance(k, dict)}
     st = str(_d(kz.get(gate.get("id"))).get("state") or "")
     behind = ("behind its gatehouse" if st == "gatehouse" else "behind its kill zone" if st in ("standing", "building")
-              else "inside it")
+              else "inside it, the way in that has no gate" if _no_gate(gate) else "inside it")
     add.append(Proposal("gate_guard", {"type": "guard_gate", "x": gate["x"], "y": gate["y"], "z": gate["z"],
                                        "squads": [q["id"] for q in qs]},
                         f"{names}: too strong to go out at, so {len(qs)} squad(s) hold the gate they come at "
