@@ -1,6 +1,6 @@
 # DF AI Overseer: Handoff
 
-v0.119 (built), 29 Dec 2026 (12:45), night 4 made · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
+v0.119 (built), 29 Dec 2026 (14:00), night 4 made · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
 
 ## Standing instructions
 
@@ -11,7 +11,7 @@ The AI Overseer runs a Dwarf Fortress fort through DFHack while the player watch
 
 **AI module work (Phase 14.3, 14a-14d) has its own note: `handoff-ai.md` (project doc "DF AI Overseer AI Module Handoff"), rewritten 29 Nov for the offline rule-writer; read it with this one.**
 
-**Where it stands (29 Dec, 12:45):** **0.109.3 is installed in all six folders** and has never run in a real fort; it can crash DF with two caravans at the depot, so the forts stay off until the new build is on them. The night of 28 Dec (13 games on 6de5493b): three types through four full years without a citizen's death on record. **`dev-0.119` on GitHub: night 3 (29 Dec) played 80fe7eaa, 14 of 21 passed; its faults are mended since, unplayed.** What is next: START HERE. The real forts last ran on 24 Dec (0.109.0).
+**Where it stands (29 Dec, 14:00):** **0.109.3 is installed in all six folders** and has never run in a real fort; it can crash DF with two caravans at the depot, so the forts stay off until the new build is on them. The night of 28 Dec (13 games on 6de5493b): three types through four full years without a citizen's death on record. **`dev-0.119` on GitHub: night 3 (29 Dec) played 80fe7eaa, 14 of 21 passed; its faults are mended since, unplayed.** What is next: START HERE. The real forts last ran on 24 Dec (0.109.0).
 
 **The PC:** corrected processor errors (internal parity) came inside three of the four full suites of 27-28 Dec (23:20, 23:49, 00:18), none seen outside them (#28209); nine from 27 Dec 21:05 to 28 Dec 00:18, none after it up to 18:30 (told him); his call. The blue screen of 23 Dec 03:42 came seconds after a 28-worker suite was started on top of six games. Undervolt since then -0.160 V (RAM 7000), not proven stable; his words: "will be dealt with later" (30 Nov): don't press it.
 
@@ -155,7 +155,7 @@ In the local log folder (`C:\Users\skulr\Documents\Claude Project Creation Logs\
 Inside the project folder: `DF-AI\docs\` (code-level design notes: building, military, culture, controls, testing, local-planner) and `DF-AI\logs\` (run logs, season reports, soak report).
 
 ## Starting the next step
-**START HERE (29 Dec, 12:45). Night 4 is made: `Work\Start night 4.bat` (`next_night4_0119.py`; 13 jobs, 5.5 to 6.5 h, up to seven at once) with the newest `code-0.119-*.zip` in `Work`.** SUITE_LINE MINES_LINE While games play: no suite, `close_game`, restart or fort; offload is fine.
+**START HERE (29 Dec, 14:00). Night 4 is made: `Work\Start night 4.bat` (`next_night4_0119.py`; 13 jobs, 5.5 to 6.5 h, up to seven at once) with the newest `code-0.119-*.zip` in `Work`.** He was asked to start it 29 Dec, about 14:00: not seen started. The full suite on his PC, 29 Dec 13:50: all green but one size limit, mended. **The mines are settled: KEEP `metal_later_on`** (dwarves on 1 Granite 252: 38, 42, 54 with rooms and goods first; 33, 33, 34 without; all guards of `x-yearone.md` held: a forge by the first autumn, no fort lost, no citizen dead, drink never under 5 days). While games play: no suite, `close_game`, restart or fort; offload is fine.
 
 1. **Read night 4** (`after.txt` beside its page): `long-A` (does the alarm come down with the titan far off and go up in time; nobody dead of thirst; the killer stays in his cell), the armies' third pair (by ARMY_RULE: two of three with one sign and none against settle it), the new War-hold (`migrant_word` in its journal, population past 100), `short_siege` and `without_any_odds` (the shelter's food read right now), `cavern_fetch*_A` (then `caverns_far_rescue_on`, #28278), `brook_edge`.
 2. **Mended 29 Dec, unplayed** (lanes n5, three outside readings; what each file does: `docs/code-map.md`, "0.119 n5"): a dwarf held by an endless meeting is let go from thirst 35,000, the timer set back at 50,000 (`safety_held_thirst_on`: a cheat, said each time; he asked for a safeguard for any dwarf dying of thirst); the killer held in his cell, fed and given drink there by hand (`cell_hold_on`); the alarm down while a great beast outside is far from every way it could harm, the gates shut, the game's own watch armed BEFORE it goes down (`alarm_shutin_on`; on old fort A's log 870 alarm days become 46); the guard 15 steps behind its bridge, the bridge not raised under soldiers at grips (`gates_guard_back_on`), squads at the way in that has no gate (`siege_open_way_on`). On since its four scenes passed: `water_reserve_on`.

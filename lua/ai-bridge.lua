@@ -320,7 +320,7 @@ BRIDGE_MODULES = {
     'ai-memorials',   -- (item7) memorial slab orders that never end taken off, the ghosts' first
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
     'ai-watches',   -- (0.114) every timer of the game's side on one list
-    'ai-units-kept',   -- (0.116) the places of the living and of the great beasts in the list of units, for the watches
+    'ai-units-kept',   -- (0.116) the places of the living and the great beasts, for the watches
     'ai-cistern-swim',   -- (0.116) a cistern's floodgate shut while a danger swims in the water it is filled from
     'ai-wet-ways',   -- (0.116) ways into the fort that nobody walks and something can swim: measured
     'ai-swim',   -- (0.116) a danger in the water: does a shore of it lie on the dwarves' walk
