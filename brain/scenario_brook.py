@@ -14,11 +14,12 @@ falls from higher up; that waits for an embark with a brook.
 from __future__ import annotations
 
 from scenario_scenes import _judged, _on
-from util import is_int
+from util import as_dict, is_int
 
 DAY = 1200
 PLAN_DAYS = 12                  # the whole map surveyed and a cistern planned: no longer waited for
 DEPTH = 3                       # of 7: a well draws
+FAR_SIDE, FAR_UNDER = 20, 10    # tiles beside the work, levels under it: no water of its reaches so far unseen
 
 SCENARIOS: dict[str, dict] = {
     "cistern_brook": {
@@ -34,6 +35,18 @@ def grouped(name: str) -> bool:
     return name in SCENARIOS
 
 
+def elsewhere(tr, d: dict) -> bool:
+    """(0.119 n5) A death too far from this work to be its water's, with no water seen out of it: told, not counted. 29 Dec: the fort's
+    messenger drowned in a cavern's lake at x66 y226 z123, 46 tiles beside and 43 levels under the room at z166, whose gate had been shut
+    for 35 days: a FAIL. Where he lay or where the work is not known: counted."""
+    s = as_dict(as_dict(tr.last.get("scene")).get("scene"))
+    at, b = d.get("where"), as_dict(s.get("box"))
+    if not at or s.get("leak") or is_int(s.get("high_at")) or not all(is_int(b.get(k)) for k in ("x1", "y1", "z1", "x2", "y2", "z2")):
+        return False
+    side = max(b["x1"] - at[0], at[0] - b["x2"], b["y1"] - at[1], at[1] - b["y2"])
+    return side > FAR_SIDE or b["z1"] - at[2] > FAR_UNDER
+
+
 def _brook(tr, rule, final, s):
     stages = s.get("stages") if isinstance(s.get("stages"), dict) else {}
     path = " > ".join(f"{k} {tr.day(v):.0f}" for k, v in sorted(stages.items(), key=lambda x: x[1]) if is_int(v))
@@ -43,6 +56,10 @@ def _brook(tr, rule, final, s):
             return f"x{c.get('x')} y{c.get('y')} z{c.get('z')}" if isinstance(c, dict) else "not read"
         words += f"; plug {at(s['plug'])}, water {at(s.get('water'))}, " + ("a map block's edge between" if s.get("across") is True else "in one map block" if s.get("across") is False else "blocks not read")
     drowned = [d for d in tr.deaths if str(d.get("cause")).startswith("DROWN")]
+    far = [d for d in drowned if elsewhere(tr, d)]
+    drowned = [d for d in drowned if d not in far]
+    if far:
+        words += f"; {len(far)} drowned in another water, far from it (" + ", ".join("x{} y{} z{}".format(*d["where"]) for d in far) + ")"
     if drowned:
         return "fail", [f"{len(drowned)} citizen(s) drowned: {words}"]
     if s.get("leak"):

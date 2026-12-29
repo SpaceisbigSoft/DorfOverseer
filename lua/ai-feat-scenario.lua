@@ -421,6 +421,7 @@ function fate(ids)
             row.name, row.dead = plain_name(u), try(dfhack.units.isDead, u)
             row.active, row.citizen = try(dfhack.units.isActive, u), try(dfhack.units.isCitizen, u)
             row.changed = changed(u)
+            if row.dead then pcall(function() row.x, row.y, row.z = u.pos.x, u.pos.y, u.pos.z end) end      -- (0.119 n5) where the body lies
             pcall(function()
                 local inc = df.incident.find(u.counters.death_id)
                 if not inc then return end

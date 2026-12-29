@@ -13,7 +13,10 @@
 --     (0.119) The bed on the last tiles of a map block (16 x 16), the fort across the edge, so that the plug lies in the next block: DF
 --     moves still water only in a block that is awake, and digging the plug wakes the plug's block alone (28 Dec: 0/7 for 68 days with the
 --     water on x63, the plug on x64). x, y, z: that very bed first, if it is whole rock; else, and with edge alone, the nearest such one.
--- The record: {x, y, z, dir, edge (asked for), plug, water = {x, y, z} (the plan's), across (these two lie in two blocks), phase = 'survey' | 'step' | 'build', source, why, none, rise, tunnel, stage, stages = {stage = tick},
+--     (0.119 n5) Which of the bed's sides the plan takes is the search's choice (29 Dec: its south end, x63 y156 and the plug y157, both
+--     in one block). So where the plan's plug lies in the water's block, the brook is led on along the planned tunnel up to the next
+--     block's edge and the survey begun again, GROWS times at most; no edge on its way: void at once, not after 80 days.
+-- The record: {x, y, z, dir, edge (asked for), grown (tiles it was led on), box = {x1, y1, z1, x2, y2, z2} (all of the work), plug, water = {x, y, z} (the plan's), across (these two lie in two blocks), phase = 'survey' | 'step' | 'build', source, why, none, rise, tunnel, stage, stages = {stage = tick},
 --   depth, most, gate, leak, high_at (water on the well's level), hurt, begun_at, done_at, gone_at (the AI gave it up), topped}
 --@ module = true
 
@@ -25,6 +28,7 @@ FROM = FROM or nil             -- (0.118o) {z, r}: and how far out it had come t
 TUNNEL, REACH = 40, 60          -- the search's: nothing further off is looked at (the caverns' lake, the real brook)
 ASKS_MAX = 600                  -- askings of the survey and its plan at most
 FULL = 7
+GROWS, WAY_MIN = 3, 6           -- (0.119 n5) the brook led on so often; so many tiles of tunnel are left to it (gate, plug)
 EARLY = {dig = true, digging = true}      -- a cistern at these has moved no water yet: its plug is still rock
 
 local function try(f, ...)
@@ -156,6 +160,34 @@ end
 -- which plan it is: another one in its place is not the brook's
 local function same(p) return ('%s %d,%d,%d'):format(tostring(p.source), p.well.x, p.well.y, p.well.z) end
 
+-- (0.119 n5) true: the plan's plug lies over a block's edge from its water. Else the brook is led on to the edge and the survey begins
+-- anew, or s.none says why not
+function lead_on(run, s, p)
+    local way, z = p.tunnel_path or {}, p.intake_z or p.cistern and p.cistern.z
+    local function block(c) return c.x // 16, c.y // 16 end
+    local function apart(a, b)
+        local ax, ay = block(a)
+        local bx, by = block(b)
+        return ax ~= bx or ay ~= by
+    end
+    if not p.water or not way[1] or not z then s.none = 'the plan does not say where its plug lies: the edge asked for is not tried' return false end
+    if apart(p.water, way[#way]) then return true end
+    local cells = {}
+    for i = #way, WAY_MIN + 1, -1 do
+        cells[#cells + 1] = {x = way[i].x, y = way[i].y, z = z}
+        if apart(way[i], way[i - 1]) then
+            if (run.grown or 0) >= GROWS then break end
+            run.grown, run.anew = (run.grown or 0) + 1, nil
+            for _, c in ipairs(cells) do GAME.bed(c) end
+            for _, c in ipairs(cells) do GAME.water(c); run.bed[#run.bed + 1] = c end
+            s.grown = (s.grown or 0) + #cells
+            return false
+        end
+    end
+    s.none = 'no map block\'s edge on the way from this brook to its cistern: the edge asked for is not tried'
+    return false
+end
+
 local function ask(run, s, t)
     run.asks = (run.asks or 0) + 1
     if run.asks > ASKS_MAX then s.none = s.none or ('no answer in %d askings: %s'):format(ASKS_MAX, tostring(s.why)) return end
@@ -170,6 +202,7 @@ local function ask(run, s, t)
         s.source, s.considered = c.source, c.considered
         if c.none or not c.source then s.none = 'the survey plans no cistern from it: ' .. tostring(c.why):sub(1, 200)
         elseif c.source ~= 'brook' then s.none = 'the survey plans its cistern from another water: ' .. tostring(c.source)
+        elseif s.edge and not lead_on(run, s, c) then return
         else s.phase = 'step' end
         return
     end
@@ -180,6 +213,7 @@ local function ask(run, s, t)
         if s.source ~= 'brook' then s.none = 'the cistern was begun from another water: ' .. tostring(s.source) return end
         s.phase, s.begun_at, run.plan = 'build', t, same(d.plan)
         note_plug(run, s, d.plan)
+        if s.edge and s.across == false then s.none = 'the cistern begun has its plug in the water\'s own map block: the edge asked for is not tried' end
     elseif not r.ok then
         s.why = tostring(r.error):sub(1, 200)
         if not (r.waiting or r.searching) then s.none = 'its first step was refused: ' .. s.why end
@@ -189,6 +223,13 @@ end
 -- (0.119) the plan's plug and the brook's tile it takes, and whether a block's edge lies between
 function note_plug(run, s, p)
     local z = p.intake_z or p.cistern.z
+    local b = {x1 = p.well.x, y1 = p.well.y, z1 = p.cistern.z, x2 = p.well.x, y2 = p.well.y, z2 = math.max(p.well.z, z)}
+    local function take(x, y) b.x1, b.y1, b.x2, b.y2 = math.min(b.x1, x), math.min(b.y1, y), math.max(b.x2, x), math.max(b.y2, y) end
+    for _, c in ipairs(run.bed) do take(c.x, c.y) end
+    for _, c in ipairs(p.tunnel_path or {}) do take(c.x, c.y) end
+    take(p.cistern.x1, p.cistern.y1)
+    take(p.cistern.x2, p.cistern.y2)
+    s.box = b
     if not p.plug then return end
     s.plug = {x = p.plug.x, y = p.plug.y, z = z}
     for _, c in ipairs(run.bed) do

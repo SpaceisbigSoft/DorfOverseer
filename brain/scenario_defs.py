@@ -238,7 +238,8 @@ class Track:
                 at = at if at is not None and self.start <= at <= self.now else None
                 self.deaths.append({"id": i, "name": r.get("name"), "day": self.day(at), "cause": r.get("cause"),
                                     "killer": r.get("killer"), "killer_id": r.get("killer_id"),
-                                    "soldier": i in self.soldiers, "staged": i in self.staged})
+                                    "soldier": i in self.soldiers, "staged": i in self.staged,
+                                    **({"where": [r["x"], r["y"], r["z"]]} if all(isinstance(r.get(k), int) for k in "xyz") else {})})
                 self.note("death", id=i, name=r.get("name"), cause=r.get("cause"), killer=r.get("killer"),
                           at=self.day(at) if at is not None else None)
             elif r.get("found") and r.get("active") is False:
@@ -440,6 +441,8 @@ def _deaths(tr: Track, rule: dict) -> str | None:
     if rule["kind"] == "hole":           # (0.117) the scene's rule is about the hole: who fell to the bands before there was one is told alone
         opened = (as_dict((as_dict(tr.last.get("scene"))).get("scene"))).get("opened_at")
         rows = [d for d in rows if d["day"] >= tr.day(opened)] if isinstance(opened, int) else []
+    if rule["kind"] == "brook":          # (0.119 n5) drowned in another water, far from the work
+        rows = [d for d in rows if not SBR.elsewhere(tr, d)]
     if "deaths_max" in rule and len(rows) > rule["deaths_max"]:
         return f"{len(rows)} citizens died, {rule['deaths_max']} allowed"
     civ = [d for d in rows if not d["soldier"]]

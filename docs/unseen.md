@@ -117,7 +117,7 @@ Tonight's list: `evening_games_0118.py` (armies; `bait`, `drop`, `choke`, `brook
 | `water_reserve_on` | three of four | tonight `reserve_beasts` |
 | `magma_forge_on` | the forge stands, 18:18:57; nothing made at it | tonight `works_job`, `works_forge_leak` |
 | `works_step_on` | no: 25 tiles wet after 28 days | tonight `works_step` |
-| `water_brook_on` | no: the scene judged wrongly, mended | tonight `brook` (`cistern_brook`) |
+| `water_brook_on` | (0.119 n5) nearly: 29 Dec 7/7 by day 21, its gate shut, nobody in its water; the well over it not yet built on day 57, when the scene ended wrongly for one drowned in a cavern's lake. Plug and water lay in one map block | `cistern_brook` with `edge=true` again |
 | `caverns_choke_on` | no: the beast lives, 4 of 4 | tonight `choke` |
 | `drop_on` | no: no beast came in, then never begun | tonight `drop` |
 | `bait_on` | on since 28 Dec 2026: `beast_bait` passed (caught on day 1.18); `beast_prey` void | |

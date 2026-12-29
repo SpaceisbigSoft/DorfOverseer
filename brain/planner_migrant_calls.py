@@ -23,7 +23,10 @@ paced by 224 days without a wave and 112 between calls.
     28 Dec): in the year after, either DF's looks for migrants and the calls all found somebody (E, the Monastery) or none did (the
     other eight), and the next caravan ended it in all of those. So once a call, or DF's own look at least trade_call_after_days after
     the caravan left, has found nobody, none is called before the next has gone. In the eight the second wave had come before that
-    caravan left, in the two after it. When in doubt a wave is called: a call counts as such an answer only if the number of citizens
+    caravan left, in the two after it; but that is no rule: the War-hold of 29 Dec had its second wave 9 days before (days 84198, 84207)
+    and both the call of 84282 and DF's own look of 84387 brought people. What fits all five forts whose numbers are kept is the wealth
+    for each head when the caravan left: 2124 (War-hold) and 1388 (Monastery) brought people, 791 to 891 (the three Deep mines) nobody, and
+    their next caravan's 3040 and more did. Five forts: a guess still. When in doubt a wave is called: a call counts as such an answer only if the number of citizens
     stood still while it was waited for (`sure`), DF's own look only in a fort known to be under its cap. Why is not known (the people told of against the wealth? the waves told of?): `migrant_word` in
     the journal keeps what home was told (lua/ai-recovery.lua word_home) at each new word and each answer.
 """
@@ -120,7 +123,7 @@ def _note_word(o: dict, s: dict, now: int) -> None:
     word = _d(mig.get("word"))
     if word and word != _d(o.get("word")):
         o["word"] = dict(word)
-        say.append({"what": "home was told", "tick": now, "word": dict(word), "fort": _d(mig.get("fort"))})
+        say.append({"what": "home was told", "tick": now, "word": dict(word), "fort_now": _d(mig.get("fort"))})
     a = _d(mig.get("answer"))
     y, t = _int(a.get("year")), _int(a.get("tick"))
     if y is not None and t is not None and a.get("said") in ("came", "nobody"):
@@ -132,7 +135,7 @@ def _note_word(o: dict, s: dict, now: int) -> None:
             cap, pops = _int(_d(s.get("society")).get("pop_cap")), [_int(o.get("pop_was")), _int(o.get("last_pop"))]
             fresh = now - at <= 7 * TICKS_PER_DAY and None not in pops and cap is not None
             o["answer"] = {"tick": at, "said": a["said"], "open": fresh and max(pops) < cap}
-            say.append({"what": a["said"], "tick": at, "word": _d(o.get("word")), "fort": _d(mig.get("fort"))})
+            say.append({"what": a["said"], "tick": at, "word": _d(o.get("word")), "fort_now": _d(mig.get("fort"))})
     if say:
         o["word_log"] = say[-8:]
 
@@ -214,7 +217,10 @@ def call_due(o: dict, now: int, cfg: dict) -> bool:
 def calls_journal(memory) -> list:
     """The calls' outcomes not yet in the journal (each once)."""
     o = _d(getattr(memory, "outside", None))
-    out = [{"kind": "migrant_word", **e} for e in _l(o.pop("word_log", None))]
+    # (0.119 n5) no line may hold a "fort" of its own: that is the journal's key for whose it is. 28 Dec: the counts lay under it, and
+    # not one line was written in five games. A memory kept by that version still has it
+    out = [{"kind": "migrant_word", **{("fort_now" if k == "fort" else k): v for k, v in e.items()}}
+           for e in _l(o.pop("word_log", None)) if isinstance(e, dict)]
     for e in _l(o.get("call_log")):
         if isinstance(e, dict) and e.get("out") and e.get("said") is False:
             e["said"] = True
