@@ -241,6 +241,10 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
         local okt, t = pcall(shaft_threats, {{x = a.x, y = a.y, z = p.z, hz = shaft_bottom(p), id = p.id, shut = true}})
         return okt and type(t) == 'table' and t[1] or nil
     end
+    local function locked_for_breach(id)      -- (0.119) shut and locked for the cavern way's last tile (ai-breach-lids)
+        local okl, held = pcall(function() return reqscript('ai-breach-lids').holds(id) end)
+        return okl and held == true
+    end
     local function danger_name(hit)
         local okr, nm = pcall(dfhack.units.getReadableName, hit.u)
         return okr and nm or ('unit ' .. tostring(hit.u and hit.u.id))
@@ -405,6 +409,8 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
                 end
             elseif leave and (g.state == 'pulling' or g.state == 'closed' or g.state == 'open') then
                 r.stage = g.state
+            elseif not want_closed and (g.state == 'pulling' or g.state == 'closed') and locked_for_breach(p.id) then
+                r.stage, r.breach_lock = 'held_shut', true
             elseif not want_closed and (g.state == 'pulling' or g.state == 'closed')
                     and (hit or shaft_hold(p.id, sg, now) > 0) then
                 -- (group 2) a danger near, or not away long enough: kept shut
@@ -522,6 +528,9 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
         end
         if not why and r.stage == 'held_shut' and r.guard then      -- (item2)
             why = 'kept shut: a great beast is in the cavern layer the shaft opens into'
+        end
+        if not why and r.stage == 'held_shut' and r.breach_lock then      -- (0.119)
+            why = 'kept shut: its hatch is locked while the cavern way\'s last tile is dug'
         end
         if not why and r.stage == 'held_shut' then
             why = 'kept shut: ' .. (r.danger and (tostring(r.danger) .. ' is near') or

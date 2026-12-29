@@ -299,6 +299,12 @@ function watch_projects_save(st, data)
     return not st.unsaved
 end
 
+-- (0.119) shut and locked while the cavern way's last tile is dug: not opened by the watcher
+local function breach_locked(pid)
+    local ok, held = pcall(function() return reqscript('ai-breach-lids').holds(pid) end)
+    return ok and held == true
+end
+
 local function shaft_watch_tick()
     SHAFT_WATCH.timer = nil
     if not SHAFT_WATCH.on then return end
@@ -306,6 +312,7 @@ local function shaft_watch_tick()
     -- (0.110 2.1) but with the hatches going by reach they stand open while a great beast lives far off (the layer
     -- guard had them shut before the halt): one that comes still finds them shut. Nothing is opened.
     local halted = ai_halted()
+    pcall(function() reqscript('ai-breach-lids').beat(halted) end)      -- (0.119) the hatches locked for the cavern way's last tile
     if halted and not reach_module() then
         SHAFT_WATCH.halted = true
         SHAFT_WATCH.timer = dfhack.timeout(SHAFT_WATCH_TICKS, 'ticks', shaft_watch_tick)
@@ -372,11 +379,13 @@ local function shaft_watch_tick()
             -- (K48-K4b) a gate shut with no mark at all (0.105.47's watcher shut
             -- without one, or a new gate built shut) and no danger near: adopted,
             -- opened by the same rules. Never one the brain shut for its own reason.
-            if w.shut and not hits[i] and not sg.auto_shut and not sg.brain_shut and w.p.phase ~= 'cancelled' then
+            if w.shut and not hits[i] and not sg.auto_shut and not sg.brain_shut and w.p.phase ~= 'cancelled'
+                    and not breach_locked(w.id) then
                 sg.auto_shut, saved = true, true
             end
             if w.shut and not hits[i] and sg.auto_shut and w.p.phase ~= 'cancelled'
                     and shaft_hold(w.id, sg, now) == 0 and not job_of(w.lever_id, df.job_type.PullLever)
+                    and not breach_locked(w.id)
                     and not well_safety_call('gate_block', w.id, false, false) then
                 local ok = pull(w.lever_id, true)
                 if ok then
@@ -477,6 +486,7 @@ function well_lids(probe, data)
                     if okl and not lv then r.gate_no_lever_spot = true end
                 end
                 if sg.link_lost then r.gate_link_lost = sg.link_lost end
+                if breach_locked(p.id) then r.breach_lock = true end   -- (0.119)
                 if sg.layer_guard then r.layer_guard = true end        -- (item2) kept shut by the brain for its layer's beast
                 if g.hatch then r.gate_hatch_built = g.hatch.built and true or false end
                 r.gate_hatch_standing = g.hatch ~= nil or nil     -- rv2 1: a hatch still at the shaft's bottom
