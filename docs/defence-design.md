@@ -1,106 +1,166 @@
-# How the fort should defend itself: the entrance, the ambush, the inside
+# How the forts should defend themselves, inside, at the gate and above ground
 
-29 Dec 2026, a proposal for the owner; nothing of it is built as a whole. From the wiki, the release notes, players' threads, our own battles, and two designs made blind by Codex and Gemini. Marks: **[game]** the wiki's or the release notes' word on DF 53; **[ours]** counted in our games; **[guess]** to be tried first.
+29 Dec 2026, second version: a proposal, nothing of it built as a whole. The first was attacked by Codex and Gemini and held against a second round of reading. The owner's words it answers to: the dwarves "can potentially bait the invaders into go into a certain area where they can be ambushed"; they "should start some types of building above the surface at some poitn as well which can be incorporated into defenses"; "not every fort should have the exact same layout or defensive plan"; forts "can have similiar features but they should be unique and formed organically alongside the forts growing history and the slider positions".
 
-## What the design has to answer
+Marks: **[game]** the wiki's or the release notes' word on DF 53; **[ours]** counted in our games; **[guess]** to be tried first.
 
-1. **Our fort wins or loses hand to hand in the open.** Of 4,747 enemies killed in the army games of 28 and 29 Dec (all goes, whole or not) 73 % fell in the field and 21 % at a gate, 4 % inside; cages caught 1 %, archers at their posts killed 25 (0.5 %), traps 7, bridges 2. [ours]
-2. **It loses men in lumps:** 25 on their own rising drawbridge, 19 when 141 came in by a gate held open for the test. [ours]
-3. **A shut fort is no safe fort any more.** An army weighs its ways: a step 1, building a floor or stair 5, breaking a built wall or a building 20, cutting rock 50 a tile, digging down 1,000 a level and not in the first 84 days. [game] With every gate shut they go for the cheapest thing to break.
-4. **A killing ground wears out.** Up to 4 dead at a place cost nothing, 9 cost 20, 10 or more cost 100: then rock is cheaper. [game] Traps they saw spring are avoided too, and those who get away remember them.
-5. **Windows have rules.** A crossbowman shoots through one only from right beside it, until he is very good; an enemy beside it shoots in; good enemy archers shoot back; soldiers climb out over a wall without a roof. [game, players]
+## 1. The rule above all: a fort's defence is grown, not stamped
 
-## The idea
+There is no one plan. There is a **box of parts** (sections 4 to 6), a few **laws** every fort keeps (section 3), and a chooser with four voices:
 
-**One way in stays open, on purpose, and it leads into a closed box beside our soldiers.** The open road is the bait: no dwarf has to stand there. A part of the army walks in, the bridge rises behind them, archers and bolt throwers shoot, and when few enough are left the squads come in from the side. Then the road opens for the next part. An army of 150 is fought as five to ten small fights that we win, not as one.
-
-![The gate from above](img/defence-gate-plan.png)
-
-One square is one tile; the plan is checked by `tools/defence_gate_plan.py`: a wagon gets to the depot, the invaders reach only the lane while the inner bridges are up, every archer has his own window.
-
-| Part | Size | Why so |
+| Voice | Decides | It exists already as |
 | --- | --- | --- |
-| Outer bridge | 3 by 1 | wagons need 3 |
-| The lane | 3 wide, 27 long, a bend at its end | long enough that nobody is through it in the time a bridge takes to rise (about 100 ticks; a goblin does 12 to 16 steps); no traps on it, or wagons don't come |
-| Archers' walk | one tile deep, 10 windows | each man right beside his window: a whole squad shoots (now 4 windows at one gate, none at the other) |
-| Dry trench under the windows | 2 wide | nobody can stand beside a window and shoot in |
-| Two bolt throwers | at the end, looking down the whole lane | they reach about 60 tiles and never have our squads behind the enemy before them |
-| Ambush hall | 15 by 6, three squads | out by two side bridges, each 3 wide, into the flank of those in the lane |
-| The cup | 7 by 7 | if the inner bridge falls they come out of a hole 3 wide and we stand round it |
-| Roof over all of it | | no climbing, no flyers, none of ours jumping out |
+| The sliders | the way of war, how much is built, how open the fort is | sliders, presets, customs |
+| The ground | the shape: hillside, plain, river, crag, soil | the site survey, the gates' own maps |
+| **What has happened** | where the next work goes, and why | the atlas counts threats, deaths and kills at every entrance; quirks, ages, the saga |
+| The fort's own seed | which of two good answers, the form, the stone, the names | leanings, the design language |
 
-**Walls round it: 3 thick where built (60 to break), 3 tiles of rock where dug (150).** Then the open lane stays the cheapest way, even with 9 dead at one place. Every other gate: shut by two things, one behind the other, and a 3 thick wall beside it.
+**What happens to a fort leaves something standing.** One work an event, the most pressing first, at most one new work a season; each with its reason in the fort's saga:
 
-**It is built, not carved.** Today the AI looks for solid rock beside the gate, finds none (1,888 places looked at) and gives up. This one is a stone box that stands on flat ground, or on a shelf cut in the slope.
-
-## The ambush, step by step
-
-| Step | What the fort does | On to the next when |
-| --- | --- | --- |
-| Quiet | all bridges down but the side ones; trade and work | an army is seen: alarm, everybody in |
-| Shut | inner and last bridge up, squads into the ambush hall, archers to their windows | nobody of ours outside, both bridges seen up |
-| Open | the outer bridge down, all else up: the bait | the third invader is 6 tiles inside |
-| Closed | the outer bridge up behind them. A dense army gets up to 40 in before it is up | the bridge is seen up |
-| Shoot | archers and bolt throwers, at least 300 ticks | those left are so few that the squads in the hall beat them 1.5 to 1 |
-| Strike | shooting stops, the side bridges down, three squads in | nobody left alive in the lane |
-| Clear | wounded out, side bridges up | open again; after 4 dead at one place the next part is shot at farther along |
-
-**What ends it:** a bridge that does not move within 150 ticks; one of ours in the lane at the wrong time; a great beast or a flyer; they begin to cut rock somewhere else; nobody comes for a day. Then everything shuts and the fort holds as it does now. An army that wants to talk is not lured.
-
-**Why our men can't run out early:** the side bridges are walls until the step "Strike". Not an order that can be missed: stone. No squad stands behind the outer bridge at all, so nobody runs onto it.
-
-**Rams** (4 in the one army we have a full list of) are let in like the rest and are the archers' first target.
-
-## Inside
-
-![The fort from the side](img/defence-section.png)
-
-1. **The lane** and 2. **the cup with the ambush hall**, as above.
-3. **Workshops and homes.** One stair goes down, with a bridge across it. No bedroom or workshop within 3 tiles of the hillside on the upper levels. Each level can be shut off by itself, so a hole in one is not a hole in all.
-4. **The refuge,** deep, behind its own bridge: a well, food and drink for a month, beds, and one squad that never goes to the front.
-
-**When they cut in from the side:** the watcher sees rock being cut; the people of that level go down, two squads wait 3 tiles behind the place (not in the hole), the level is shut off, and a plain wall closes the hole when it is over.
-
-## Other enemies, other forts
-
-| | |
+| It happened | The fort's answer |
 | --- | --- |
-| Great beasts | never let in. A chained animal behind three cage traps, away from the gate: that caught a Cyclops once [ours]. Those that avoid traps: shut, archers, one squad at a time |
-| Flyers | roof everything; the lane stays shut |
-| Thieves, ambushers | a chained dog at the mouth of the lane; one squad |
-| 20 invaders / 60 / 150 | out at them as now when the odds are good / the ambush / the ambush, never the open field |
-| 20 dwarves / 50 / 100 | one bridge, the refuge, one thrower / the lane with one row of windows and one squad in the hall / all of it |
-| War-hold | all of it at both gates. **Merchant city:** the same lane, wide and handsome. **Hermit hold:** the lane stays shut, walls doubled. **Garden fort:** one bridge, dogs, the refuge |
+| The first thief or snatcher | a dog chained at the way he came |
+| Somebody dies outside at work | that work gets a wall round it: wood yard, pasture, field |
+| An ambush within 20 tiles of a gate | a watch tower that looks at the place |
+| Archers killed ours in the open | windows and a roofed walk at that gate |
+| A flyer came in | every yard near the stairs gets a roof |
+| A caravan was attacked | the wagon road walled, the depot taken inside |
+| They cut or broke in somewhere | the hole closed in another stone, that level's outer rooms given up as stores, a guard room behind it |
+| A gate was lost, or 10 of ours fell at it | walled up for good with a memorial, a new gate on another side |
+| A long siege, thirst or hunger | a second well, deeper stores: not a tower |
+| A great victory | a gate hall with the enemy's arms, a name for the gate |
+| Five quiet years | nothing: the guard shrinks, a tavern moves into the empty tower |
 
-## In which order, and how each is judged
+So two War-holds from one slider setting part ways at their first bad day, and an old fort can be read like a face. Works are built in the style of their age, as halls are now; nothing old is rebuilt to match.
 
-Much of it stands in the code already, switched off because no game had shown it: a second line behind the gate (`defence_line_on`), the open way up to a raised bridge (`defence_siegeway_on`), the refuge (`defence_refuge_on`), firing (`defence_fire_on`).
+![Four forts from the same parts](img/defence-four-forts.png)
 
-| | Build | It stays if | It goes if |
-| --- | --- | --- | --- |
-| 1 | The bolt throwers fire while enemies are outside, gates shut, none of ours out there | enemies die by it, no man of ours does | an operator or soldier of ours is hit |
-| 2 | **The question that decides the rest** (below), with what is built already | the army takes the open lane | it doesn't: then the box is built shut, as a strong gate with windows |
-| 3 | The box: lane, windows, trench, roof, throwers | archers and throwers kill 1 in 5 of an army (now 1 in 200) | a new way in beside it, or wagons stay away |
-| 4 | The ambush hall with its side bridges, and the steps above | three pairs of army games: fewer of ours dead in each pair, by 15 or more in all | a squad is shut in with too many, or bridges hit our own |
-| 5 | The stair's bridge, the refuge, the levels shut off | a staged hole costs no civilian | people are shut out of food or drink |
+*Four examples; their histories are invented, the shapes are sketches.*
 
-## Not known, and the one test for it
+## 2. Six ways of war
 
-**Will DF's army walk into an open lane that ends at a raised bridge?** By its own prices yes, if every other way costs more; we have never seen it. Unknown too: what counts as "a place" for the dead. If it is one tile, the lane can take hundreds; if it is the whole lane, it is spent after ten dead, and we need two lanes in turns. The test: the same army twice on copies of fort B, the lane open and shut; where they go first, what they break or cut, and every death's tile. Half a day of play beside other games.
+A fort has one, by its sliders, and leans to a second. It changes only as eras do, after a year at least and something that calls for it.
 
-## Left out, and why
+| Way | What the fort does | Leans to it |
+| --- | --- | --- |
+| **Meet them** | squads out at good odds, never over a moving bridge; the gate as their way home | Militarism high (War-hold) |
+| **Let them in, strike** | the ambush lane (section 4) | Militarism and Engineering or Fortification high; only once its test has passed |
+| **Shoot them** | walls, towers, archers, bolt throwers; squads stay in | Fortification, Trade (paid guard: Merchant city) |
+| **Shut and outlast** | few openings, doubled walls, great stores, no lane | Caution high, Outsiders low (Hermit hold) |
+| **See them first** | dogs, watch posts, a short run to a keep, small guard | Husbandry, Agriculture, Welfare (Garden fort, Monastery) |
+| **Go under** | almost nothing above; every level closes off, the ways to the caverns guarded as well as the gate | Mining, Verticality (Deep mine) |
 
-- **A long corridor of traps:** they learn the traps, and ten dead in a narrow place turn them to the rock.
-- **A dwarf as bait:** the open road does it, and nobody has to die for it.
-- **A water moat:** their engineers bridge it, and it freezes.
-- **Crushing them with the bridge:** 2 kills in 4,747, and it is as dangerous to us.
-- **Catapults and ballistae:** 3 by 3, a fixed arc, their own shot. Perhaps later at the lane's end.
-- **Drowning or burning the lane:** strong, but one fault floods the fort.
+## 3. The laws every fort keeps
 
-## Where the two outside designs differed
+1. **Two closings, one behind the other, on every way to the living fort.** Stairs of archers' walks and towers too. The dearest lesson of the redrawing: with one bridge on it the archers' own stair was the cheapest way in.
+2. **No wall one tile thick between them and us.** Breaking a built wall costs an army 20, cutting rock 50 a tile, a floor over a trench 5. [game] Three built or three of rock.
+3. **An archer stands right beside his window, nobody can stand beside it from outside, and there is a roof over him.** [game]
+4. **The wagon road is 3 wide from the map's edge to the depot, no trap on it.**
+5. **Shut first, count after.** On alarm the gates close as soon as nobody is on them; whoever is still out is brought in by a side way when it is safe. (Today the gates wait for everybody.)
+6. **One hand on the bridges:** the watcher in the game, no other rule, and none moves with one of ours on it or on the way to it.
+7. **From the alarm on nobody fetches anything outside:** bolts, bodies and gear lie forbidden till the enemy is gone.
+8. **A refuge below:** water, a month's food and drink, beds, its own bridge.
+9. **No bedrooms, main stores, wells, forges or infirmary above ground, and no open shaft to the core.**
 
-Codex wants no closing behind them and no more than 12 inside; Gemini closes the box and shoots only. Neither sends squads in from the side: that is ours, because hand to hand is where this fort wins. From Codex: the trench, the price check before the lane opens, the reserve that never leaves. From Gemini: the closed box in parts, the faster watcher. Both in full: `Work\plan-0.118\defdesign`.
+## 4. The gate: forms to choose from
 
-## Sources
+| Form | Where | Whose |
+| --- | --- | --- |
+| Straight gate with a guard room beside it | anywhere, the first gate of all | all, at 20 dwarves |
+| Bent passage: they turn twice, no ram has a run at the inner gate | crag, hillside | Hermit, Monastery |
+| Yard gate: an outer wall, a yard, an inner gate | plain | Merchant, Garden |
+| Bridge gate over a brook or trench | water within 20 tiles | Garden, Merchant |
+| Twin gates that cover each other | a long hillside | War-hold |
+| The ambush lane | level ground 40 by 30, or a shelf cut in the slope | War-hold; others at Engineering 60+ |
 
-Wiki: [Difficulty](https://dwarffortresswiki.org/index.php/Difficulty) (all prices), [Siege](https://dwarffortresswiki.org/index.php/Siege), [Siege engine](https://dwarffortresswiki.org/index.php/Siege_engine), [Fortification](https://dwarffortresswiki.org/Fortification), [53.01](https://dwarffortresswiki.org/index.php/Release_information/53.01). Release notes: [siege update](https://kitfoxgames.itch.io/dwarf-fortress/devlog/1102917/the-siege-update-is-out-now), [archers, 51.12](https://kitfoxgames.itch.io/dwarf-fortress/devlog/974321/patch-5112). Players: [how invaders dig](https://steamcommunity.com/app/975370/discussions/0/686367559407178863/), [bolt throwers and too few bolts](https://steamcommunity.com/app/975370/discussions/0/680733951028038422/), [archers jumping off towers](https://steamcommunity.com/app/975370/discussions/0/3806154368643603182). Ours: `docs/sieges.md`, `docs/beasts.md`, `credit` in the army games' results.
+### The ambush lane, mended
+
+![The lane from above](img/defence-gate-plan.png)
+
+One square, one tile; walked by `tools/defence_gate_plan.py`. With the outer bridge down and all others up an army reaches the lane and nothing else; by DF's prices the way down into the fort costs it 85 by the depot and 83 or more by any stair.
+
+**What was wrong in the first version, and is mended:** the wall to the ambush hall was drawn 1 thick, not 3; the hall stood open to the cup, so the inner bridge's fall gave them the hall; the stairs of the archers and throwers had nothing across them; two side ways became one, with two bridges; the squads have their own stair, so they can drink; the gates shut before anybody is counted, not after.
+
+**What the sums say** (60 and 150 invaders, by Codex and Gemini apart; the rates are guesses):
+
+| | 60 | 150 |
+| --- | --- | --- |
+| Inside when the bridge is up | 16 to 40 a time | the same |
+| Goes | 2 or 3 | 4 or 5, and more |
+| Days | 3 to 6 | 6 to 14 |
+| Bolts | 160 to 390 | 400 to 650, up to 1,400 to do it well |
+| Does it hold? | perhaps | **no**: we have 500 bolts and too few fresh squads |
+
+So the lane is a weapon for armies up to about 60 and for the first go at a larger one. **It stops itself:** after 10 dead in it (until we know what DF counts as one place), under 150 bolts, with a squad's worth of wounded, or when a flyer, a great beast, a caravan or an army that wants to talk is there. Then the fort shuts and shoots. A go: outer bridge up at the first invader 3 tiles in; shoot 300 to 500 ticks; squads out only if those present, armed and fit beat those left 1.5 to 1, else they wait and shoot again.
+
+**Bolts first.** Bolt throwers eat them (the game's maker ran out of iron; players saw their forts stop work to load them). 1,000 at least, 100 kept for each thrower, before a second thrower is built.
+
+## 5. Above the ground
+
+What goes up has a daily use; the defence is in its walls. A roofed house on the surface also keeps its people used to the light: a guard that lives there does not fight sick. [game]
+
+| Building | Daily use | In a siege |
+| --- | --- | --- |
+| Gatehouse | guard room, the gate's levers | the first closing; windows over the road |
+| Shooting range | the archers practise, 20 tiles from their windows | its outer wall is the gate's flank |
+| Barracks by the gate | drill, drink, gear | squads there in 100 ticks, not 600 |
+| Market hall, warehouse, depot | trade | thick back walls; between two gates |
+| Tavern, guest house | visitors stay out of the deep fort | emptied and shut |
+| Chapel or field hall | prayer, meals in the light | a wall of the yard |
+| Sun court, garden | dwarves lose their fear of the sun | shut; its own closing |
+| Walled fields, pasture, wood yard | food, herds, logs | nobody is 100 tiles away when the alarm goes |
+| Watch tower, 3 levels | a post in turns | sees ambushers and the far slope; windows on the 2nd and 3rd level |
+
+**How it grows** (guide figures; each fort takes what its way of war and history ask):
+
+| Dwarves | Stands | Blocks, all together |
+| --- | --- | --- |
+| 20 | a stone gatehouse, the depot between two closings, a dog | 100 to 220 |
+| 50 | the first yard wall, one building of the fort's own kind, the first walled work place | 600 to 700 |
+| 80 | a second and third building closing the yard, the first tower | 1,300 to 1,700 |
+| 100+ | walls 3 thick on the side they come from, a roofed walk, a second gate or tower | 1,900 to 2,200 (some 550 boulders) |
+
+Built from the safe side outward, the core's closing first, one piece at a time, in years without war. The yard's outline comes from the ground and the buildings, not from a square: round, long, or a string of courts, as the fort's halls are.
+
+**Walls and climbers.** Two levels high, blocks not rough stone, a floor sticking out one tile at the top. Most players say that stops climbers; one bug report says it does not. No tree within 3 tiles. **Against their builders height is nothing:** a stair costs them 5 a level. So the yard is ground we may lose, never the last line, and what stands in it is roofed and shuts by itself.
+
+**By type:** War-hold: range, barracks, kennels, towers at both gates, no tavern. Merchant city: market town, wide road, guest house, paid guard on the wall. Garden fort: fields, pasture, court and field hall inside low walls, a keep over the stair. Monastery: chapel, cloister, sun court, pilgrims' house, a bent gate. Hermit hold: a spy hole and a doubled wall, no more. Deep mine: a small stout shaft house and a wood yard; its walls go to the caverns.
+
+## 6. Inside
+
+- **Behind each gate a room where we stand round their way out**, 7 by 7 or in the fort's own hall form.
+- **One main stair, two bridges across it.** Forts of the second gate have a second stair that joins below the second bridge.
+- **Each level can be shut off.** On the upper levels no living room within 3 tiles of any open slope, slantwise too.
+- **The refuge**, with one squad that never goes to the front.
+- **A hole in the side:** that level's people go down, it is shut off, two squads wait 3 tiles behind, a plain wall after.
+
+Laid out by the fort's own way: the Monastery's levels ring its cloister, the Deep mine's hang on the shaft, the Hermit's ways wind.
+
+## 7. In which order, and what is to be found out
+
+| | Build | It stays if |
+| --- | --- | --- |
+| 1 | Bolt throwers fire (enemies out there, gates shut, none of ours outside); 1,000 bolts | enemies die by it, none of ours |
+| 2 | Shut first, one hand on the bridges, nobody fetches | no more of ours dead on or before a gate; fewer shut out than now |
+| 3 | **Test A:** does an army walk into an open lane that ends at a raised bridge, and when does it leave? | it does; else no fort gets the lane |
+| 4 | The chooser: way of war, event and answer, one work a season | two forts of one type, three years, differ in at least three works, each with its reason |
+| 5 | Built windows and roofed walks at every gate that wants them | archers' share of kills from 0.5 % to 10 % |
+| 6 | Above ground: gatehouse, first yard, the fort's own first building | wagons come, work goes on, no more dead outside than before |
+| 7 | Towers, second buildings, levels that shut off, the refuge | a staged hole costs no civilian |
+| 8 | The ambush lane, where test A allows | three pairs of army games, fewer of ours dead in each |
+
+**Tests that change most:** A, above, with every death's tile written down. **B:** how many get over the bridge between the order and its rising, and what becomes of one who stands under it. **C:** one loaded gallery and thrower against 30: how many fall in 300 ticks, how many bolts, who is hit. All three are bench scenes, a few hours beside other games.
+
+**Not known:** whether DF's army takes the bait; what counts as "a place" for the dead; whether a bolt thrower shoots down from a level above; whether built windows hold back fire and dust; how rams choose.
+
+## 8. Left out, and why
+
+Long trap corridors (they learn them; ten dead turn them to the rock). A dwarf as bait. A water moat alone (they bridge it, it freezes). The bridge as a hammer (2 kills in 4,747, and it killed 25 of ours). Catapults and ballistae for now. Flooding or burning the lane. A second lane: the same ten archers and bolts for twice the wall, until test A says that a fresh lane draws them again.
+
+## What it stands on
+
+Of 4,747 enemies killed in the army games of 28 and 29 Dec 73 % fell in the field, 21 % at a gate, 4 % inside, 1 % in cages, 0.5 % to archers at posts, 7 by traps, 2 by bridges. [ours]
+
+Wiki: [Difficulty](https://dwarffortresswiki.org/index.php/Difficulty) (prices), [Siege](https://dwarffortresswiki.org/index.php/Siege), [Siege engine](https://dwarffortresswiki.org/index.php/Siege_engine), [Fortification](https://dwarffortresswiki.org/Fortification), [Climber](https://dwarffortresswiki.org/Climb), [Cave adaptation](https://dwarffortresswiki.org/Cave_adaptation), [Light](https://dwarffortresswiki.org/index.php/Light). The maker on bolts: [interview](https://www.blindirl.com/developing-battle-magic-in-dwarf-fortress-tarn-adams-interview/). Players: [too few bolts](https://steamcommunity.com/app/975370/discussions/0/680733951028038422/), [overhangs](https://steamcommunity.com/app/975370/discussions/0/5828254465012166522), [climbed all the same](https://bay12games.com/dwarves/mantisbt/view.php?id=11516), [how invaders dig](https://steamcommunity.com/app/975370/discussions/0/686367559407178863/). Castles: [bent entrance](https://en.wikipedia.org/wiki/Bent_entrance). Ours: `docs/sieges.md`, `docs/beasts.md`, `docs/culture.md`. The outside designs and reviews in full: `Work\plan-0.118\defdesign`.
+
+DF 53.18 came out on 17 Dec 2026; ours is 53.17. Nothing in its notes touches sieges; no update before the tests are over.
