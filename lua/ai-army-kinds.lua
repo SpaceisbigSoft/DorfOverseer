@@ -63,7 +63,7 @@ end
 -- is this tile inside the fort? nil: not mapped
 function GAME.inside(x, y, z)
     local G = reqscript('ai-gates')
-    if not (G.GATES and G.GATES.scanned and G.GATES.inside) then return nil end
+    if not (G.GATES and G.GATES.inside) then return nil end      -- (0.119: a gate broken, the old map holds)
     return G.GATES.inside[G.key(x, y, z)] == true
 end
 

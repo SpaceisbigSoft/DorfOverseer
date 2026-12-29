@@ -47,9 +47,10 @@ end
 -- map of the inside can. Inside: on that map, not on a cut entrance's porch,
 -- and more than INTRUDER_GATE_MARGIN tiles from every opening (the bit of
 -- tunnel in front of a gate reads as inside). nil: no map yet (a reload).
+-- (0.119) A gate broken unsets `scanned`: the old map holds till the new one.
 INTRUDER_GATE_MARGIN = 10
 function inside_fort(pos)
-    if not GATES.scanned or not GATES.inside then return nil end
+    if not GATES.inside then return nil end
     local k = key(pos.x, pos.y, pos.z)
     if not GATES.inside[k] then return false end
     local okw, way = pcall(function() return reqscript('ai-siege-way').between(pos.x, pos.y, pos.z) end)      -- (0.114)
@@ -88,7 +89,7 @@ end
 -- way in nobody mapped, and the marksdwarves would walk out along it.
 AT_GATE_REACH = 2
 function at_fort_walls(pos)
-    if not GATES.scanned or not GATES.inside then return nil end
+    if not GATES.inside then return nil end
     local function near(k)
         local x, y, z = unkey(k)
         return z == pos.z and math.abs(x - pos.x) <= AT_GATE_REACH and math.abs(y - pos.y) <= AT_GATE_REACH
@@ -104,7 +105,7 @@ end
 -- The ids of live, loose enemies standing inside the fort (at most 50), or
 -- nil without a map of the inside
 function intruders_inside()
-    if not GATES.scanned or not GATES.inside then return nil end
+    if not GATES.inside then return nil end
     local out = {}
     for _, u in ipairs(df.global.world.units.active) do
         local ok, yes = pcall(function()
@@ -122,7 +123,7 @@ end
 -- at most 50), or nil without a map of the inside. (fix41-ff) `ids`: only
 -- these units looked at (the fire breathers: the only ones asked about).
 function intruders_at_walls(ids)
-    if not GATES.scanned or not GATES.inside then return nil end
+    if not GATES.inside then return nil end
     local out = {}
     local units = {}
     if type(ids) == 'table' then
@@ -148,7 +149,7 @@ end
 -- (0.105.4 review) visitors outside the map of the inside (or on a cut
 -- entrance's porch): the ones a shut gate keeps out. nil without a map
 function visitors_outside()
-    if not GATES.scanned or not GATES.inside then return nil end
+    if not GATES.inside then return nil end
     local n = 0
     for _, u in ipairs(df.global.world.units.active) do
         local ok, yes = pcall(function()

@@ -518,11 +518,14 @@ function add_facts(t, u)
     end
     if read then t.facts, t.facts_v = 1, 2 else t.facts_unread = true end
     -- (0.109.2) an invader within the fort's own walls, by the gate scan's map of the inside (a breach:
-    -- planner_siege_watch); nil when it stands outside or the map isn't read
+    -- planner_siege_watch); nil when it stands outside. (0.119) A gate broken asks for a new map (GATES.scanned false): the old
+    -- one holds till then, or nobody was "inside" just as they came in by it. No map at all: in_fort_unread, not known
     if t.invader then
+        t.in_fort_unread = true
         pcall(function()
             local G = reqscript('ai-gates')
-            local map = G.GATES and G.GATES.scanned and G.GATES.inside
+            local map = G.GATES and G.GATES.inside
+            if map then t.in_fort_unread = nil end
             if map and map[G.key(u.pos.x, u.pos.y, u.pos.z)] then
                 local okw, way = pcall(function() return reqscript('ai-siege-way').between(u.pos.x, u.pos.y, u.pos.z) end)
                 t.in_fort = not (okw and way) and not (G.before_shut and G.before_shut(u.pos)) or nil      -- (0.114: on a siege's one open way, before its raised bridge)

@@ -182,7 +182,7 @@ function look(S, now, c)
     local G = reqscript('ai-gates')
     local GT = G.GATES
     -- (0.118y: a gate found broken asks for a new map; till the brain has it the old one holds, or nobody sees who comes in by it)
-    local map = GT and (GT.scanned or next(GT.gone_ids or {}) ~= nil) and GT.inside
+    local map = GT and GT.inside
     B.unread = not map or nil
     if not map then return end                           -- (no map of the inside: nothing is known, nothing ended)
     local inside, ids, deep, first = {}, {}, {}, nil

@@ -234,6 +234,8 @@ def _breach(s: dict, h: dict, w: dict, inv: list, now: int) -> None:
     within = [t for t in inv if t.get("in_fort") is True]
     b = w["breach"] if isinstance(w.get("breach"), dict) else None
     if not within:
+        if any(t.get("in_fort_unread") is True for t in inv):
+            return                                  # (0.119) no map of the inside: not known, so not over either
         if b and "clear" not in b:
             b["clear"] = now
         return

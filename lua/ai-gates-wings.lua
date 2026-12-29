@@ -436,9 +436,9 @@ function summary()
             -- (0.105.23) a lever linked since the scan: map the entrances again
             rescan = GATES.rescan or nil, lever_opened = GATES.lever_opened,
             parts = GATES.scanned and gate_parts() or nil,
-            citizens_outside = GATES.scanned and citizens_outside() or nil,
+            citizens_outside = GATES.inside and citizens_outside() or nil,      -- (0.119: the old map, a gate broken)
             -- (0.105.4 review) visitors outside the fort (a tavern's inside don't count)
-            visitors_outside = GATES.scanned and (function()
+            visitors_outside = GATES.inside and (function()
                 local okv, n = pcall(visitors_outside); return okv and n or nil end)() or nil}
 end
 
