@@ -23,6 +23,7 @@ for _k, _v in _keep.items():
 import actuator_claims  # noqa: E402
 import planner_lastout as LO  # noqa: E402
 import planner_matchup as PM  # noqa: E402
+from planner_core import abs_tick as PA_NOW  # noqa: E402
 from planner_core_fort import ALL_FOOD  # noqa: E402
 
 SC, CFG, DAY = W.SC, W.CFG, W.DAY
@@ -85,6 +86,25 @@ class Fort(W.Siege):
 
 def went(f):
     return next((d for d, now, _a, _s in f.log if "kill" in now), None)
+
+
+@test("gathering to go out at it on their third day in the shelter: nobody is sent off to eat for two days; without that fight they are")
+def _():
+    import copy
+    import planner_army as PA
+    f = Fort()
+    f.look(0, [beast()], **DRY)
+    for going in (True, False):
+        s, m = copy.deepcopy(f.s if hasattr(f, "s") else SC.at(0, [beast()])), f.m
+        s["others_on_map"]["threats"], s["civ_alert"] = [], True
+        for q in s["military"]["squads"]:
+            q.update(sheltering=True, parched=1)
+        m.shelter_since = {str(q["id"]): PA_NOW(s) - 4 * DAY for q in s["military"]["squads"]}
+        m.shelter_rest = {}
+        m.holdfast = {"lastout": {"on": PA_NOW(s), "ids": [8000]}} if going else {}
+        out = []
+        PA._shelter_squads_rule(s, m, CFG, out, [])
+        assert bool([p for p in out if p.rule == "squad_recall"]) is not going, (going, out)
 
 
 @test("food and drink in store: nobody goes out in 30 days, the shelter short, the mood bad or not")

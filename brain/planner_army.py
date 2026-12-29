@@ -479,6 +479,11 @@ def _shelter_squads_rule(s: dict, memory, cfg: dict, proposals: list, notes: lis
                                 if now - since.get(str(q["id"]), now) >= cfg["shelter_max_days"] * TICKS_PER_DAY]
     if turns:
         long_in = [q for q in long_in if not rest_turn(rest, now, q["id"])][:1]
+    # (0.119 n6) dry_gate, 29 Dec: the store empty, six squads gathering to go out at the titan (planner_lastout), and five seconds
+    # later all six sent off to eat for two days, their third day in the shelter being over: nobody went, and there is nothing to eat
+    from planner_lastout import targets as going_out
+    if going_out(memory):
+        long_in, inside = [], []
     for q in long_in:
         proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
                                   f"{q.get('name') or 'the squad'} has held the shelter {cfg['shelter_max_days']} "
