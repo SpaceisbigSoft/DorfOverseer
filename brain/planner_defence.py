@@ -23,10 +23,13 @@ from digest import _d, _l, game_text
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, can_post, queued, young_fort
 from util import int_or_none as _int, is_int as _is_int
 
+from planner_bolt_store import CONFIG as BOLT_STORE_CONFIG
+
 __all__ = ["CONFIG", "section", "work", "line_at", "works_rule", "refuge_row", "refuge_holds", "refuge_pick", "with_lead",
            "breach_rule", "breach_filter", "switch_rule", "off", "traps_rule", "stays_words"]
 
 CONFIG = {
+    **BOLT_STORE_CONFIG,               # (0.119) the siege store of bolts
     "defence_on": True,
     "defence_audit_on": True,          # 3.8  what waits and why; a join counts only where a dwarf can walk
     "defence_audit_days": 60,

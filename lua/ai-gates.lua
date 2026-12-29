@@ -5,9 +5,9 @@
 --            (an "entrance"). For each it looks for doors, hatches and
 --            drawbridges (with a lever) that close it, checks that closing
 --            them really seals that entrance, and names them "AI gate N".
---   arm()    starts a watcher that closes an entrance when every citizen is
---            inside, or when danger is within IMMINENT tiles of it, so
---            dwarves out working have time to get back in.
+--   arm()    starts a watcher that can shut for an army within WIDE while
+--            citizens are still outside. Other dangers give them the usual
+--            time to get back in, until the danger is within IMMINENT.
 --   open()   stops the watcher and opens everything it closed.
 --
 -- Doors and hatches are locked by DFHack directly (no lever, no dwarf has to

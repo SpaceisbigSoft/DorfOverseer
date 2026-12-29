@@ -335,6 +335,22 @@ function lead_distance(e, vis, steps, prev)
     return nearest, lead
 end
 
+local function gate_first()
+    local ok, F = pcall(reqscript, 'ai-gate-first')
+    return ok and type(F) == 'table' and type(F.threat) == 'function' and F or nil
+end
+
+function first_bridge(b)
+    local F = gate_first()
+    local ok, yes = pcall(function() return F and F.bridge(_ENV, b) end)
+    return ok and yes == true
+end
+
+local function shut_for(e, F, army, was_opening)
+    if army then return F.close(_ENV, e, was_opening) end
+    return set_entrance(e, true, was_opening)
+end
+
 -- (0.111) somebody of the fort's own runs for this gate ahead of the enemy (ai-gate-race)?
 function race_holds(e, vis)
     if ai_halted() then return false end
@@ -350,7 +366,10 @@ end
 -- One look by the watcher: close what needs closing.
 function check()
     if not GATES.armed or not GATES.entrances then return end
-    local vis = visible_dangers()
+    local vis, unread = visible_dangers()
+    local clear_vis = (unread or 0) == 0 and vis or nil
+    local First = gate_first()
+    if First then pcall(First.observe, _ENV) end
     local ds, invaders, great_up, below = {}, 0, 0, 0      -- (0.109.1) below: shut in the caverns
     GATES.smasher, GATES.smasher_below = nil, nil                       -- (0.107.1) one that breaks doors and hatches is about
     for _, d in ipairs(vis) do
@@ -396,8 +415,9 @@ function check()
         end)
     end
     -- (0.105.47, J16) with the brain away, an entrance shuts only for a danger within IMMINENT
-    local function close_for(nearest)
+    local function close_for(nearest, army)
         if halted then return false end
+        if army then return true end
         if away then return nearest <= IMMINENT end
         return should_close(nearest, outside)
     end
@@ -408,6 +428,9 @@ function check()
                 if lure[id] then goto continue end
             end
         end
+        local army = not halted and First and First.threat(_ENV, e, vis, invaders)
+        local rest = not halted and First and GATES.closed[e.id]
+            and (army or First.reopening(_ENV, e, clear_vis))
         if not GATES.closed[e.id] then GATES.opening[e.id] = nil end
         if not GATES.closed[e.id] or GATES.opening[e.id] then       -- (0.109) the next close starts anew
             GATES.seen_up = GATES.seen_up or {}
@@ -423,14 +446,14 @@ function check()
             -- (0.105.47) held open for a mission's travellers: only an enemy
             -- within IMMINENT shuts it again while it opens
             local okh0, held0 = pcall(function() return reqscript('ai-mission-way').mission_held(e.id) end)
-            local close_now = close_for(lead)
+            local close_now = close_for(lead, army)
             if okh0 and held0 == true then close_now = lead <= IMMINENT and not halted end
             if close_now and race_holds(e, vis) then close_now = false end       -- (0.111)
             if close_now then GATES.close_near[e.id] = nearest < math.huge and nearest or nil end
             if close_now then
                 GATES.opening[e.id] = nil
                 clear_lying(e, true)               -- (0.116) its bridge may be down already, one of ours lying on it
-                set_entrance(e, true, true)        -- (0.105.36 fix) its queued opening pull taken away
+                shut_for(e, First, army, true)     -- Its queued opening pull is taken away.
                 pcall(dfhack.gui.showAnnouncement, ('AI Overseer: %s closed again while opening (danger %s tiles away)')
                     :format(gate_name(e), nearest == math.huge and '?' or tostring(nearest)), COLOR_YELLOW, true)
             else
@@ -448,7 +471,7 @@ function check()
                 -- gone): kept shut, and opened at the first look after the seal
                 if why and sealed_entrance(e) then
                     GATES.seal_kept = (GATES.seal_kept or 0) + 1
-                elseif why then
+                elseif why and not rest then
                     GATES.clear_looks[e.id] = nil
                     set_entrance(e, false)
                     GATES.reopened = (GATES.reopened or 0) + 1
@@ -472,7 +495,7 @@ function check()
         -- pulled its lever, a job was lost): left open, never pulled back shut
         local near_e = math.huge
         for _, p in ipairs(ds) do near_e = math.min(near_e, distance_to(e, p)) end
-        local let_open = near_e > WIDE or (away and near_e > IMMINENT) or halted
+        local let_open = not rest and (near_e > WIDE or (away and near_e > IMMINENT) or halted)
         local held_by_seal = nil
         -- (0.109) with an invader or a great danger in sight, a bridge not seen up since
         -- the AI's close is a close not done yet (its pull lost, or taken away for the
@@ -486,7 +509,7 @@ function check()
         -- entrance go: a lever's hatch reading open is shut again. Up is fully up, not on its way
         -- (rising, lowering or unread: not up yet)
         local closing = false
-        if siege and GATES.closed[e.id] and not GATES.opening[e.id] then
+        if (siege or army) and GATES.closed[e.id] and not GATES.opening[e.id] then
             for _, g in ipairs(watched) do
                 local b = g.kind == 'bridge' and g.lever_id and ai_piece(e, g) and df.building.find(g.id)
                 if b then
@@ -546,7 +569,7 @@ function check()
                     local okh, held = pcall(bridge_hold, b, true)
                     if not (okh and held) then
                         -- (0.118) only a pull that was made: one refused (somebody on it) was not asked again for 1000 ticks
-                        local okp, done = pcall((smasher_at(e) or e.deep_road) and pull_instant or pull, g.lever_id)
+                        local okp, done = pcall((first_bridge(b) or smasher_at(e) or e.deep_road) and pull_instant or pull, g.lever_id)
                         if okp and done then GATES.repulled[g.id] = now end
                     end
                 end
@@ -603,11 +626,11 @@ function check()
             local okh, held = pcall(function() return reqscript('ai-mission-way').mission_held(e.id) end)
             if okh and held == true and lead > IMMINENT then
                 GATES.mission_held_skips = (GATES.mission_held_skips or 0) + 1
-            elseif close_for(lead) and race_holds(e, vis) then
+            elseif close_for(lead, army) and race_holds(e, vis) then
                 GATES.race_held = (GATES.race_held or 0) + 1         -- (0.111) one of ours is ahead of the enemy: ai-gate-race shuts it
-            elseif close_for(lead) then
+            elseif close_for(lead, army) then
                 clear_lying(e, true)
-                set_entrance(e, true)
+                shut_for(e, First, army)
                 if GATES.closed[e.id] then GATES.close_near[e.id] = nearest < math.huge and nearest or nil end
                 -- (0.105.36 fix) said only when the AI shut something (gates the
                 -- player shut already stay theirs: not booked, not said)
@@ -712,13 +735,14 @@ function lift_restored()
     end
     if invaders > 0 or great > 0 then return 0 end
     local lure, n = lure_holds(), 0
+    local First = gate_first()
     for _, e in ipairs(GATES.entrances or {}) do
         if GATES.closed[e.id] and not sealed_entrance(e) and not (below and e.kind == 'cavern') then
             local lured = false
             for id in pairs(entrance_gate_ids(e)) do if lure[id] then lured = true end end
             local nearest = math.huge
             for _, d in ipairs(vis) do nearest = math.min(nearest, distance_to(e, d.pos)) end
-            if not lured and nearest > WIDE then
+            if not lured and nearest > WIDE and not (First and First.reopening(_ENV, e, vis)) then
                 set_entrance(e, false)
                 GATES.lifted_now = GATES.lifted_now or {}
                 GATES.lifted_now[e.id] = true       -- (gates_restore doesn't book it again)

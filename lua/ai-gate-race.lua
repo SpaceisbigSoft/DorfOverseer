@@ -99,6 +99,8 @@ local function beside(vis, p)
     return false
 end
 
+_ENV.is_out, _ENV.beside = is_out, beside
+
 -- those ahead of the enemy: {ids}, and the enemy's distance. who: what is known of each (nil: just now, whoever it is)
 local function ahead(G, e, vis, who, t)
     local F = feat()
@@ -185,7 +187,20 @@ local LONG_LOOK, NEAR_FOE = 50, 40      -- (nobody racing and no enemy so near: 
 
 local look
 
-local function finish(G, e, R, vis, t)
+local function army_at(G, e, vis)
+    local ok, near = pcall(function() return reqscript('ai-gate-first').threat(G, e, vis) end)
+    return ok and near or nil
+end
+
+local function runners(G, e, vis, t, first)
+    if first then
+        local ok, ids = pcall(function() return reqscript('ai-gate-first').ahead(G, e, vis, first, t) end)
+        return ok and ids or {}
+    end
+    return ahead(G, e, vis, known(e.id), t)
+end
+
+local function finish(G, e, R, vis, t, first)
     RACES[e.id] = nil
     local sent_out = 0
     for _ in pairs(R.sent or {}) do sent_out = sent_out + 1 end
@@ -196,14 +211,21 @@ local function finish(G, e, R, vis, t)
         end
     end
     DONE.n, DONE.came = DONE.n + 1, DONE.came + came
-    local near = math.huge
-    for _, d in ipairs(vis or {}) do near = math.min(near, G.distance_to(e, d.pos)) end
-    if not vis or near <= (G.WIDE or 60) then
+    local near = first or math.huge
+    if not first then
+        for _, d in ipairs(vis or {}) do near = math.min(near, G.distance_to(e, d.pos)) end
+    end
+    if first or not vis or near <= (G.WIDE or 60) then
         local opening = G.GATES.opening and G.GATES.opening[e.id]
         if opening then G.GATES.opening[e.id] = nil end
-        G.GATES.pull_now = true
-        local oks, err = pcall(G.set_entrance, e, true, opening)
-        G.GATES.pull_now = nil
+        local oks, err
+        if first then
+            oks, err = pcall(function() return reqscript('ai-gate-first').close(G, e, opening) end)
+        else
+            G.GATES.pull_now = true
+            oks, err = pcall(G.set_entrance, e, true, opening)
+            G.GATES.pull_now = nil
+        end
         if not oks then DONE.error = tostring(err):sub(1, 160) end
         G.GATES.close_near = G.GATES.close_near or {}
         G.GATES.close_near[e.id] = near < math.huge and near or nil
@@ -229,11 +251,15 @@ local function look_once(id)
     if not e or not G.GATES.armed or G.GATES.closed[id] and not (G.GATES.opening or {})[id] then RACES[id] = nil return end
     local t = now()
     local vis = feat().read_dangers()               -- (unread: shut)
+    if R.first and G.ai_halted() then RACES[id] = nil return end
+    local first = vis and army_at(G, e, vis) or not vis and R.first or nil
+    R.first = first
+    if first then R.wanted = true end
     local ok, who = false, {}
     local squad, foe_far = {}, nil
     if vis and on() then
         ok, who = true, {}
-        if racing() then ok, who = pcall(ahead, G, e, vis, known(id), t) end
+        if racing() then ok, who = pcall(runners, G, e, vis, t, first) end
         local oks, s, far = pcall(sent, G, e, vis)
         if oks then squad, foe_far = s, far end
         if #squad > 0 then ok, who = true, ok and who or {} end
@@ -252,7 +278,7 @@ local function look_once(id)
         return
     end
     if not ok or #who == 0 and #squad == 0 then
-        local okf, err = pcall(finish, G, e, R, vis, t)
+        local okf, err = pcall(finish, G, e, R, vis, t, first)
         if not okf then DONE.error = tostring(err):sub(1, 160); RACES[id] = nil; pcall(feat().set_now, G, e, true) end
         return
     end
@@ -296,13 +322,14 @@ function hold(G, e, vis)
         local R = RACES[e.id]
         local fresh = not R or t - (R.seen or R.start) > 2 * LONG_LOOK or t < R.start       -- (its timer went with a load)
         if fresh then R = {start = t, names = {}} end
-        local who = racing() and ahead(G, e, vis, known(e.id), t) or {}
+        local first = army_at(G, e, vis)
+        local who = racing() and runners(G, e, vis, t, first) or {}
         local squad = sent(G, e, vis)
         if #who == 0 and #squad == 0 then return false end          -- (one under way: its own look, a few ticks on, ends it)
         for _, i in ipairs(who) do R.names[i] = true end
         R.sent = R.sent or {}
         for _, i in ipairs(squad) do R.sent[i] = true end
-        R.seen, R.wanted = t, true
+        R.seen, R.wanted, R.first = t, true, first
         if fresh then
             RACES[e.id] = R
             if not dfhack.timeout(LOOK, 'ticks', function() look(e.id) end) then RACES[e.id] = nil return false end

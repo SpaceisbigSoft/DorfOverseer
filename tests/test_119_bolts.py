@@ -20,9 +20,12 @@ with patch.object(harness, "test", lambda name: (lambda f: f)):
 import planner_bolt_store as ST  # noqa: E402
 import planner_bolt_supply as S  # noqa: E402
 import planner_bolts as PB  # noqa: E402
-from planner import Memory, PLANNER_CONFIG as CFG  # noqa: E402
+from planner import Memory, PLANNER_CONFIG  # noqa: E402
 from planner_provisions import hunters_wanted  # noqa: E402
 from planner_quiet import _bolts  # noqa: E402
+
+
+CFG = {**PLANNER_CONFIG, **ST.CONFIG}
 
 
 def fort(held=0, units=500, kept=250, throwers=0, **kw):

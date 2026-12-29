@@ -26,7 +26,7 @@ PART_VERSION = '0.110.0'
 
 local U = reqscript('ai-util')
 
-SWITCH = SWITCH or {on = true, pulse = true, split = true, let_in = true, lost_close = true, canopy = true, call = true, second_way = true, past = true, sealed = true, race = true, sortie = true}
+SWITCH = SWITCH or {on = true, pulse = true, split = true, let_in = true, lost_close = true, canopy = true, call = true, second_way = true, past = true, sealed = true, race = true, sortie = true, first = true}
 
 -- distances (tiles, across; a level counts as a tile) and times (ticks)
 GREAT_MIN = 60           -- a great danger with a way here: never nearer than this
@@ -542,6 +542,8 @@ function judge(e, o)
     if not raw and nearest <= (G.IMMINENT or 12) then
         return refuse(('an enemy is %d tiles from this entrance'):format(nearest), {nearest = nearest})
     end
+    local okf, rest = pcall(function() return reqscript('ai-gate-first').reopening(G, e, vis) end)
+    if okf and rest then return refuse(rest, {unknown = not vis or nil}) end
     if vis and SWITCH.pulse and not o.long and (look.n > 0 or nearest <= (G.WIDE or 60)) then
         local okp, who, rests = pcall(pocketed, G, e, vis)
         if okp and rests and look.n == 0 then
@@ -938,6 +940,9 @@ local function try_soldier() local ok, r = pcall(function() return reqscript('ai
 function section()
     local out = {on = SWITCH.on, pulse_on = SWITCH.pulse, split_on = SWITCH.split, let_in_on = SWITCH.let_in ~= false,
                  lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, second_way_on = SWITCH.second_way ~= false, past_on = SWITCH.past ~= false, sealed_on = SWITCH.sealed ~= false, race_on = SWITCH.race ~= false, sortie_on = SWITCH.sortie ~= false, perch_on = SWITCH.perch ~= false, call_back_on = SWITCH.call_back == true, call_soldier_on = SWITCH.call_soldier == true, call_soldier = try_soldier(), lying_on = SWITCH.lying ~= false, guard_back_on = SWITCH.guard_back ~= false, race = try_race(), tree_stair = try_stair(), stair_wall = try_stair_wall(), n = {}, log = {}, error = ST.error}
+    out.first_on = SWITCH.first ~= false
+    local ok, first = pcall(function() return reqscript('ai-gate-first').report(gates()) end)
+    if ok then out.first = first end
     for k, v in pairs(ST.n) do out.n[k] = v end
     for i, r in ipairs(ST.log) do out.log[i] = r end
     for _, it in pairs(ST.split) do
@@ -958,13 +963,14 @@ end
 
 function switch(a)
     if a.dry_run ~= true then
-        for _, k in ipairs({'on', 'pulse', 'split', 'let_in', 'lost_close', 'canopy', 'call', 'second_way', 'past', 'sealed', 'race', 'sortie', 'perch', 'call_back', 'call_soldier', 'lying', 'guard_back'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
+        for _, k in ipairs({'on', 'pulse', 'split', 'let_in', 'lost_close', 'canopy', 'call', 'second_way', 'past', 'sealed', 'race', 'first', 'sortie', 'perch', 'call_back', 'call_soldier', 'lying', 'guard_back'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
         if not SWITCH.on then ST.wait = {} end          -- (a pulse or a pull under way is still seen through)
         if not SWITCH.on or SWITCH.call == false then      -- (0.109) those called to a gate: their ground back at once
             pcall(function() reqscript('ai-gate-call').sweep({}) end)
         end
     end
-    return {ok = true, on = SWITCH.on, pulse = SWITCH.pulse, split = SWITCH.split, let_in = SWITCH.let_in, dry_run = a.dry_run or nil}
+    return {ok = true, on = SWITCH.on, pulse = SWITCH.pulse, split = SWITCH.split, let_in = SWITCH.let_in,
+            first = SWITCH.first ~= false, dry_run = a.dry_run or nil}
 end
 
 local function unload()

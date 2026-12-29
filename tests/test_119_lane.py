@@ -163,7 +163,10 @@ def _():
     assert s["deaths"][0]["at"] == {"x": 50, "y": 100, "z": 10}, s
     assert s["deaths"][0]["tick"] == u.tick and s["stood_off_at"]
     assert f.look() is None
-    f.w.run(4 * DAY)
+    for _day in range(3):
+        f.w.run(DAY)
+        f.look()
+    f.w.run(DAY)
     got = f.look()
     assert got == ("pass", ["they came in: 5 at most in the lane at once, first after 25 ticks; stopped coming after 1 dead"]), got
     assert f.w.released == 1 and f.tr.timeline[-1]["record"]["entered"] == 6

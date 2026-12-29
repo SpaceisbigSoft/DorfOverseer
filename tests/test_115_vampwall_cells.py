@@ -258,7 +258,7 @@ def _():
     import re
     def src(n):
         return (ROOT / "lua" / n).read_text(encoding="utf-8")
-    fn = re.search(r"\nfunction citizens_outside\(\).*?\nend\n", src("ai-gates-watch.lua"), re.S).group(0)
+    fn = re.search(r"\nfunction citizens_outside\(strict\).*?\nend\n", src("ai-gates-watch.lua"), re.S).group(0)
     n = LuaRuntime().execute("""local e = setmetatable({GATES = {inside = {[1] = true}}, key = function(x) return x end,
         reqscript = function() return {kept_ids = function() return {[9] = true} end} end,
         dfhack = {units = {getCitizens = function() return {{id = 9, pos = {x = 5}}, {id = 2, pos = {x = 5}}, {id = 3, pos = {x = 1}}} end}}}, {__index = _G})

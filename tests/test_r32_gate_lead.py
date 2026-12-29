@@ -157,7 +157,7 @@ def _():
 def _():
     look = (ROOT / "lua" / "ai-gates-watch-look.lua").read_text(encoding="utf-8")
     chk = look[look.index("function check()"):look.index("local function watched_check()")]
-    assert chk.count("lead_distance(e, vis, steps, prev_pos)") == 2 and "close_for(lead)" in chk
+    assert chk.count("lead_distance(e, vis, steps, prev_pos)") == 2 and "close_for(lead, army)" in chk
     assert "elseif close_for(nearest)" not in chk and "local close_now = close_for(nearest)" not in chk
     watch = (ROOT / "lua" / "ai-gates-watch.lua").read_text(encoding="utf-8")
     assert "{id = u.id, pos = u.pos," in watch

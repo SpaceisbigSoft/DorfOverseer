@@ -114,7 +114,7 @@ function GAME.ammo(b) return reqscript('ai-siege').engine_ammo(b) end
 function GAME.engine(id) return reqscript('ai-siege').ENGINE_USE_GAME.engine(id) end
 function GAME.reset() reqscript('ai-siege').engines_use_unload() end
 function GAME.after(f) return dfhack.timeout(LOOK, 'ticks', f) end
-function GAME.watched(f) return (dfhack.ai_watched or pcall)(f, 'thrower_fire') end
+function GAME.watched(f) return (dfhack.ai_watched or pcall)(function() return f() end, 'thrower_fire') end
 
 local function switches()
     local ok, loaded, fire = pcall(GAME.switches)

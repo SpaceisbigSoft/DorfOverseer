@@ -462,6 +462,10 @@ function bridge_hold(b, close, but)
     local w = bridge_watch(b, but)
     local why = caravan_holds(b, w, close)        -- (first: it keeps asking, whoever else is on it)
     if why then return true, why end
+    if close and first_bridge(b) then
+        if w.on and w.person then return wait_near(b, 'own on it') end
+        return false
+    end
     if w.on and (w.person or not (close and w.enemy)) then
         if close and w.enemy then return wait_near(b, 'own on it') end
         return true, 'own on it'
@@ -475,14 +479,8 @@ function bridge_hold(b, close, but)
     return false
 end
 
--- (0.115) The one look every pull of a lever goes through, whoever asks (pull and pull_instant here, ai-builder's
--- pull, ai-stuck's, the brain's pull_gate): true and why while a bridge this lever works must not move. As
--- bridge_hold, but for those only standing beside it: a refuge's or a cell's own people stand there for good, and
--- each caller asks bridge_hold where that counts. Nor while it moves: DF takes no signal then (the wiki, Lever),
--- and the lever would be out of step with its bridge. The two dangers weighed: with an enemy within IMMINENT
--- (12 tiles, about the 100 ticks a bridge takes) a raise waits only for a person ON it now, and for one ahead of the
--- enemy (0.119, ours_ahead); with none so near it waits for whoever comes too, and is asked again at the next look. urgent (a flood being
--- shut off, ai-builder's pull): up or down it waits for nobody who comes either, only for somebody ON it.
+-- Every lever pull goes through here. DF drops signals to a moving bridge.
+-- Standing beside a refuge bridge cannot hold every pull of its lever.
 function lever_bridges(lever_id)
     local out = {}
     pcall(function()
@@ -499,12 +497,15 @@ end
 -- One lever may work several bridges, one signal for all: with an enemy at ANY of them that is down, whoever is on the way
 -- over another one, or beside it, keeps none open; a person ON one of them still does.
 function bridge_pull_hold(lever_id, urgent)
-    local bridges, looks, enemy, coming = lever_bridges(lever_id), {}, false, false
+    local bridges, looks, enemy, coming, first = lever_bridges(lever_id), {}, false, false, false
     for i, b in ipairs(bridges) do
         local w = bridge_watch(b)
         looks[i] = w
         local ok, up = pcall(function() return b.gate_flags.raised end)
-        if ok and not up then enemy, coming = enemy or w.enemy == true, coming or w.coming end
+        if ok and not up then
+            enemy, coming = enemy or w.enemy == true, coming or w.coming
+            first = first or first_bridge(b)
+        end
     end
     for i, b in ipairs(bridges) do
         local ok, up, moving = pcall(function() local f = b.gate_flags return f.raised, f.raising or f.lowering end)
@@ -512,7 +513,10 @@ function bridge_pull_hold(lever_id, urgent)
         if moving then return true, 'its bridge is moving' end
         local close, w = not up, looks[i]
         local why
-        if enemy then why = w.on and w.person and 'own on it' or close and not urgent and ours_ahead(b, w) and 'own ahead of the enemy' or nil
+        if close and first then
+            why = w.on and w.person and 'own on it'
+            if not why and not enemy and not urgent then why = caravan_holds(b, w, close, coming) end
+        elseif enemy then why = w.on and w.person and 'own on it' or close and not urgent and ours_ahead(b, w) and 'own ahead of the enemy' or nil
         elseif w.on and (w.person or not (close and urgent)) then why = 'own on it'
         elseif urgent and w.trader_on then why = 'merchants on it'
         elseif not w.blind and not urgent then
@@ -520,7 +524,7 @@ function bridge_pull_hold(lever_id, urgent)
         end
         if not why and not enemy and up and bridge_occupied(b) then why = 'occupied' end
         if why then
-            if enemy and close then wait_near(b, why) end
+            if (enemy or first) and close then wait_near(b, why) end
             GATES.pulls_refused = (GATES.pulls_refused or 0) + 1
             return true, why
         end
@@ -661,6 +665,7 @@ function just_pulled(id, shut)
 end
 
 local function set_bridge(g, b, close, pulled, at_once)
+    at_once = at_once or close and first_bridge(b)
     if at_once and just_pulled(g.id, close) then return false end   -- (0.118) the same way only
     local ok, c = pcall(function() return b.gate_flags.raised end)   -- (13c) not `closed`
     -- (0.105.33) nor while it moves (a pull now would send it back)
