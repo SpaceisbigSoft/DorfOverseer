@@ -29,7 +29,7 @@ PART = {
     "works_watch_on": True,            # a watcher in the game shuts a work's gate at a leak, and the farm room's once its floor is wet
     "works_trial_on": True,            # the water run through a small copy of DF's before it is dug, and again before it is let in
     "pump_stack_on": False,           # (0.112) a pump stack is begun: no game has shown one, and before 0.112 none could have lifted a drop
-    "works_step_on": False,            # water standing over the farm room taken round one corner (pressure passes none): no game has shown it
+    "works_step_on": False,            # water standing over the farm room taken round one corner (pressure passes none): its scene passed twice (28, 29 Dec); on is the next build's
     "moat_banks_on": False,            # other places on the river's bank tried when the nearest will not do: no game has shown a moat
     "irrigation_short_only_on": True,  # a farm room in stone only while the fort's plots are short of their target
     "waterworks_moat_cooldown_ticks": 1200, "waterworks_magma_cooldown_ticks": 1200,

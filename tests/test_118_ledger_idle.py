@@ -61,7 +61,7 @@ def _():
 
     def ask(s, **kw):
         p = []
-        L.layers_rule(s, NS(cfg={**PLANNER_CONFIG, **kw}, memory=Memory()), p, [])
+        L.layers_rule(s, NS(cfg={**PLANNER_CONFIG, "water_reserve_on": False, **kw}, memory=Memory()), p, [])
         return [(x.rule, x.action["type"], x.action.get("other_layer")) for x in p]
     assert "water_layers_alone_on" in so.TRIAL and PLANNER_CONFIG["water_layers_alone_on"] is False
     assert L.well_layers(s) == {"Cavern1": 2} and ask(s) == []

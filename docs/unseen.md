@@ -114,9 +114,9 @@ Tonight's list: `evening_games_0118.py` (armies; `bait`, `drop`, `choke`, `brook
 | `gates_tree_stair_on` | passed 2 of 2; the same is wanted | `tree_stair --switches-off gates_tree_stair_on`; the night after, `without_tree_stair` |
 | `caverns_lost_on` | passed 2 of 2; the same is wanted | `cavern_lost --switches-off caverns_lost_on --args off=true`; the night after, `without_cavern_lost` |
 | `beast_waves_on` | passed once (dead on day 0.46, one lost); the same is wanted | `beast_inside --switches-off beast_waves_on`; the night after, `without_beast_waves`, twice |
-| `water_reserve_on` | three of four | tonight `reserve_beasts` |
-| `magma_forge_on` | the forge stands, 18:18:57; nothing made at it | tonight `works_job`, `works_forge_leak` |
-| `works_step_on` | no: 25 tiles wet after 28 days | tonight `works_step` |
+| `water_reserve_on` | all four scenes (`reserve_beasts` 29 Dec) | ON since 29 Dec |
+| `magma_forge_on` | the forge stands, its job made, its leak shut out (29 Dec) | may go on: ten tests take it as off, and the ruler's lease of magma with it |
+| `works_step_on` | passed twice (28, 29 Dec) | may go on |
 | `water_brook_on` | (0.119 n5) nearly: 29 Dec 7/7 by day 21, its gate shut, nobody in its water; the well over it not yet built on day 57, when the scene ended wrongly for one drowned in a cavern's lake. Plug and water lay in one map block | `cistern_brook` with `edge=true` again |
 | `caverns_choke_on` | no: the beast lives, 4 of 4 | tonight `choke` |
 | `drop_on` | no: no beast came in, then never begun | tonight `drop` |

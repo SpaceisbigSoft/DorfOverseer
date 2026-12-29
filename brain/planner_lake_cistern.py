@@ -18,7 +18,7 @@ CONFIG = {
     "water_well_truth_on": True,             # 1.13: "a well" is one that gives water
     "water_shaft_reach_on": True,            # 2.1: the shaft's hatch by whether a beast could be there in time
     "water_shaft_spell_on": False,           # (0.119 n4) one cavern well open two days over a great beast 65 tiles off for a thirsty patient; without it thirst opens nothing over one; on trial (switches_off.TRIAL)
-    "water_reserve_on": False,               # 2.1: the sealed cistern beside the cavern lake; on trial (switches_off.TRIAL): full, nobody watches its lake
+    "water_reserve_on": True,                # 2.1: the sealed cistern beside the cavern lake; its four scenes passed by 29 Dec (docs/unseen.md); full, nobody watches its lake
     "water_said_once_on": True,              # a fact of the map said once
     "water_reserve_seal_on": True,           # (0.111) once full, its way to the lake is walled up from the inside (part of the reserve)
     "water_brook_on": False,                 # (0.111) the winter cistern fed by a brook one tile wide; on trial (switches_off.TRIAL)

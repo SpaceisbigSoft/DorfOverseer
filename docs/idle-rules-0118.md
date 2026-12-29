@@ -278,8 +278,8 @@ Written by `tools/idle_rules.py --md` from 662 rules, the journals of four forts
 | `taverns_goblets` | as taverns_drink | `test_110_taverns_public` |
 | `taverns_public` | the Rules line Taverns: private (as founded) | `test_110_taverns_public` |
 | `taverns_rooms` | follows taverns_public: no guest room | `test_112_open_fort` |
-| `water_reserve` | water_reserve_on on trial | `test_110_water_reserve` |
-| `water_reserve_parts` | water_reserve_on on trial | `test_111_reserve_seal` |
+| `water_reserve` | new in 0.119: a cavern lake beside the fort, its place free | `test_110_water_reserve` |
+| `water_reserve_parts` | as water_reserve | `test_111_reserve_seal` |
 | `water_tanks` | fills the bucket tanks again when the reserve is switched off: none was ever dug | `test_110_water_reserve` |
 | `waterworks_mist` | mist_on False until a game has shown it | `test_109_mist` |
 | `wells_two_layers` | asleep by a fault till 0.118: it waited for the word "no reserve can be dug" of a reserve that is switched off. water_layers_alone_on (on trial) lets it act alone | `test_118_ledger_idle` |

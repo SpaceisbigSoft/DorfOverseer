@@ -110,12 +110,13 @@ def _():
     assert 'for w in when.values() if w.get("hurry")})' in (ROOT / "brain/scenario_gauntlet.py").read_text(encoding="utf-8")
 
 
-@test("every scene's switches are off as shipped")
+@test("a scene's switches are off as shipped until it has passed; the reserve did, and is on")
 def _():
     import overseer  # noqa: F401
     from planner_core import PLANNER_CONFIG
-    for n in ("water_reserve_on", "water_brook_on", "works_step_on", "moat_banks_on", "pump_stack_on", "magma_forge_on", "magma_pit_on", "mist_on"):
+    for n in ("water_brook_on", "works_step_on", "magma_forge_on", "moat_banks_on", "pump_stack_on", "magma_pit_on", "mist_on"):
         assert PLANNER_CONFIG[n] is False, n
+    assert PLANNER_CONFIG["water_reserve_on"] is True       # (29 Dec)
 
 
 if __name__ == "__main__":

@@ -158,11 +158,6 @@
      "kind": "long",
      "name": "The water reserve",
      "days": 300,
-     "config": {
-      "switches_on": [
-       "water_reserve_on"
-      ]
-     },
      "look": {
       "water_reserve": "the sealed cistern by the lake",
       "water_reserve_parts": "its parts"
