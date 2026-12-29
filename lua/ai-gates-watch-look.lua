@@ -84,7 +84,8 @@ end
 --   on its way over it: the bridge within the next BRIDGE_PATH_STEPS of its path, and it gets on (no_headway)
 --   the wagon alone: merchants, guards and pack animals hold nothing with an enemy within WIDE of the bridge, as before
 --   an enemy: whoever the watcher shuts the gate for (visible_dangers: a wild pack too), and one still hidden
---   a great beast in sight anywhere on the map (visible_dangers' great), or a danger not read: no wait, as before
+--   a great beast in sight anywhere on the map (visible_dangers' great), or a danger not read: nothing of a caravan's holds the gate,
+--     with no enemy near either (the owner's rule: the gates shut when a great beast arrives)
 --   one wagon for WAGON_FOR ticks at most (a day) a crossing: one stuck or left there holds no gate for ever
 --   no to and fro at 12 tiles: once an enemy was that near no wagon holds the gate for WAGON_REST ticks, nor until the
 --     nearest is WAGON_BACK tiles off again
@@ -132,7 +133,7 @@ function caravan_holds(b, w, close, coming)
         if okd and far then nearest = math.min(nearest, far) end
     end
     local okv, rows, unread = pcall(visible_dangers)
-    if not okv or (unread or 0) > 0 then great = true end
+    if not okv or (unread or 0) > 0 and (coming or #rows > 0) then great = true end
     for _, d in ipairs(okv and rows or {}) do foe(d.pos); great = great or d.great end
     for _, u in ipairs(df.global.world.units.active) do
         pcall(function()
@@ -147,11 +148,11 @@ function caravan_holds(b, w, close, coming)
         end)
     end
     if nearest <= IMMINENT then r.near = t return nil end
+    if great then return nil end               -- (before all that waits: the gates shut as it arrives, however far off it is)
     if not coming and nearest > WIDE then return 'merchants on it' end         -- (nobody near: as before)
     if r.near and (t - r.near < WAGON_REST or nearest < WAGON_BACK) then return nil end
     r.near = nil
     if #wagons == 0 then return not coming and 'merchants on it' or nil end
-    if great then return nil end
     local there = false
     for _, id in ipairs(wagons) do
         local o = r.by[id]

@@ -362,4 +362,47 @@ def _():
     assert not E.GATES.let_open and said.n == 1, (E.GATES.let_open, said.n)
 
 
+@test("a great beast 100 tiles off and nobody near: the gate shuts, whatever of a caravan's is on it or stuck there")
+def _():
+    for race in (WAGON, HORSE):
+        for civ in (99, 1):
+            if race == HORSE and civ == 1:
+                continue                # (a merchant of our own civ: one of ours, as before)
+            E, G, W = world()
+            trader(G, 108, race=race).civ_id = civ
+            foe(G, 100, great=True)
+            shut(E)
+            assert W.n == 1, (race, civ)
+    E, G, W = world()                   # it comes while they stand there
+    trader(G, 108)
+    shut(E)
+    assert W.n == 0
+    foe(G, 100, great=True)
+    shut(E)
+    assert W.n == 1
+    E, G, W = world()                   # an army as far off is no reason
+    trader(G, 108)
+    foe(G, 100)
+    shut(E)
+    assert W.n == 0
+
+
+@test("a danger far off that can't be read may be a great one: no hold; a creature unread with no danger about is none")
+def _():
+    E, G, W = world()
+    trader(G, 108)
+    foe(G, 100)
+    E.dfhack.units.isGreatDanger = LUA.eval("function() error('unread') end")
+    shut(E)
+    assert W.n == 1
+    E, G, W = world()
+    trader(G, 108)
+    E.visible_dangers = LUA.eval("function() return {}, 1 end")
+    shut(E)
+    assert W.n == 0
+    E.visible_dangers = LUA.eval("function() error('not read') end")
+    shut(E)
+    assert W.n == 1
+
+
 finish()
