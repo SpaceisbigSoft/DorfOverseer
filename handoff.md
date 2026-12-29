@@ -168,6 +168,8 @@ Inside the project folder: `DF-AI\docs\` (code-level design notes: building, mil
 8. Then `docs/unseen.md` in its order, long runs, the ruler's live night.
 9. **The PC:** page file 12.8 GB on C: and on D: (#28300); the launcher's limits relaxed, seven games ran at once (#28373).
 
+**His next tasks, 29 Dec 16:59 (after the defence work):** (A) "give all the different "spaces" in the forts the same review/update as we did for defenses for each of the different fort types/styles, including hallway(s) and stairwell(s) structure": thinking and research with Codex and Gemini, two rounds, a design doc with pictures, as `docs/defence-design.md`; (B) "make sure that when the sliders mix and match between for styles the actual fort style follows the mix not just one or the other": a fort between two types is to be a blend, tested on mixed sliders.
+
 **His word, 29 Dec 11:29: Codex and Gemini as much as possible, to save Claude tokens.** So: Codex reviews and writes exact edits, Gemini the second opinion, Claude joins, checks and tests (today: 17 + 9 findings of Codex, one of them no fault; Gemini 6 more or the same).
 
 **Built the evening of 28 Dec, played in night 3:** the archive, 28 Dec 21:30 and 29 Dec; reports `reports-0.119-evening.tgz`, `reports-0.119-night.tgz`.
