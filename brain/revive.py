@@ -53,6 +53,7 @@ HUNG_S = 1800                # (0.100.1) no answer this long (not down, not at t
                              # (0.104.138: 30 min, was 15: Teacheroar's autosaves took up to 10)
 SAVE_QUIET_S = 180           # (0.104.138) never while a save folder was written this recently
 HUNG_KILL_EVERY_S = 3600     # at most once an hour
+RELIST_TRIES = 3             # (0.119) a game that doesn't list the save it should load: asked to close so often
 REFUSED_AGAIN_S = 600        # (0.110 r3) ... but asked again this soon when whose game it is couldn't be told
 # (0.105.0) a save that crashes DF on load (or never comes up) was tried all
 # night: after LOAD_FAILS_MAX failed loads the next candidate is tried
@@ -387,6 +388,14 @@ _NO_WORLD_SAVE = "no save of the world"
 _ONE_FOLDER = ("no save called", "is not listed", "two saves called")
 
 
+def not_listed(out: str, folder: str) -> bool:
+    """(0.119) The title screen does not know the folder at all (ai-title.lua names after "among" every one it found, with
+    its world), rather than finding it in another world or twice."""
+    m = re.search(r'"error"\s*:\s*"((?:[^"\\]|\\.)*)"', out or "")
+    err = m.group(1) if m else (out or "")
+    return _NO_WORLD_SAVE in err and f"{folder}: " not in err.partition(" among ")[2] or f"no save called {folder}" in err
+
+
 def refused_folders(out: str, folders: list[str], folder: str, matched: bool) -> list[str]:
     """(0.105.33) The folders a refused load counts against. load-match
     (`matched`): every folder offered, when none is a save of the world, or
@@ -647,6 +656,11 @@ class Reviver:
         self.loading: tuple[str, float] | None = None
         self.restore = restore_from_backup
         self.restored: list[str] = []
+        # (0.119) a backup put back while the game stood at its title was not in its list of saves (the crash drill of 28 Dec;
+        # it seems to read that list only as it starts). The game is closed and started again for it, once a save, and
+        # that refusal is not the save's. (folders, tries to close it)
+        self.unlisted: tuple[list[str], int] | None = None
+        self.relisted: set[str] = set()
         # (0.105.33; 0.105.42 its own game only; 0.105.48, K17: True, False or
         # None when it can't tell, and asked before every launch)
         self.df_running = lambda: own_game_state()
@@ -778,6 +792,28 @@ class Reviver:
             self.log(f"Revive: this folder's game closed, and no Dwarf Fortress is left running on this PC (all of "
                      "them closed together: Windows shutting down or logging off?): not started again for "
                      f"{int(hold)} s after it went.")
+        return True
+
+    def _start_again_for(self, now: float) -> bool:
+        """(0.119) The game at its title closed, so that it lists `unlisted` as it starts anew. Nothing is loaded, so nothing is
+        being saved: not held back by the restored files' own fresh dates, nor by the hour between two closings. Once for a
+        save; False: it can't be closed, and the refusal counts as any other."""
+        folders, n = self.unlisted
+        was = self.last_kill
+        if not n:
+            self.last_kill = float("-inf")
+        elif now - self.last_kill < HUNG_KILL_EVERY_S:
+            return True                                  # (Windows refused a moment ago: _close_game says when it may be asked again)
+        done = self.close_game(now, f"the title screen doesn't list '{folders[0]}', which came there while the game ran",
+                               safe_mid_save=True)
+        tried = done or self.last_kill != float("-inf")
+        if not tried:
+            self.last_kill = was
+        if done or not tried or n + 1 >= RELIST_TRIES:
+            self.relisted.update(folders)
+            self.unlisted = None
+            return done
+        self.unlisted = (folders, n + 1)
         return True
 
     def _say_hourly(self, key: str, now: float, line: str) -> None:
@@ -1133,6 +1169,9 @@ class Reviver:
                                  f"({getattr(self, 'broken_why', '?')}): the game isn't closed for it. "
                                  "Check dfhack_run in config.json.")
             return
+        if state in ("down", "world") and self.unlisted:
+            self.relisted.update(self.unlisted[0])       # (it ended by itself: the next start lists them)
+            self.unlisted = None
         if state == "down":
             self.title_since = None
             self.down_since = self.down_since or now
@@ -1203,6 +1242,8 @@ class Reviver:
                     return                    # (0.105.0) the last load still has time to come up
                 if self.tries.held():
                     return
+                if self.unlisted and self._start_again_for(now):
+                    return
                 LAST_DAMAGED.clear()
                 folders, world = self.candidates()
                 folders, skipped = self._skip_damaged(folders)
@@ -1260,6 +1301,12 @@ class Reviver:
                         self.late_load, self.late_hung = None, False
                         self.log(f"{self._tag()}: the game sat at the title screen; loading the save '{folder}'.")
                     else:
+                        offered = folders if world else [folder]
+                        if folder not in self.relisted and all(not_listed(out, f) for f in offered):
+                            self.unlisted = (list(offered), 0)
+                            if self._start_again_for(now):
+                                self.loads.pop()             # (no load was begun: it takes none of the hour's)
+                                return
                         self.tries.refused()     # (0.110 r3: a passing refusal wore out a good save)
                         self.log(f"Revive: couldn't load '{folder}' ({out.strip()[-200:]}).")
                         # (0.105.33) a lasting refusal (no save of the world among

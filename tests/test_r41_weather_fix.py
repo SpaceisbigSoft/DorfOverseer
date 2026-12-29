@@ -411,7 +411,9 @@ return e
         assert sorted(walls.values()) == [2, 4], list(walls.values())
         assert list(env.intruders_at_walls(LUA.table_from([5, 2])).values()) == [2]   # only the ids asked
         assert list(env.intruders_inside().values()) == [1]                 # deep inside: not "at the walls"
-        env.GATES.scanned = False
+        env.GATES.scanned = False                       # (0.119) a gate broken, the new map not made yet: the old one still tells
+        assert sorted(env.intruders_at_walls().values()) == [2, 4]
+        env.GATES.inside = None
         assert env.intruders_at_walls() is None                             # no map: can't say
         br = bridge_hub_src()
         assert "o.intruders_at_walls = reqscript('ai-gates').intruders_at_walls(ids)" in br

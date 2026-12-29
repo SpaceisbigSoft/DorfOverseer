@@ -152,8 +152,8 @@ def _():
     texts = {n: text(n) for n in FAMILY}
     family = set().union(*(_top_locals(t) for t in texts.values()))
     # (0.107.4) no_verdict, chamber_people (place part only)
-    # (0.119) way_down_locked (place part only)
-    assert len(family) == 31, sorted(family)            # (0.110 2.7) + shaft_dangers; the one file's 26 file-scope locals; (0.105.116) STAIR_SHAPE, the cistern's stair distance (place part only)
+    # (0.119) way_down_locked (place part only), breach_locked (the cavern way's lock on the shafts' hatches)
+    assert len(family) == 32, sorted(family)            # (0.110 2.7) + shaft_dangers; the one file's 26 file-scope locals; (0.105.116) STAIR_SHAPE, the cistern's stair distance (place part only)
     for n, t in texts.items():
         mine = _top_locals(t)
         code = [_strip(l) for l in t.split("\n")]
