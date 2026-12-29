@@ -33,7 +33,7 @@ DAY, C6 = 1200, CF.C6
 SEEDS = """local env = ...
     local other, seeds = env.df.global.world.items.other, {}
     for i = 1, 40 do seeds[i] = {flags = {in_building = true}, pos = {x = 116 + i % 8, y = 150, z = 166}, stack_size = 1} end
-    other.SEEDS, other.ANY_GOOD_FOOD = seeds, seeds"""
+    other.SEEDS, other.ANY_GOOD_FOOD, other.FOOD = seeds, seeds, {}"""
 
 
 @test("the shelter holds sown seeds alone: no food; a meal, a raw plant or a raw fish in it is food, whatever DF's own list of good food says")
@@ -46,7 +46,7 @@ def _():
         lua.execute(f"local env = ...; env.df.global.world.items.other.{name} = {{{{flags = {{}}, pos = {{x = 121, y = 150, z = 166}}, stack_size = 5}}}}", env)
         r = env.refresh_shelter()
         assert r.food_units == 5 and not r.no_food, (name, r.food_units)
-        lua.execute(f"local env = ...; env.df.global.world.items.other.{name} = nil", env)
+        lua.execute(f"local env = ...; env.df.global.world.items.other.{name} = {{}}", env)
 
 
 @test("the scene counts and takes away what the fill counts, no more: the lists are the same, and the seeds are left")
@@ -189,6 +189,108 @@ def _():
         c = CF.SD.SCENARIOS[name]["config"]
         assert c["caverns_breach_lids_on"] is False and c["caverns_far_rescue_on"] is True, c
         assert CF.features and not __import__("scenario_switches").unknown([], [], c)
+
+
+
+FOOD = """local env, w, n, flag, z, kind = ...
+    local list = {}
+    for i = 1, n do list[i] = {flags = {[flag or 'none'] = true}, pos = {x = 121, y = 150, z = z or 166}, stack_size = 5} end
+    env.df.building_type = {TradeDepot = 7}
+    env.dfhack.items.getHolderBuilding = function() return {getType = function() return kind end} end
+    env.df.global.world.items.other.FOOD = list"""
+
+
+def shelter(n=0, flag=None, z=None, kind=1, more=""):
+    lua, env, _got, w = SO.shelter_world()
+    lua.execute(FOOD, env, w, n, flag, z, kind)
+    lua.execute("local env, w = ...; " + more, env, w)
+    return env.refresh_shelter()
+
+
+@test("no food is said of a whole reading alone: not of a scan cut short, a list or an item that can't be read, or no list at all")
+def _():
+    other = "local o = env.df.global.world.items.other; "
+    assert shelter().no_food
+    # (thousands of forbidden meals, then the plants the shelter lives on: found all the same)
+    r = shelter(4500, "forbid", more=other + "o.PLANT = {{flags = {}, pos = {x = 121, y = 150, z = 166}, stack_size = 7}}")
+    assert r.food_units == 7 and not r.no_food, (r.food_units, r.no_food)
+    for more in ("env.SHELTER_FOOD_SCAN = 3; ", other + "o.MEAT = {{pos = {}}}; ", other + "o.MEAT = 5; ", other + "o.FOOD = nil; "):
+        r = shelter(10, "forbid", more=more)
+        assert r.food_units == 0 and not r.no_food and r.food_unread, (more, r.food_units, r.no_food)
+
+
+@test("what nobody may eat is no food (for the dump, a trader's, burning, a nest box's), as in the report; an owned meal and our goods at the depot are")
+def _():
+    for flag in ("dump", "trader", "hostile", "on_fire", "encased", "in_building"):
+        r = shelter(2, flag)
+        assert r.food_units == 0 and r.no_food, (flag, r.food_units)
+    assert shelter(2, "owned").food_units == 10 and shelter(2, "in_building", kind=7).food_units == 10
+
+
+@test("a picked level without food while the fort's other floors hold some: not said to be without food; nor is food out in the open the fort's")
+def _():
+    pick = "env.PICK = true; local old = env.reqscript; env.reqscript = function(n) if n == 'ai-shelter-plan' then return {pick_levels = function() return {[166] = true} end} end return old(n) end; "
+    r = shelter(2, z=169, more=pick)
+    assert r.food_units == 0 and not r.no_food and r.food_elsewhere == 10, CF.py(r)
+    r = shelter(2, z=169, more=pick + "env.dfhack.maps.getTileFlags = function() return {outside = true} end")
+    assert r.no_food, CF.py(r)
+
+
+@test("our food at the depot can't be taken away there: short_siege is not staged, and says so")
+def _():
+    f = SH.Fort()
+    f.lua("local old = w.mods['ai-scenario-short'].GAME.food; w.mods['ai-scenario-short'].GAME.food = function() local o = old() o[1].depot = true return o end")
+    r = f.stage()
+    assert r["rejected"] and "at the depot" in r["error"], r
+
+
+@test("an arm not opened whole is opened on, not taken for laid; one the game never walks makes room for the next search, and that is said")
+def _():
+    f = Rock()
+    f.X.env.LAID = f.L.table()
+    f.L.execute("local X = ...; local old, n = X.env.GAME.open_tile, 0; X.env.GAME.open_tile = function(c) n = n + 1; if n == 3 then return false end return old(c) end", f.X)
+    r = f.stage()
+    assert "not all of it could be opened" in r.error, r.error
+    n = len(f.X.arms)
+    r = f.stage()
+    assert "an arm of 1 tiles led to well 18" in r.error and len(f.X.arms) == n + 1, r.error
+    f.w.now += 700                                           # (walked by nobody: another is looked for)
+    r = f.stage()
+    assert "is laid" not in r.error, r.error
+
+
+@test("a side of the stairs with a way past the door, or beside another hollow, is left for the next one; its reason is not the last word")
+def _():
+    f = Rock()
+    f.L.execute("""local X = ...; local far, first = X.env.GAME.far(), nil
+        X.env.GAME.far = function() return setmetatable({way_round = function(p, plug, cells) first = first or plug
+            if plug.x == first.x and plug.y == first.y then return 'a leak on this side' end return far.way_round(p, plug, cells) end}, {__index = far}) end""", f.X)
+    r = f.stage()
+    assert "led to well 18" in r.error and "leak" not in r.error, r.error
+    f = Rock()
+    f.stage()
+    c = f.X.arms[1]
+    f = Rock()                                               # (a hollow beside the foot of the stair the first arm went to)
+    col = min(((c.x + a, c.y + b) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))), key=lambda p: abs(p[0] - 134) + abs(p[1] - 131))
+    f.tile(col[0] - (1 if c.x > col[0] else -1), col[1] - 1, 137, "FLOOR", 9)
+    r = f.stage()
+    arm = [(q.x, q.y) for q in f.X.arms.values()]
+    assert arm and arm[0] != (c.x, c.y), (arm[:2], (c.x, c.y), col, r.error)
+
+
+@test("a wider ground no well can reach is passed over for the narrower one; nothing is opened when too few wells can be served")
+def _():
+    f = Rock()
+    f.L.execute("""local X, w = ...
+        for i = 1, 9 do w.set(300 + i, 131, 120, 'FLOOR', true, {}); w.groups[w.k(300 + i, 131, 120)] = 8 end
+        local old = X.env.GAME.seen
+        X.env.GAME.seen = function() local o = old(); o.Cavern2 = {}; for i = 1, 9 do o.Cavern2[i] = {x = 300 + i, y = 131, z = 120} end return o end""", f.X, f.w)
+    r = f.stage()
+    assert "led to well 18" in r.error and len(f.X.arms), r.error
+    f = Rock(wells=2)
+    f.w.bld["167,131,166"] = None
+    r = f.stage("both")
+    assert "can be led to well 18" in r.error and "no arm to well 19" in r.error and not len(f.X.arms), r.error
 
 
 finish()

@@ -28,7 +28,9 @@ TRIES = 200                     -- spots looked at closely
 BEAT, ASK = 10, 400
 WAIT_IN = 100
 ARM_LOW, ARM_HIGH = 4, 12       -- the arm so many levels under the stairs' lowest step: three steps in rock alone and the last one above it
-ARM_MAX, ARM_LOOKS = 60, 20000  -- tiles of the arm; tiles looked at for one well
+ARM_MAX, ARM_LOOKS = 60, 20000  -- tiles of the arm; tiles looked at for one side of a well's stairs
+ARM_GROUNDS = 3                 -- walk areas tried, the widest first
+ARM_WAIT = 600                  -- ticks the game has to walk a laid arm before another is tried
 HOLD = 300                      -- so long what holds must go on holding
 LOOSE = 50
 
@@ -192,7 +194,7 @@ end
 
 -- == The cavern's arm (0.119 n5) ==
 
-LAID = LAID or {}                -- [well] = the arm's first tile, by its stairs
+LAID = LAID or {}                -- [well] = {g = the ground it leads to, tiles, at = laid when}
 
 -- Where an arm of the ground g (`levels`: those with seen floor of it) could come up to this well's stairs: {tiles, from its stairs on},
 -- or nil, why
@@ -258,63 +260,88 @@ local function arm(w, g, T, levels)
     for _, s in ipairs(geom.stairs) do if not bottom or s.z < bottom.z then bottom = s end end
     local best, leak
     for _, d in ipairs(L.DIR4) do
+        looks = 0
         local plug, col = GAME.side(bottom, geom, d)
         if plug and rock(plug.x, plug.y, plug.z) and rock(col.x, col.y, bottom.z) then
             local cells = {{x = col.x, y = col.y, z = bottom.z}}
             for z = bottom.z - 1, bottom.z - ARM_HIGH, -1 do
                 if not rock(col.x, col.y, z) then break end
+                local shut, own = true, true                   -- (rock alone round it; rock or that ground: the stair's foot)
+                for _, e in ipairs(L.DIR8) do
+                    local x, y = col.x + e[1], col.y + e[2]
+                    if not wall(x, y, z) then shut, own = false, own and ground(x, y, z) end
+                end
+                if not own then break end
                 cells[#cells + 1] = {x = col.x, y = col.y, z = z}
                 local tiles = bottom.z - z >= ARM_LOW and levels[z] and walk(col, z)
                 if tiles then
                     -- (a way past the well's door into its stairs: no arm helps there)
-                    leak = FR.way_round(w.p, plug, cells)
-                    if leak then return nil, leak end
-                    if not best or #tiles < #best then best = tiles end
+                    local bad = FR.way_round(w.p, plug, cells)
+                    if bad then leak = leak or bad
+                    elseif not best or #tiles < #best then best = tiles end
                     break
                 end
-                local shut = true
-                for _, e in ipairs(L.DIR8) do shut = shut and wall(col.x + e[1], col.y + e[2], z) end
                 if not shut then break end
             end
         end
     end
     if best then return best end
-    return nil, ('no whole rock for an arm of the cavern\'s floor to its stairs (%d tiles, %d to %d levels down)'):format(ARM_MAX, ARM_LOW, ARM_HIGH)
+    return nil, leak or ('no whole rock for an arm of the cavern\'s floor to its stairs (%d tiles, %d to %d levels down)'):format(ARM_MAX, ARM_LOW, ARM_HIGH)
 end
 
--- Arms laid to as many wells as are wanted; the words for the refusal that goes with it
-local function lay_arms(T, areas, want, dry)
-    local B, order, words = GAME.safety().builder(), {}, {}
-    for g, n in pairs(areas or {}) do order[#order + 1] = {g = g, n = n} end
-    table.sort(order, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.g < b.g end)
-    if not order[1] then return '' end
-    local g, have, levels = order[1].g, 0, {}              -- (the widest ground alone: two wells must come down on the same)
+-- What each finished well offers on this ground: {have = wells with a way or an arm to it (as many as are wanted), rows = {{id, way | wait | tiles, again | no}}}
+local function offers(T, g, want)
+    local W, levels, out = GAME.safety(), {}, {g = g, have = 0, rows = {}}
+    local B = W.builder()
     for _, seen in pairs(GAME.seen()) do for _, p in ipairs(seen) do if not levels[p.z] and T.group(p) == g then levels[p.z] = true end end end
     for _, w in ipairs(cavern_wells()) do
-        local ok, way = pcall(GAME.far().plan_at, w.p, g)
-        if w.done and ok and way then have = have + 1 end
-    end
-    for _, w in ipairs(cavern_wells()) do
-        local id = w.p.id
-        local l = LAID[id]
-        local t = l and B.tile_info(l.x, l.y, l.z)
-        local ok, way = pcall(GAME.far().plan_at, w.p, g)
-        if not w.done or have >= want or ok and way then      -- (not needed)
-        elseif t and t.shape ~= 'WALL' then
-            have = have + 1
-            words[#words + 1] = ('the arm to well %s is laid'):format(tostring(id))
-        else
-            local oka, tiles, no = pcall(arm, w, g, T, levels)
-            if oka and tiles then
-                have = have + 1
-                local all = true
-                for _, c in ipairs(dry and {} or tiles) do all = GAME.open_tile(c) and all end
-                if not dry then LAID[id] = tiles[1] end
-                words[#words + 1] = ('an arm of %d tiles %s to well %s at x%d y%d z%d%s'):format(#tiles, dry and 'can be led' or 'led', tostring(id),
-                    tiles[1].x, tiles[1].y, tiles[1].z, all and '' or ' (not all of it could be opened)')
-            else
-                words[#words + 1] = ('no arm to well %s: %s'):format(tostring(id), tostring(not oka and tiles or no))
+        if w.done and out.have < want then
+            local row = {id = w.p.id}
+            local ok, way = pcall(GAME.far().plan_at, w.p, g)
+            local l, shut, open = LAID[row.id], {}, 0
+            for _, c in ipairs(l and l.tiles or {}) do
+                local t = B.tile_info(c.x, c.y, c.z)
+                if t and t.shape == 'WALL' then shut[#shut + 1] = c else open = open + 1 end
             end
+            if ok and way then row.way = true
+            elseif l and l.g == g and open > 0 and #shut > 0 and (l.tries or 0) < 3 then row.tiles, row.again = shut, l      -- (not all of it could be opened)
+            elseif l and l.g == g and open > 0 and #shut == 0 and GAME.now() - l.at < ARM_WAIT then row.wait = true
+            else
+                local oka, tiles, no = pcall(arm, w, g, T, levels)
+                if oka and tiles then row.tiles = tiles else row.no = tostring(not oka and tiles or no) end
+            end
+            if not row.no then out.have = out.have + 1 end
+            out.rows[#out.rows + 1] = row
+        end
+    end
+    return out
+end
+
+-- Arms laid to as many wells as are wanted, all from one ground, the widest first that can serve them; the words for the refusal
+local function lay_arms(T, areas, want, dry)
+    local order, words, pick = {}, {}, nil
+    for g, n in pairs(areas or {}) do order[#order + 1] = {g = g, n = n} end
+    table.sort(order, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.g < b.g end)
+    for i = 1, math.min(#order, ARM_GROUNDS) do
+        local o = offers(T, order[i].g, want)
+        if o.have >= want then pick = o break end
+        pick = pick or o
+    end
+    if not pick then return '' end
+    local enough = pick.have >= want                       -- (nothing is opened for a scene that can't be staged by it)
+    for _, row in ipairs(pick.rows) do
+        local id = tostring(row.id)
+        if row.no then words[#words + 1] = ('no arm to well %s: %s'):format(id, row.no)
+        elseif row.wait then words[#words + 1] = ('the arm to well %s is laid'):format(id)
+        elseif row.tiles then
+            local all, c = true, row.tiles[1]
+            if enough and not dry then
+                for _, t in ipairs(row.tiles) do all = GAME.open_tile(t) and all end
+                if row.again then row.again.at, row.again.tries = GAME.now(), (row.again.tries or 0) + 1
+                else LAID[row.id] = {g = pick.g, tiles = row.tiles, at = GAME.now()} end
+            end
+            words[#words + 1] = ('an arm of %d tiles %s to well %s at x%d y%d z%d%s'):format(#row.tiles, enough and not dry and 'led' or 'can be led', id,
+                c.x, c.y, c.z, all and '' or ' (not all of it could be opened)')
         end
     end
     return #words > 0 and ' [' .. table.concat(words, '; ') .. ']' or ''
