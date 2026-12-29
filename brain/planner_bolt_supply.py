@@ -16,7 +16,7 @@ after it, though 400 were asked. So:
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_bolt_store import available, held
+from planner_bolt_store import CONFIG as STORE_CONFIG, available, held
 from planner_core import TICKS_PER_DAY, Proposal, _has_shop, abs_tick, is_ranged
 from planner_bow_dose import CONFIG as DOSE_CONFIG, THIN, season_words, stock_lots
 from planner_gear_state import on, resting
@@ -29,6 +29,7 @@ CONFIG = {
     "gear_bolt_range": 25,             # practice bolts a soldier the range is filled up to
     "gear_bolt_bone_max": 20,          # lots of bone in one order (100 bolts)
     "gear_bolt_bones_keep": 5,         # bones (stacks) left for moods; the moods' own reserve when that is higher
+    **STORE_CONFIG,                    # (0.119) the siege store beside the squads' own
     **DOSE_CONFIG,                     # (0.118) the range's wood by the stock (planner_bow_dose; on trial)
 }
 IDLE_DAYS = 14                         # (0.118t) bolts nobody can be given for so long are no supply (note_idle)
