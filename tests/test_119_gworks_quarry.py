@@ -203,4 +203,15 @@ def _():
         assert got[0] == want, (s, got)
 
 
+@test("Gemini 1: a drift through a neck of the masons' own stone to a wide bed: no tile marked twice, the way is dug")
+def _():
+    # ordinary stone: veins one tile wide from the passage's wall (y 59) north, and the bed they lead to, from y 47 on
+    for odd in (0, 1):
+        F.world(suite=False, rock=LUA.eval(f"function(x, y) return y <= 47 or x % 2 == {odd} end"))
+        B.level_areas = LUA.eval("function() return {} end")
+        r = B.quarry_way(T({"count": 12}), False)
+        assert r.ok and r.kind == "drift" and r.drift > 1, dict(r)
+        assert len(F.marks()) == r.tiles == r.drift + r.chamber, (len(F.marks()), dict(r))
+
+
 finish()

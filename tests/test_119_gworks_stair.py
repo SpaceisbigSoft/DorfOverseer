@@ -135,4 +135,33 @@ def _():
             assert len(list(W.S.report().walled.values())) == 0 and not W.bld[511].door_flags.closed and ST.shape(W, 165) == "STAIR_UPDOWN"
 
 
+@test("Gemini 2: a siege of five days before the hatch is opened: its lever has its own three days after it, nothing told as failed")
+def _():
+    W = built(ST.fort())
+    W.go(60)
+    assert ST.ask(W, **SPOT)["ok"] is True
+    W.work()
+    W.foes[1] = ST.foe(W, 20)
+    W.go(5 * DAY)
+    assert ST.op(W) == "open"
+    W.G.pull_instant = W.lua.eval("function(W) return function() W.pulls = W.pulls + 1 W.pulled_at = W.t return true end end")(W)
+    n, pulls = len(W.told), W.pulls
+    W.foes[1] = None
+    W.go(60)
+    assert W.pulls == pulls + 1 and ST.op(W) == "open" and len(W.told) == n
+    W.bld[511].door_flags.closed = False            # (the lever's work, some ticks later)
+    W.go(60)
+    assert ST.op(W) is None and len(W.told) == n and isinstance(walled(W).opened, int)
+
+
+@test("Gemini 3: the stair that shut it is broken away: asked for once, then no longer booked as closed")
+def _():
+    W = built(ST.fort())
+    W.go(60)
+    W.set(133, 133, 127, 127, 165, "EMPTY")
+    assert ST.ask(W, dry_run=True, **SPOT)["ok"] is False and walled(W).opened is None
+    r = ST.ask(W, **SPOT)
+    assert r["ok"] is False and isinstance(walled(W).opened, int) and W.G.GATES.rescan is True, r
+
+
 finish()

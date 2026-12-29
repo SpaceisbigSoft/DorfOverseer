@@ -136,7 +136,7 @@ local function trail(t)
 end
 
 -- the chamber behind a drift's last tile: ordinary rock, clear of the levels
-local function chamber(from, z, count, known)
+local function chamber(from, z, count, known, path)
     local reach = math.max(3, math.ceil(math.sqrt(count)))
     local function good(x, y)
         local k = key(x, y)
@@ -147,6 +147,7 @@ local function chamber(from, z, count, known)
     end
     if not good(from.x, from.y) then return {} end
     local out, seen, queue, head = {}, {[key(from.x, from.y)] = true}, {{x = from.x, y = from.y, z = z}}, 1
+    for _, p in ipairs(path) do seen[key(p.x, p.y)] = true end          -- (review: never back over the drift: marked twice, dug once, refused whole)
     while head <= #queue and #out < count do
         local t = queue[head]
         head = head + 1
@@ -184,8 +185,9 @@ local function drift_on(z, count)
         local t = queue[head]
         head = head + 1
         if t.from and not small[key(t.x, t.y)] then
-            local room = chamber(t, z, count, known)
-            if #room >= math.min(count, WAY_CHAMBER_MIN) then return {path = trail(t.from), chamber = room} end
+            local path = trail(t.from)
+            local room = chamber(t, z, count, known, path)
+            if #room >= math.min(count, WAY_CHAMBER_MIN) then return {path = path, chamber = room} end
             for _, r in ipairs(room) do small[key(r.x, r.y)] = true end
         end
         if t.n <= DRIFT_WAY_MAX then

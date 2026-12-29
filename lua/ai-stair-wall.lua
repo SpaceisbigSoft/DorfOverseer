@@ -476,8 +476,11 @@ local function look_at(d)
         local why = unsafe()
         if why and not ages then return wait(d, why) end
         local ok, open
-        if not why then ok, open = pcall(GAME.lid, p, false) end
-        if not (ok and open) and not late then d.op.why = nil return wait(d, 'its hatch is to be opened') end
+        if not why then
+            p.calm = tonumber(p.calm) or t                   -- (its days run from the first quiet hour, not through a siege)
+            ok, open = pcall(GAME.lid, p, false)
+        end
+        if not (ok and open) and not why and t >= p.calm and t - p.calm <= STAGE_MAX then d.op.why = nil return wait(d, 'its hatch is to be opened') end
         if not (ok and open) then
             finish(d, ('the hatch over %s could not be opened (%s): it is tried again'):format(where, why or 'it does not read open'), p)
             return false
@@ -592,7 +595,15 @@ local function open_again(a, d)
     local t = GAME.gates().tile(p.x, p.y, w.fz)
     local form = w.back or BACK[w.form]
     local up = t and stands_there(t, form)               -- (built up before: its hatch alone is left)
-    if not up and not (t and stands_there(t, w.form)) then return no('it is not there as it was built') end
+    if t and not up and not stands_there(t, w.form) then             -- (broken through or taken away: closed no more, not asked for again)
+        if not a.dry_run then
+            w.opened, w.lid, w.mend = GAME.tick(), nil, nil
+            GAME.save(d)
+            GAME.gates().GATES.rescan = true
+        end
+        return no('it is not there as it was built')
+    end
+    if not t then return no('its tile could not be read', true) end
     local why = unsafe()
     if why then return no(why, true) end
     if not up and GAME.stones() < 1 then return no('a free stone or block is wanted', true) end
