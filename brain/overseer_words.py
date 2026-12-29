@@ -596,6 +596,8 @@ def short(a: dict) -> str:
             words += " (short of water: a far walker doesn't keep it shut)" if a.get("dry") else " (water again)"
         if a.get("keep_shut"):            # (item2) a great beast in the layer the shaft opens into
             words += f" ({len(a['keep_shut'])} kept shut for a great beast in its cavern layer)"
+        if a.get("spell") is not None:    # (0.119 n4)
+            words += f" (well {a['spell']} open for a thirsty patient, two days at most)" if a["spell"] is not False else " (the thirsty have drunk)"
         return words
     if t == "prioritize_dig":    # (0.104.128)
         return f"dig level {a.get('project_id')} before the rest"

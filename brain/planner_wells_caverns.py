@@ -10,7 +10,7 @@ from digest import _d, _l
 from planner_core import *  # noqa: F401,F403
 from planner_slots import need_slots_free  # noqa: E402  (R2 h3) the small needs' pool
 
-__all__ = ["_far_args", "brook_arg", "WELLS_CONFIG", "_shut_rows", "shut_wells", "_frost_wells", "WELL_MIN_DEPTH", "bad_wells", "usable_wells", "NO_WATER_WORDS", "water_zones_usable", "shut_columns", "drinkable_frost_wells", "frost_zone_case", "no_water_cancels", "jailed", "cavern_failure_now", "SHAFT_LINK_LOST_MAX", "SHAFT_DANGER_TILES", "SHAFT_DANGER_OPEN", "SHAFT_DRY_REACH", "_shaft_build_words", "shaft_judged", "shaft_danger_words", "shaft_far_walker", "shaft_water_short", "_shaft_turn", "cavern_danger", "_ice_now", "cavern_points", "cavern_action", "cavern_well_need", "unfound_cavern", "ai_opens_cavern", "cavern_soldiers_ready", "cavern_open_words", "cavern_open_danger", "cavern_well_safe"]
+__all__ = ["_far_args", "brook_arg", "WELLS_CONFIG", "_shut_rows", "shut_wells", "_frost_wells", "WELL_MIN_DEPTH", "bad_wells", "usable_wells", "NO_WATER_WORDS", "water_zones_usable", "shut_columns", "drinkable_frost_wells", "frost_zone_case", "no_water_cancels", "jailed", "cavern_failure_now", "SHAFT_LINK_LOST_MAX", "SHAFT_DANGER_TILES", "SHAFT_DANGER_OPEN", "SHAFT_DRY_REACH", "_shaft_build_words", "shaft_judged", "shaft_danger_words", "shaft_far_walker", "shaft_water_short", "linked_rows", "_shaft_turn", "cavern_danger", "_ice_now", "cavern_points", "cavern_action", "cavern_well_need", "unfound_cavern", "ai_opens_cavern", "cavern_soldiers_ready", "cavern_open_words", "cavern_open_danger", "cavern_well_safe"]
 
 
 def _far_args(cfg: dict) -> dict:
@@ -276,6 +276,10 @@ def shaft_water_short(s: dict, gates: list, cfg: dict | None = None) -> str:
     return ", ".join(why)
 
 
+def linked_rows(rows: list) -> list:
+    return [x for x in rows if x.get("gate") in ("open", "closed", "pulling")]
+
+
 def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list, memory=None, cfg=None) -> None:
     """(group 2) The shaft gates by the bridge's verdict: shut where it finds a
     danger (its watcher has most likely done it already), opened where it
@@ -285,6 +289,9 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
     bridge's `dry`); one that can keeps it shut, said in a note (the water
     zone rule gives open water meanwhile)."""
     where = lambda x: f"x{x.get('x')} y{x.get('y')} elevation {x.get('elevation')}"
+    # (0.119 n4) one shaft opened for a patient's thirst with the great beast far off: its row as the bridge will judge it
+    from planner_shaft_reach import coming_beasts, in_spell, spell_turn
+    spell, spell_why, gates = spell_turn(s, gates, shaft_water_short(s, gates), cfg)
     live = [x for x in gates if not x.get("cancelled")]
     # (0.119) a hatch locked for the cavern way's last tile is not opened by this rule, but let go when the fort needs it
     short = shaft_water_short(s, gates)
@@ -306,8 +313,14 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
     # sooner than its real-time hold after (C 29 Nov: shut 23:08:58, opened 42 s later)
     # (0.110 2.1) not one no beast can reach: its margin is in tiles and the bridge holds it a day
     switches = shaft_switches(s, memory, [x for x in live if not (reach_on(cfg) and reach_clear(x))], guard)
-    linked = [x for x in live if x.get("gate") in ("open", "closed", "pulling")]
-    lethal = (shaft_thirst_lethal(s) or reach_thirst(s, cfg)) if (short and guard) else ""
+    linked = linked_rows(live)
+    # (0.119 n4) a climber is no layer guard's beast (that names fliers), but by its reach it held the shafts as long: with
+    # nobody in `guard` the thirst below was never asked for (Monastery: Nightgutters, 88 to 117 tiles off)
+    parched = (shaft_thirst_lethal(s) or reach_thirst(s, cfg)) if short else ""
+    if short:                                        # (nor may `dry`, sent for one shaft, open the others over it)
+        for pid, info in coming_beasts(linked_rows(live), cfg).items():
+            guard.setdefault(pid, info)
+    lethal = parched if guard else ""
     far_beast = lambda x: _d(x.get("watch_near")).get("by_reach") is True      # it could come in time, it isn't at the opening
     spare = None
     if lethal:
@@ -320,7 +333,7 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
             cands = [x for x in linked if x.get("project_id") in guard and (not _d(x.get("watch_near")) or far_beast(x))]
             pool = [x for x in cands if x.get("gate") == "open"] or cands
             if pool:
-                spare = max(pool, key=lambda x: guard_distance(x, guard[x["project_id"]]))
+                spare = max(pool, key=lambda x: (guard_distance(x, guard[x["project_id"]]), _d(x.get("watch_near")).get("d") or 0))
     keep = sorted(x["project_id"] for x in linked if x.get("project_id") in guard and x is not spare)
     to_shut = [x for x in gates if x.get("gate") in ("open", "pulling")
                and ((_d(x.get("watch_near")) and not (x is spare and far_beast(x))) or x.get("cancelled")
@@ -346,6 +359,8 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
             act["dry"] = False
         if reach_set is not None:
             act["reach"] = reach_set
+        if spell is not None:
+            act["spell"] = spell
         proposals.append(Proposal("well_shaft", act, why, 2))
         shaft_switch_expect(switches)
         return
@@ -359,7 +374,7 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
             far.append(x)
         elif near:
             held.append(x)
-        elif hold > 0 and not short:
+        elif hold > 0 and (not short or x.get("watch_dry") or in_spell(x)):      # (`dry` waits for no hold but a great beast's half day)
             notes.append(f"the cavern well's shaft at {where(x)} stays shut a while yet ({hold} ticks): "
                          "opened once the danger has been away long enough (no flapping)")
         else:
@@ -401,6 +416,8 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
         act["let_go"] = "now" if dying(s) else True         # (a miner at the last tile is called off first, but for a dying dwarf)
     if reach_set is not None:
         act["reach"] = reach_set
+    if spell is not None:
+        act["spell"] = spell
     words = _shaft_build_words(build)
     unmarked = [x for x in guarded if not x.get("layer_guard")]
     if far:
@@ -421,6 +438,8 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
                    f"(at {where(spare)}, {how}) though {info['why']} is in its layer; the others kept shut")
         elif act.get("let_go"):
             why = f"{need}: the wells locked for the cavern way's last tile are opened again"
+        elif spell:
+            why = spell_why
         elif guarded:
             why += f"; the shaft(s) into a layer with {guard[guarded[0]['project_id']]['why']} kept shut"
     elif words:
@@ -436,6 +455,8 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
     elif reach_set is not None:
         why = ("a great beast far off in the cavern no longer shuts the well: the hatch goes by how fast it could come"
                if reach_set else "the cavern wells' hatches go by the cavern layer again")
+    elif spell is not None:
+        why = spell_why
     else:
         return
     if words and why != words:

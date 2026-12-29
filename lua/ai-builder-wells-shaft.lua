@@ -500,6 +500,9 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
         local linked = r.was == 'open' or r.was == 'closed' or r.was == 'pulling'
         if linked and not dry_run and shaft_watch_start() then watch_started = true end
     end
+    if not dry_run then      -- (0.119 n4) a hatch just opened over a great beast: looked at every 10 ticks from now on
+        pcall(function() local R = reach_module(); if R and R.close_start then R.close_start() end end)
+    end
     local acted = watch_started or dry_changed
     for _, r in ipairs(wells) do
         if not r.error and r.stage and r.stage ~= r.was and r.stage ~= 'waiting_mechanisms'
