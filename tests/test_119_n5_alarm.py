@@ -201,6 +201,7 @@ def _():
     from planner_missions_way import gate_danger
     from features import f_wood as FW
     from types import SimpleNamespace
+    need, FW.wood_need = FW.wood_need, lambda *_a: (0, 100)
     real, FW.section = FW.section, lambda s: {"open": 0, "near_open": 0, "near_trees": 5, "near_all": 0}
     try:
         def marks(s, cfg):
@@ -208,13 +209,12 @@ def _():
             FW._wood_rule(s, SimpleNamespace(memory=_down(s), cfg={**FW.CONFIG, **cfg}), props, [])
             return any(p.rule == "fell_near" for p in props)
         for s, there in ((state(up=False), True), (state(up=False), False)):
-            s["stocks"]["wood"] = 0
             s.setdefault("diplomacy", {})["tree_cap"] = 0
             if not there:
                 s["others_on_map"]["threats"] = []
             assert bool(gate_danger(s, CFG, _down(s))) is there and marks(s, CFG) is not there, there
     finally:
-        FW.section = real
+        FW.section, FW.wood_need = real, need
 
 
 LUA = """
