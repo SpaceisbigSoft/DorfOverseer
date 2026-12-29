@@ -13,7 +13,7 @@ __all__ = ["stores_rule", "day_words", "alarm_words", "ways_words"]
 VAIN_DAYS = 28                # a pile whose loads come to nothing day after day: said once in so many
 SAID_MAX = 8                 # piles kept in mind
 UNIT = {"DRINK": "drink", "FOOD": "meals"}
-CAME = {"ordered": "by loads ordered", "own": "by the game's own hauling", "hand": "by the bench's hand"}
+CAME = {"ordered": "by loads ordered", "own": "by the game's own hauling", "hand": "by the bench's hand", "set": "set down there by the AI"}
 OUT = {"drunk": "drunk there", "eaten": "eaten there", "pile": "carried to another pile", "trade": "taken to the depot",
        "kitchen": "taken by the kitchen", "flasks": "into flasks", "provisions": "as soldiers' provisions", "patients": "for patients",
        "location": "taken to a tavern or another place", "dump": "to the dump", "forbidden": "forbidden", "rotten": "rotten", "floor": "left on the floor elsewhere"}

@@ -94,6 +94,7 @@ PART = {
     # "parched" is 50000) is let go even where there is a well
     "prisoner_thirst_release": 40000,
     "cell_sure_on": True,              # (0.119) one with a killer's cell: set down in it, his pile filled by hand, never dead of thirst for it
+    "cell_hold_on": True,              # (0.119 n5) ...and kept in it: put back when his door lets him out, drink and meals set down in it by hand
     "prisoners_water_cooldown_ticks": 1200,
     # (item5) a Make mandate for shields or bucklers met in wood (off: noted, as before)
     "mandate_shields": True,
