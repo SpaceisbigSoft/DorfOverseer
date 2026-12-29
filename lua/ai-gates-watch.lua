@@ -279,6 +279,13 @@ function no_headway(b, u, steps)
     end)
     return ok and yes == true
 end
+function fierce_unit(u)            -- great, a flier, one that breaks doors, or not read
+    local okt, tame = pcall(function()
+        return not dfhack.units.isGreatDanger(u) and u.enemy.caste_flags.FLIER == false
+    end)
+    local okb, level = pcall(function() return df.creature_raw.find(u.race).caste[u.caste].misc.buildingdestroyer end)
+    return not okt or not tame or okb and type(level) == 'number' and level > 0
+end
 local NEAR_BOX = 4     -- tiles: one standing nearer whose fields can't be read counts as can't tell
 function bridge_watch(b, but)          -- but: {[unit id]}, not looked at
     local w = {on = false, near = false, enemy = false, unknown = false, blind = false, merchant = false, trader_on = false, coming = false, cross = false, person = false}
@@ -299,6 +306,7 @@ function bridge_watch(b, but)          -- but: {[unit id]}, not looked at
     -- read still counts as the enemy); can't-tell is only a unit read standing
     -- at the bridge, not hostile, whose isCitizen can't be read and whose civ
     -- isn't the fort's
+    local gate                                   -- it is a surface entrance's (looked up once, when it matters)
     local okl = pcall(function()
         for _, u in ipairs(units) do
             local okp, d, dz = pcall(function()
@@ -316,6 +324,24 @@ function bridge_watch(b, but)          -- but: {[unit id]}, not looked at
                 if okx and foe then w.coming = true end
             end
             local close_by = okp and dz <= 3 and d <= reach
+            -- (0.119) on a hill over a surface gate's bridge: the watcher shuts the gate for him (distance_to counts levels as
+            -- tiles on open ground), and one of ours beside it kept it down until he was on the last slope
+            local above = okp and not close_by and dz > 3 and dz <= reach and d <= reach
+            if above then
+                if gate == nil then
+                    local oke, e = pcall(entrance_of_piece, b.id)
+                    gate = oke and e and e.kind ~= 'cavern' or false
+                end
+                local okx, foe = pcall(function()
+                    return gate and not dfhack.units.isDead(u) and (dfhack.units.isDanger(u) or dfhack.units.isInvader(u))
+                        and not dfhack.units.isCitizen(u, true) and not (civ ~= nil and u.civ_id == civ)
+                        and not u.flags1.caged and not u.flags1.chained and hill_ground(u.pos)
+                end)
+                if okx and foe then
+                    w.enemy, w.foes, w.foe = true, (w.foes or 0) + 1, math.min(w.foe or reach, math.max(d, dz))
+                    if fierce_unit(u) then w.fierce = true end
+                end
+            end
             -- (0.116) farther off he counts only by his way over it: that first, who he is after
             local steps = not close_by and okp and dz <= BRIDGE_PATH_STEPS and d <= BRIDGE_PATH_STEPS and bridge_steps(u, b)
             if close_by or steps then
@@ -337,11 +363,7 @@ function bridge_watch(b, but)          -- but: {[unit id]}, not looked at
                             local okf, loose = pcall(function() return not u.flags1.caged and not u.flags1.chained end)
                             if not okf or loose then
                                 w.enemy, w.foes, w.foe = true, (w.foes or 0) + 1, math.min(w.foe or d, d)
-                                local okt, tame = pcall(function()
-                                    return not dfhack.units.isGreatDanger(u) and u.enemy.caste_flags.FLIER == false
-                                end)
-                                local okb, level = pcall(function() return df.creature_raw.find(u.race).caste[u.caste].misc.buildingdestroyer end)
-                                if not okt or not tame or okb and type(level) == 'number' and level > 0 then w.fierce = true end
+                                if fierce_unit(u) then w.fierce = true end
                             end
                         end
                     elseif own then

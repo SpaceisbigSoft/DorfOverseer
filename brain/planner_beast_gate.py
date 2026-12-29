@@ -25,7 +25,8 @@ for an empty store. In the fake fort a titan stood outside at 15x for 20 days, t
   not    an army beside it (planner_lastout.army: judged whole, by the siege's rules), one in the caverns, "never attack" (it may
          still be trapped; the Monastery's own "never" gives way, planner_shut_in), or a fort out of food or drink: planner_lastout
 
-State: memory.holdfast["beast_gate"] = {ids, mode, since, seen, at, why, waits, r, bar, up, out, men, home, off, rest, n, vain, lures, asked, told}."""
+State: memory.holdfast["beast_gate"] = {ids, mode, since, seen, at, why, waits, r, bar, up, out, men, home, off, rest, n, vain, lures,
+asked, look, trip}."""
 
 from __future__ import annotations
 
@@ -47,6 +48,7 @@ CONFIG = {
 }
 KEY = "beast_gate"
 HOME_TICKS = 200                        # no squad on it any more for so long: they are home (one report without the order is no end)
+GATE_LURE = "the cage traps in the way in"
 BEATEN, BEATEN_MAX, LURES_MAX = 1.25, 3, 3
 
 
@@ -143,9 +145,10 @@ def _trap(s: dict, memory, cfg: dict, rows: list, rec: dict) -> tuple[str, list]
         return "the bait room", []
     if trapped_gate(s, cfg) is None:
         return "", ["two loaded cage traps in the way in behind a gate"]
-    if not conf(cfg, "beastgate_lure_on") or len(rows) != 1 or (rec.get("lures") or 0) >= LURES_MAX:
+    if not conf(cfg, "beastgate_lure_on") or len(rows) != 1 or (rec.get("lures") or 0) >= LURES_MAX or (
+            rec.get("refused") or 0) > 2 * LURES_MAX:            # (asked for so often and never opened: the game sees what the report doesn't)
         return "", []
-    return "the cage traps in the way in", []
+    return GATE_LURE, []
 
 
 def wants_traps(memory) -> str:
@@ -229,7 +232,11 @@ def note(s: dict, memory, cfg: dict) -> None:
     if not rows or LO.targets(memory) or LO.army(s, cfg) or not (busy or ai_gates_shut(s, memory)):
         # (out of sight for a moment, or another rule's: what was tried at it is kept for a day)
         if _int(rec.get("seen")) and now - rec["seen"] < TICKS_PER_DAY:
+            # (`trip`: who is out at it and since when; the days out counted anew each time it was lost from sight, they never came home)
+            trip = {k: rec[k] for k in ("out", "men", "who") if k in rec} if rec.get("mode") == "go" and "out" in rec else rec.get("trip")
             memory.holdfast[KEY] = {k: rec[k] for k in ("ids", "since", "seen", "off", "rest", "n", "vain", "lures", "asked") if k in rec}
+            if trip:
+                memory.holdfast[KEY]["trip"] = trip
         else:
             memory.holdfast.pop(KEY, None)
         return
@@ -237,18 +244,24 @@ def note(s: dict, memory, cfg: dict) -> None:
     rec["seen"] = now
     if _l(rec.get("ids")) and not set(_l(rec["ids"])) & set(ids):
         rec = {"since": now, "seen": now}           # another beast: judged anew
+    came = bool(_l(rec.get("ids"))) and any(LO.hard(t) and t["id"] not in rec["ids"] for t in rows)     # one more beside it
     rec["ids"] = ids
     if now - rec["since"] < conf(cfg, "beastgate_look_ticks"):
+        rec["look"] = True
         memory.holdfast[KEY] = rec
         return
+    rec.pop("look", None)
+    trip = _d(rec.pop("trip", None))
     never = player_rules(s).get("attack_policy") == "never"
     qs, r, bar, why = party(s, memory, cfg, rows)
     go = rec.get("mode") == "go"
     over = ""
     if go:
         over = "the Rules tab says never attack" if never else _track(s, memory, cfg, rec, ids, now)
-        # (in the fight itself, with it in reach, the military rules judge)
-        if not over and not _reach(s, cfg, ids) and r < bar * conf(cfg, "beastgate_stay"):
+        # (in the fight itself, with it in reach, the military rules judge; a door-breaker near the shut gate is "in reach" before
+        # anybody has left, and with one more beast there the odds are those for going out)
+        fight = _walks(s, ids) or bool(LO.out_on(s, ids)) and _reach(s, cfg, ids)
+        if not over and not fight and r < bar * (1 if came else conf(cfg, "beastgate_stay")):
             over = f"too strong now ({r:.2f}x)"
     rested = now - rec.get("off", now - TICKS_PER_DAY * 99) >= conf(cfg, "beastgate_turn_ticks") and now >= rec.get("rest", 0)
     lacks: list = []
@@ -272,13 +285,14 @@ def note(s: dict, memory, cfg: dict) -> None:
     if mode != rec.get("mode"):
         for k in ("up", "out", "men", "who", "home"):
             rec.pop(k, None)
-        rec.update(mode=mode, at=now)
+        rec.update(trip if begun and mode == "go" else {}, mode=mode, at=now)
     if mode == "go" and s.get("civ_alert") is True:
         rec.setdefault("up", now)
     if open_:
         rec["opened"] = True
     elif rec.pop("opened", None):
         rec["lures"] = (rec.get("lures") or 0) + 1      # it was open and nothing was caught
+        rec.pop("refused", None)
     rec.update(r=round(r, 2), bar=bar, why=over or why, waits=waits, name=_names(rows), traps=bool(lacks), squads=len(qs))
     if mode == "hold" and any(_shot_only(t) for t in rows) and r < bar:
         memory.ranged_need = {"tick": now, "why": f"{rec['name']} outside, which only archers may answer"}
@@ -298,9 +312,10 @@ def _baited(memory, ids, now: int) -> bool:
 
 
 def held_ids(memory) -> set:
-    """Those before the shut gate at whom nobody goes: the alarm need not stand for them (planner_alarm_walled)."""
+    """Those before the shut gate at whom nobody goes: the alarm need not stand for them (planner_alarm_walled). Not one the gate
+    is to be opened for: that wants everybody in, and the alarm went down and up again by turns."""
     r = record(memory)
-    return {i for i in _l(r.get("ids")) if _int(i)} if r.get("mode") in ("hold", "trap") else set()
+    return {i for i in _l(r.get("ids")) if _int(i)} if r.get("mode") in ("hold", "trap") and r.get("waits") != GATE_LURE else set()
 
 
 def _walks(s: dict, ids) -> bool:
@@ -323,6 +338,17 @@ def _off_them(proposals: list, ids: set) -> list:
             p.action = dict(a, kill=rest)
         out.append(p)
     return out
+
+
+def _not_yet(s: dict, cfg: dict, proposals: list, ids: set) -> list:
+    """(0.119) Before the decision, and till the civilians are in: no other rule sends squads at one that raised bridges alone keep
+    out (their order opens the gate). A hatch or a door it breaks, a flier near, squads out at it already: as those rules have it."""
+    import planner_lastout as LO
+    from planner_alarm_walled import _bridged
+    th = LO._threats(s)
+    if not _bridged(s) or _walks(s, ids) or LO.out_on(s, ids) or any(_d(th.get(i)).get("flier") for i in ids):
+        return proposals
+    return _off_them(proposals, ids)
 
 
 def _reach(s: dict, cfg: dict, ids) -> bool:
@@ -365,7 +391,7 @@ def _lure_at(s: dict, memory, cfg: dict) -> int | None:
 
 
 def _all_in(s: dict, cfg: dict, rec: dict, now: int) -> bool:
-    return s["entrances"].get("citizens_outside") == 0 or now - rec.get("up", now) >= conf(cfg, "beastgate_in_ticks")
+    return _d(s.get("entrances")).get("citizens_outside") == 0 or now - rec.get("up", now) >= conf(cfg, "beastgate_in_ticks")
 
 
 def rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list:
@@ -374,7 +400,7 @@ def rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list:
     from planner_core import Proposal
     rec, ids = record(memory), targets(memory)
     if not rec.get("mode") or LO.targets(memory):
-        return proposals
+        return _not_yet(s, cfg, proposals, set(_l(rec.get("ids")))) if rec.get("look") and not LO.targets(memory) else proposals
     name, odds = rec.get("name"), f"{rec.get('r'):.1f}x, {rec.get('bar'):g}x needed"
     if rec["mode"] != "go":
         out = [q["id"] for q in LO.out_on(s, _l(rec.get("ids")))]
@@ -382,7 +408,7 @@ def rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list:
         notes.append(f"{name} stands before the gate ({odds}): " + (
             f"it is left to {rec.get('waits')}, the squads behind" if rec["mode"] == "trap" else
             f"nobody goes out; looked at again each day; waits for {rec.get('waits')}"))
-        if not out and _int(rec.get("off")) and s["entrances"].get("armed") is False and not any(
+        if not out and _int(rec.get("off")) and _d(s.get("entrances")).get("armed") is False and not any(
                 _d(p.action).get("type") in ("arm_gates", "open_gates") for p in proposals):
             proposals = proposals + [Proposal("gates", {"type": "arm_gates"}, f"the squads are home and {name} lives: the gates are "
                                               "watched again, and shut on it", 0)]
@@ -397,7 +423,8 @@ def rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list:
     if s.get("civ_alert") is not True or not _all_in(s, cfg, rec, now):
         notes.append(f"{name} stands before the shut gate and the squads can beat it ({odds}): they go out as soon as the "
                      "civilians are in the shelter")
-        return [p for p in proposals if not (_d(p.action).get("type") == "civ_alert" and p.action.get("on") is False)]
+        return _not_yet(s, cfg, [p for p in proposals if not (_d(p.action).get("type") == "civ_alert" and p.action.get("on") is False)],
+                        set(ids))
     th = LO._threats(s)
     out = {q["id"] for q in LO.out_on(s, ids)}
     go = [q for q in LO._squads(s) if q["id"] in out] + [q for q in party(s, memory, cfg, [th[i] for i in ids if i in th])[0]
@@ -428,10 +455,10 @@ def lure(s: dict, ctx, proposals: list, notes: list) -> None:
                                       "the gate opened for a beast is shut again: " + str(rec.get("waits") or "it is gone"), 0))
         return
     asked = rec.get("asked")
-    if (sec.get("open") is True or s.get("civ_alert") is not True or s["entrances"].get("citizens_outside") != 0
+    if (sec.get("open") is True or s.get("civ_alert") is not True or _d(s.get("entrances")).get("citizens_outside") != 0
             or _int(asked) and 0 <= ctx.now - asked < TICKS_PER_DAY // 2):
         return
-    memory.holdfast[KEY] = dict(rec, asked=ctx.now)
+    memory.holdfast[KEY] = dict(rec, asked=ctx.now, refused=(rec.get("refused") or 0) + 1)
     proposals.append(Proposal("beast_lure", {"type": "lure_gate", "on": True, "id": at, "beast": rec["ids"][0],
                                              "traps": conf(cfg, "beastgate_lure_traps"), "ticks": conf(cfg, "beastgate_lure_ticks")},
                               f"{rec.get('name')} is too strong to go out at ({rec.get('r'):.1f}x) and springs traps: the gate with the "
@@ -455,7 +482,7 @@ def journal(s: dict, memory) -> list[dict]:
     lack = "" if r["mode"] == "go" else ("rest" if "rest" in str(r.get("waits")) else str(r.get("waits")).split(" (")[0])
     old = ext.get("told")
     if isinstance(old, list) and len(old) == 4 and old[0] == r["mode"] and old[2] == r.get("name") and (
-            old[1] == lack or _int(now) and 0 <= now - old[3] < TICKS_PER_DAY):
+            old[1] == lack or _int(now) and _int(old[3]) and 0 <= now - old[3] < TICKS_PER_DAY):
         return []
     ext["told"] = [r["mode"], lack, r.get("name"), now]
     text = f"{r.get('name')} before the shut gate: {WORDS[r['mode']]} ({r.get('squads')} squad(s), {r.get('r'):.2f}x, {r.get('bar'):g}x " \

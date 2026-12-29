@@ -95,7 +95,7 @@ def note(s: dict, memory, cfg: dict) -> None:
         return
     for t, days in held(s, cfg):
         j = judge(s, memory, cfg, t)
-        if j["shot"] and j["r"] < j["bar"]:
+        if j["shot"] and not j["ok"]:            # (strong enough only with those who must stay at home: too few as well)
             memory.ranged_need = {"tick": abs_tick(s), "why": f"{t.get('name') or 'a great beast'}, {days} days in the caverns, which "
                                                               "only archers may answer"}
             return

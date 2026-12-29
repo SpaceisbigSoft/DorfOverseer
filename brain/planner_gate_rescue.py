@@ -31,6 +31,8 @@ def outside_rescue(s: dict, pc: dict, rows: list, cfg: dict) -> tuple:
     enemy inside, at the gate, or one whose side can't be read: (False, why)."""
     if not rows:
         return False, ""
+    if len(far_out(s, rows, cfg)) == len(rows):
+        return False, "they are far from the gate and an army is on the map"
     inside = pc.get("inside_group")
     if inside is None:
         inside = _d(s.get("way_out")).get("inside_group")
@@ -62,7 +64,7 @@ def far_out(s: dict, rows: list, cfg: dict) -> list:
     and they are more than FAR_OUT tiles from the gate, which would stand open all their way in. 28 Dec, armies, battle 4:
     the wagon road opened for one messenger 135 tiles out, the army 60 tiles off; a goblin was in 879 ticks later and 11
     died. Not one less than half as far from the gate as the nearest enemy: an army camped at the map's edge would keep him
-    out to die of thirst. They wait, or walk nearer; looked at again each cycle."""
+    out to die of thirst; nor with every enemy in sight under the ground (no way of theirs to the gate). They wait, or walk nearer; looked at again each cycle."""
     from planner_siege_watch import invaders
     if len(invaders(s)) <= int(cfg.get("lone_intruder_max", 2)):
         return []
@@ -73,6 +75,8 @@ def far_out(s: dict, rows: list, cfg: dict) -> list:
             continue
         d = max(abs(r[k] - e[k]) for k in ("x", "y", "z"))
         foe = r.get("gate_danger")
+        if foe is None and (isinstance(r.get("danger_near"), (int, float)) or r.get("danger_sealed") is True):
+            continue
         if d > FAR_OUT and not (isinstance(foe, (int, float)) and 2 * d < foe):
             out.append(r)
     return out
