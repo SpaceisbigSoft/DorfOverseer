@@ -123,13 +123,16 @@ def stores_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         words = day_words(r)
         # (0.119) old fort A, 28 Dec 2026: the same line for the two piles of one cell on 129 days
         if words and in_vain(r):
-            first, n = vain.get(key) or (day, 0)
-            if n and 0 <= day - first < VAIN_DAYS:
-                vain[key] = [first, n + 1]
+            d = _d(r.get("last"))
+            sign = ",".join(sorted(_d(d.get("lost"))) + [k for k in ("given", "taken", "posted") if _int(d.get(k))])      # (another way to fail: said at once)
+            first, n, signs = vain.get(key) or (day, 0, [])
+            if n and 0 <= day - first < VAIN_DAYS and sign in signs:
+                vain[key] = [first, n + 1, signs]
                 continue
+            fresh = not 0 <= day - first < VAIN_DAYS
             if n > 1:
-                words += f"; the same on {n} days since it was last said"
-            vain[key] = [day, 1]
+                words += f"; nothing came on {n} days since {'it was last said' if fresh else 'the first of them'}"
+            vain[key] = [day, 1, [sign]] if fresh or not n else [first, n + 1, [*signs, sign]]
         elif words:
             vain.pop(key, None)
         if words:

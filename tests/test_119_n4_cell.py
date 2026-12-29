@@ -28,14 +28,19 @@ def loose(door=True):
     """Given a cell, its pile made and empty; he walks the fort."""
     need_lua()
     lua, env, w = K.world()
-    u = w.unit(K.T(lua, {"id": 3, "name": "Dent", "citizen": True, "pos": {"x": 10, "y": 10, "z": 100}, "flags1": {}}))
+    u = w.unit(K.T(lua, {"id": 3, "name": "Dent", "citizen": True, "pos": {"x": 10, "y": 10, "z": 100}, "flags1": {}, "counters": {"unconscious": 0}}))
     w.bedrooms[1] = K.T(lua, {"id": 500, "x1": 20, "y1": 20, "x2": 22, "y2": 22, "z": 100, "assigned_unit_id": -1})
     d = w.door(K.T(lua, {"id": 600, "x": 23, "y": 21, "z": 100})) if door else None
     w.bed(20, 20, 100)
     env.reqscript = lua.eval("""function(env, w) local old = env.reqscript
         env.dfhack.units.teleport = function(u, p) if w.stuck then return false end u.pos = p; w.moves = (w.moves or 0) + 1 return true end
         env.df.job_type = {[9] = 'Rest'}
+        w.fed = 0
         return function(n)
+          if n == 'ai-health' then return {under_care = function() if w.care == 'broken' then error('x') end return w.care end} end
+          if n == 'ai-status' then return {is_halted = function() return w.halted == true end} end
+          if n == 'ai-feat-weres' then return {kept_ids = function() return {[3] = w.vault} end} end
+          if n == 'ai-defence-audit' then return {fill = function() w.fed = w.fed + 1 return {made = 1, heading = 0} end} end
           if n == 'ai-threats' then return {load_state = function() return {cells = {}} end, drop_path = function() end,
               cell_spot = function(z) return {x = z.x1 + 1, y = z.y1 + 1, z = z.z} end} end
           return old(n) end end""")(env, w)
@@ -69,11 +74,11 @@ def _():
 @test("lua: he drinks nowhere all the same, in a tantrum or in chains: set back before 50000, on record; the report does it too")
 def _():
     lua, env, w, u, _d = loose()
-    u.counters2.thirst_timer, u.counters2.hunger_timer = 47600, 60000
-    lua.execute("local env, u = ...; env.df.soldier_mood_type = {[2] = 'Tantrum'}; u.counters = {soldier_mood = 2}", env, u)
+    u.counters2.thirst_timer, u.counters2.hunger_timer = 45600, 60000
+    lua.execute("local env, u = ...; env.df.soldier_mood_type = {[2] = 'Tantrum'}; u.counters = {soldier_mood = 2, unconscious = 0}", env, u)
     assert env.fed_held() == 1 and u.counters2.thirst_timer == 0 and u.counters2.hunger_timer == 60000
     r = row(env)
-    assert r["fed"] == 1 and r["fed_last"]["thirst"] == 47600 and r["fed_last"]["locked"] is False, r
+    assert r["fed"] == 1 and r["fed_last"]["thirst"] == 45600 and r["fed_last"]["locked"] is False and not r.get("out") and in_burrow(w), r
     u.counters2.hunger_timer = 72600
     row(env)
     assert u.counters2.hunger_timer == 0
@@ -86,8 +91,9 @@ def _():
         if drink:
             w.contents[701] = lua.table_from([w.item(1, 20)])
         K.advance(env, 600)
-        assert K.cell(lua, env, [3])["waiting"] == ["Dent"] and not w.moves
+        assert row(env)["idle"] is True and K.cell(lua, env, [3])["waiting"] == ["Dent"] and not w.moves
         K.advance(env, 700)
+        assert bool(row(env).get("idle")) != drink
         r = K.cell(lua, env, [3])
         assert bool(r["locked"]) == drink, (drink, r)
         K.advance(env, 1200)
@@ -134,6 +140,142 @@ def _():
     env.cell(K.T(lua, {"units": [3], "sure": False}), False)
     u.counters2.thirst_timer = 48000
     assert env.fed_held() == 0 and not K.py(env.open_piles()) and u.counters2.thirst_timer == 48000 and not row(env).get("idle")
+
+
+def rage(lua, env, u, on=True):
+    lua.execute("local env, u, on = ...; env.df.soldier_mood_type = {[2] = 'Tantrum'}; u.counters.soldier_mood = on and 2 or 0", env, u, on)
+
+
+@test("lua: raging, or a killing within the day: not let out of the burrow; one already out is taken back and locked in at once")
+def _():
+    for how in ("rage", "brain"):
+        lua, env, w, u, d = loose()
+        u.counters2.thirst_timer = 21000
+        assert env.fed_held() == 1 and not in_burrow(w)
+        if how == "rage":
+            rage(lua, env, u)
+        r = K.cell(lua, env, [3], urgent=[3])
+        assert r["locked"] == ["Dent"] and in_burrow(w) and d.door_flags.forbidden is True and w.moves == 1, (how, r)
+        u.counters2.thirst_timer = 45100
+        assert env.fed_held() == 1 and u.counters2.thirst_timer == 0 and d.door_flags.forbidden is True
+        row(env)
+        assert d.door_flags.forbidden is True
+
+
+@test("lua: unlocked, not calm and thirsty: he keeps the burrow until his thirst is set back at 45000")
+def _():
+    lua, env, w, u, _d = loose()
+    rage(lua, env, u)
+    u.counters2.thirst_timer = 30000
+    assert env.fed_held() == 0 and in_burrow(w) and not row(env).get("out")
+    u.counters2.thirst_timer = 45100
+    assert env.fed_held() == 1 and u.counters2.thirst_timer == 0 and in_burrow(w)
+
+
+@test("lua: no hauler and no load for one who killed within the day or rages, wherever he is; the switch read from the save first")
+def _():
+    lua, env, w, u, _d = loose()
+    assert K.py(env.open_piles())
+    w.stuck = True
+    K.cell(lua, env, [3], urgent=[3])
+    n = w.fed
+    K.advance(env, 600)
+    row(env)
+    assert not K.py(env.open_piles()) and w.fed == n
+    K.advance(env, DAY)
+    row(env)
+    assert K.py(env.open_piles()) and w.fed == n + 1
+    w.halted = True
+    K.advance(env, 600)
+    row(env)
+    assert w.fed == n + 1, "halted: nothing ordered"
+    env.cell(K.T(lua, {"units": [3], "sure": False}), False)
+    env.SURE = True                                   # a fresh load of the module
+    assert not K.py(env.open_piles())
+
+
+@test("lua: not asked, his loads are ordered anew all the same, waited for or out")
+def _():
+    lua, env, w, u, _d = loose()
+    for out in (False, True):
+        u.counters2.thirst_timer = 21000 if out else 0
+        n = w.fed
+        for _i in range(3):
+            K.advance(env, 400)
+            assert row(env)["idle"] is True
+        assert w.fed == n + 3 and bool(row(env).get("out")) == out
+
+
+@test("lua: a patient is not taken: in a hospital, unconscious, carried, not to be read, kept by the moon cells; one DF asks care for: after 28 days")
+def _():
+    def after(days, **kw):
+        lua, env, w, u, _d = loose()
+        for k, v in kw.items():
+            if k == "unconscious":
+                u.counters.unconscious = v
+            elif k == "dragged":
+                u.relationship_ids = K.T(lua, {"Dragger": 9})
+            else:
+                w[k] = v
+        K.advance(env, days * DAY)
+        return K.cell(lua, env, [3]), w
+    for kw in ({"care": "hospital"}, {"unconscious": 50}, {"dragged": 1}, {"care": "broken"}, {"vault": True}, {"care": "asked"}):
+        r, w = after(3, **kw)
+        assert not w.moves and r["waiting"] == ["Dent"] and r["move_error"], (kw, r)
+    assert after(29, care="asked")[1].moves == 1 and not after(29, care="hospital")[1].moves
+    assert after(3)[1].moves == 1
+
+
+@test("lua: a door that will not lock: he does not count as locked in, by himself or brought")
+def _():
+    for inside in (True, False):
+        lua, env, w, u, d = loose()
+        d.door_flags = lua.eval("setmetatable({}, {__index = {forbidden = false}, __newindex = function() error('held') end})")
+        if inside:
+            u.pos = K.T(lua, {"x": 21, "y": 21, "z": 100})
+        else:
+            K.advance(env, 3 * DAY)
+        r = K.cell(lua, env, [3])
+        assert not r["locked"] and "not lock" in r["move_error"] and not row(env).get("locked"), (inside, r)
+
+
+@test("lua: brought in to an empty pile, his doors stay shut at the next asks; three days on they open for the haulers")
+def _():
+    lua, env, w, _u, d = loose()
+    K.advance(env, 3 * DAY)
+    assert K.cell(lua, env, [3])["locked"] == ["Dent"]
+    K.advance(env, DAY)
+    assert row(env)["restock_wait"] is True
+    K.cell(lua, env, [3])
+    assert d.door_flags.forbidden is True
+    K.advance(env, 2 * DAY + 10)
+    K.cell(lua, env, [3])
+    assert d.door_flags.forbidden is False
+
+
+@test("lua: the moment is wrong (a hauler in there): tried again the next day; days given keep running while he is out to drink; no pile is no drink")
+def _():
+    lua, env, w, u, _d = loose()
+    other = w.unit(K.T(lua, {"id": 8, "name": "Urist", "citizen": True, "pos": {"x": 21, "y": 21, "z": 100}}))
+    for _i in range(6):
+        K.advance(env, DAY)
+        K.cell(lua, env, [3])
+    assert row(env)["move_error"] == "someone else is in the cell" and row(env)["idle"] is True
+    other.pos = K.T(lua, {"x": 1, "y": 1, "z": 100})
+    K.advance(env, DAY)
+    assert not row(env).get("idle") and K.cell(lua, env, [3])["locked"] == ["Dent"]
+    lua, env, w, u, _d = loose()
+    u.counters2.thirst_timer = 21000
+    env.fed_held()
+    K.advance(env, 2 * DAY)
+    u.counters2.thirst_timer = 0
+    K.cell(lua, env, [3])                             # back in the burrow
+    assert K.cell(lua, env, [3])["locked"] == ["Dent"], "no new two days"
+    lua, env, w, u, _d = loose()
+    w.piles[1], w.qf_refuse = None, True
+    K.advance(env, DAY + 100)
+    K.cell(lua, env, [3])
+    assert not w.moves, "no pile: two days, as an empty one"
 
 
 @test("lua: the watch gives a cell's load to a hauler while the cell is open; a locked one's to nobody")
@@ -203,9 +345,13 @@ def _():
         SW.stores_rule({"defence": {"stores": {"rows": [r]}}}, ctx, [], notes)
     for n in range(100, 129):
         day(n)
-    assert len(notes) == 2 and "the same on 28 days" in notes[1], notes
-    day(129, arrived=1, came={"ordered": 25}, lost={})
-    assert len(notes) == 3
+    assert len(notes) == 2 and "nothing came on 28 days" in notes[1], notes
+    day(129, given=1, lost={"cut off": 1})                  # it fails in another way: said at once, and then no more either
+    day(130, given=1, lost={"cut off": 1})
+    day(131)
+    assert len(notes) == 3 and "cut off" in notes[2], notes
+    day(132, arrived=1, came={"ordered": 25}, lost={})
+    assert len(notes) == 4
 
 
 if __name__ == "__main__":

@@ -354,7 +354,7 @@ end
 if SURE == nil then SURE = true end
 THIRST_SURE, HUNGER_SURE = 47500, 72500      -- DF: dehydrated at 50000, starving at 75000
 WAIT_IN = DAY                                -- so long he may come by himself; twice that while his pile has no drink
-VAIN_FREE = 3                                -- so many asks in vain, and the next ones come further and further apart
+PATIENT_WAIT = 28 * DAY                      -- one up and about whose treatment DF still asks for is left to the doctors so long
 
 -- hunger and thirst set back by hand, on record: the brain says it
 local function set_back(c, u, t, tl, hl)
@@ -370,6 +370,8 @@ end
 -- one with a cell and not locked in it: true when something was done
 function fed_loose(uid, c, u, t, memo)
     if not SURE or c.locked or c.kind == 'vault' or foodless(u) or mood_name(u) == 'Berserk' then return false end
+    -- one who rages, has changed or killed within the day is not let go for it: his thirst is set back where he is
+    if urgent_now(c, u, t) then return set_back(c, u, t, THIRST_LAST, HUNGER_LAST) end
     if set_back(c, u, t, THIRST_SURE, HUNGER_SURE) then return true end
     if c.out then return false end
     local tl, hl = THIRST_OUT, HUNGER_OUT
@@ -379,20 +381,20 @@ function fed_loose(uid, c, u, t, memo)
     if th < tl and hu < hl then return false end
     if c.restock then c.restock, c.restock_end = nil, t end
     assign(uid, u, false)
-    c.out, c.wait = t, nil
+    c.out = t
     c.let_outs = (tonumber(c.let_outs) or 0) + 1
     return true
 end
 
--- (0.119) the cells' piles a hauler may be sent to by hand (ai-store-watch give): the doors not locked by us, and nobody raging in there.
+-- (0.119) the cells' piles a hauler may be sent to by hand (ai-store-watch give): the doors not locked by us, its killer calm
+-- and no killing of his within the day.
 -- He is not shut in: the lock waits until the killer is alone in it.
 function open_piles()
-    local out = {}
+    local out, d, t = {}, state(), now_tick()          -- (state() reads the switch)
     if not SURE then return out end
-    for uid, c in pairs(state().cells) do
+    for uid, c in pairs(d.cells) do
         local u = type(c) == 'table' and not c.locked and c.kind ~= 'vault' and df.unit.find(tonumber(uid)) or nil
-        local z = u and not dead(u) and c.zone and zone_by_id(c.zone)
-        if z and not (in_zone(z, u.pos.x, u.pos.y, u.pos.z) and urgent_of(u)) then
+        if u and not dead(u) and not urgent_now(c, u, t) then
             if c.pile then out[c.pile] = true end
             if type(c.meals) == 'table' and c.meals.pile then out[c.meals.pile] = true end
         end
@@ -400,43 +402,71 @@ function open_piles()
     return out
 end
 
--- his doors locked, he alone in there
+-- his doors locked, he alone in there; false: one of them would not lock (the ones that did stay on his list, for `free`)
 local function lock_in(c, z, t)
+    local all = true
     for id, b in pairs(zone_doors(z)) do
         local okf, f = pcall(function() return b.door_flags.forbidden end)
         if okf and not f then
-            U.lock_door(b, true, 'killers') -- (0.105.47) ai-util: the walk map redone
-            table.insert(c.doors, id)
+            local okl, _, done = pcall(U.lock_door, b, true, 'killers') -- (0.105.47) ai-util: the walk map redone
+            if okl and done then table.insert(c.doors, id) else all = false end
         end
     end
+    if SURE and not all then c.move_error = 'a door of it will not lock' return false end
     c.locked, c.locked_at = true, t
     c.wait, c.vain, c.ask_at, c.move_error = nil, nil, nil, nil
+    return true
+end
+
+-- when he is set down in his cell: a day after he was given it, two while there is no drink in it
+local function due(c, memo) return (tonumber(c.wait) or 0) + ((larder_stock(c, memo) or 0) > 0 and 1 or 2) * WAIT_IN end
+
+-- why he can't be taken where he is now, nil: he can. What can't be read keeps him where he is
+local function not_now(c, u, t, why)
+    local ok, word = pcall(function()
+        if u.counters.unconscious > 0 then return 'he is unconscious' end
+        if u.job and u.job.current_job and df.job_type[u.job.current_job.job_type] == 'Rest' then return 'he lies in a bed' end
+        local care = reqscript('ai-health').under_care(u)
+        if care == 'hospital' then return 'he is in a hospital' end
+        if care and not why and t - c.wait < PATIENT_WAIT then return 'he waits for a doctor' end
+    end)
+    if not ok then return 'whether he is a patient could not be read' end
+    if word then return word end
+    local okd, dragged = pcall(function() return u.relationship_ids.Dragger ~= -1 end)
+    if okd and dragged then return 'he is being carried' end
+    -- (one the moon cells' watch keeps, or in beast form: that watch's, never out of its cell into this one)
+    if changed(u) then return 'he has changed: the moon cells\' watch has him' end
+    local okk, kept = pcall(function() return reqscript('ai-feat-weres').kept_ids()[u.id] end)
+    if okk and kept then return 'the moon cells\' watch keeps him' end
 end
 
 -- (0.119) he does not come by himself: set down in his cell, as the vampires and the moon cells' are. The day he is given is the
 -- haulers' too: his pile is filled while the cell stands open and empty. true: he is in it now.
-local function bring_in(c, u, z, t, memo)
+local function bring_in(c, u, z, t, memo)      -- second word: true when it is the room or the move that failed, not the moment
+    local why = urgent_now(c, u, t)                                       -- (not calm: at once)
     c.wait = c.wait or t
-    if next(zone_doors(z)) == nil or t - c.wait < WAIT_IN then return false end
-    if t - c.wait < 2 * WAIT_IN and (larder_stock(c, memo) or 1) <= 0 then return false end
-    local resting = false
-    pcall(function() resting = df.job_type[u.job.current_job.job_type] == 'Rest' end)
-    if resting then c.move_error = 'he lies in a bed' return false end
+    if next(zone_doors(z)) == nil then c.move_error = 'it has no door' return false, true end
+    if not why and t < due(c, memo) then return false end
+    c.move_error = not_now(c, u, t, why)
+    if c.move_error then return false end
+    if other_in_zone(z, u.id) then c.move_error = 'someone else is in the cell' return false end
+    if why == 'raging' then pcall(function() reqscript('makeown').remove_from_conflict(u) end) end      -- (as hold_mad does)
     local ok, err = pcall(move_in, u, z)
     c.move_error = err and tostring(err):sub(1, 100) or nil
-    return ok and err == nil
+    return ok and err == nil, true
 end
 
--- (0.119) asked in vain once more: the next asks further apart, eight days at most
-local function in_vain(c, t)
-    c.vain = (tonumber(c.vain) or 0) + 1
-    c.ask_at = c.vain > VAIN_FREE and t + DAY * math.floor(math.min(8, 2 ^ (c.vain - VAIN_FREE))) or nil
-    local due = (tonumber(c.wait) or t) + 2 * WAIT_IN            -- (the day he is set down in it, at the latest)
-    if c.ask_at and due > t then c.ask_at = math.min(c.ask_at, due) end
+-- (0.119) in vain: tried again the next day where the moment was wrong; where the room or the move is, further and further
+-- apart, eight days at most. Before he is due nothing was tried, and nothing counts
+local function in_vain(c, t, lasting, memo)
+    if lasting then
+        c.vain = (tonumber(c.vain) or 0) + 1
+        c.ask_at = t + DAY * math.floor(math.min(8, 2 ^ c.vain))
+    else c.ask_at = t >= due(c, memo) and t + DAY or nil end
 end
 
 -- the cell action can do nothing for him now: the brain does not ask
-local function idle(c, u, t)
+local function idle(c, u, t, memo)
     if not SURE or c.locked or c.restock or c.kind == 'vault' or foodless(u) then return false end
     if c.out then
         local th, hu = need(u)
@@ -444,7 +474,16 @@ local function idle(c, u, t)
     end
     local z = c.zone and zone_by_id(c.zone)
     if not z or in_zone(z, u.pos.x, u.pos.y, u.pos.z) and not other_in_zone(z, u.id) then return false end
-    return c.ask_at ~= nil and t < c.ask_at and c.ask_at - t <= 8 * DAY
+    if not c.wait or not c.pile and not c.pile_error then return false end
+    if not c.ask_at then return t < due(c, memo) end
+    return t < c.ask_at and c.ask_at - t <= 8 * DAY
+end
+
+-- (0.119) the loads for a cell that stands open, with the report: the cell action, which ordered them, is not asked while he is out or waited for
+local function feed_open(c, u, t, memo)
+    if not SURE or c.locked or not c.pile or c.kind == 'vault' or foodless(u) or urgent_now(c, u, t) then return end
+    if reqscript('ai-status').is_halted() then return end
+    larder_feed(c, t, memo)
 end
 
 -- (0.115) Nobody starves behind our lock. The let-outs ran with the cell action alone, and the brain asks for it only while a
@@ -462,7 +501,7 @@ function fed_held()
         elseif u and not dead(u) then
             local th, hu = need(u)
             if th < THIRST_OUT and hu < HUNGER_OUT then goto next_one end
-            if urgent_of(u) then
+            if SURE and urgent_now(c, u, t) or urgent_of(u) then
                 if set_back(c, u, t, THIRST_LAST, HUNGER_LAST) then n, dirty = n + 1, true end
             elseif let_out(uid, c, u, t, false, memo) then n, dirty = n + 1, true end
         end
@@ -582,7 +621,7 @@ function cell(o, dry)
                             dfhack.burrows.setAssignedUnit(b, u, true)
                         end)
                         if okb then
-                            d.cells[uid] = {zone = z.id, kind = kind, tick = t, doors = {},
+                            d.cells[uid] = {zone = z.id, kind = kind, tick = t, wait = t, doors = {},
                                             urgent_brain = urg[uid] and t or nil}
                             taken[z.id] = true
                         else
@@ -598,6 +637,10 @@ function cell(o, dry)
                     -- B: Led Siguntat drank just after she was let out, her
                     -- thirst passed 3000 again before a cycle saw it, and she
                     -- stayed out ten days ("waiting" 60 times an hour)
+                    if SURE and c.out and why and not dry and not foodless(u) then      -- (0.119) not calm now: taken back at once, his thirst set back in there
+                        assign(uid, u, true)
+                        c.out = nil
+                    end
                     if c.out and (th >= THIRST_OUT or hu >= HUNGER_OUT) then
                         table.insert(out.waiting, name_of(u))        -- still out to eat and drink
                     elseif c.out then
@@ -606,15 +649,25 @@ function cell(o, dry)
                     elseif restocking(c, t, dry, memo, u) then
                         table.insert(out.stocking, name_of(u))       -- (0.105.97) the doors open for the haulers
                     elseif in_zone(z, u.pos.x, u.pos.y, u.pos.z) and not other_in_zone(z, u.id) then
-                        if not dry then lock_in(c, z, t) end
-                        table.insert(out.locked, name_of(u))
-                    elseif SURE and not dry and not foodless(u) and bring_in(c, u, z, t, memo) then
-                        lock_in(c, z, t)
-                        table.insert(out.locked, name_of(u))
+                        if dry or lock_in(c, z, t) then table.insert(out.locked, name_of(u))
+                        else
+                            in_vain(c, t, true, memo)
+                            out.move_error = c.move_error
+                            table.insert(out.waiting, name_of(u))
+                        end
                     else
-                        if SURE and not dry and not foodless(u) then in_vain(c, t); out.move_error = c.move_error end
+                        local ours = SURE and not dry and not foodless(u)
+                        local came, lasting = false, nil
+                        if ours then came, lasting = bring_in(c, u, z, t, memo) end
+                        if came and lock_in(c, z, t) then
+                            c.restock_end = t                    -- (the haulers had their days: not opened again at the next ask)
+                            table.insert(out.locked, name_of(u))
+                            goto kept_in
+                        end
+                        if ours then in_vain(c, t, lasting, memo); out.move_error = c.move_error end
                         if LURKERS and foodless(u) and not dry then out.move_error = move_in(u, z) end
                         table.insert(out.waiting, name_of(u))
+                        ::kept_in::
                     end
                 end
                 -- (0.105.97) a killer with a cell is in no other burrow, squad
@@ -797,6 +850,7 @@ function report()
                 if c.pile then pcall(larder_meal_track, c, t, memo) end      -- (item 5)
                 let_out(uid, c, u, t, false, memo)
                 pcall(fed_loose, uid, c, u, t, memo)                          -- (0.119)
+                pcall(feed_open, c, u, t, memo)
             end
             local crow = {unit_id = tonumber(uid), locked = c.locked or nil, out = c.out and true or nil,
                           kind = c.kind, days = c.tick and (t - c.tick) // DAY or nil}
@@ -805,7 +859,7 @@ function report()
                 pcall(new_doors, c, u)
                 pcall(function() crow.shut, crow.why = cell_shut(c, u) end)              -- (0.112)
                 crow.relocked = c.relocked
-                crow.idle, crow.move_error = idle(c, u, t) or nil, c.move_error  -- (0.119)
+                crow.idle, crow.move_error = idle(c, u, t, memo) or nil, c.move_error  -- (0.119)
                 pcall(function() crow.stress = dfhack.units.getStressCategory(u) end)     -- (0.118y) no row in the list once the killing is old
                 if no_door(c) and not (LURKERS and foodless(u)) then       -- (0.118w) the brain asks for the move; (0.118y) also while he is out of it
                     pcall(function() crow.door_free = cell_room(u.pos, taken_zones(d), true) ~= nil or nil end)
