@@ -155,8 +155,10 @@ function engines_set(on, fire, watched)
             complete = false
         elseif b then
             local target = watched and now == 'NotInUse' and want == 'FireAtWill' and 'KeepLoaded' or want
-            if (on or not watched or use_set[k] == 'FireAtWill')
-                    and now == (use_set[k] or 'NotInUse') and now ~= target then
+            local mine = use_set[k] or 'NotInUse'
+            if now ~= mine then
+                if mine ~= 'player' then use_set[k], dirty = 'player', true end
+            elseif (on or not watched or mine == 'FireAtWill') and now ~= target then
                 if change_use(b, k, target) then
                     n, now = n + 1, target
                 else
@@ -166,7 +168,11 @@ function engines_set(on, fire, watched)
             if watched and now == 'FireAtWill' and use_set[k] == now then shooting[id] = b end
         end
     end
-    if not on and not watched and complete then use_set, dirty = {}, true end
+    if not on and not watched and complete then
+        for k, v in pairs(use_set) do
+            if v ~= 'player' then use_set[k], dirty = nil, true end
+        end
+    end
     local saved = save_use()
     return n, complete and saved, shooting
 end

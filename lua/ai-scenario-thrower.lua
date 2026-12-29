@@ -312,10 +312,41 @@ function GAME.fire_raid(T, batch) return T.goblins(batch, false) end
 
 local function ahead(e, p) return (p.x - e.x) * e.dx + (p.y - e.y) * e.dy > 0 end
 
+local function in_line_range(e, p)
+    if not e or not p or math.abs(p.z - e.z) > 1 then return false end
+    local dx, dy = p.x - e.x, p.y - e.y
+    local dist = dx * e.dx + dy * e.dy
+    local side = math.abs(dx * e.dy - dy * e.dx)
+    return dist >= 0 and dist <= 50 and side <= 6
+end
+
 function GAME.fire_placed(T, id, e)
     local u = df.unit.find(id)
     return u ~= nil and dfhack.units.isInvader(u) == true and dfhack.units.isDead(u) == false
         and ahead(e, u.pos) and T.outside(u.pos) == true
+end
+
+function GAME.fire_pos(id)
+    local u = df.unit.find(id)
+    if u and u.pos then return {x = u.pos.x, y = u.pos.y, z = u.pos.z} end
+end
+
+-- df.building_type.Trap is not shown in the given files; returns nil if absent or unread.
+function GAME.fire_traps_in_line(T, e)
+    local kind = df.building_type and df.building_type.Trap
+    if kind == nil or not e then return nil end
+    local n = 0
+    for _, b in ipairs(df.global.world.buildings.all) do
+        if b:getType() == kind and b:getBuildStage() >= b:getMaxBuildStage() then
+            local p = {x = b.centerx, y = b.centery, z = b.z}
+            if in_line_range(e, p) then
+                local out = T.outside(p)
+                if out == nil then return nil end
+                if out == true then n = n + 1 end
+            end
+        end
+    end
+    return n
 end
 
 function GAME.fire_dead(id)
@@ -344,13 +375,20 @@ local function batches(T, e, n)
     end
 end
 
-local function fire_deaths(run, s)
-    local fresh, unread = 0, 0
+local function fire_deaths(run, s, facing, squads)
+    run.pos = run.pos or {}
+    local fresh, fresh_line, unread = 0, 0, 0
     for _, id in ipairs(run.ids) do
         if not run.dead[id] then
+            local p = try(GAME.fire_pos, id)
+            if p then run.pos[id] = p end
             local dead = try(GAME.fire_dead, id)
             if dead == true then
                 run.dead[id], fresh = true, fresh + 1
+                local at = p or run.pos[id]
+                if at and in_line_range(facing, at) and try(run.tools.outside, at) == true then
+                    fresh_line = fresh_line + 1
+                end
             elseif dead == nil then
                 unread = unread + 1
             end
@@ -359,9 +397,13 @@ local function fire_deaths(run, s)
     s.dead_unread = unread
     if fresh == 0 then return end
     s.invaders_dead = s.invaders_dead + fresh
-    local squads = try(GAME.fire_squads_out)
-    if squads == 0 then s.dead_without_squads = s.dead_without_squads + fresh
-    elseif squads == nil then s.dead_squads_unread = (s.dead_squads_unread or 0) + fresh end
+    s.dead_in_line = (s.dead_in_line or 0) + fresh_line
+    if squads == 0 then
+        s.dead_without_squads = s.dead_without_squads + fresh
+        s.dead_line_no_squads = (s.dead_line_no_squads or 0) + fresh_line
+    elseif squads == nil then
+        s.dead_squads_unread = (s.dead_squads_unread or 0) + fresh
+    end
 end
 
 local function fire_look(run, s)
@@ -379,7 +421,20 @@ local function fire_look(run, s)
         s.watch_unread = (s.watch_unread or 0) + 1
     end
     if try(GAME.fire_alarm, run.tools) == true then s.alarm_looks = (s.alarm_looks or 0) + 1 end
-    fire_deaths(run, s)
+    local facing = run.facing or s.facing
+    local traps = try(GAME.fire_traps_in_line, run.tools, facing)
+    if type(traps) == 'number' then
+        s.traps_in_line = math.max(s.traps_in_line or 0, traps)
+    else
+        s.traps_unread = (s.traps_unread or 0) + 1
+    end
+    local squads = try(GAME.fire_squads_out)
+    if type(squads) ~= 'number' then
+        s.squads_unread = (s.squads_unread or 0) + 1
+    elseif squads > 0 then
+        s.squads_out_looks = (s.squads_out_looks or 0) + 1
+    end
+    fire_deaths(run, s, facing, squads)
     if t - s.at >= FIRE_DAYS * DAY then s.over = t end
 end
 
@@ -428,9 +483,11 @@ function stage_fire(a, dry, T)
             return {ok = false, rejected = true, units = ids,
                     error = error or '15-25 invaders did not read back in front of the bolt thrower'}
         end
-        local s = {engine = id, at = GAME.now(), invaders_dead = 0, dead_without_squads = 0}
+        local s = {engine = id, at = GAME.now(), invaders_dead = 0, dead_without_squads = 0,
+                   dead_in_line = 0, dead_line_no_squads = 0, squads_out_looks = 0,
+                   squads_unread = 0, traps_unread = 0, facing = facing}
         local run = GAME.fire_begin(s, fire_look, T)
-        run.ids, run.dead, run.base, run.tools = ids, {}, base, T
+        run.ids, run.dead, run.pos, run.base, run.tools, run.facing = ids, {}, {}, base, T, facing
         return {ok = true, what = 'thrower_fire', units = ids, spot = plan[1].spot,
                 name = 'an army in front of the bolt thrower', engine = id}
     end)

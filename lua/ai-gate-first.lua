@@ -33,6 +33,10 @@ GAME = GAME or {
         local f = b.gate_flags
         return f.raised and not f.raising and not f.lowering
     end,
+    flier = function(id)
+        local u = df.unit.find(id)
+        return not u or u.enemy.caste_flags.FLIER ~= false
+    end,
     load = function() return reqscript('ai-util').site_get(SITE_KEY, {}) end,
     save = function(data) return reqscript('ai-util').site_put(SITE_KEY, data) end,
 }
@@ -83,6 +87,7 @@ function threat(G, e, vis, invaders)
     end
     if invaders < ARMY_MIN or not enabled(G, e) then return nil end
     local F = feat()
+    if F.ST and F.ST.pulse and F.ST.pulse.id == e.id then return nil end
     local nearest, army = math.huge, math.huge
     for _, d in ipairs(vis) do
         if not d.sealed then
@@ -141,7 +146,7 @@ local function path_in(G, R, u)
     local ok, steps, p = pcall(function()
         local px, py, pz = GAME.path(u)
         if not px or #px == 0 then return nil end
-        for i = 0, math.min(#px, R.FAR) - 1 do
+        for i = 0, math.min(#px, 2 * R.FAR) - 1 do
             if not R.is_out(G, px[i], py[i], pz[i]) then
                 return i + 1, {x = px[i], y = py[i], z = pz[i]}
             end
@@ -163,15 +168,31 @@ local function steps_in(G, F, R, e, row, straight)
     end
 end
 
+local function fierce(G, F, e, vis)
+    for _, d in ipairs(vis) do
+        if not d.sealed then
+            local dd = reach(G, F, e, d.pos)
+            if not dd then return true end
+            if dd <= (G.WIDE or 60) then
+                if d.great or d.smash then return true end
+                local okf, flies = pcall(GAME.flier, d.id)
+                if not okf or flies then return true end
+            end
+        end
+    end
+    return false
+end
+
 function ahead(G, e, vis, foe, t)
     local F, R = feat(), race()
+    if fierce(G, F, e, vis) then return {} end
     local lag = 0
     -- The race allows 20 tiles for the bridge's 100 ticks at 5 ticks a tile.
     for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
         for _, g in ipairs(list) do if g.kind == 'bridge' then lag = R.SLOW end end
     end
     local ids = {}
-    if foe <= R.MARGIN + lag then return ids end
+    if foe <= math.max(R.MARGIN, R.NEVER) + lag then return ids end
     for id, row in pairs(sample(G, t) or {}) do
         if row.out and not row.kept and t - row.moved <= R.STALE then
             local d = reach(G, F, e, row.pos)
@@ -213,25 +234,27 @@ local function count_shut(G, e, mark, data, t, rows)
     return true
 end
 
-function observe(G)
+function observe(G, force)
     local t = now()
     local rows = t and G.GATES.inside and sample(G, t)
-    if not rows then return end
+    if not rows and not force then return end
     local data, changed = state(), false
-    if G.GATES.armed then
+    local okf, F = pcall(feat)
+    local pulsed = okf and F and F.ST and F.ST.pulse and F.ST.pulse.id
+    if G.GATES.armed or force then
         for _, e in ipairs(G.GATES.entrances or {}) do
             local k = gate_key(e)
-            local mark = data.gates[k]
+            local mark = k and data.gates[k]
             if mark then
-                if not G.GATES.closed[e.id] then
-                    data.gates[k], changed = nil, true
-                elseif mark.pending and not (G.GATES.opening or {})[e.id] then
+                if not (G.GATES.closed and G.GATES.closed[e.id]) then
+                    if force or e.id ~= pulsed then data.gates[k], changed = nil, true end
+                elseif rows and mark.pending and not (G.GATES.opening or {})[e.id] then
                     changed = count_shut(G, e, mark, data, t, rows) or changed
                 end
             end
         end
     end
-    for id, row in pairs(rows) do
+    for id, row in pairs(rows or {}) do
         local k = tostring(id)
         if not row.out and data.out[k] then
             data.done.came_in = data.done.came_in + data.out[k]
@@ -275,17 +298,18 @@ end
 
 function reopening(G, e, vis)
     if not enabled(G, e) then return nil end
-    if vis and threat(G, e, vis) then return 'an army is still near this entrance' end
     local mark = state().gates[gate_key(e)]
+    local t = now()
+    local rested = mark and not mark.pending and t and mark.since and t >= mark.since and t - mark.since >= REOPEN_REST or nil
+    if vis and threat(G, e, vis) then return 'an army is still near this entrance', rested end
     if not mark or not G.GATES.closed[e.id] then return nil end
     if not vis then return 'the dangers near this entrance could not be read' end
     local F = feat()
     for _, d in ipairs(vis) do
         if not d.sealed and (reach(G, F, e, d.pos) or 0) <= G.WIDE then
-            return 'a danger is still near this entrance'
+            return 'a danger is still near this entrance', rested
         end
     end
-    local t = now()
     if t and mark.since and t - mark.since >= REOPEN_REST then return nil end
     local ok, who = pcall(F.waiting_at, G, e)
     if ok and who and #who > 0 then return nil end

@@ -230,7 +230,7 @@ def _():
     W.B[5].action = 2                                  # the player's hand
     assert env.engines_use(True, False) == 0 and use()[0] == 2
     W.B[5].action = 3
-    assert env.engines_use(False, False) == 1 and use() == [0, 0, 0]
+    assert env.engines_use(False, False) == 0 and use() == [3, 0, 0]      # (0.119) once his, his for good, whatever he sets it to
 
 
 if __name__ == "__main__":

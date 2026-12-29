@@ -56,7 +56,13 @@ df = {
 dfhack = {
     maps = {getTileFlags = function() return {} end},
     units = {
-        getCitizens = function(all) assert(all == true) return W.citizens end,
+        getCitizens = function(exclude_residents)
+            local out = {}
+            for _, u in ipairs(W.citizens) do
+                if not (exclude_residents and u.resident) then out[#out + 1] = u end
+            end
+            return out
+        end,
         isAlive = function(u) if u.unread then error('unread unit') end return not u.dead end,
         isInvader = function(u) return u.invader == true end,
         isDanger = function(u) return u.danger == true end,
@@ -149,7 +155,7 @@ def _():
     assert w.mode() == 3
 
     for obj, name, bad, good in (
-        (w.door.door_flags, "closed", False, True),
+        (w.door.door_flags, "forbidden", False, True),
         (w.bridge.gate_flags, "lowering", True, False),
         (w.map, "scanned", False, True),
         (w, "halted", True, False),
@@ -257,6 +263,189 @@ def _():
     w.bridge.gate_flags.lowering = False
     w.beat()
     assert w.mode() == 2, "the player's setting wins"
+
+
+def lua_world():
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    w = lua.execute(
+        WORLD,
+        hub_src("ai-siege.lua"),
+        (ROOT / "lua" / "ai-gates-watch.lua").read_text(encoding="utf-8"),
+        (ROOT / "lua" / "ai-thrower-fire.lua").read_text(encoding="utf-8"),
+    )
+    return lua, w
+
+
+@lua_test("fire: locked door shuts without closed flag; lever door and pieceless entrance block")
+def _():
+    lua, w = lua_world()
+    w.known_halt()
+    w.raid()
+    w.door.door_flags.closed = False
+    w.door.door_flags.forbidden = True
+    w.F.ensure()
+    w.beat()
+    assert w.mode() == 3, "plain locked door must count as shut"
+
+    ent = w.map.entrances[1]
+    ent.equipment[1].lever_driven = True
+    ent.equipment[1].drive_lever = 88
+    w.beat()
+    assert w.mode() == 1, "lever-driven door with closed=false must block"
+    w.door.door_flags.closed = True
+    w.beat()
+    assert w.mode() == 3
+
+    w.map.entrances[3] = lua.execute(
+        "return {id = 3, kind = 'surface', equipment = {{id = 92, well_shaft = true}}}"
+    )
+    w.beat()
+    assert w.mode() == 3, "well_shaft-only entrance must not block"
+    w.map.entrances[3].equipment = lua.table()
+    w.beat()
+    assert w.mode() == 1, "pieceless surface entrance must block"
+
+
+@lua_test("fire: residents outside block and only underground kept_ids are exempt")
+def _():
+    lua, w = lua_world()
+    w.known_halt()
+    w.raid()
+    w.F.ensure()
+    w.beat()
+    assert w.mode() == 3
+
+    res = w.unit(3, 30)
+    res.resident = True
+    w.citizens[2] = res
+    w.beat()
+    assert w.mode() == 1, "petitioned resident outside must block"
+    res.pos.x = 1
+    w.beat()
+    assert w.mode() == 3
+
+    w.soldier.pos.x = 40
+    lua.execute(
+        "local flags = ...; dfhack.maps.getTileFlags = function() return flags end",
+        lua.table_from({"outside": False}),
+    )
+    w.beat()
+    assert w.mode() == 3, "underground kept_ids citizen must not block"
+    lua.execute(
+        "local flags = ...; dfhack.maps.getTileFlags = function() return flags end",
+        lua.table_from({"outside": True}),
+    )
+    w.beat()
+    assert w.mode() == 1, "surface kept_ids citizen must block"
+
+
+@lua_test("fire: guest lane check, non-porch gate tunnel, and sealed cavern danger")
+def _():
+    lua, w = lua_world()
+    w.known_halt()
+    w.raid()
+    lua.execute(
+        "local b = ...; df.siegeengine_orientation = {North = 0, East = 1, South = 2, West = 3}; "
+        "b.facing, b.centerx, b.centery, b.z = 1, 5, 1, 1",
+        w.b[5],
+    )
+    w.F.ensure()
+    w.beat()
+    assert w.mode() == 3
+
+    guest = w.unit(3, 30)
+    guest.visitor = True
+    guest.pos.y = 20
+    w.units[3] = guest
+    w.beat()
+    assert w.mode() == 3, "guest outside engine lane must not block"
+    guest.pos.y = 4
+    w.beat()
+    assert w.mode() == 1, "guest inside engine lane must block"
+    guest.flags1.caged = True
+    w.beat()
+    assert w.mode() == 3, "caged guest in lane must not block"
+
+    tunnel = w.unit(4, 1)
+    tunnel.danger = True
+    w.units[3] = tunnel
+    w.gates.inside_fort = lua.eval("function() return false end")
+    w.beat()
+    assert w.mode() == 3, "danger outside inside_fort (gate tunnel) must not block"
+    w.gates.inside_fort = lua.eval("function() return true end")
+    w.gates.sealed_below = lua.eval("function() return true end")
+    w.beat()
+    assert w.mode() == 3, "danger sealed below must not block"
+    w.gates.sealed_below = lua.eval("function() return false end")
+    w.beat()
+    assert w.mode() == 1
+
+
+@lua_test("fire: engines_use off clears AI engines; player override is never hijacked")
+def _():
+    w = world()
+    w.known_halt()
+    w.raid()
+    w.F.ensure()
+    w.beat()
+    assert w.mode() == 3 and w.remembered() == "FireAtWill"
+
+    w.b[5].action = 1
+    w.foe.invader = False
+    w.beat()
+    assert w.mode() == 1 and w.remembered() == "player"
+    w.b[5].action = 3
+    w.foe.invader = True
+    w.F.ensure()
+    w.beat()
+    assert w.mode() == 3 and w.remembered() == "player"
+
+    w.siege.engines_use(False, False)
+    assert w.mode() == 3 and w.remembered() == "player"
+
+    w.site["ai-overseer/siege-use"]["5"] = None
+    w.siege.engines_use_unload()
+    w.b[5].action = 0
+    w.siege.engines_use(True, False)
+    assert w.mode() == 1 and w.remembered() == "KeepLoaded"
+    w.siege.engines_use(False, False)
+    assert w.mode() == 0 and w.remembered() is None
+
+
+@lua_test("fire: read errors are reported to watched, and a failed final brake keeps retrying")
+def _():
+    lua, w = lua_world()
+    w.known_halt()
+    w.raid()
+    w.errs = lua.table()
+    lua.execute(
+        "local W = ...; W.F.GAME.watched = function(fn) "
+        "local ok, a, b = pcall(fn); if not ok then W.errs[#W.errs + 1] = tostring(a) end; "
+        "return ok, a, b end",
+        w,
+    )
+    w.F.ensure()
+    w.beat()
+    assert w.mode() == 3 and len(w.errs) == 0
+
+    w.soldier.unread = True
+    w.beat()
+    assert w.mode() == 1 and len(w.errs) == 1 and len(w.pending) == 1
+    assert "could not finish" in w.F.LAST_REASON
+    w.soldier.unread = False
+    w.beat()
+    assert w.mode() == 3
+
+    w.foe.invader = False
+    w.reject_save = True
+    w.beat()
+    assert w.mode() == 1 and len(w.pending) == 1 and w.F.RUNNING
+    assert w.F.LAST_REASON == "the brake could not be set and saved"
+    w.reject_save = False
+    w.beat()
+    assert w.mode() == 1 and len(w.pending) == 0 and not w.F.RUNNING
 
 
 if __name__ == "__main__":

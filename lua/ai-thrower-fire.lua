@@ -51,7 +51,9 @@ local function piece_closed(G, g)
         local f = b.gate_flags
         return flag(f.raised) and not flag(f.raising) and not flag(f.lowering) and not flag(f.collapsing)
     end
-    return G.door_shut(b) == true
+    -- Plain locked doors never set door_flags.closed; piece_shut checked forbidden.
+    if g.lever_driven and g.drive_lever then return G.door_shut(b) == true end
+    return true
 end
 
 -- The gate margin of ai-gates' inside_fort counts floor behind a shut gate as outside. Here only a mapped porch does.
@@ -68,20 +70,45 @@ local function gates_closed(G)
     local n = 0
     for _, e in ipairs(G.GATES.entrances) do
         if e.kind ~= 'cavern' then
-            local pieces = 0
+            local pieces, well = 0, false
             for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
                 for _, g in ipairs(list) do
-                    if not g.well_shaft then
+                    if g.well_shaft then
+                        well = true
+                    else
                         if not piece_closed(G, g) then return false end
                         pieces = pieces + 1
                     end
                 end
             end
-            if pieces == 0 then return false end
+            if pieces == 0 and not well then return false end
             n = n + 1
         end
     end
     return n > 0
+end
+
+-- Checked here (not ai-gates-watch, which is nearly full) to include residents and exempt underground kept_ids.
+local function ours_outside(G)
+    local list = dfhack.units.getCitizens(false, true)
+    assert(type(list) == 'table', 'citizens list unread')
+    local kept
+    for _, u in ipairs(list) do
+        local p = u.pos
+        if outside_mapped(G, p) then
+            if kept == nil then
+                local ids = try(function() return reqscript('ai-feat-weres').kept_ids() end)
+                kept = type(ids) == 'table' and ids or {}
+            end
+            local safe = kept[u.id] == true
+            if safe then
+                local des = dfhack.maps.getTileFlags(p.x, p.y, p.z)
+                safe = des ~= nil and des.outside == false
+            end
+            if not safe then return true end
+        end
+    end
+    return false
 end
 
 function GAME.ready()
@@ -90,9 +117,7 @@ function GAME.ready()
     if map.scanned ~= true or type(map.inside) ~= 'table' or next(map.inside) == nil then
         return false, 'the fort interior has not been mapped'
     end
-    local n = G.citizens_outside(true)
-    if type(n) ~= 'number' then return false, 'who is outside could not be read' end
-    if n ~= 0 then return false, 'some of ours are outside' end
+    if ours_outside(G) then return false, 'some of ours are outside' end
     if not gates_closed(G) then return false, 'a surface gate is missing, moving or open' end
     return true
 end
@@ -101,23 +126,60 @@ function GAME.squads_out()
     local G = reqscript('ai-gates')
     if G.GATES.scanned ~= true or not G.GATES.inside then return end
     local n = 0
-    for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
+    for _, u in ipairs(dfhack.units.getCitizens(false, true)) do
         if u.military.squad_id ~= -1 and outside_mapped(G, u.pos) then n = n + 1 end
     end
     return n
+end
+
+local function engine_line(b)
+    local o, v = df.siegeengine_orientation, b and b.facing
+    if not o or v == nil then return nil end
+    local dx = v == o.East and 1 or v == o.West and -1 or 0
+    local dy = v == o.South and 1 or v == o.North and -1 or 0
+    if dx == 0 and dy == 0 then return nil end
+    if type(b.centerx) ~= 'number' or type(b.centery) ~= 'number' or type(b.z) ~= 'number' then return nil end
+    return {x = b.centerx, y = b.centery, z = b.z, dx = dx, dy = dy}
+end
+
+local function engine_lines()
+    local ids = GAME.ids()
+    if type(ids) ~= 'table' then return {false} end
+    local out = {}
+    for id in pairs(ids) do
+        local b, action = GAME.engine(id)
+        if b and (action == 'KeepLoaded' or action == 'FireAtWill') then
+            out[#out + 1] = engine_line(b) or false
+        end
+    end
+    return out
+end
+
+local function in_engine_line(lines, p)
+    if #lines == 0 then return true end
+    for _, e in ipairs(lines) do
+        if e == false then return true end
+        if math.abs(p.z - e.z) <= 1 then
+            local dx, dy = p.x - e.x, p.y - e.y
+            local ahead = dx * e.dx + dy * e.dy
+            local side = math.abs(dx * e.dy - dy * e.dx)
+            if ahead >= 0 and ahead <= 50 and side <= 6 then return true end
+        end
+    end
+    return false
 end
 
 function GAME.clear()
     local ready, why = GAME.ready()
     if not ready then return false, why end
     local G = reqscript('ai-gates')
-    local U, seen = dfhack.units, false
+    local U, seen, refs, lines = dfhack.units, false, {}, nil
     for _, u in ipairs(df.global.world.units.active) do
         if flag(U.isAlive(u)) then
             -- The caravan can cross a lane between looks.
             if flag(u.flags1.merchant) or flag(U.isMerchant(u)) then return false, 'a caravan is on the map' end
-            local guest = flag(U.isVisitor(u)) or flag(U.isDiplomat(u))
             local free = loose(u)
+            local guest = free and (flag(U.isVisitor(u)) or flag(U.isDiplomat(u)))
             local invader = free and flag(U.isInvader(u))
             local danger = free and (invader or flag(U.isDanger(u)))
             if guest or danger then
@@ -125,8 +187,13 @@ function GAME.clear()
                 local des = dfhack.maps.getTileFlags(p.x, p.y, p.z)
                 if not des then return false, 'a guest or danger is on an unread tile' end
                 local outside = outside_mapped(G, p)
-                if guest and outside then return false, 'a guest is outside' end
-                if danger and not outside then return false, 'a danger is inside' end
+                if guest and outside then
+                    lines = lines or engine_lines()
+                    if in_engine_line(lines, p) then return false, 'a guest is outside in an engine lane' end
+                end
+                if danger and G.inside_fort(p) == true and not G.sealed_below(u, refs) then
+                    return false, 'a danger is inside'
+                end
                 if invader and outside and not flag(U.isHidden(u)) then seen = true end
             end
         end
@@ -189,9 +256,13 @@ local function settle(loaded, fire, why)
     end
 
     local ok, _, done, shooting = pcall(GAME.use, loaded, fire)
-    if fire and (not ok or done ~= true or type(shooting) ~= 'table') then
-        pcall(GAME.use, loaded, false)
-        fire, why = false, 'the firing orders could not be set and saved'
+    local settled = ok and done == true
+    if fire and (not settled or type(shooting) ~= 'table') then
+        local bok, _, bdone = pcall(GAME.use, loaded, false)
+        settled = bok and bdone == true
+        fire, why = false, settled and 'the firing orders could not be set and saved' or 'the brake could not be set and saved'
+    elseif not fire and not settled then
+        why = 'the brake could not be set and saved'
     end
     if not fire then shooting = {} end
     FIRE_CLEAR = fire
@@ -214,12 +285,14 @@ local function settle(loaded, fire, why)
         r.looks_firing = r.looks_firing + 1
         count_operator(r, b, now)
     end
+    return settled
 end
 
-local function probe(loaded, fire)
+local function probe(loaded, fire, strict)
     if not loaded then return false, 'keeping engines loaded is off or unread' end
     if not fire then return false, 'the firing switch is off or unread' end
-    local seen = try(GAME.invader)
+    local seen
+    if strict then seen = GAME.invader() else seen = try(GAME.invader) end
     if seen == nil then return false, 'visible invaders could not be read' end
     if not seen then return false, 'no visible invader is loose on the map' end
     return true
@@ -227,19 +300,19 @@ end
 
 local function look()
     local loaded, fire = switches()
-    local invader, why = probe(loaded, fire)
+    local invader, why = probe(loaded, fire, true)
     local safe = false
     if invader then
-        local halted = try(GAME.halted)
+        local halted = GAME.halted()
         if halted == false then
-            safe, why = try(GAME.clear)
+            safe, why = GAME.clear()
             if safe ~= true and not why then why = 'firing safety could not be read' end
         else
             why = halted and 'the AI is halted' or 'the AI halt switch could not be read'
         end
     end
-    settle(loaded, safe == true, why)
-    return invader
+    local settled = settle(loaded, safe == true, why)
+    return invader or not settled
 end
 
 local function later()
@@ -259,8 +332,20 @@ function tick()
         later()
         return
     end
+    local loaded, fire = switches()
+    local settled = true
+    if not ok or not looked then
+        local err = not ok and looked or more
+        local why = 'the fire watch could not finish its look'
+        if type(err) == 'string' and err ~= '' then why = why .. ': ' .. err:sub(1, 120) end
+        settled = settle(loaded, false, why)
+    end
+    -- Keep retrying after a reported read error while an invader is about, or after a failed brake.
+    if not settled or (not ok or not looked) and loaded and fire and try(GAME.invader) == true then
+        later()
+        return
+    end
     RUNNING = false
-    if not ok or not looked then settle(switches(), false, 'the fire watch could not finish its look') end
 end
 
 function ensure()

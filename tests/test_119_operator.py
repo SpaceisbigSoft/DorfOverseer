@@ -171,5 +171,33 @@ def _():
     assert judge(tr, spec["rule"], True)[0] == "fail"
 
 
+@lua_test("thrower_fire: passes as very likely by bolts only with enough bolts, line death, no squads and no traps")
+def _():
+    from scenario_thrower import KINDS, SCENARIOS
+
+    spec = SCENARIOS["thrower_fire"]
+    judge = KINDS["thrower_fire"]
+    base = {
+        "over": 7200, "looks_firing": 10, "operator_looks": 7, "ammo_pairs": 9,
+        "bolts_gone": 5, "invaders_dead": 1, "dead_without_squads": 1,
+        "dead_in_line": 1, "dead_line_no_squads": 1,
+        "squads_out_looks": 0, "squads_unread": 0, "dead_squads_unread": 0,
+        "traps_in_line": 0, "traps_unread": 0,
+    }
+
+    def run(**extra):
+        tr = SimpleNamespace(last={"scene": {"op": "thrower_fire", "scene": {**base, **extra}}})
+        return judge(tr, spec["rule"], True)
+
+    verdict, rows = run()
+    assert verdict == "pass" and "very likely by bolts" in rows[0]
+    assert run(bolts_gone=4)[0] == "void"
+    assert run(dead_line_no_squads=0)[0] == "void"
+    assert run(squads_out_looks=1)[0] == "void"
+    assert run(traps_in_line=1)[0] == "void"
+    assert run(traps_in_line=None)[0] == "void"
+    assert run(traps_unread=1)[0] == "void"
+
+
 if __name__ == "__main__":
     finish()

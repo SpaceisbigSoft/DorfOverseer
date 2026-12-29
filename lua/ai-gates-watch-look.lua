@@ -428,8 +428,8 @@ function check()
                 if lure[id] then goto continue end
             end
         end
-        local army = not halted and First and First.threat(_ENV, e, vis, invaders)
-        local rest = not halted and First and GATES.closed[e.id]
+        local army = not halted and not away and First and First.threat(_ENV, e, vis, invaders)
+        local rest = not halted and not away and First and GATES.closed[e.id]
             and (army or First.reopening(_ENV, e, clear_vis))
         if not GATES.closed[e.id] then GATES.opening[e.id] = nil end
         if not GATES.closed[e.id] or GATES.opening[e.id] then       -- (0.109) the next close starts anew
@@ -763,6 +763,8 @@ local function reopen_tick()
     for _, e in ipairs(GATES.entrances or {}) do
         if GATES.closed[e.id] then (dfhack.ai_watched or pcall)(function() set_entrance(e, false) end, 'gates_reopen') end
     end
+    local First = gate_first()
+    if First then pcall(First.observe, _ENV, true) end
     if next(GATES.closed) ~= nil then
         GATES.reopen_timer = dfhack.timeout(CHECK_TICKS, 'ticks', reopen_tick)
     end
@@ -781,6 +783,8 @@ function open_all()
     end
     GATES.closed = GATES.closed or {}
     pcall(open_lever_hatches)            -- (0.105.23) a lever's hatch its link shut
+    local First = gate_first()
+    if First then pcall(First.observe, _ENV, true) end
     local waiting = 0
     for _ in pairs(GATES.closed) do waiting = waiting + 1 end
     if waiting > 0 and not (GATES.reopen_timer and dfhack.timeout_active(GATES.reopen_timer)) then

@@ -19,6 +19,7 @@ local function BS() return reqscript('ai-bolt-store') end
 
 local function ensure()
     pcall(function() TF().ensure() end)
+    pcall(function() if A().switch('loaded') == false then reqscript('ai-siege').engines_use(false, false) end end)
     pcall(function() BS().ensure() end)
     W().watch_ensure()
     BR().ensure()
@@ -38,6 +39,7 @@ FEATURE = {
             local r = A().set_switches(a.switches, a.dry_run == true)
             if a.dry_run ~= true and #r.changed > 0 then
                 pcall(function() TF().ensure() end)
+                pcall(function() if A().switch('loaded') == false then reqscript('ai-siege').engines_use(false, false) end end)
                 -- off: the refuge is nobody's shelter any more, and the watcher lets its bridges down once
                 if not A().switch('refuge') then pcall(W().leave_refuge) end
                 pcall(W().watch_start)

@@ -464,6 +464,8 @@ function bridge_hold(b, close, but)
     if why then return true, why end
     if close and first_bridge(b) then
         if w.on and w.person then return wait_near(b, 'own on it') end
+        if ours_ahead(b, w) then return wait_near(b, 'own ahead') end
+        if not w.blind and not w.enemy and w.walk and w.walk <= AHEAD_STEPS then return wait_near(b, 'own near') end
         return false
     end
     if w.on and (w.person or not (close and w.enemy)) then
@@ -515,7 +517,8 @@ function bridge_pull_hold(lever_id, urgent)
         local why
         if close and first then
             why = w.on and w.person and 'own on it'
-            if not why and not enemy and not urgent then why = caravan_holds(b, w, close, coming) end
+            if not why and enemy and not urgent and ours_ahead(b, w) then why = 'own ahead' end
+            if not why and not enemy and not urgent then why = caravan_holds(b, w, close, coming) or (not w.blind and w.walk and w.walk <= AHEAD_STEPS and 'own near') end
         elseif enemy then why = w.on and w.person and 'own on it' or close and not urgent and ours_ahead(b, w) and 'own ahead of the enemy' or nil
         elseif w.on and (w.person or not (close and urgent)) then why = 'own on it'
         elseif urgent and w.trader_on then why = 'merchants on it'

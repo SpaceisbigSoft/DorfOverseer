@@ -86,6 +86,18 @@ def _thrower(tr, rule, final, s):
     return "fail", [f"never loaded, with free bolts beside it and {first}", *rows]
 
 
+def _likely_bolts(s: dict) -> bool:
+    return (
+        s.get("bolts_gone", 0) >= 5
+        and s.get("dead_line_no_squads", 0) >= 1
+        and not s.get("squads_out_looks")
+        and not s.get("squads_unread")
+        and not s.get("dead_squads_unread")
+        and s.get("traps_in_line") == 0
+        and not s.get("traps_unread")
+    )
+
+
 def _fire_facts(s: dict) -> list[str]:
     hurt, dead = s.get("own_bolt_hurt"), s.get("own_bolt_dead")
     rows = [
@@ -95,6 +107,12 @@ def _fire_facts(s: dict) -> list[str]:
         f"our own hurt by its bolts: {hurt if hurt is not None else 'unread'}, "
         f"dead by its bolts: {dead if dead is not None else 'unread'}",
     ]
+    if s.get("dead_line_no_squads") is not None or s.get("traps_in_line") is not None:
+        traps = s.get("traps_in_line")
+        rows.append(
+            f"{s.get('dead_line_no_squads', 0)} dead outside in line with no squads out; "
+            f"traps in line: {traps if traps is not None else 'unread'}"
+        )
     if s.get("worker") is not None:
         rows.append(f"last worker {s['worker']}, at least {s['worker_steps']} steps away when last seen"
                     if s.get("worker_steps") is not None else f"last worker {s['worker']}")
@@ -133,6 +151,12 @@ def _thrower_fire(tr, rule, final):
         if gone or shots:
             return "fail", [why, *rows]
     if shots is None or kills is None or s.get("own_bolt_hurt") != 0 or s.get("own_bolt_dead") != 0:
+        if _likely_bolts(s):
+            return "pass", [
+                f"{gone} bolts gone, {s['dead_line_no_squads']} invader(s) dead outside in line, "
+                "no squads out and no traps there: very likely by bolts",
+                *rows,
+            ]
         return "void", ["the engine's shots and their casualties could not be attributed", *rows]
     return "pass", [f"{shots} bolts shot, {kills} invaders killed and nobody of ours hurt", *rows]
 

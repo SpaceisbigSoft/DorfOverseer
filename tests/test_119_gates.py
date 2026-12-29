@@ -229,5 +229,135 @@ def _():
     assert not shut(G)
 
 
+@test("an early bridge pull waits for someone stepping onto it or ahead of an enemy")
+def _():
+    E, _G, _F, _R, _A = rig()
+    LUA.execute(r"""
+        local E = ...
+        local b = {id = 88, gate_flags = {raised = false}}
+        local w = {walk = 5}
+        E.bridge_watch = function() return w end
+        E.lever_bridges = function() return {b} end
+        E.first_bridge = function() return true end
+        E.caravan_holds = function() return nil end
+        E.ours_ahead = function() return false end
+        assert(E.bridge_hold(b, true))
+        assert(E.bridge_pull_hold(12))
+        w.walk = E.AHEAD_STEPS + 1
+        assert(not E.bridge_hold(b, true))
+        assert(not E.bridge_pull_hold(12))
+        w.enemy = true
+        assert(not E.bridge_hold(b, true))
+        assert(not E.bridge_pull_hold(12))
+        E.ours_ahead = function() return true end
+        assert(E.bridge_hold(b, true))
+        assert(E.bridge_pull_hold(12))
+    """, E)
+
+
+@test("someone trapped in the gatehouse pocket can still pulse the inner hatch during an army")
+def _():
+    E, G, F, _R, _A = rig()
+    E.check()
+    F.pocketed = lambda _G, _e, _vis: t([G.citizens[1].id])
+    res = F.judge(E.GATES.entrances[1])
+    assert res.ok and res.pulse and res.inner
+
+
+@test("a camping army past 36 tiles lets a citizen at the gate pulse after REOPEN_REST")
+def _():
+    E, G, F, _R, A = rig(foe=50)
+    E.check()
+    G.citizens[1].pos.x = HATCH + 2
+    G.advance(1)
+    assert F.judge(E.GATES.entrances[1]).waiting
+    G.advance(599)
+    res = F.judge(E.GATES.entrances[1])
+    assert res.ok and res.pulse and res.army
+    F.ST.pulse = t({"id": 1})
+    assert A.threat(E, E.GATES.entrances[1], seen(E)) is None
+    F.ST.pulse = None
+    G.units[1].pos.x = HATCH + 36
+    assert F.judge(E.GATES.entrances[1]).waiting
+    G.units[1].pos.x = HATCH + 50
+    LUA.execute(r"""
+        local E = ...
+        local old = E.visible_dangers
+        E.visible_dangers = function()
+            local rows, u = old()
+            rows[1].smash = true
+            return rows, u
+        end
+    """, E)
+    assert F.judge(E.GATES.entrances[1]).waiting
+
+
+@test("ahead refuses fliers, breakers, great dangers, and NEVER distance")
+def _():
+    E, G, _F, R, A = rig(own=8, foe=50)
+    e = E.GATES.entrances[1]
+    assert len(A.ahead(E, e, seen(E), R.NEVER, G.t)) == 0
+    LUA.execute(PATH_IN, G.citizens[1], HATCH, 149)
+    A.GAME.flier = lambda _id: True
+    assert len(A.ahead(E, e, seen(E), 50, G.t)) == 0
+    A.GAME.flier = lambda _id: False
+    rows = LUA.execute(r"""
+        local rows = ...
+        rows[1].smash = true
+        return rows
+    """, seen(E))
+    assert len(A.ahead(E, e, rows, 50, G.t)) == 0
+
+
+@test("open_all clears the army mark so a later lone danger can reopen")
+def _():
+    E, G, _F, _R, A = rig(foe=50, invaders=3)
+    E.check()
+    send_foes_away(G)
+    E.open_all()
+    G.units[1].pos.x = HATCH + 50
+    G.units[3] = None                    # one of them alone now: no army
+    G.units[2] = None
+    G.citizens[1].pos = t({"x": 100, "y": 100, "z": 170})
+    E.arm()
+    E.check()
+    assert shut(G)
+    assert A.reopening(E, E.GATES.entrances[1], seen(E)) is None
+
+
+@test("brain_away skips army closing and rest")
+def _():
+    E, G, _F, _R, _A = rig(foe=50, invaders=3)
+    E.brain_away = lambda: True
+    E.check()
+    assert not shut(G)
+
+
+@test("path_in inspects up to 2 * FAR steps around an obstacle")
+def _():
+    E, G, _F, _R, A = rig(own=30, foe=60)
+    e = E.GATES.entrances[1]
+    LUA.execute(r"""
+        local u, hx, hy = ...
+        local xs, ys, zs = {}, {}, {}
+        local function add(x, y, z)
+            table.insert(xs, x)
+            table.insert(ys, y)
+            table.insert(zs, z)
+        end
+        for i = 1, 15 do add(u.pos.x, u.pos.y + i, 171) end
+        for x = u.pos.x - 1, hx, -1 do add(x, u.pos.y + 15, 171) end
+        add(hx, hy, 170)
+        local function vec(a)
+            return setmetatable({}, {
+                __len = function() return #a end,
+                __index = function(_, i) return a[i + 1] end,
+            })
+        end
+        u.path = {path = {x = vec(xs), y = vec(ys), z = vec(zs)}}
+    """, G.citizens[1], HATCH, 149)
+    assert len(A.ahead(E, e, seen(E), 60, G.t)) == 1
+
+
 if __name__ == "__main__":
     finish()

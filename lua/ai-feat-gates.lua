@@ -494,6 +494,19 @@ local function refuse(error_text, t)
     return t
 end
 
+-- No camping-army pulse with an enemy within 36 tiles, nor a flier, great beast or breaker within WIDE.
+local function army_pulse_safe(G, e, vis)
+    local wide = G.WIDE or 60
+    for _, d in ipairs(vis) do
+        if not d.sealed then
+            local dd = reach_distance(G, e, d.pos)
+            if not dd or dd <= (G.IMMINENT or 12) + 24 then return false end
+            if dd <= wide and (d.great or d.smash or flier(d.id)) then return false end
+        end
+    end
+    return true
+end
+
 -- May entrance e be opened for the citizens shut out? {ok, nearest, pulse
 -- (open it only briefly), who}, or the refusal (always `waiting`: looked at
 -- again). o.long: a way that stays open (off the map): a great danger refuses it.
@@ -542,8 +555,6 @@ function judge(e, o)
     if not raw and nearest <= (G.IMMINENT or 12) then
         return refuse(('an enemy is %d tiles from this entrance'):format(nearest), {nearest = nearest})
     end
-    local okf, rest = pcall(function() return reqscript('ai-gate-first').reopening(G, e, vis) end)
-    if okf and rest then return refuse(rest, {unknown = not vis or nil}) end
     if vis and SWITCH.pulse and not o.long and (look.n > 0 or nearest <= (G.WIDE or 60)) then
         local okp, who, rests = pcall(pocketed, G, e, vis)
         if okp and rests and look.n == 0 then
@@ -553,6 +564,20 @@ function judge(e, o)
             return {ok = true, pulse = true, inner = true, who = who, nearest = nearest < math.huge and nearest or nil,
                     great = look.nearest or nearest}
         end
+    end
+    local okf, rest, rested
+    if not raw then
+        okf, rest, rested = pcall(function() return reqscript('ai-gate-first').reopening(G, e, vis) end)
+    end
+    if okf and rest then
+        if vis and SWITCH.pulse and not o.long and look.n == 0 and rested and army_pulse_safe(G, e, vis) then
+            local okw, who = pcall(waiting_at, G, e)
+            if okw and who and #who > 0 then
+                return {ok = true, pulse = true, army = true, who = who, nearest = nearest < math.huge and nearest or nil,
+                        great = nearest}
+            end
+        end
+        return refuse(rest, {unknown = not vis or nil})
     end
     if look.n > 0 and (o.long or not SWITCH.pulse) then return refuse('a great danger is in sight', {great = look.nearest}) end
     if look.n > 0 and look.short and look.short > 0 then
@@ -676,7 +701,7 @@ PULSE_KEY = 'ai-overseer/gates-pulse'
 function begin(e, j)
     local G = gates()
     if not G or ST.pulse then return false end
-    local P = {id = e.id, key = wait_key(e), start = now() or 0, who = j.who, great = j.great, lead = j.lead, inner = j.inner, phase = 'open', looks = 0,
+    local P = {id = e.id, key = wait_key(e), start = now() or 0, who = j.who, great = j.great, lead = j.lead, inner = j.inner, army = j.army, phase = 'open', looks = 0,
                pieces = {}}
     for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
         for _, g in ipairs(list) do
@@ -790,9 +815,10 @@ function resume()
 end
 
 -- Must the open gate be shut now? why, or nil. Dangers unread: yes.
-local function pulse_danger(G, e, lead, inner)
+local function pulse_danger(G, e, lead, inner, army)
     local vis, why = read_dangers()
     if not vis then
+        if army then return why end
         local raw = raw_nearest(G, e)
         return (not raw or raw <= RAW_NEAR) and why or nil
     end
@@ -804,6 +830,9 @@ local function pulse_danger(G, e, lead, inner)
     if inner then           -- (0.118) its bridge up: only what could come into the pocket counts
         local okp, who = pcall(pocketed, G, e, vis)
         return not (okp and who) and 'nobody is left before the hatch, or the bridge does not keep the danger off' or nil
+    end
+    if army and not army_pulse_safe(G, e, vis) then
+        return 'an enemy is within 36 tiles, or a flier, great beast or breaker is near'
     end
     local look, why2 = great_look(G, e, vis, lead)
     if not look then return why2 end
@@ -855,7 +884,7 @@ pulse_look = function()
     end
     if P.phase == 'open' then
         local out = still_outside(G, P.who)
-        local why = pulse_danger(G, e, P.lead, P.inner)
+        local why = pulse_danger(G, e, P.lead, P.inner, P.army)
         if not why and out and #out == 0 then why = 'everyone is in' end
         if not why then
             local working = false
