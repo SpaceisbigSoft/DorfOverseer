@@ -726,14 +726,15 @@ def _():
 def _():
     need_lua()
     _lua, W, stage = siege()
-    W.gates.GATES.scanned = False
+    G = W.gates.GATES
+    G.scanned, G.inside, there = False, None, G.inside        # (0.119: just loaded, no map yet; an old one would hold)
     assert stage()["ok"]
     W.run(500)
     assert py(W.env.facts())["unread_for"] == 0
     W.invade(True)
     W.unit(1, 2, 1)
     W.run(300)
-    W.gates.GATES.scanned = True
+    G.scanned, G.inside = True, there
     W.run(300)
     f = py(W.env.facts())
     assert f["unread_for"] == 300 and f["total"] == 1 and "errors" not in f, f

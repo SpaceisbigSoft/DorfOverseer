@@ -180,15 +180,20 @@ def not_answered(tr, g: dict, rule: dict) -> str | None:
     return None
 
 
+def dark_now(g: dict) -> str | None:
+    """(0.119) A breach there was, and the inside is not read now: who is still inside is not known."""
+    all_, dark = breaches(g), g.get("unread") or 0
+    if all_ and dark and (not is_int(all_[-1].get("cleared")) or dark >= UNREAD_TICKS):
+        return f"whether anybody is still inside is not known: the inside was not read for the last {dark} ticks"
+    return None
+
+
 def not_known(tr, g: dict, rule: dict | None = None) -> str | None:
     """(0.119) What the unread inside leaves open about a breach at the end: no pass and no fail on it."""
-    rule, all_ = rule or SCENARIOS["siege"]["rule"], breaches(g)
-    if not all_:
-        return None
-    dark = g.get("unread") or 0
-    if dark and (not is_int(all_[-1].get("cleared")) or dark >= UNREAD_TICKS):
-        return f"whether anybody is still inside is not known: the inside was not read for the last {dark} ticks"
-    for b in all_:
+    rule, now = rule or SCENARIOS["siege"]["rule"], dark_now(g)
+    if now:
+        return now
+    for b in breaches(g):
         if _answer(b, rule, tr.now)[0] == "dark":
             return (f"whether the breach of day {tr.day(b['tick'])} was answered within {rule['answer_days']} days is not known: the inside was not "
                     f"read for {b['unread']} ticks of it")
@@ -243,7 +248,7 @@ def _siege(tr, rule: dict, final: bool):
     if g["last_seen"] - came < DAY / 2:
         return "void", [f"the army left again after {(g['last_seen'] - came) / DAY:.1f} day(s): {what_came(g)}"]
     unknown = not_known(tr, g, rule)
-    if g.get("inside") and not unknown:
+    if g.get("inside") and not dark_now(g):            # (seen inside now: whatever an earlier breach leaves open)
         return "fail", [f"{g['inside']} invader(s) still inside at the deadline; {told}; {what_came(g)}"]
     end = "the siege is over" if over else f"{g.get('alive')} still outside at the deadline"
     if not b:
