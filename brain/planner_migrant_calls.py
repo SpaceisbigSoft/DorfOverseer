@@ -18,7 +18,13 @@ paced by 224 days without a wave and 112 between calls.
     apart; not later than `trade_call_until_days` after it, unless a wave has
     come since (then its report was good enough, and calls worked all year);
   * call_due: the caravan gone long enough and no wave for a season: a wave is
-    called without waiting out the drought's 224 days.
+    called without waiting out the drought's 224 days;
+  * verdict (0.119): one word from home, one answer. Ten forts' first caravans (six of 5 Dec, a Monastery and three Deep mines of
+    28 Dec): in the year after, either DF's looks for migrants and the calls all found somebody (E, the Monastery) or none did (the
+    other eight), and the next caravan ended it in all of those. So once a call, or DF's own look at least trade_call_after_days after
+    the caravan left, has found nobody, none is called before the next has gone. In the eight the second wave had come before that
+    caravan left, in the two after it. Why is not known (the people told of against the wealth? the waves told of?): `migrant_word` in
+    the journal keeps what home was told (lua/ai-recovery.lua word_home) at each new word and each answer.
 """
 
 from __future__ import annotations
@@ -27,7 +33,7 @@ from digest import _d, _l
 from planner_core import TICKS_PER_DAY
 from util import int_or_none as _int
 
-__all__ = ["DEFAULTS", "enabled", "note_calls", "call_window", "call_due", "calls_journal", "CALL_RULES"]
+__all__ = ["DEFAULTS", "enabled", "note_calls", "call_window", "call_due", "calls_journal", "CALL_RULES", "verdict", "looks"]
 
 DEFAULTS = {
     "trade_calls_on": True,          # migrant waves called by the own caravan's leaving
@@ -37,6 +43,7 @@ DEFAULTS = {
     "trade_call_until_days": 126,    # no first call later than this after it
     "trade_call_quiet_days": 84,     # no wave this long: the fort is waiting for one
     "trade_call_answer_days": 14,    # a wave within this long of a call is its answer
+    "trade_call_verdict_on": True,   # (0.119) a wave that brought nobody on this word from home: none is called till the next
 }
 CALL_RULES = ("migrant_drought", "recovery_migrants", "migrant_call")
 
@@ -65,6 +72,7 @@ def note_calls(o: dict, s: dict, memory, cfg: dict, now: int) -> None:
     elif home == "gone" and o.get("own_here"):
         o["own_here"] = False
         o["own_left"] = now
+    _note_word(o, s, now)
     log = [e for e in _l(o.get("call_log")) if isinstance(e, dict) and (_int(e.get("tick")) or 0) <= now]
     fired = _d(getattr(memory, "last_fired", None))
     left = _int(o.get("own_left"))
@@ -91,6 +99,56 @@ def note_calls(o: dict, s: dict, memory, cfg: dict, now: int) -> None:
     o["call_log"] = sorted(log, key=lambda e: e["tick"])[-8:]
 
 
+def _note_word(o: dict, s: dict, now: int) -> None:
+    """(0.119) What the home civilisation was last told of the fort, and DF's last answer: kept, and said once each."""
+    mig = _d(s.get("migration"))
+    if _int(_d(o.get("answer")).get("tick")) is not None and o["answer"]["tick"] > now:      # an older save loaded
+        o.pop("answer", None)
+    say = _l(o.get("word_log"))
+    word = _d(mig.get("word"))
+    if word and word != _d(o.get("word")):
+        o["word"] = dict(word)
+        say.append({"what": "home was told", "tick": now, "word": dict(word), "fort": _d(mig.get("fort"))})
+    a = _d(mig.get("answer"))
+    y, t = _int(a.get("year")), _int(a.get("tick"))
+    if y is not None and t is not None and a.get("said") in ("came", "nobody"):
+        at = y * 403200 + t
+        if at <= now and at != _d(o.get("answer")).get("tick"):
+            cap = _int(_d(s.get("society")).get("pop_cap"))
+            pop = _int(_d(s.get("dwarves")).get("total"))
+            o["answer"] = {"tick": at, "said": a["said"], "full": cap is not None and pop is not None and pop >= cap}
+            say.append({"what": a["said"], "tick": at, "word": _d(o.get("word")), "fort": _d(mig.get("fort"))})
+    if say:
+        o["word_log"] = say[-8:]
+
+
+def verdict(o: dict, cfg: dict) -> bool:
+    """(0.119) DF has looked for migrants on the word the last caravan from home took with it, and found nobody."""
+    left = _int(o.get("own_left"))
+    if not enabled(cfg) or not _setting(cfg, "trade_call_verdict_on") or left is None or o.get("own_here"):
+        return False
+    wave = _int(o.get("last_wave"))
+    if wave is not None and wave > left:
+        return False
+    if any(isinstance(e, dict) and e.get("out") == "nobody" and (_int(e.get("tick")) or 0) > left for e in _l(o.get("call_log"))):
+        return True
+    a = _d(o.get("answer"))
+    # sooner than that it may still have gone by the word before; a full fort's answer says nothing of the word
+    after = left + int(_setting(cfg, "trade_call_after_days")) * TICKS_PER_DAY
+    return a.get("said") == "nobody" and not a.get("full") and (_int(a.get("tick")) or 0) >= after
+
+
+def looks(mig: dict) -> str:
+    """(0.119) DF's queued Migrants event in words: a look for migrants, not a wave under way."""
+    ev = _d((_l(_d(mig).get("events")) or [None])[0])
+    season, tick = _int(ev.get("season")), _int(ev.get("tick"))
+    when = ""
+    if season in (0, 1, 2, 3) and tick is not None and tick >= 0:
+        day = min(tick // TICKS_PER_DAY, 83)
+        when = f" (day {day + 1} of {('spring', 'summer', 'autumn', 'winter')[season]})"
+    return f"DF's own look for migrants this season is still to come{when}: it may bring somebody or nobody"
+
+
 def call_window(o: dict, now: int, cfg: dict) -> tuple[bool, str]:
     """(may a wave be called now, else why not)."""
     if o.get("homeless"):                             # (0.111, planner_homeland)
@@ -107,6 +165,9 @@ def call_window(o: dict, now: int, cfg: dict) -> tuple[bool, str]:
     days, first = (now - left) // TICKS_PER_DAY, int(_setting(cfg, "trade_call_after_days"))
     if days < first:
         return False, f"the caravan from home left {days} days ago: a wave is called {first} days after it"
+    if verdict(o, cfg):
+        return False, ("a wave that found nobody was the answer to the word the last caravan from home took with it: the next is "
+                       "called after the next caravan has gone")
     # a wave since it left: its report was good, and calls count from that wave
     wave = _int(o.get("last_wave"))
     good = wave is not None and left < wave <= now
@@ -138,10 +199,12 @@ def call_due(o: dict, now: int, cfg: dict) -> bool:
 
 def calls_journal(memory) -> list:
     """The calls' outcomes not yet in the journal (each once)."""
-    out = []
-    for e in _l(_d(getattr(memory, "outside", None)).get("call_log")):
+    o = _d(getattr(memory, "outside", None))
+    out = [{"kind": "migrant_word", **e} for e in _l(o.pop("word_log", None))]
+    for e in _l(o.get("call_log")):
         if isinstance(e, dict) and e.get("out") and e.get("said") is False:
             e["said"] = True
             out.append({"kind": "migrant_call", "tick": e["tick"], "rule": e.get("rule"), "outcome": e["out"],
-                        "days_after_caravan": e.get("after"), "caravan_here": bool(e.get("here"))})
+                        "days_after_caravan": e.get("after"), "caravan_here": bool(e.get("here")),
+                        **({"word": dict(o["word"])} if _d(o.get("word")) else {})})
     return out

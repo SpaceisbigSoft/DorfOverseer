@@ -566,7 +566,9 @@ def _():
         asked, gone, m = replay(f, CFG)
         y251 = [d for y, d in asked if y == 251]
         assert y251 and gone[251] + 14 <= y251[0] <= gone[251] + 20, (f, asked, gone)
-        assert len(y251) == 2 and y251[1] - y251[0] >= 28, (f, y251)             # two tries a caravan, then waits
+        assert len(y251) == 1, (f, y251)                     # (0.119) nobody came: one try a caravan, then waits
+        y251 = [d for y, d in replay(f, dict(CFG, trade_call_verdict_on=False))[0] if y == 251]
+        assert len(y251) == 2 and y251[1] - y251[0] >= 28, (f, y251)             # two tries before
         old, _g, _m = replay(f, dict(CFG, trade_calls_on=False))
         assert any(y == 251 and d < gone[251] for y, d in old), (f, old)
     # D's own wave came on day 221: 251 needs no call after it
@@ -587,7 +589,9 @@ def _():
     assert j == [{"kind": "migrant_call", "tick": 115 * DAY, "rule": "migrant_call", "outcome": "nobody",
                   "days_after_caravan": 15, "caravan_here": False}] and not MC.calls_journal(m), j
     o["own_read"] = True
-    assert not MC.call_window(o, 140 * DAY, CFG)[0] and MC.call_window(o, 144 * DAY, CFG)[0]
+    two = dict(CFG, trade_call_verdict_on=False)
+    assert not MC.call_window(o, 140 * DAY, two)[0] and MC.call_window(o, 144 * DAY, two)[0]
+    assert not MC.call_window(o, 144 * DAY, CFG)[0]                  # (0.119) nobody came on this word: no second try
     assert not MC.call_window(o, 230 * DAY + 100 * DAY, dict(CFG, trade_call_tries=1))[0]
     o["last_wave"] = 106 * DAY
     o["call_log"] = []
