@@ -48,11 +48,12 @@ function GAME.food()
     local function add(list)
         for _, it in ipairs(list or {}) do
             local f = it.flags
-            if not seen[it.id] and not (f.removed or f.garbage_collect or f.in_building or f.artifact) and it:getType() ~= df.item_type.DRINK then
+            local depot = f.in_building and try(function() return dfhack.items.getHolderBuilding(it):getType() == df.building_type.TradeDepot end) or nil
+            if not seen[it.id] and not (f.removed or f.garbage_collect or f.in_building and not depot or f.artifact) and it:getType() ~= df.item_type.DRINK then
                 seen[it.id] = true
                 local x, y, z = dfhack.items.getPosition(it)
                 local lost = f.forbid or f.rotten or f.dump or f.hostile or f.on_fire or f.encased or f.spider_web or f.owned or f.construction or f.trader
-                out[#out + 1] = {it = it, n = it:getStackSize(), pos = x and x >= 0 and {x = x, y = y, z = z} or nil, trader = f.trader or nil,
+                out[#out + 1] = {it = it, n = it:getStackSize(), pos = x and x >= 0 and {x = x, y = y, z = z} or nil, trader = f.trader or nil, depot = depot,
                                  counted = not lost or nil, busy = f.in_job or try(dfhack.items.getHolderUnit, it) ~= nil or nil}
             end
         end
@@ -307,6 +308,7 @@ function stage(a, dry, T)
     for _, r in ipairs(rows) do
         if r.trader then return reject('traders\' food lies about: the shelter would count it') end
         if r.counted and not r.busy then store = store + 1 end
+        if r.depot then return reject('food of ours lies at the depot: the shelter would count it, and it can\'t be taken away there') end
     end
     if store < READY then return reject('the fort has next to no food already: the older rule would send them') end
     local fit, able, train = {}, 0, GAME.trainees()

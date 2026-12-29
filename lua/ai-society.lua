@@ -337,13 +337,27 @@ SHELTER_DRINK_SCAN = 4000
 -- seeds and the bags too, so every sown farm tile was "food" (B's copy, 29 Dec: 86 to 120 units on as many tiles in a shelter
 -- without a bite, and no farming fort's shelter was ever without food to the AI)
 SHELTER_FOOD_LISTS = {'FOOD', 'MEAT', 'FISH', 'CHEESE', 'EGG', 'PLANT', 'PLANT_GROWTH', 'FISH_RAW'}
-local function item_spots(list, out, units, n)          -- n: looked at before; returns how many now
+-- (n5, round 2) "no food" sends every squad out at any odds (all_out_any_odds_on): a scan cut short, a list or an item that could not
+-- be read never says it. And nothing nobody may eat counts, as in the report (flags_usable); what lies in a building is a nest box's
+-- eggs or a sown plot's, but for our own goods at the depot
+SHELTER_FOOD_SCAN = 40000
+local NO_FOOD = {'dump', 'trader', 'hostile', 'removed', 'on_fire', 'encased', 'construction'}
+local function no_food(it)
+    for _, k in ipairs(NO_FOOD) do if it.flags[k] then return true end end
+    if not it.flags.in_building then return false end
+    local ok, depot = pcall(function() return dfhack.items.getHolderBuilding(it):getType() == df.building_type.TradeDepot end)
+    return ok and not depot
+end
+-- n: looked at before (food alone); returns how many now, and whether all of it was read
+local function item_spots(list, out, units, n)
+    local most, whole = n and SHELTER_FOOD_SCAN or SHELTER_DRINK_SCAN, true
+    local eaten = n ~= nil
     n = n or 0
     for _, it in ipairs(list) do
         n = n + 1
-        if n > SHELTER_DRINK_SCAN then break end
+        if n > most then whole = false break end
         local ok, pos = pcall(function()
-            if it.flags.forbid or it.flags.garbage_collect or it.flags.rotten then return nil end
+            if it.flags.forbid or it.flags.garbage_collect or it.flags.rotten or eaten and no_food(it) then return nil end
             -- (0.105.33 fix) DF sets in_inventory on what lies in a barrel or
             -- bin too: only what a unit carries is skipped (U.item_unfree's
             -- rule), and what lies in a forbidden or carried container
@@ -369,8 +383,9 @@ local function item_spots(list, out, units, n)          -- n: looked at before; 
             pcall(function() if type(it.stack_size) == 'number' and it.stack_size > 0 then st = it.stack_size end end)
             units[k] = (units[k] or 0) + st
         end
+        whole = whole and ok
     end
-    return n
+    return n, whole
 end
 
 -- (r1 g3) the walk groups the citizens stand in (nil when the game can't say:
@@ -402,10 +417,13 @@ end
 local function drink_and_wells()
     local out, units, wells, food = {}, {}, {}, {}
     pcall(function() item_spots(df.global.world.items.other.DRINK, out, units) end)
-    local n = 0
-    for _, id in ipairs(SHELTER_FOOD_LISTS) do          -- (pcall: an id this DF lacks)
-        local okf, m = pcall(function() return item_spots(df.global.world.items.other[id], nil, food, n) end)
-        n = okf and m or n
+    local n, read, whole = 0, 0, true
+    for _, id in ipairs(SHELTER_FOOD_LISTS) do
+        local okl, list = pcall(function() return df.global.world.items.other[id] end)
+        if okl and list then                            -- (an id this DF lacks: none; not one of them there: not read)
+            local okf, m, all = pcall(item_spots, list, nil, food, n)
+            n, read, whole = okf and m or n, read + 1, whole and okf and all
+        end
     end
     pcall(function()
         local okb, B = pcall(reqscript, 'ai-society-burrows')
@@ -426,7 +444,7 @@ local function drink_and_wells()
             end
         end
     end)
-    return out, units, wells, food
+    return out, units, wells, food, whole and read > 0
 end
 
 -- (0.105.45) for lua/ai-shelter-plan.lua: the drink, wells and food (as
@@ -569,7 +587,7 @@ function shelter_result(r, info)
     r.drink_units, r.drink_short = info.drink_units, info.drink_short                     -- (0.105.33)
     r.water_short, r.civs = info.water_short, info.civs                                   -- (r1 g3)
     r.food_units, r.food_tiles, r.food_back = info.food_units, info.food_tiles, info.food_back
-    r.food_note, r.no_food = info.food_note, info.no_food
+    r.food_note, r.no_food, r.food_unread, r.food_elsewhere = info.food_note, info.no_food, info.food_unread, info.food_elsewhere
     r.deep_depot_tiles = info.deep_depot_tiles
     r.surface_out, r.surface_back, r.surface_note = info.surface_out, info.surface_back, info.surface_note   -- (0.105.30)
     r.surface_mode, r.ai_hall_tiles, r.short = info.surface_mode, info.ai_hall_tiles, info.short

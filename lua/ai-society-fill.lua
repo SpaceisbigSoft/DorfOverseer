@@ -51,7 +51,7 @@ function fill_shelter(b, only)
     info.open_entrances = #open
     pcall(function() U.site_put(SHELTER_OPEN_KEY, {keys = entrance_keys(open), scanned = scanned and true or false}) end)
     local deep, deep_n = deep_depot_tiles()                  -- (0.105.26)
-    local okw, water, dunits, wells, food = pcall(drink_and_wells)
+    local okw, water, dunits, wells, food, food_read = pcall(drink_and_wells)
     if not okw then water = nil end
     water, dunits, wells, food = water or {}, dunits or {}, wells or {}, food or {}
     local okh, ai_box = pcall(ai_surface_boxes)
@@ -334,7 +334,18 @@ function fill_shelter(b, only)
     info.civs = cits0
     if not watered() then info.water_short = true end
     if food_units == 0 then
-        info.no_food = 'the shelter holds no food'
+        -- (0.119 n5) said only of a whole reading, and of the fort's own floors: a picked level without a pile is the pick's fault
+        -- (planner_shelter gives such a one up), no reason to send every squad out at any odds
+        local other = 0
+        for k, u in pairs(only and food or {}) do
+            local x, y, z = k:match('^(%-?%d+),(%-?%d+),(%-?%d+)$')
+            z = tonumber(z)
+            local okf, f = pcall(dfhack.maps.getTileFlags, tonumber(x), tonumber(y), z)
+            if z and not only[z] and not (okf and f and f.outside) then other = other + u end
+        end
+        if not okw or not food_read then info.food_unread = true
+        elseif other > 0 then info.food_elsewhere = other
+        else info.no_food = 'the shelter holds no food' end
     end
     -- (0.105.47, J1) a gathering strange mood's workshop and the items it
     -- still needs go in too: I7a, five moods cancelled "Forbidden area" when
