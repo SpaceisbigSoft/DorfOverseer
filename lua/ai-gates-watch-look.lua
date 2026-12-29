@@ -7,7 +7,7 @@
 
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local U, gate_name, lever_pull_pending, pull, set_entrance = U, gate_name, lever_pull_pending, pull, set_entrance   -- (r9) the hub's and earlier parts' locals
+local U, unkey, gate_name, lever_pull_pending, pull, set_entrance = U, unkey, gate_name, lever_pull_pending, pull, set_entrance   -- (r9) the hub's and earlier parts' locals
 
 ---------------------------------------------------------------------------
 -- (0.105.47, J16) A lockdown that outlives its cause. Live 14 Nov 17:33
@@ -28,6 +28,14 @@ local U, gate_name, lever_pull_pending, pull, set_entrance = U, gate_name, lever
 --     no danger within WIDE is left open and the entrance unbooked: never
 --     pulled back shut against the player.
 ---------------------------------------------------------------------------
+-- (asked by ai-gates-watch.bridge_watch)
+function fierce_unit(u)            -- great, a flier, one that breaks doors, or not read
+    local okt, tame = pcall(function()
+        return not dfhack.units.isGreatDanger(u) and u.enemy.caste_flags.FLIER == false
+    end)
+    local okb, level = pcall(function() return df.creature_raw.find(u.race).caste[u.caste].misc.buildingdestroyer end)
+    return not okt or not tame or okb and type(level) == 'number' and level > 0
+end
 LIFT_CHECKS = 2 * REOPEN_CHECKS
 -- (0.105.48, K2) a slow unattended fort reports only every 2400 ticks (1200
 -- x perf_slow_cycle_factor) and one failed cycle leaves more: two days read a

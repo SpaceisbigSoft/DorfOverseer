@@ -107,7 +107,7 @@ def _():
 
 WATCH_TAKE = re.compile(r"^local [\w, ]+ = [\w, ]+   -- \((13e|r9)\) the hub's and earlier parts' locals$")
 WATCH_SCAFFOLD = re.compile(r"^(?:|--.*|PART_VERSIONS = PART_VERSIONS or \{\}; PART_VERSIONS\['ai-gates-watch-look'\] = '[^']+'   -- .*"
-                            r"|local U, gate_name, lever_pull_pending, pull, set_entrance = U, gate_name, lever_pull_pending, "
+                            r"|local U, unkey, gate_name, lever_pull_pending, pull, set_entrance = U, unkey, gate_name, lever_pull_pending, "
                             r"pull, set_entrance   -- \(r9\) .*"
                             r"|_ENV\.lever_pull_pending, _ENV\.pull, _ENV\.set_entrance = lever_pull_pending, pull, set_entrance)$")
 

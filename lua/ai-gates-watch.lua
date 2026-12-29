@@ -279,13 +279,6 @@ function no_headway(b, u, steps)
     end)
     return ok and yes == true
 end
-function fierce_unit(u)            -- great, a flier, one that breaks doors, or not read
-    local okt, tame = pcall(function()
-        return not dfhack.units.isGreatDanger(u) and u.enemy.caste_flags.FLIER == false
-    end)
-    local okb, level = pcall(function() return df.creature_raw.find(u.race).caste[u.caste].misc.buildingdestroyer end)
-    return not okt or not tame or okb and type(level) == 'number' and level > 0
-end
 local NEAR_BOX = 4     -- tiles: one standing nearer whose fields can't be read counts as can't tell
 function bridge_watch(b, but)          -- but: {[unit id]}, not looked at
     local w = {on = false, near = false, enemy = false, unknown = false, blind = false, merchant = false, trader_on = false, coming = false, cross = false, person = false}
