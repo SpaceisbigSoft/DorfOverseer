@@ -211,35 +211,94 @@ end
 -- (0.119 n5) 29 Dec, armies, 24 Granite 258: seven goblins out of an ambush, the nearest 2 tiles from the gate's bridge, 25 soldiers
 -- 2 to 9 tiles behind it and nobody on it: the signal was given, they ran at the goblins, and 105 ticks later it rose with all 25 on it.
 -- So with an enemy within GRIPS_FOE tiles of a surface gate's bridge it is not raised while GRIPS_MEN soldiers or more, and no fewer
--- than the enemies within 12 tiles, stand within GRIPS_NEAR tiles of it: they fight there. GRIPS_FOR ticks at most, then not again for
--- GRIPS_REST. Never for a great beast, a flier or one that breaks doors (w.fierce), nor at a cell's, a refuge's or a cavern way's bridge.
+-- than the enemies within 12 tiles, stand within GRIPS_NEAR steps of it, armed and on their feet: they fight there. GRIPS_FOR ticks
+-- of holding at most, then not again before GRIPS_REST ticks without; counted in the save, so a load gives no more. In doubt it goes
+-- up. Never for a great beast, a flier or one that breaks doors (w.fierce), nor at a cell's, a refuge's or a cavern way's bridge.
 GRIPS_FOE, GRIPS_NEAR, GRIPS_MEN, GRIPS_FOR, GRIPS_REST = 5, 10, 3, 600, 1200
-GRIPS = GRIPS or {}      -- [bridge id] = the tick such a wait began
+GRIPS_GAP = 120          -- asked again within so many ticks: it was held all the while (the watcher's own look is every 100)
+GRIPS_KEY = 'ai-overseer/span-grips'     -- site data: bridge id -> {last, used}
+
+-- the tiles within r steps of the bridge's footprint, on foot: {[x,y,z] = true}. A barracks behind the wall is far by its corridor
+local function steps_round(b, r, way)
+    local seen, queue, head = {}, {}, 1
+    local function shape(x, y, z)
+        local ok, v = pcall(function() return df.tiletype_shape[df.tiletype.attrs[dfhack.maps.getTileType(x, y, z)].shape] end)
+        return ok and v or ''
+    end
+    local function visit(x, y, z, n)
+        local k = ('%d,%d,%d'):format(x, y, z)
+        if seen[k] or math.abs(z - b.z) > 1 or dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) ~= way then return end
+        seen[k] = true
+        table.insert(queue, {x, y, z, n})
+    end
+    for x = b.x1, b.x2 do for y = b.y1, b.y2 do visit(x, y, b.z, 0) end end
+    while head <= #queue do
+        local x, y, z, n = table.unpack(queue[head])
+        head = head + 1
+        if n < r then
+            local here = shape(x, y, z)
+            for dx = -1, 1 do
+                for dy = -1, 1 do
+                    visit(x + dx, y + dy, z, n + 1)
+                    if here == 'RAMP' then visit(x + dx, y + dy, z + 1, n + 1) end
+                    if shape(x + dx, y + dy, z - 1) == 'RAMP' then visit(x + dx, y + dy, z - 1, n + 1) end
+                end
+            end
+            for _, dz in ipairs({-1, 1}) do
+                if here:find('STAIR', 1, true) and shape(x, y, z + dz):find('STAIR', 1, true) then visit(x, y, z + dz, n + 1) end
+            end
+        end
+    end
+    return seen
+end
+
+-- on his feet, awake, a weapon in hand and bolts for it: he fights them there. Anything not read: he does not
+local function fights(u)
+    if u.military.squad_id < 0 or not dfhack.units.isCitizen(u, true) or dfhack.units.isDead(u) or dfhack.units.isDanger(u) then return false end
+    if u.flags1.caged or u.flags1.chained or u.flags1.on_ground or u.counters.unconscious > 0 or u.counters2.paralysis > 0 then return false end
+    local j = u.job.current_job
+    if j and (j.job_type == df.job_type.Rest or j.job_type == df.job_type.Sleep) then return false end
+    return reqscript('ai-feat-muster').soldier_state(u).ready == true
+end
+
 function at_grips(b, w)
     if not w.enemy or w.fierce or not w.foe or w.foe > GRIPS_FOE then return false end
     local F, e = feat(), G().entrance_of_piece(b.id)
     if F and F.SWITCH and F.SWITCH.guard_back == false or not e or e.kind == 'cavern' then return false end
-    local n, way = 0, dfhack.maps.getWalkableGroup(xyz2pos(b.x1, b.y1, b.z))
+    local way, men, n = dfhack.maps.getWalkableGroup(xyz2pos(b.x1, b.y1, b.z)), {}, 0
+    if way == 0 then return false end
     for _, u in ipairs(df.global.world.units.active) do
-        local ok, ours = pcall(function()
+        pcall(function()
             local p = u.pos
-            return math.max(b.x1 - p.x, p.x - b.x2, b.y1 - p.y, p.y - b.y2) <= GRIPS_NEAR and math.abs(p.z - b.z) <= 1
-                and u.military.squad_id >= 0 and u.counters.unconscious == 0 and dfhack.units.isCitizen(u, true)
-                and not dfhack.units.isDead(u) and not dfhack.units.isDanger(u) and way ~= 0 and dfhack.maps.getWalkableGroup(p) == way
+            if math.max(b.x1 - p.x, p.x - b.x2, b.y1 - p.y, p.y - b.y2) <= GRIPS_NEAR and math.abs(p.z - b.z) <= 1 and fights(u) then
+                table.insert(men, ('%d,%d,%d'):format(p.x, p.y, p.z))
+            end
         end)
-        if ok and ours then n = n + 1 end
     end
-    if n < GRIPS_MEN or n < (w.foes or 1) then return false end
-    local t = now()
-    local since = GRIPS[b.id]
-    if not since or t < since or t - since >= GRIPS_FOR + GRIPS_REST then
-        GRIPS[b.id], since = t, t
-        note(('the bridge at %d,%d,%d stays down: %d soldiers of ours within %d tiles of it, %d enemies within 12, the nearest %d off'):format(
+    local need = math.max(GRIPS_MEN, w.foes or 1)
+    if #men < need then return false end
+    local round = steps_round(b, GRIPS_NEAR, way)
+    for _, k in ipairs(men) do if round[k] then n = n + 1 end end
+    if n < need then return false end
+    local U, t = reqscript('ai-util'), now()
+    local all = U.site_get(GRIPS_KEY, {})
+    for id, r in pairs(all) do      -- (over, or of a time still to come)
+        if type(r) ~= 'table' or not r.last or not r.used or t < r.last or t - r.last >= GRIPS_REST then all[id] = nil end
+    end
+    local r = all[tostring(b.id)]
+    if r and r.used >= GRIPS_FOR then return false end
+    if not r then
+        r = {last = t, used = 0}
+        note(('the bridge at %d,%d,%d stays down: %d soldiers of ours within %d steps of it, %d enemies within 12, the nearest %d off'):format(
             b.x1, b.y1, b.z, n, GRIPS_NEAR, w.foes or 1, w.foe), b)
     end
-    return t - since < GRIPS_FOR
+    if t - r.last <= GRIPS_GAP then r.used = r.used + t - r.last end
+    r.last = t
+    all[tostring(b.id)] = r
+    if not U.site_put(GRIPS_KEY, all) then return false end      -- (not kept: no end to it)
+    return r.used < GRIPS_FOR
 end
 
 if dfhack.onStateChange then      -- (another fort's bridges bear the same numbers)
-    dfhack.onStateChange['ai-span-safe'] = function(sc) if sc == SC_MAP_UNLOADED then FOLLOW, TIMER, ASKING, HELD, GRIPS = {}, {}, {}, {}, {} end end
+    dfhack.onStateChange['ai-span-safe'] = function(sc) if sc == SC_MAP_UNLOADED then FOLLOW, TIMER, ASKING, HELD = {}, {}, {}, {} end end
 end

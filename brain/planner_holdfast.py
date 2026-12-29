@@ -937,14 +937,14 @@ def siege_gate(s: dict, rows: list, memory=None, cfg: dict | None = None) -> dic
     from planner_siege_watch import gate_they_come_at
     from planner_siegecraft import wait_at           # (0.112) a hole they made or are making goes before any gate
     hole = wait_at(memory)
-    gate = hole or gate_they_come_at(s, rows, memory)[0]
+    gate, heading = (hole, {}) if hole else gate_they_come_at(s, rows, memory)
     # (0.119 n5) 29 Dec, armies, battles 9 and 10: the old stair at x133 y127 had no gate any more; two squads held the shut drawbridge
     # at x137 y123, the enemy came in by the stair eight times, and the guards ran out by it one by one: some 15 dead on the slope over
     # the gate. The army comes by the way that stands open, so they stand there
     if hole or not gate or _no_gate(gate) or not (cfg or {}).get("siege_open_way_on", True):
         return gate
     bare = [e for e in _l(_d(s.get("entrances")).get("entrances")) if isinstance(e, dict) and _no_gate(e)]
-    return min(bare, key=lambda e: (_dist(e, gate) if _dist(e, gate) is not None else 999, e.get("id") or 0)) if bare else gate
+    return min(bare, key=lambda e: (-heading.get(e.get("id"), 0), _dist(e, gate) if _dist(e, gate) is not None else 999, e.get("id") or 0)) if bare else gate
 
 
 def _siege_hold(s: dict, cfg: dict, rows: list, pool: list, names: str, add: list, busy: set, notes: list,

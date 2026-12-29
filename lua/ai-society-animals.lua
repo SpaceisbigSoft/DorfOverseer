@@ -365,27 +365,51 @@ end
 -- (0.119 n5) A gate's bridge rises 105 ticks after its signal, and nothing calls it back. 29 Dec, armies, 24 Granite 258: the
 -- guard stood 2 to 9 tiles behind it; an ambush showed itself 2 tiles before it, the signal was given with nobody on it, and
 -- 25 soldiers ran out at them onto it: all dead. They stand so many steps in that none is there in time (7 ticks a step; the
--- farthest of the 25 did 9 steps in 100). No room there: beside the bridge as before
-GUARD_BACK, GUARD_FAR, GUARD_ROOM, GUARD_BARE = 15, 30, 6, 4
+-- farthest of the 25 did 9 steps in 100). No room there: as far in as there is (GUARD_LESS), and only then beside the bridge as before
+GUARD_BACK, GUARD_FAR, GUARD_ROOM, GUARD_BARE = 15, 15, 6, 4
+GUARD_LESS = {GUARD_BACK, 11, 8}
 
--- the gathering place so far in and the steps to each tile there; and the fewest that will do; nil: a gate without a bridge, no room, switched off
-local function far_post(here)
-    local ok, p, steps, least = pcall(function()
-        local okf, off = pcall(function() return reqscript('ai-feat-gates').SWITCH.guard_back == false end)
-        if not here or okf and off then return nil end
-        local bridge = false
-        for _, list in ipairs({here.equipment or {}, here.outer or {}}) do
-            for _, g in ipairs(list) do bridge = bridge or g.kind == 'bridge' end
-        end
-        -- (a way in with no gate at all: a few steps inside it, where they come in one by one, not in its mouth)
-        local bare = #(here.equipment or {}) + #(here.outer or {}) == 0
-        if not bridge and not bare then return nil end
+-- how far in the guard of this way in stands ({the fewest steps, tried in turn}), and whether it has no gate at all;
+-- nil: a gate without a bridge, or switched off
+local function guard_steps(here)
+    local okf, off = pcall(function() return reqscript('ai-feat-gates').SWITCH.guard_back == false end)
+    if not here or okf and off then return nil end
+    for _, list in ipairs({here.equipment or {}, here.outer or {}}) do
+        for _, g in ipairs(list) do if g.kind == 'bridge' then return GUARD_LESS, false end end
+    end
+    -- (no gate: a few steps inside it, where they come in one by one, not in its mouth)
+    if #(here.equipment or {}) + #(here.outer or {}) == 0 then return {GUARD_BARE}, true end
+end
+
+-- the gathering place `least` steps in or more, where most tiles will do (fit), and the steps to each tile there; nil: none
+local function far_post(here, least, fit)
+    local ok, p, steps = pcall(function()
         local G, by = reqscript('ai-gates'), {}
-        local at, seen = reqscript('ai-muster-call').post(G, here, bare and GUARD_BARE or GUARD_BACK, bare and GUARD_BACK or GUARD_FAR)
+        local at, seen = reqscript('ai-muster-call').post(G, here, least, least + GUARD_FAR, fit)
         for k, n in pairs(at and seen or {}) do by[('%d,%d,%d'):format(G.unkey(k))] = n end
-        return at, at and seen and by, bare and GUARD_BARE or GUARD_BACK
+        return at, at and by
     end)
-    if ok and p and steps then return p, steps, least end
+    if ok and p and steps then return p, steps end
+end
+
+-- (n5, second round) A way in with no gate that the fort's own can't walk to (a collapse, a wall half built): nobody sent there
+-- would come. The nearest surface way in with a gate then, that they can; nil: go on (they can, or it can't be told)
+local function other_way(here, tiles)
+    local ok, e = pcall(function()
+        local G = reqscript('ai-gates')
+        local home = G.fort_interior().group
+        if not home or home == 0 then return nil end
+        for _, p in ipairs(tiles) do if dfhack.maps.getWalkableGroup(p) == home then return nil end end
+        local best, d
+        for _, o in ipairs(G.GATES.entrances or {}) do
+            if o ~= here and o.kind ~= 'cavern' and #(o.equipment or {}) + #(o.outer or {}) > 0 then
+                local n = math.max(math.abs(o.x - here.x), math.abs(o.y - here.y))
+                if not d or n < d then best, d = o, n end
+            end
+        end
+        return best
+    end)
+    return ok and e or nil
 end
 
 function guard_gate(squad_ids, x, y, z, radius, dry_run)
@@ -407,9 +431,17 @@ function guard_gate(squad_ids, x, y, z, radius, dry_run)
     -- (0.119) a gate moved in behind its opening: round the gathering place inside it, not round the mouth
     local okp, p = pcall(function() return here and here.porch and reqscript('ai-muster-call').post(reqscript('ai-gates'), here) end)
     local far
-    far, steps, least = far_post(here)
-    if far then box(far.x, far.y, far.z) end
-    if #tiles < GUARD_ROOM then tiles, steps, far = {}, nil, nil end
+    local tries, bare = guard_steps(here)
+    for _, n in ipairs(tries or {}) do
+        least = n
+        far, steps = far_post(here, n, function(xx, yy, zz)
+            local k = ('%d,%d,%d'):format(xx, yy, zz)
+            return not before[k] and not ring[k] and inside_tile(xx, yy, zz) and not (okw and front[k])
+        end)
+        if far then box(far.x, far.y, far.z) end
+        if #tiles >= GUARD_ROOM then break end
+        tiles, steps, far = {}, nil, nil
+    end
     if not far and okp and p then box(p.x, p.y, p.z) end
     if #tiles == 0 then box(x, y, z) end
     if #tiles == 0 then         -- (no room but beside the bridge: there, then)
@@ -420,6 +452,12 @@ function guard_gate(squad_ids, x, y, z, radius, dry_run)
     if #tiles == 0 and okw and next(front) ~= nil then      -- all of it lies before that line: behind its bridge then
         local okb, p = pcall(function() return reqscript('ai-siege-way').behind_near(x, y, z, radius) end)
         if okb and p then box(p.x, p.y, p.z) end
+    end
+    local o = bare and other_way(here, tiles)
+    if o then
+        local r = guard_gate(squad_ids, o.x, o.y, o.z, radius, dry_run)
+        r.instead = ('%d,%d,%d'):format(o.x, o.y, o.z)
+        return r
     end
     if #tiles == 0 then return {ok = false, rejected = true, error = 'no inside floor near the gate to hold'} end
     if dry_run then return {ok = true, dry_run = true, tiles = #tiles} end
