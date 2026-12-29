@@ -926,6 +926,9 @@ end
 for op, m in pairs({thrower = 'ai-scenario-thrower', archers = 'ai-archers', brook = 'ai-scenario-brook', works = 'ai-scenario-works', fetch = 'ai-scenario-fetch', dry_gate = 'ai-scenario-dry', short_siege = 'ai-scenario-short', stair_trolls = 'ai-scenario-stair'}) do
     STAGE[op] = function(a, dry) return reqscript(m).stage(a, dry, TOOLS) end
 end
+STAGE.open_lane = function(a, dry)
+    return reqscript('ai-scenario-lane').stage(a, dry, TOOLS, STAGE.siege, run_mark)
+end
 STAGE.siege_resume = function(a)
     return reqscript('ai-scenario-siege').resume(a.siege, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark}, a.counted)
 end

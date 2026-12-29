@@ -50,7 +50,7 @@ local function begin(op, scene, beat, fn, T)
             run.error, run.fails = tostring(err):sub(1, 200), (run.fails or 0) + 1
             if run.fails >= FAILS then run.broken = true return end
         end
-        dfhack.timeout(beat, 'ticks', look)
+        if not run.done then dfhack.timeout(beat, 'ticks', look) end
     end
     run.beat = beat
     dfhack.timeout(beat, 'ticks', look)
@@ -1171,5 +1171,5 @@ function facts()
     if not S or S.start > now() then return nil end
     if S.alone then try(function() reqscript('ai-scenario-orders').go_on(S) end) end     -- (0.116) no overseer beside it
     return {op = S.op, ran = now() - S.start, start = S.start, scene = S.scene, error = S.error,
-            broken = S.broken or now() - (S.looked or S.start) > (FAILS + 1) * S.beat or nil}
+            broken = not S.done and (S.broken or now() - (S.looked or S.start) > (FAILS + 1) * S.beat) or nil}
 end

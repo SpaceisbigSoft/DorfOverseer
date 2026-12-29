@@ -171,7 +171,7 @@ local function civ_of(id)
 end
 
 -- an army of a snatching civilisation on its way to invade a site: the largest. {army, ctl, civ, n}
-local function marching(only)
+local function marching(only, least, most)
     local best
     for _, a in ipairs(df.global.world.armies.all) do
         pcall(function()
@@ -183,7 +183,9 @@ local function marching(only)
             if not civ or not civ.entity_raw.flags.BABYSNATCHER or only and civ.id ~= only then return end
             local n = #a.members
             for _, q in ipairs(a.squads) do n = n + q.count end
-            if n > 0 and (not best or n > best.n) then best = {army = a, ctl = c, civ = civ, n = n} end
+            if n >= least and n <= most and (not best or n > best.n) then
+                best = {army = a, ctl = c, civ = civ, n = n}
+            end
         end)
     end
     return best
@@ -697,8 +699,15 @@ function stage(a, dry, tools)
         list = rank(reqscript('ai-siege-odds').survey().civs, only)
         if #list == 0 then return {ok = false, error = 'no civilisation holds a site on the fort\'s landmass: no army can walk here'} end
     else
-        m = marching(only)
-        if not m then return {ok = false, error = 'no goblin army is on its way to invade a site now'} end
+        local lo = math.tointeger(tonumber(a.min_size or 1))
+        local hi = math.tointeger(tonumber(a.max_size or math.maxinteger))
+        if not lo or not hi or lo < 1 or hi < lo then return reject('siege: bad march size range') end
+        m = marching(only, lo, hi)
+        if not m then
+            return {ok = false, error = (a.min_size or a.max_size)
+                and ('no marching goblin army of %d–%d'):format(lo, hi)
+                or 'no goblin army is on its way to invade a site now'}
+        end
         t = start_tile(fort_site())
         if not t then return {ok = false, error = 'no land beside the fort to lead the army to'} end
     end
