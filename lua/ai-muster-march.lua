@@ -186,7 +186,7 @@ local function before_gate(p)
 end
 local function inside(p)
     local G = reqscript('ai-gates')
-    return G.GATES.scanned and G.GATES.inside and G.GATES.inside[G.key(p.x, p.y, p.z)] == true and not before_gate(p)
+    return G.GATES.inside and G.GATES.inside[G.key(p.x, p.y, p.z)] == true and not before_gate(p)
 end
 local function bleeding(u)
     local ok, yes = pcall(function() local W = reqscript('ai-wounded') return W.bleeds(u) or W.blood(u) < BLOOD end)

@@ -406,7 +406,7 @@ def _():
       local env = setmetatable({raw_facts = function() return {} end, body_facts = function() return {} end,
                                 reqscript = function() return G end}, {__index = _G})
       assert(load(body, 'f', 't', env))()
-      return function(invader, x, scanned) G.GATES.scanned = scanned
+      return function(invader, x, scanned) G.GATES.inside = scanned and {[7] = true} or nil
         return env.add_facts({invader = invader}, {pos = {x = x, y = 0, z = 0}}).in_fort end""", body)
     assert f(True, 7, True) is True and f(True, 8, True) is None and f(False, 7, True) is None and f(True, 7, False) is None
 

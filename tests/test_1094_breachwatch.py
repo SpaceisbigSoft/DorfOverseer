@@ -204,7 +204,7 @@ def _():
     g.W.run(1600)
     assert len(g.orders()) == 4 and g.seen()[0]["squads"] == [5, 8]
     g = Game()
-    g.W.G.GATES.scanned = False
+    g.W.G.GATES.scanned, g.W.G.GATES.inside = False, None
     g.foe(1, 30)
     g.W.run(1300)
     assert g.rep()["unread"] is True and g.seen() == []

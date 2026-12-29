@@ -47,9 +47,10 @@ end
 -- map of the inside can. Inside: on that map, not on a cut entrance's porch,
 -- and more than INTRUDER_GATE_MARGIN tiles from every opening (the bit of
 -- tunnel in front of a gate reads as inside). nil: no map yet (a reload).
+-- (0.119) A gate broken unsets `scanned`: the old map holds till the new one.
 INTRUDER_GATE_MARGIN = 10
 function inside_fort(pos)
-    if not GATES.scanned or not GATES.inside then return nil end
+    if not GATES.inside then return nil end
     local k = key(pos.x, pos.y, pos.z)
     if not GATES.inside[k] then return false end
     local okw, way = pcall(function() return reqscript('ai-siege-way').between(pos.x, pos.y, pos.z) end)      -- (0.114)
@@ -88,7 +89,7 @@ end
 -- way in nobody mapped, and the marksdwarves would walk out along it.
 AT_GATE_REACH = 2
 function at_fort_walls(pos)
-    if not GATES.scanned or not GATES.inside then return nil end
+    if not GATES.inside then return nil end
     local function near(k)
         local x, y, z = unkey(k)
         return z == pos.z and math.abs(x - pos.x) <= AT_GATE_REACH and math.abs(y - pos.y) <= AT_GATE_REACH
@@ -104,7 +105,7 @@ end
 -- The ids of live, loose enemies standing inside the fort (at most 50), or
 -- nil without a map of the inside
 function intruders_inside()
-    if not GATES.scanned or not GATES.inside then return nil end
+    if not GATES.inside then return nil end
     local out = {}
     for _, u in ipairs(df.global.world.units.active) do
         local ok, yes = pcall(function()
@@ -122,7 +123,7 @@ end
 -- at most 50), or nil without a map of the inside. (fix41-ff) `ids`: only
 -- these units looked at (the fire breathers: the only ones asked about).
 function intruders_at_walls(ids)
-    if not GATES.scanned or not GATES.inside then return nil end
+    if not GATES.inside then return nil end
     local out = {}
     local units = {}
     if type(ids) == 'table' then
@@ -148,7 +149,7 @@ end
 -- (0.105.4 review) visitors outside the map of the inside (or on a cut
 -- entrance's porch): the ones a shut gate keeps out. nil without a map
 function visitors_outside()
-    if not GATES.scanned or not GATES.inside then return nil end
+    if not GATES.inside then return nil end
     local n = 0
     for _, u in ipairs(df.global.world.units.active) do
         local ok, yes = pcall(function()
@@ -345,7 +346,7 @@ function bridge_watch(b, but)          -- but: {[unit id]}, not looked at
                     local hostile = (okd and danger == true) or (oki and invader == true)
                     local okc, citizen = pcall(function() return dfhack.units.isCitizen(u, true) end)
                     local okv, same_civ = pcall(function() return civ ~= nil and u.civ_id == civ end)
-                    local own = (okc and citizen == true) or (okv and same_civ == true)
+                    local own = okc and citizen == true or okv and same_civ == true and not is_wagon(u)     -- (0.119: our own civ's caravan)
                     local function crosses()
                         steps = steps or bridge_steps(u, b)
                         return steps and not no_headway(b, u, steps)
@@ -389,6 +390,7 @@ function bridge_watch(b, but)          -- but: {[unit id]}, not looked at
         end
     end)
     if not okl then w.enemy, w.blind = nil, true end
+    if w.enemy then pcall(wagon_near, b) end
     return w
 end
 
@@ -413,7 +415,7 @@ end
 --     hold it (a siege gate must still close)
 --   else one of the fort's own near, or a unit read standing at the bridge
 --     whose other fields can't be read: waits
---   (0.109) one of a caravan's on it: waits, but not a close with an enemy within WIDE
+--   (0.109) one of a caravan's on it: waits, but not a close with an enemy within WIDE; (0.119) its wagon: caravan_holds
 --   a lowering also waits while anyone at all is on its tiles (bridge_occupied)
 --   (0.119) close with an enemy within IMMINENT, and one of ours ahead of it: waits, AHEAD_FOR ticks at most (ours_ahead)
 --
@@ -456,6 +458,8 @@ end
 
 function bridge_hold(b, close, but)
     local w = bridge_watch(b, but)
+    local why = caravan_holds(b, w, close)        -- (first: it keeps asking, whoever else is on it)
+    if why then return true, why end
     if w.on and (w.person or not (close and w.enemy)) then
         if close and w.enemy then return wait_near(b, 'own on it') end
         return true, 'own on it'
@@ -463,9 +467,6 @@ function bridge_hold(b, close, but)
     if close and ours_ahead(b, w) then return wait_near(b, 'own ahead of the enemy') end
     if not w.blind and not (close and w.enemy) then
         if w.near or w.lies and not close then return true, 'own near' end
-        -- (0.109) a caravan rolling over the inside depot's gate: it waits a look,
-        -- never with an enemy in sight within WIDE (the fort first; those outside go home)
-        if w.merchant and not (close and w.coming) then return true, 'merchants on it' end
         if w.unknown then return true, "can't tell" end
     end
     if not close and bridge_occupied(b) then return true, 'occupied' end
@@ -513,8 +514,7 @@ function bridge_pull_hold(lever_id, urgent)
         elseif w.on and (w.person or not (close and urgent)) then why = 'own on it'
         elseif urgent and w.trader_on then why = 'merchants on it'
         elseif not w.blind and not urgent then
-            why = w.cross and 'own on the way over it'
-                or w.merchant and not (close and coming) and 'merchants on it' or nil
+            why = w.cross and 'own on the way over it' or caravan_holds(b, w, close, coming)
         end
         if not why and not enemy and up and bridge_occupied(b) then why = 'occupied' end
         if why then
