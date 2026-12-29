@@ -340,6 +340,7 @@ function state()
     d.cells = type(d.cells) == 'table' and d.cells or {}
     d.tried = type(d.tried) == 'table' and d.tried or {}
     RARE = d.rare_off ~= true
+    SURE = d.sure_off ~= true
     return d
 end
 

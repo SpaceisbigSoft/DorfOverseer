@@ -277,6 +277,21 @@ def _law_row(s: dict, cfg: dict, r: dict, head: str, proposals: list, notes: lis
                                            "unit_id": r["id"]}, f"{head}: {why}", 2))
 
 
+def _fed_notes(cells: list, memory, notes: list) -> None:
+    """(0.119) Thirst or hunger of one with a cell set back by hand at the last (lua/ai-killers-cell.lua set_back): said, each time once."""
+    ext = getattr(memory, "ext", None)
+    told = ext.setdefault("cells_fed", {}) if isinstance(ext, dict) else {}
+    for c in cells:
+        f, key = _d(c.get("fed_last")), str(c["unit_id"])
+        if not isinstance(f.get("tick"), int) or told.get(key) == f["tick"]:
+            continue
+        told[key] = f["tick"]
+        notes.append(f"unit {key} has a cell of the AI's and neither drank nor ate in time (thirst {f.get('thirst')}, hunger {f.get('hunger')}, "
+                     f"{'locked in' if f.get('locked') else 'not locked in'}): set back to 0 directly through DFHack, the last resort ({c.get('fed')} time(s) so far)")
+    for key in [k for k in told if k not in {str(c["unit_id"]) for c in cells}]:
+        del told[key]
+
+
 def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
     """Each suspect said with the evidence and the confidence; the cell
     proposed for the murderers (and the vampires kept), a squad sent at a
@@ -386,6 +401,7 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
             notes.append(f"{head}: the AI locks them in a cell (a jail zone, else a free bedroom; the doors locked "
                          "once they are inside, let out to eat and drink)")
     cells = [c for c in _l(k.get("cells")) if isinstance(c, dict) and isinstance(c.get("unit_id"), int)]
+    _fed_notes(cells, memory, notes)
     held = {c["unit_id"]: c for c in cells}
     # (0.105.112) the ones kept though the report no longer asks: a killer
     # still in a tantrum, miserable or very unhappy, or within killer_hold_days
@@ -401,6 +417,9 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
     # until the cell action would end it (stocking_ends: stocked, its time up, the
     # killer not calm): a note, not "lock them in a cell" every cycle (3 h, D)
     stocking = {i for i in cell_ids if _stocking_wait(held.get(i))}
+    # (0.119) those not in their cell for whom the cell action can do nothing now (`idle`, the bridge's word: still out to eat and drink,
+    # or asked for in vain and the next try not due): not asked every cycle (old fort A, 28 Dec 2026: 156 times)
+    idle = {i for i in cell_ids if _d(held.get(i)).get("idle") is True}
     # (0.112) a vampire's cell that reads locked and is not shut (DF's walk map, or he is not in it) is no cell
     open_ = {i for i in cell_ids if lurk.on(cfg, "vampire") and _d(held.get(i)).get("foodless") and _d(held.get(i)).get("shut") is False}
     for i in sorted(open_):
@@ -408,11 +427,11 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
                      "another try, or another room")
     # (0.118w) a murderer in a room with no door, and one with a door is free now
     open_ |= {i for i in cell_ids if _d(held.get(i)).get("door_free") is True}
-    pending = [i for i in cell_ids if (not held.get(i, {}).get("locked") or i in open_) and i not in stocking]
+    pending = [i for i in cell_ids if (not held.get(i, {}).get("locked") or i in open_) and i not in stocking and (i not in idle or i in open_)]
     # (0.105.97) a held cell whose pile waits for drink (none made yet, or
     # none in it) keeps the cell action running: it makes the pile and opens
     # the doors for the haulers while it runs low
-    dry = [i for i in cell_ids if i in held and i not in pending and i not in stocking and _pile_waits(held[i])]
+    dry = [i for i in cell_ids if i in held and i not in pending and i not in stocking and i not in idle and _pile_waits(held[i])]
     # (0.105.97) one locked in but still a soldier (drafted before, or by the
     # player): the cell action takes them out of the squad, any military office
     # and every other burrow (lua/ai-killers.lua keep_apart; B, 23 Nov)
@@ -469,6 +488,8 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
             what = " and ".join(lack) or "drink"
             why.append(f"{len(waits)} cell(s): the cell's pile waits for {what}")
         action = {"type": "killer_cell", "units": cell_ids}
+        if cfg.get("cell_sure_on", True) is False:
+            action["sure"] = False
         if cfg.get("rare_dangers_on", True) is False:
             action["rare"] = False
         if not lurk.on(cfg, "vampire"):

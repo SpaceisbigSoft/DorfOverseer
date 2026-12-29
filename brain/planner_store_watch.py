@@ -10,6 +10,7 @@ from util import int_or_none as _int
 
 __all__ = ["stores_rule", "day_words", "alarm_words", "ways_words"]
 
+VAIN_DAYS = 28                # a pile whose loads come to nothing day after day: said once in so many
 SAID_MAX = 8                 # piles kept in mind
 UNIT = {"DRINK": "drink", "FOOD": "meals"}
 CAME = {"ordered": "by loads ordered", "own": "by the game's own hauling", "hand": "by the bench's hand"}
@@ -93,6 +94,12 @@ def alarm_words(a) -> str:
             + ("; the links go back a day after it" if links else ""))
 
 
+def in_vain(row: dict) -> bool:
+    """(0.119) A day of a cell's pile on which nothing came, nothing went and the loads were lost."""
+    d = _d(row.get("last"))
+    return str(row.get("pile")).startswith("AI cell ") and not (_d(d.get("came")) or _d(d.get("out")) or _int(d.get("arrived")))
+
+
 def stores_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     stores = _d(_d(s.get("defence")).get("stores"))
     a = _d(stores.get("alarm"))
@@ -107,15 +114,28 @@ def stores_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if not rows:
         return
     told = ctx.memory.ext.setdefault("defence", {}).setdefault("stores_told", {})
+    vain = ctx.memory.ext["defence"].setdefault("stores_vain", {})
     for r in rows[:SAID_MAX]:
         day, key = _int(_d(r.get("last")).get("day")), str(r.get("id"))
         if day is None or told.get(key) == day:
             continue
         told[key] = day
         words = day_words(r)
+        # (0.119) old fort A, 28 Dec 2026: the same line for the two piles of one cell on 129 days
+        if words and in_vain(r):
+            first, n = vain.get(key) or (day, 0)
+            if n and 0 <= day - first < VAIN_DAYS:
+                vain[key] = [first, n + 1]
+                continue
+            if n > 1:
+                words += f"; the same on {n} days since it was last said"
+            vain[key] = [day, 1]
+        elif words:
+            vain.pop(key, None)
         if words:
             notes.append(words)
             if (_int(_d(r.get("last")).get("given")) or 0) and ways_words(stores.get("ways")):
                 notes.append(f"the refuge's loads by the way the hauler was sent: {ways_words(stores.get('ways'))}")
     for key in [k for k in told if k not in {str(r.get("id")) for r in rows}]:
         del told[key]
+        vain.pop(key, None)

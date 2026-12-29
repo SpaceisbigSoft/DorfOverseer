@@ -127,6 +127,10 @@ def _prisoner_water_rule(s: dict, cfg: dict, proposals: list, notes: list) -> No
     # (fix148 X2) one with a day left is let go by DF tomorrow (the release cuts only
     # longer sentences): not proposed every cycle for them
     pr = [p for p in pr if not prisoner_last_day(s, p["id"])]
+    # (0.119) nor one with a cell of the AI's: the bridge lets none of them go, and looks after their thirst itself (fed_held)
+    if cfg.get("cell_sure_on", True) is not False:
+        celled = {c.get("unit_id") for c in _l(_d(s.get("killers")).get("cells")) if isinstance(c, dict)}
+        pr = [p for p in pr if p["id"] not in celled]
     if not pr:
         return
     if not usable_wells(s):

@@ -127,6 +127,7 @@ end
 function GAME.hands(rows, ways) return reqscript('ai-defence-audit').hand_out(rows, ways) end
 -- (0.116) the refuge's links and loads put away while the alarm is up
 function GAME.alarm_step(t, list) return reqscript('ai-refuge-alarm').step(t, list) end
+function GAME.open_cells() return reqscript('ai-killers').open_piles() end
 function GAME.tired(id) return reqscript('ai-defence-audit').tired(id) end
 -- what lies in a pile: {rows = {{id, kind, n, box, job}}, ids = {[id] = true: things and what they lie in}, other}
 function GAME.contents(b)
@@ -346,12 +347,18 @@ local function look_loads(t, alarm, now)
 end
 
 -- (0.115) the refuge's loads nobody has: a free hauler each. Not under an alarm (he would be sent into the danger), and never into
--- a cell: its doors may be shut behind him
+-- a locked cell; (0.119) into one that stands open, yes: nobody else ever took a load for a cell (old fort A, 28 Dec 2026: 128 ordered of
+-- each, none came, none ever on DF's job board, which takes no load we make)
 local function give(t, now)
-    local rows, busy = {}, 0
+    local rows, busy, cells = {}, 0, nil
+    local function open(P)
+        if P.name:find('^AI refuge') then return true end
+        cells = cells or try(GAME.open_cells) or {}
+        return cells[P.id] == true
+    end
     for jid, l in pairs(books().loads) do
         if l.hand then busy = busy + 1
-        elseif not l.own and now[l.p] and now[l.p].name:find('^AI refuge') then table.insert(rows, {id = tonumber(jid), it = l.it}) end
+        elseif not l.own and now[l.p] and open(now[l.p]) then table.insert(rows, {id = tonumber(jid), it = l.it}) end
     end
     local most = HANDS_ALL - busy
     if #rows == 0 or most <= 0 then return end
