@@ -53,7 +53,7 @@ from digest import _d, _l
 from planner_core import (AGENDA_THEMES, LIMIT_EXEMPT, MULTI_PER_CYCLE, NO_COOLDOWN, PLANNER_CONFIG, Proposal, TICKS_PER_DAY,
                           abs_tick, can_fight, can_post, held_weapons, player_rules)
 from planner_military_few import HANDS
-from planner_recall_hold import GO_AGAIN, note_called_back, together_view, whole       # (0.119)
+from planner_recall_hold import GO_AGAIN, INSIDE_ON, fight_on, inside_on, note_called_back, together_view, whole       # (0.119)
 
 __all__ = ["note_holdfast_cycle", "note_holdfast", "one_enemy_hold", "other_gate", "door_only", "building_destroyers", "note_thief_targets",
            "rest_turn", "rest_done", "_squad_matchup_filter", "_kill_hold_filter", "_destroyer_gate_rule",
@@ -274,9 +274,9 @@ def regrouping(s: dict, memory, cfg: dict) -> set:
     fb = _d(_hf(memory).get("fell_back"))
     span = int(cfg.get("fight_regroup_ticks", TICKS_PER_DAY // 2))
     now = abs_tick(s)
-    from planner_led_on import is_out
+    from planner_led_on import last_out
     # (0.119) nor before it is home (two days at most: note_kill_orders): called back 114 tiles out, sent on 800 ticks later, eight dead
-    away = {str(q["id"]) for q in _squads(s) if is_out(s, q)}
+    away = {str(q["id"]) for q in _squads(s) if last_out(memory, s, q)}
     return {k for k, t in fb.items() if isinstance(t, int) and 0 <= now - t < (max(span, 2 * TICKS_PER_DAY) if k in away else span)}
 
 
@@ -369,13 +369,16 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
     for p in proposals:
         a = p.action if isinstance(p.action, dict) else {}
         if (a.get("type") != "squad_orders" or not isinstance(a.get("kill"), list) or not a["kill"]
-                or a.get("squad_id") not in squads or HANDS in str(p.reason)):       # (0.119: a hand more, whatever the odds)
+                or a.get("squad_id") not in squads or HANDS in str(p.reason) or INSIDE_ON in str(p.reason)):       # (0.119: whatever the odds)
             continue
         groups.setdefault(frozenset(i for i in a["kill"] if _int(i) is not None), []).append(p)
     if not groups:
         from planner_army_round import trim_far_shooters
         return trim_far_shooters(s, memory, cfg, _standing_lost(s, memory, cfg, squads, proposals, notes), notes)
     squads = {i: together_view(s, q) for i, q in squads.items()}      # (0.119) strung out: not at full strength
+    for p in proposals:                  # (0.119 review) turned to those inside just now: on nobody outside any more
+        if INSIDE_ON in str(p.reason) and p.action.get("squad_id") in squads:
+            squads[p.action["squad_id"]] = dict(squads[p.action["squad_id"]], kill_ids=p.action["kill"])
     busy = _asked(proposals)
     inside = _inside_ids(s)
     retreat = retreating_ids(memory, cfg)
@@ -604,7 +607,7 @@ def _losses_pass(s: dict, memory, cfg: dict, squads: dict, proposals: list, note
         hunting |= {q.get("id") for q in (hr[1] if hr else []) if isinstance(q, dict) and q.get("hunting") is not None}
     except Exception:  # noqa: BLE001
         hunting = set()
-    back, whys = [], []
+    back, whys, stay = [], [], {}
     for q in squads.values():
         kill = _kill_set(q)
         if (not q.get("ai_orders") or not kill or q.get("sheltering") or _players(q) or q["id"] in hunting
@@ -614,9 +617,16 @@ def _losses_pass(s: dict, memory, cfg: dict, squads: dict, proposals: list, note
         if not rows or any(t.get("great_danger") for t in rows) or lastout(memory, kill):
             continue
         turned = losses_turned([q], start, cfg)
-        if turned:
+        ins = inside_on(s, q) if turned else []
+        if ins:                          # (0.119 review) not from those among the civilians: off the others on its list only
+            order = fight_on(s, q, ins, f"the fight turned bad ({turned})")
+            if order:
+                stay[q["id"]] = order
+        elif turned:
             back.append(q["id"])
             whys.append(f"{q.get('name') or q['id']}: {turned}")
+    if stay:
+        proposals = [p for p in proposals if not (_orders(p) and p.action.get("squad_id") in stay)] + [p for o in stay.values() for p in o]
     if not back:
         return proposals
     from planner_army import fall_back
@@ -725,7 +735,8 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
     aim = max(bar, breach_odds(cfg, len(listed))) if key <= inside else bar
     # (0.119 cross) a pack of trolls at the shut gate, judged at 4.2x with six squads: two went, at 1.3x. Twice their strength here too
     from planner_beast_gate import mine as beast_gate
-    if beast_gate(memory, key):
+    pack = beast_gate(memory, key)
+    if pack:
         aim = max(aim, breach_odds(cfg, len(listed)))
     held = bool(on) and _ratio(listed, on, memory) >= aim
     # (0.119) DF named 140, 67 were there: five squads out, and back at 0.5x. The bar is that of all who come
@@ -741,6 +752,9 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
     regroup = regrouping(s, memory, cfg)          # (0.105.54) back from a fight that turned bad: not yet
     pool = [q for q in sent if str(q["id"]) not in regroup] + [q for q in free if q["id"] not in sent_ids]
     party, r = _party(listed, on, pool, aim, memory)
+    tired = [q for q in sent + _free(s, squads, busy, cfg, memory, militia=True) if str(q["id"]) in regroup and can_fight(q, cfg)]
+    if key <= inside and r < aim and tired:      # (0.119 review) more than two inside too: the squads just called back from outside go
+        party, r = _party(listed, on, pool + tired, aim, memory, inside=True)
     target_ids = None
     how = f"{len(party)} of the strongest squads clear them, the others stay home"
     # (0.118p) one who got in and is on no list is the breach's: no reason for more squads to go outside
@@ -781,7 +795,8 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
                          f"list, {_ratio(army, on, memory):.1f}x the whole army; {bar_why}); the last at home keeps the gate")
             return
         # (fifty or fewer: never fewer than beat those on the list, a sortie is judged by them)
-        if big or held or len(more) > len(party):
+        # (0.119 review: nor fewer than the pack at the gate takes: a sixth troll on no list made it 1.25x again)
+        if (big or held) and not (pack and _ratio(listed, on + more, memory) < aim) or len(more) > len(party):
             party = more
         r, whole = _ratio(listed, on + party, memory), _ratio(army, on + party, memory)
         how = (f"{len(party)} squads together, {len(listed)} of {len(rows)} on their list, {whole:.1f}x the whole army"
@@ -821,7 +836,10 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
             bar_in = min(bar, float(cfg.get("fight_ratio_inside", 1.0)))
             # (0.118y) one already out whose list names some inside and some outside: at those inside alone
             pool = pool + [q for q in on if _kill_set(q) & inside and _kill_set(q) & away - inside]
-            party, r_in = _party(in_rows, [], pool, max(bar_in, breach_odds(cfg, len(in_rows))), memory, inside=True)
+            aim_in = max(bar_in, breach_odds(cfg, len(in_rows)))
+            party, r_in = _party(in_rows, [], pool, aim_in, memory, inside=True)
+            if r_in < aim_in and tired:
+                party, r_in = _party(in_rows, [], pool + tired, aim_in, memory, inside=True)
             # (0.119) ...each of them: not needed for the odds, it was called back from the fight inside (0.1x the army), civilians dying
             party += [q for q in _fit(in_rows, on, inside=True) if q["id"] not in {x["id"] for x in party}
                       and _kill_set(q) & inside & away and _kill_set(q) & away - inside]
@@ -955,7 +973,8 @@ def _fall_back_lost(s, memory, cfg, rows, key, cands, bar, names, add, busy) -> 
     regroup (`fight_regroup_ticks`), then the odds decide again."""
     from planner_matchup import clusters
     out = {q["id"]: whole(q) for q in cands if q.get("ai_orders") and not q.get("sheltering") and not _players(q)
-           and _kill_set(q) & set(key) and q["id"] not in _fell_back(add)}
+           and _kill_set(q) & set(key) and q["id"] not in _fell_back(add)
+           and not any(INSIDE_ON in str(p.reason) and p.action.get("squad_id") == q["id"] for p in add)}
     if not out:
         return
     # (0.118y) each fight by itself: the squad that wins against strays was called back, or kept the losing one out
@@ -980,7 +999,12 @@ def _fall_back_one(s, memory, cfg, facing, out, names, add, busy) -> None:
         return
     from planner_army import fall_back
     why = (f"the fight turned bad ({turned})" if turned else f"they can't win now ({r:.1f}x, {fbar:g}x needed)")
-    add.extend(fall_back(s, cfg, sorted(out), f"{names}: the squads out on them fall back: {why}; {GO_AGAIN}"))
+    ins = {i: inside_on(s, q) for i, q in out.items()}
+    for i in sorted(out):                # (0.119 review) those with somebody inside on their list too: at him alone
+        if ins[i]:
+            add.extend(fight_on(s, out[i], ins[i], why))
+    add.extend(fall_back(s, cfg, [i for i in sorted(out) if not ins[i]],
+                         f"{names}: the squads out on them fall back: {why}; {GO_AGAIN}"))
     busy.update(out)
 
 
@@ -1462,6 +1486,9 @@ def _note_sent(a: dict, state: dict, memory, now: int) -> None:
     old = _d(rec.get(str(a.get("squad_id"))))
     if q and ids and not ({x for x in _l(old.get("ids")) if _int(x) is not None} & ids and _int(old.get("members")) is not None):
         rec[str(q["id"])] = {"ids": sorted(ids), "since": now, "members": int(q.get("members") or 0)}
+    if q and ids:
+        from planner_led_on import note_sent
+        note_sent(state, memory, q, ids)                   # (0.119 review) how far out they are as it is given
 
 
 def note_holdfast(p, r: dict, state: dict, memory, now: int) -> None:

@@ -225,10 +225,10 @@ def _standing(s, memory, cfg, proposals, out, off, squads, th, inside) -> list:
     left on it: they come home (28 Dec, battle 8: two dead 95 tiles out on the order of an hour before)."""
     from planner_army import fall_back
     from planner_core import Proposal
-    from planner_holdfast import _asked, _kill_set, _players
+    from planner_holdfast import _asked, _kill_set, _orders, _players
     from planner_lastout import mine as lastout
     from planner_matchup import all_out, shoots
-    asked, home = _asked(proposals), []
+    asked, home = _asked([p for p in proposals if _orders(p)]), []      # (review: not its new soldiers or gear)
     for i, q in squads.items():
         kill = _kill_set(q) & set(th)
         if (i in asked or not kill or not q.get("ai_orders") or _players(q) or shoots(q) or q.get("sheltering") or q.get("guarding")
