@@ -75,8 +75,13 @@ def note(s: dict, memory, cfg: dict) -> list:
     now, m = abs_tick(s), memory.ext.setdefault("warway", {})
     if not is_int(now):
         return []
+    for r in _l(m.get("rows")):                                         # an older save was loaded: works not begun yet do not count
+        part = _d(r).get("part")
+        if is_int(_d(r).get("done")) and r["done"] > now and isinstance(part, str) and _n(_d(m.get("given")).get(part)) > 0:
+            m["given"] = {**m["given"], part: _n(m["given"][part]) - 1}
     rows, err = war_events.drop_future(m.get("rows"), now), _d(s.get("_errors"))
-    if is_int(m.get("last")) and m["last"] > now:                       # an older save was loaded
+    m["no"] = {k: t for k, t in _d(m.get("no")).items() if is_int(t) and t <= now}
+    if is_int(m.get("last")) and m["last"] > now:
         m.pop("last"), m.pop("work", None), m.pop("asked", None)
     if "others_on_map" not in err and "entrances" not in err:
         from planner_core_threats import thief_rows
@@ -177,6 +182,9 @@ def _cages(s: dict, ctx, e: dict) -> bool:
     from planner_siege_lane import lane_unfinished
     c, each = _d(_d(s.get("siege_lane")).get("cages")), int(ctx.cfg["defence_cages_a_gate"])
     empty, free, mech = c.get("empty"), c.get("free"), _d(s.get("entrances")).get("free_mechanisms")
+    asked = _d(_d(_d(ctx.memory.ext).get("defence")).get("cages")).get(_spot(e))
+    if is_int(asked) and 0 <= ctx.now - asked < int(ctx.cfg["defence_cages_retry_days"]) * TICKS_PER_DAY:
+        return False                                    # (planner_defence asked for cages here: one book for both)
     if not ctx.cfg.get("defence_sneaks_on") or not all(is_int(v) for v in (empty, free, mech)) or free - empty < each or mech < each + 2:
         return False
     return profile_from(ctx.traits, ctx.memory.culture)["traps"] not in ("none", "cage") and not lane_unfinished(s, ctx.cfg, e)
@@ -212,17 +220,22 @@ def _level(s: dict, ctx, part: str) -> dict | None:
     return a
 
 
-def _can(s: dict, ctx, m: dict):
+def _can(s: dict, ctx, m: dict, proposals: list):
     """can(part, spot) for war_answers: might the fort begin this now?"""
+    from planner_season_place import free_places
     rest = ctx.cfg["warway_refused_days"] * TICKS_PER_DAY
+    types = [(_d(p.action).get("type"), _d(p.action).get("kind")) for p in proposals]
+    full = sum(t == "start_project" for t, _ in types) >= free_places(s)       # (another rule's level takes the last place first)
 
     def can(part: str, spot: str) -> bool:
         at = _d(m.get("no")).get(f"{part} {spot}")
         if is_int(at) and 0 <= ctx.now - at < rest:
             return False
         if part in LEVEL:
-            a = _level(s, ctx, part)
+            a = None if full else _level(s, ctx, part)
             return a is not None and _refused_wait(ctx.memory, Proposal("warway_level", a, "", 6), ctx.now, s.get("bridge_version"), s) is None
+        if ("defence_work", GATE_WORK.get(part)) in types or part == "cages" and any(t == "place_traps" for t, _ in types):
+            return False                                # (the defence's own rule is at one this cycle)
         e = _gate_at(s, ctx.memory, spot)
         return e is not None and (_cages(s, ctx, e) if part == "cages" else _gate_work(s, ctx, part, e))
     return can
@@ -243,7 +256,7 @@ def _go_on(s: dict, ctx, m: dict, proposals: list) -> bool:
             or not 0 <= ctx.now - w["since"] < ctx.cfg["warway_stuck_days"] * TICKS_PER_DAY:
         m.pop("work", None)
         return False
-    if any(_d(p.action).get("type") == "defence_work" and p.action.get("kind") == kind for p in proposals):
+    if any(_d(p.action).get("type") == "defence_work" and p.action.get("kind") == kind and pd._near(pd._at_of(p.action), at) for p in proposals):
         return True                                     # (planner_defence asks for it itself this cycle)
     if row and row.get("wants") == "engine" and row.get("wait"):
         pd._thrower_part(s, proposals, ctx.cfg)
@@ -262,7 +275,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     if _d(ctx.rules).get("fortify_entrances") is False or _go_on(s, ctx, m, proposals) or not war_answers.due(m.get("last"), ctx.now):
         return
-    got = war_answers.choose(war_events.open_rows(m.get("rows"), ctx.now), ways, _can(s, ctx, m), _draw(ctx.memory, "war work"), _d(m.get("given")))
+    got = war_answers.choose(war_events.open_rows(m.get("rows"), ctx.now), ways, _can(s, ctx, m, proposals), _draw(ctx.memory, "war work"), _d(m.get("given")))
     if not got:
         return
     part, why, e = got["part"], got["why"], None
@@ -293,6 +306,8 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
 def record(action, reply, memory, now) -> None:
     a, r, m = _d(action), _d(reply), _d(_d(memory.ext).get("warway"))
     q = m.get("asked")
+    if not str(r.get("_rule") or "").startswith("warway_"):
+        return                                          # (another rule's: a barracks asked for by two is one of theirs)
     if not isinstance(q, dict) or a.get("dry_run") or [a.get("type"), a.get("kind"), a.get("spot") or a.get("entrance_id")] != q.get("act"):
         return
     if r.get("ok") is not True:
@@ -307,6 +322,8 @@ def record(action, reply, memory, now) -> None:
     m["rows"] = war_events.answered(m.get("rows"), q["row"], q["part"], now)
     m["given"] = {**_d(m.get("given")), q["part"]: _n(_d(m.get("given")).get(q["part"])) + 1}
     m["last"] = now
+    if q["part"] == "cages":
+        memory.ext.setdefault("defence", {}).setdefault("cages", {})[q["at"]] = now       # (the defence's own rule asks here no second time)
     if q["part"] in GATE_WORK:
         m["work"] = {"part": q["part"], "at": q["at"], "since": now, "why": q["why"]}
     _say(m, "begun", q["why"], part=q["part"], event=q["row"]["k"], spot=q["at"] or None)

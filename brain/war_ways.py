@@ -93,8 +93,8 @@ def keep(book, sliders, year, cause, lure_ok=False, draw=None) -> dict:
 
     since = book.get("since")
     since = since if is_int(since) else None
-    if year is not None and since is not None:
-        if year < since:
+    if year is not None:
+        if since is None or year < since:
             since = year
         elif year > since and isinstance(cause, str) and cause:
             rating = scores(sliders, lure_ok)

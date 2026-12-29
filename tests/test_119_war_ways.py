@@ -198,11 +198,12 @@ def test_keep_rewinds_since_when_loading_an_older_save():
 
 
 def test_keep_handles_missing_and_broken_book_fields():
-    expected = {"first": "meet", "second": None, "since": None, "why": ""}
+    # (a book without its year is given this one, else it could never follow moved sliders)
+    expected = {"first": "meet", "second": None, "since": 120, "why": ""}
     assert keep({"first": "meet"}, SHOOT_AT_MARGIN, 120, "built the walls") == expected
     book = {"first": "meet", "second": {}, "since": False, "why": [], "was": 1}
     assert keep(book, SHOOT_AT_MARGIN, 120, "built the walls") == expected
-    assert keep(None, None, [], None) == expected
+    assert keep(None, None, [], None) == {**expected, "since": None}
 
 
 def test_keep_returns_new_book_without_mutating_input():

@@ -71,7 +71,7 @@ def after(s, m, **kw):
 
 
 def yes(p, m, s, **kw):
-    W.record(p.action, {"ok": True, **kw}, m, abs_tick(s))
+    W.record(p.action, {"ok": True, "_rule": p.rule, **kw}, m, abs_tick(s))
 
 
 @test("a new fort: its way of war is read once and told once; with nothing happened nothing is asked")
@@ -116,7 +116,7 @@ def _():
 def _():
     s, m = fort(), Memory()
     p = after(s, m)
-    W.record(p[0].action, {"ok": False, "rejected": True, "refused": True, "error": "no place"}, m, abs_tick(s))
+    W.record(p[0].action, {"ok": False, "_rule": "warway_work", "rejected": True, "refused": True, "error": "no place"}, m, abs_tick(s))
     q = cycle(s, m)
     assert q and q[0].action != p[0].action and "last" not in m.ext["warway"], q
 
@@ -205,6 +205,29 @@ def _():
     for x, y in ((a, b), (a, c), (b, c)):
         apart = sum(((Counter(x) - Counter(y)) + (Counter(y) - Counter(x))).values())
         assert apart >= 3, (x, y)
+
+
+@test("(Agy's review) an older save takes back what was given; another rule's barracks is not ours; the last free place is not taken twice; one book of cages")
+def _():
+    from planner_core import Proposal
+    s, m = fort(), Memory()
+    p = after(s, m)
+    W.record(p[0].action, {"ok": True, "_rule": "defence_room"}, m, abs_tick(s))
+    assert "last" not in m.ext["warway"]
+    yes(p[0], m, s)
+    m.ext["warway"]["no"] = {"cages ": abs_tick(s)}
+    cycle(fort(year=252), m)
+    assert m.ext["warway"]["given"] == {"archers": 0} and m.ext["warway"]["no"] == {}, m.ext["warway"]
+    s, m = fort(projects={"open": [], "max_open": 1, "decorating": []}), Memory()
+    m.ext["warway"] = {}
+    W.told([siege(s, days=30.0, gates=[])], m)
+    W.note(s, m, C)
+    other = [Proposal("ownworks", {"type": "start_project", "kind": "tombs"}, "", 7)]
+    W.rule(s, ctx(s, m), other, [])
+    assert len(other) == 1, other
+    s, m = fort(), Memory()
+    m.ext["defence"] = {"cages": {"50,60,100": abs_tick(s)}}
+    assert not W._cages(s, ctx(s, m), GATE)
 
 
 @test("off: the loader calls nothing; broken memory never raises")
