@@ -313,10 +313,13 @@ end
 DANGER_TILES = 20
 
 -- {{x, y, z}...}: every live unit that is a danger or an invader, but a
--- caged or chained captive.
-function danger_spots()
-    local out = {}
+-- caged or chained captive. danger_spots_read (0.119 n4): also how many could not be read (the whole list: 1).
+function danger_spots() return (danger_spots_read()) end
+
+function danger_spots_read()
+    local out, unread = {}, 0
     local okl, active = pcall(units_active)     -- (0.105.40) the report's one walk
+    if not okl or not active then unread = 1 end
     for _, u in ipairs(okl and active or {}) do
         local ok, bad = pcall(function()
             local Un = dfhack.units
@@ -325,12 +328,13 @@ function danger_spots()
             if f1 and (f1.caged or f1.chained) then return false end
             return not Un.isDead(u) and (Un.isDanger(u) or Un.isInvader(u))
         end)
+        if not ok then unread = unread + 1 end
         if ok and bad then
             local x, y, z = dfhack.units.getPosition(u)
-            if x then table.insert(out, {x = x, y = y, z = z}) end
+            if x then table.insert(out, {x = x, y = y, z = z}) else unread = unread + 1 end
         end
     end
-    return out
+    return out, unread
 end
 
 -- true if (x, y, z) lies within `tiles` (default DANGER_TILES, walked
