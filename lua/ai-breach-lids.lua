@@ -22,13 +22,14 @@
 --   ask(rows)            {can = true, ids} when these shafts may be locked now; {can = false, why} else
 --   begin(ids, dry_run)  the step's answer
 --   holds(pid)           the hatch is the hold's: nobody opens it
---   beat(halted), keep(st), let_go(why, now)      now: whatever is under way at the last tile (thirst)
+--   beat(halted), keep(st), let_go(why, now)      now: whatever is under way at the last tile (one dying of thirst)
 --@ module = true
 
 KEY = 'ai-overseer/breach-lids'
 DAY = 1200
 HOLD_DAYS = 14            -- (a guess: the steps from the lock to the raised drawbridge take about a day each, some eight)
 REST_DAYS = 28
+FAILS_MAX = 12            -- a lever or lock that did not answer, a hold: a day of the watch's looks
 TRIES_MAX = 6             -- pulls and locks for one hatch in one hold: two are its own, more were undone by somebody
 
 local function U() return reqscript('ai-util') end
@@ -142,6 +143,13 @@ function beat(halted)
         over = ('%d days were not enough'):format(HOLD_DAYS)
     end
     if not over and not halted then
+        -- (0.119) only what was done counts as done and undone; a lever or a lock that does not answer is counted apart
+        local function did(id, tries, ok)
+            changed = true
+            if ok then d.wells[id] = tries + 1 return end
+            d.fails = (tonumber(d.fails) or 0) + 1
+            if d.fails >= FAILS_MAX then over = 'its lever or lock does not work' end
+        end
         for id, tries in pairs(d.wells) do
             local g = GAME.gate(math.tointeger(tonumber(id)))
             local h = g and g.hatch
@@ -153,11 +161,9 @@ function beat(halted)
                 if tries >= TRIES_MAX then over = 'something else opens its hatch' break end
                 if h.closed then
                     if g.state == 'pulling' then GAME.call_off(g.lever.id) end
-                    GAME.lock(h.b, true)
-                    d.wells[id], changed = tries + 1, true
+                    did(id, tries, GAME.lock(h.b, true) == true)
                 elseif not GAME.below(math.tointeger(tonumber(id))) then
-                    GAME.pull(g.lever.id)                    -- (locked at the next look, once it reads shut)
-                    d.wells[id], changed = tries + 1, true
+                    did(id, tries, GAME.pull(g.lever.id) == true)      -- (at once, no dwarf; locked at the next look, once it reads shut)
                 end
             end
         end
@@ -211,7 +217,7 @@ function begin(ids, dry_run)
     local d = book()
     if busy(d) then return wait('the wells\' hatches are being locked') end
     local t, opened = GAME.now(), {}
-    d.theirs = {}
+    d.theirs, d.fails = {}, nil
     for _, id in ipairs(ids) do
         local k, g = tostring(id), GAME.gate(id)
         d.wells[k] = 0
