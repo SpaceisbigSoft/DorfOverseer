@@ -237,7 +237,7 @@ end
 @test("lua ai-held-watch: quiet at 31 tiles, the alarm at 30; asked again till it went; on the fort's ground within 60; quiet when dead, up, or ended")
 def _():
     if LuaRuntime is None:
-        return skip("lupa isn't installed")
+        skip("lupa isn't installed")
     L = LuaRuntime(unpack_returned_tuples=True)
     L.execute(LUA, module_src("ai-held-watch.lua"))
     G, E = L.globals(), L.globals().E
