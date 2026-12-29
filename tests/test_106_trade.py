@@ -578,7 +578,8 @@ def _():
 
 @test("the outcomes are kept and said once; a wave since the caravan left keeps later calls open (E, 254)")
 def _():
-    o = {"own_left": 100 * DAY, "own_here": False, "first": 0, "last_wave": 50 * DAY}
+    o = {"own_left": 100 * DAY, "own_here": False, "first": 0, "last_wave": 50 * DAY,
+         "last_pop": 14, "pop_was": 14}
     m = mem()
     m.outside = o
     m.last_fired["migrant_call"] = 115 * DAY
@@ -587,7 +588,7 @@ def _():
     MC.note_calls(o, {}, m, CFG, 131 * DAY)
     j = MC.calls_journal(m)
     assert j == [{"kind": "migrant_call", "tick": 115 * DAY, "rule": "migrant_call", "outcome": "nobody",
-                  "days_after_caravan": 15, "caravan_here": False}] and not MC.calls_journal(m), j
+                  "days_after_caravan": 15, "caravan_here": False, "sure": True}] and not MC.calls_journal(m), j
     o["own_read"] = True
     two = dict(CFG, trade_call_verdict_on=False)
     assert not MC.call_window(o, 140 * DAY, two)[0] and MC.call_window(o, 144 * DAY, two)[0]

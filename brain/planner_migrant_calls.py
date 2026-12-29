@@ -23,7 +23,8 @@ paced by 224 days without a wave and 112 between calls.
     28 Dec): in the year after, either DF's looks for migrants and the calls all found somebody (E, the Monastery) or none did (the
     other eight), and the next caravan ended it in all of those. So once a call, or DF's own look at least trade_call_after_days after
     the caravan left, has found nobody, none is called before the next has gone. In the eight the second wave had come before that
-    caravan left, in the two after it. Why is not known (the people told of against the wealth? the waves told of?): `migrant_word` in
+    caravan left, in the two after it. When in doubt a wave is called: a call counts as such an answer only if the number of citizens
+    stood still while it was waited for (`sure`), DF's own look only in a fort known to be under its cap. Why is not known (the people told of against the wealth? the waves told of?): `migrant_word` in
     the journal keeps what home was told (lua/ai-recovery.lua word_home) at each new word and each answer.
 """
 
@@ -73,6 +74,7 @@ def note_calls(o: dict, s: dict, memory, cfg: dict, now: int) -> None:
         o["own_here"] = False
         o["own_left"] = now
     _note_word(o, s, now)
+    came, pop = _int(o.get("came")), _int(o.get("last_pop"))
     log = [e for e in _l(o.get("call_log")) if isinstance(e, dict) and (_int(e.get("tick")) or 0) <= now]
     fired = _d(getattr(memory, "last_fired", None))
     left = _int(o.get("own_left"))
@@ -83,16 +85,24 @@ def note_calls(o: dict, s: dict, memory, cfg: dict, now: int) -> None:
         if t < now - 28 * TICKS_PER_DAY:
             continue                                           # made before this was kept
         log.append({"tick": t, "rule": rule, "out": None, "here": bool(o.get("own_here")),
-                    "after": (t - left) // TICKS_PER_DAY if left is not None and t >= left else None})
+                    "after": (t - left) // TICKS_PER_DAY if left is not None and t >= left else None,
+                    "pop": _int(o.get("pop_was")), **({"word": dict(o["word"])} if _d(o.get("word")) else {})})
     wave = _int(o.get("last_wave"))
     answer = int(_setting(cfg, "trade_call_answer_days")) * TICKS_PER_DAY
     for e in log:
+        seen = _int(e.get("at"))
+        if (seen is not None and seen > now) or (seen is None and e.get("out") == "nobody" and now - e["tick"] <= answer):
+            for k in ("out", "sure", "pop"):                   # an older save loaded: what came after it is not known any more
+                e.pop(k, None)
         if e.get("out") is not None:
             continue
-        if wave is not None and e["tick"] <= wave <= e["tick"] + answer:
-            e["out"] = "came"
+        e["at"] = now
+        if e.get("pop") is None or pop != e["pop"] or o.get("pop_was") is None:            # one came, one died, one unread: no telling who the wave brought
+            e["pop"] = None
+        if any(x is not None and e["tick"] <= x <= e["tick"] + answer for x in (wave, came)):
+            e["out"] = "came"                                  # DF's own word too: one dwarf alone is no wave to the count
         elif now - e["tick"] > answer:
-            e["out"] = "nobody"
+            e["out"], e["sure"] = "nobody", e["pop"] is not None
         else:
             continue
         e["said"] = False
@@ -102,9 +112,11 @@ def note_calls(o: dict, s: dict, memory, cfg: dict, now: int) -> None:
 def _note_word(o: dict, s: dict, now: int) -> None:
     """(0.119) What the home civilisation was last told of the fort, and DF's last answer: kept, and said once each."""
     mig = _d(s.get("migration"))
-    if _int(_d(o.get("answer")).get("tick")) is not None and o["answer"]["tick"] > now:      # an older save loaded
+    if (_int(_d(o.get("answer")).get("tick")) or 0) > now:      # an older save loaded
         o.pop("answer", None)
-    say = _l(o.get("word_log"))
+    if (_int(o.get("came")) or 0) > now:
+        o.pop("came", None)
+    say = [e for e in _l(o.get("word_log")) if isinstance(e, dict) and (_int(e.get("tick")) or 0) <= now]
     word = _d(mig.get("word"))
     if word and word != _d(o.get("word")):
         o["word"] = dict(word)
@@ -114,9 +126,12 @@ def _note_word(o: dict, s: dict, now: int) -> None:
     if y is not None and t is not None and a.get("said") in ("came", "nobody"):
         at = y * 403200 + t
         if at <= now and at != _d(o.get("answer")).get("tick"):
-            cap = _int(_d(s.get("society")).get("pop_cap"))
-            pop = _int(_d(s.get("dwarves")).get("total"))
-            o["answer"] = {"tick": at, "said": a["said"], "full": cap is not None and pop is not None and pop >= cap}
+            if a["said"] == "came":
+                o["came"] = at
+            # "open": known to have been under its cap, those away counted; an answer read long after says nothing of then
+            cap, pops = _int(_d(s.get("society")).get("pop_cap")), [_int(o.get("pop_was")), _int(o.get("last_pop"))]
+            fresh = now - at <= 7 * TICKS_PER_DAY and None not in pops and cap is not None
+            o["answer"] = {"tick": at, "said": a["said"], "open": fresh and max(pops) < cap}
             say.append({"what": a["said"], "tick": at, "word": _d(o.get("word")), "fort": _d(mig.get("fort"))})
     if say:
         o["word_log"] = say[-8:]
@@ -127,15 +142,14 @@ def verdict(o: dict, cfg: dict) -> bool:
     left = _int(o.get("own_left"))
     if not enabled(cfg) or not _setting(cfg, "trade_call_verdict_on") or left is None or o.get("own_here"):
         return False
-    wave = _int(o.get("last_wave"))
-    if wave is not None and wave > left:
-        return False
-    if any(isinstance(e, dict) and e.get("out") == "nobody" and (_int(e.get("tick")) or 0) > left for e in _l(o.get("call_log"))):
+    if any(x is not None and x > left for x in (_int(o.get("last_wave")), _int(o.get("came")))):
+        return False                                           # this word has brought somebody: call_window's two tries hold
+    if any(isinstance(e, dict) and e.get("out") == "nobody" and e.get("sure") is True and (_int(e.get("tick")) or 0) > left for e in _l(o.get("call_log"))):
         return True
     a = _d(o.get("answer"))
-    # sooner than that it may still have gone by the word before; a full fort's answer says nothing of the word
+    # sooner than that it may still have gone by the word before; the answer to a fort that may be full says nothing of the word
     after = left + int(_setting(cfg, "trade_call_after_days")) * TICKS_PER_DAY
-    return a.get("said") == "nobody" and not a.get("full") and (_int(a.get("tick")) or 0) >= after
+    return a.get("said") == "nobody" and a.get("open") is True and (_int(a.get("tick")) or 0) >= after
 
 
 def looks(mig: dict) -> str:
@@ -206,5 +220,6 @@ def calls_journal(memory) -> list:
             e["said"] = True
             out.append({"kind": "migrant_call", "tick": e["tick"], "rule": e.get("rule"), "outcome": e["out"],
                         "days_after_caravan": e.get("after"), "caravan_here": bool(e.get("here")),
-                        **({"word": dict(o["word"])} if _d(o.get("word")) else {})})
+                        **({"sure": e["sure"]} if e["out"] == "nobody" and "sure" in e else {}),
+                        **({"word": e["word"]} if e.get("word") else {})})
     return out

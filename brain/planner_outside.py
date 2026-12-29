@@ -89,6 +89,7 @@ def note_outside(s: dict, memory, cfg: dict) -> dict:
     if not isinstance(o.get("first"), int):
         o["first"] = now
     pop = _pop(s)
+    o["pop_was"] = o.get("last_pop") if isinstance(pop, int) and pop > 0 else None      # (0.119) the cycle before; None: unread now
     if isinstance(pop, int) and pop > 0:
         last = o.get("last_pop")
         if isinstance(last, int) and pop - last >= int(_c(cfg, "h9_wave_min")):
