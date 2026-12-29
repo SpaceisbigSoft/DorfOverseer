@@ -192,8 +192,21 @@ local function asked(u)
     return ok and r
 end
 
--- (0.119, for ai-killers-cell) under care now: 'hospital' (he is in one), 'asked' (DF asks a treatment for him), nil
-function under_care(u) return in_hospital(u, (hospitals())) and 'hospital' or asked(u) and 'asked' or nil end
+-- (0.119, for ai-killers-cell) under care now: 'hospital' (he is in one), 'treated' (a doctor's or bearer's job for him is under way),
+-- 'asked' (DF asks a treatment for him, and nobody is at it), nil. An error where it can't be read
+function under_care(u)
+    local zones = hospitals()
+    for _, z in ipairs(dfhack.buildings.findCivzonesAt(u.pos) or {}) do if zones[z.id] then return 'hospital' end end
+    local link = df.global.world.jobs.list.next
+    while link do
+        local j = link.item
+        link = link.next
+        local ref = j and dfhack.job.getGeneralRef(j, df.general_ref_type.UNIT_PATIENT)
+        if ref and ref.unit_id == u.id and dfhack.job.getWorker(j) then return 'treated' end
+    end
+    local f = u.health and u.health.flags
+    if f then for _, k in ipairs(RQ) do if f[k] then return 'asked' end end end
+end
 
 -- (0.109.4, for ai-berserk-wake) a patient, or one who ought to be: care needed or asked, a wound infected, or in a hospital
 function is_patient(u)

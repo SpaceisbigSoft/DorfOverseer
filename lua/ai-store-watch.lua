@@ -128,6 +128,16 @@ function GAME.hands(rows, ways) return reqscript('ai-defence-audit').hand_out(ro
 -- (0.116) the refuge's links and loads put away while the alarm is up
 function GAME.alarm_step(t, list) return reqscript('ai-refuge-alarm').step(t, list) end
 function GAME.open_cells() return reqscript('ai-killers').open_piles() end
+function GAME.danger() return reqscript('ai-killers').danger_piles() end
+-- (0.119) our load, if the thing is in that very job still and it still goes to that pile: the job off, whoever has it. True when gone
+function GAME.call_off(id, jid, pile)
+    local it = df.item.find(id)
+    local ref = it and it.flags.in_job and dfhack.items.getSpecificRef(it, df.specific_ref_type.JOB)
+    local j = ref and ref.data.job
+    if not j or tostring(j.id) ~= jid or df.job_type[j.job_type] ~= 'StoreItemInStockpile' then return false end
+    local b = pile_at(j.pos.x, j.pos.y, j.pos.z)
+    return b ~= nil and b.id == pile and dfhack.job.removeJob(j) == true
+end
 function GAME.tired(id) return reqscript('ai-defence-audit').tired(id) end
 -- what lies in a pile: {rows = {{id, kind, n, box, job}}, ids = {[id] = true: things and what they lie in}, other}
 function GAME.contents(b)
@@ -273,6 +283,7 @@ function why_lost(l, w, now)
         return why or w.job.type
     end
     if w.forbid then return 'forbidden' end
+    if l.back then return 'called back' end
     if w.pile_id and l.from and w.pile_id ~= l.from then return 'another pile' end
     if now.gone then return 'its pile is gone' end
     if now.group and w.group and w.group ~= now.group then return 'cut off' end
@@ -333,7 +344,7 @@ local function look_loads(t, alarm, now)
                         table.insert(p.fates, 1, {way = l.given and 'given' or 'taken', by = l.hand, tick = l.off or t, ticks = (l.off or t) - (l.since or l.at), why = why,
                                                   flags = s.flags, held = s.held or nil, how = l.way, near = l.near, off = s.off, goal = s.goal, x = s.x, y = s.y, z = s.z, said = l.said})
                         p.fates[FATES + 1] = nil
-                        if l.given then try(GAME.tired, l.given) end
+                        if l.given and not l.back then try(GAME.tired, l.given) end
                     end
                     p.lost_last = {why = why, tick = t, units = l.n, by = l.hand, posted = l.posted, to = w and (w.job and w.job.to or w.pile_id ~= l.from and w.pile) or nil,
                                    claimed = w and l.claim ~= nil and (w.pile_id == l.claim or w.job and w.job.to_id == l.claim) or nil}
@@ -460,11 +471,24 @@ local function follow()
     tick()
 end
 
+-- (0.119) the loads on their way to a killer who is not calm any more
+local function call_back(now)
+    local cells
+    for jid, l in pairs(books().loads) do
+        local P = now[l.p]
+        if P and not l.own and not l.back and P.name:find('^AI cell ') then
+            cells = cells or try(GAME.danger) or {}
+            if cells[P.id] and try(GAME.call_off, l.it, jid, P.id) then l.back, DIRTY = true, true end
+        end
+    end
+end
+
 function look()
     local t, alarm, now, list = GAME.tick(), GAME.alarm(), {}, GAME.piles()
     if #list == 0 and next(books().piles) == nil then return false end
     for _, P in ipairs(list) do P.has = GAME.contents(P.b); now[P.id] = P end
     try(GAME.alarm_step, t, list)                   -- (its loads cancelled by this are read as lost to the alarm below)
+    call_back(now)
     for _, p in pairs(books().piles) do roll(p, t) end
     local here = look_loads(t, alarm, now)
     for _, P in ipairs(list) do look_pile(P, t, alarm, here[P.id]) end

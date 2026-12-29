@@ -426,7 +426,8 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
         notes.append(f"the vampire's cell ({_d(held.get(i)).get('kind') or 'a room'}) is not shut: {_d(held.get(i)).get('why') or 'not known why'}: "
                      "another try, or another room")
     # (0.118w) a murderer in a room with no door, and one with a door is free now
-    open_ |= {i for i in cell_ids if _d(held.get(i)).get("door_free") is True}
+    # (0.119) or locked in one DF walks out of, seen twice, with another to go to
+    open_ |= {i for i in cell_ids if _d(held.get(i)).get("door_free") is True or _d(held.get(i)).get("leaks") is True}
     pending = [i for i in cell_ids if (not held.get(i, {}).get("locked") or i in open_) and i not in stocking and (i not in idle or i in open_)]
     # (0.105.97) a held cell whose pile waits for drink (none made yet, or
     # none in it) keeps the cell action running: it makes the pile and opens
@@ -459,8 +460,10 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
             cell_ids = [i for i in cell_ids if i in held]     # (0.110) the ones in a cell are looked after all the same
             pending = []
     waits = [i for i in cell_ids if i in held and _pile_waits(held[i]) and i not in urgent and i not in stocking]
-    if pending or stale or dry or squadded:
-        why = []
+    # (0.119) the save's switch is not ours: one ask puts it right, though no cell needs a thing
+    flip = bool(held) and (k.get("sure_off") is True) == (cfg.get("cell_sure_on", True) is not False)
+    if pending or stale or dry or squadded or flip:
+        why = ["the cells' own guard switched as the settings say"] if flip else []
         if pending:
             # (fix148 X4) a cell unlocked for restocking whose restock is over: locked again, said so
             restocked = [i for i in pending

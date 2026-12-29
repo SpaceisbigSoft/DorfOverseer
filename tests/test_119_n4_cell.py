@@ -28,7 +28,7 @@ def loose(door=True):
     """Given a cell, its pile made and empty; he walks the fort."""
     need_lua()
     lua, env, w = K.world()
-    u = w.unit(K.T(lua, {"id": 3, "name": "Dent", "citizen": True, "pos": {"x": 10, "y": 10, "z": 100}, "flags1": {}, "counters": {"unconscious": 0}}))
+    u = w.unit(K.T(lua, {"id": 3, "name": "Dent", "citizen": True, "pos": {"x": 10, "y": 10, "z": 100}, "flags1": {}, "counters": {"unconscious": 0}, "relationship_ids": {"Dragger": -1}}))
     w.bedrooms[1] = K.T(lua, {"id": 500, "x1": 20, "y1": 20, "x2": 22, "y2": 22, "z": 100, "assigned_unit_id": -1})
     d = w.door(K.T(lua, {"id": 600, "x": 23, "y": 21, "z": 100})) if door else None
     w.bed(20, 20, 100)
@@ -37,7 +37,8 @@ def loose(door=True):
         env.df.job_type = {[9] = 'Rest'}
         w.fed = 0
         return function(n)
-          if n == 'ai-health' then return {under_care = function() if w.care == 'broken' then error('x') end return w.care end} end
+          if n == 'ai-health' then return {under_care = function() if w.care == 'broken' then error('x') end return w.care end}
+          elseif n == 'ai-lurkers' then return {apart = function() return w.apart end, walled_ids = function() return {} end, tally = function() end} end
           if n == 'ai-status' then return {is_halted = function() return w.halted == true end} end
           if n == 'ai-feat-weres' then return {kept_ids = function() return {[3] = w.vault} end} end
           if n == 'ai-defence-audit' then return {fill = function() w.fed = w.fed + 1 return {made = 1, heading = 0} end} end
@@ -222,7 +223,18 @@ def _():
     for kw in ({"care": "hospital"}, {"unconscious": 50}, {"dragged": 1}, {"care": "broken"}, {"vault": True}, {"care": "asked"}):
         r, w = after(3, **kw)
         assert not w.moves and r["waiting"] == ["Dent"] and r["move_error"], (kw, r)
-    assert after(29, care="asked")[1].moves == 1 and not after(29, care="hospital")[1].moves
+    assert not after(29, care="hospital")[1].moves and not after(29, care="treated")[1].moves
+    for urgent in (None, [3]):                        # raging or not: a treatment asked for counts 28 days, then no more
+        lua, env, w, _u, _d = loose()
+        w.care = "asked"
+        for day in range(32):
+            K.advance(env, DAY)
+            K.cell(lua, env, [3], urgent=urgent)
+            assert bool(w.moves) == (day >= (28 if urgent else 29)), (day, urgent, w.moves)
+    lua, env, w, u, _d = loose()
+    K.advance(env, 3 * DAY)
+    u.relationship_ids = None
+    assert "could not be read" in K.cell(lua, env, [3])["move_error"] and not w.moves
     assert after(3)[1].moves == 1
 
 
@@ -276,6 +288,167 @@ def _():
     K.advance(env, DAY + 100)
     K.cell(lua, env, [3])
     assert not w.moves, "no pile: two days, as an empty one"
+
+
+def killing(lua, env, w, ago):
+    """Shot from the game's own incidents: he killed a citizen so many ticks ago."""
+    w.unit(K.T(lua, {"id": 90, "name": "Victim", "citizen": True, "own": True, "is_dead": True, "civ_id": 10}))
+    g = env.df["global"]
+    w.incidents[len(list(w.incidents)) + 1] = K.T(lua, {"criminal": 3, "victim": 90, "death_cause": 7, "conflict_level": 6,
+                                                        "event_year": g.cur_year, "event_time": g.cur_year_tick - ago})
+
+
+@test("lua: ai-health's own word: in a hospital, a doctor at it, asked for, none; what can't be read is an error, no 'none'")
+def _():
+    import re
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    src = (ROOT / "lua" / "ai-health.lua").read_text(encoding="utf-8")
+    fn = re.search(r"\nfunction under_care\(u\).*?\nend\n", src, re.S).group(0)
+    rq = re.search(r"\nlocal RQ = \{.*?\}", src, re.S).group(0)
+    ask = LuaRuntime().execute("""local rq, fn = ...
+        return function(case)
+            local u = {id = 3, pos = {}, health = {flags = {rq_surgery = case == 'asked'}}}
+            local job = {worker = case ~= 'nobody', ref = {unit_id = 3}}
+            local env = setmetatable({}, {__index = _G})
+            env.hospitals = function() return {[9] = true} end
+            env.df = {general_ref_type = {UNIT_PATIENT = 1}, global = {world = {jobs = {list = {next = (case == 'treated' or case == 'nobody') and {item = job} or nil}}}}}
+            env.dfhack = {buildings = {findCivzonesAt = function() if case == 'broken' then error('x') end return case == 'hospital' and {{id = 9}} or nil end},
+                          job = {getGeneralRef = function(j) return j.ref end, getWorker = function(j) return j.worker or nil end}}
+            assert(load(rq .. fn, 'h', 't', env))()
+            local ok, v = pcall(env.under_care, u)
+            return not ok and 'error' or v
+        end""", rq, fn)
+    got = {c: ask(c) for c in ("hospital", "treated", "nobody", "asked", "well", "broken")}
+    assert got == {"hospital": "hospital", "treated": "treated", "nobody": None, "asked": "asked", "well": None, "broken": "error"}, got
+
+
+@test("lua: a killing the incidents tell of, the brain silent: no let-out, no hauler, no load from that tick on; a day later as before")
+def _():
+    lua, env, w, u, _d = loose()
+    K.advance(env, 1000)
+    killing(lua, env, w, 10)
+    u.counters2.thirst_timer = 21000
+    assert env.fed_held() == 0 and in_burrow(w), "the watcher, before any report"
+    lua, env, w, u, _d = loose()
+    K.advance(env, 1000)
+    n = w.fed
+    killing(lua, env, w, 10)
+    u.counters2.thirst_timer = 21000
+    assert not row(env).get("out") and in_burrow(w) and w.fed == n
+    assert not K.py(env.open_piles()) and list(K.py(env.danger_piles())) == [701]
+    K.advance(env, DAY)
+    assert row(env)["out"] is True and K.py(env.open_piles()) and not K.py(env.danger_piles())
+
+
+@test("lua: a room with no door is never called locked; no other to go to: asked for less and less")
+def _():
+    lua, env, w, u, _d = loose(door=False)
+    u.pos = K.T(lua, {"x": 21, "y": 21, "z": 100})
+    r = K.cell(lua, env, [3])
+    assert not r["locked"] and r["move_error"] == "it has no door" and not row(env).get("locked") and row(env)["idle"] is True, r
+
+
+def second(lua, w, i):
+    w.bedrooms[1 + i] = K.T(lua, {"id": 500 + i, "x1": 20 + 10 * i, "y1": 20, "x2": 22 + 10 * i, "y2": 22, "z": 100, "assigned_unit_id": -1})
+    return w.door(K.T(lua, {"id": 600 + i, "x": 23 + 10 * i, "y": 21, "z": 100}))
+
+
+@test("lua: locked, yet DF walks out of it, seen twice: another room; one look, or none to go to: he stays; two rooms in 28 days at most")
+def _():
+    lua, env, w, u, d = loose()
+    w.apart = False
+    u.pos = K.T(lua, {"x": 21, "y": 21, "z": 100})
+    assert K.cell(lua, env, [3])["locked"] == ["Dent"]
+    env.state().cells["3"].restock_end = 10 ** 9          # (no haulers in this one)
+    lua.execute("local env = ...; env.larder_low = function() return false end", env)
+    w.contents[701] = lua.table_from([w.item(1, 20), w.item(2, 5)])
+    K.advance(env, 400)
+    assert not row(env).get("leaks")
+    K.advance(env, 700)
+    assert not row(env).get("leaks"), "nowhere to go"
+    second(lua, w, 1)
+    assert row(env)["leaks"] is True
+    w.apart = True
+    assert not row(env).get("leaks"), "shut after all"
+    w.apart = False
+    row(env)
+    K.cell(lua, env, [3])
+    assert env.state().cells["3"].zone == 500, "one look"
+    K.advance(env, 700)
+    K.cell(lua, env, [3])
+    assert env.state().cells["3"].zone == 501 and d.door_flags.forbidden is False
+    second(lua, w, 2), second(lua, w, 3)
+    zones = set()
+    for _i in range(20):
+        K.advance(env, 700)
+        u.counters2.thirst_timer = 0
+        z = env.state().cells["3"].zone
+        u.pos = K.T(lua, {"x": 21 + 10 * (z - 500), "y": 21, "z": 100})
+        K.cell(lua, env, [3])
+        row(env)
+        zones.add(z)
+    assert len(zones) == 2, zones
+
+
+@test("lua: an urgent one new to his cell is in it and locked in by the same action")
+def _():
+    lua, env, w, u, d = loose()
+    env.state().cells["3"] = None
+    K.cell(lua, env, [])
+    d.door_flags.forbidden, u.pos = False, K.T(lua, {"x": 10, "y": 10, "z": 100})
+    r = K.cell(lua, env, [3], urgent=[3])
+    assert r["placed"] == ["Dent"] and r["locked"] == ["Dent"] and d.door_flags.forbidden is True, r
+
+
+@test("bridge: the switch on again: the action without the word sets it back in the save; the brain asks once for it")
+def _():
+    import re
+    lua, env, w, u, _d = loose()
+    cat = (ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    body = re.search(r"    killer_cell = function\(a\).*?\n    end,", cat, re.S).group(0)
+    act = lua.eval("function(src, env) return assert(load('local reqscript, reject = ...; return {' .. src .. '}'))(function() return env end, error).killer_cell end")(body, env)
+    act(K.T(lua, {"units": [3], "sure": False}))
+    assert K.py(env.report())["sure_off"] is True
+    act(K.T(lua, {"units": [3]}))
+    assert not K.py(env.report()).get("sure_off")
+    s = K.state([K.krow(5, "Dent", ago=5 * DAY)], cells=[K.empty_cell(5, locked=True, drink=5, food=5)])
+    assert not K.run(s, Memory())[0]
+    s["killers"]["sure_off"] = True
+    cells = K.run(s, Memory())[0]
+    assert cells and "sure" not in cells[0].action
+
+
+@test("lua: a load under way to one who turns dangerous is called back, his hauler not blamed; not one that is another job by now")
+def _():
+    from lupa.lua53 import LuaRuntime
+    for case in ("danger", "calm", "other"):
+        need_lua()
+        W = LuaRuntime(unpack_returned_tuples=True).execute("""local src = ...
+            local W = (function(...) """ + R.SIM + """ end)(src)
+            W.off, W.tired, W.danger = 0, 0, false
+            W.M.dfhack.job.removeJob = function(j) W.off = W.off + 1
+                for _, it in pairs(W.items) do if it.job == j then it.job, it.flags.in_job, it.holder = nil, nil, nil end end return true end
+            W.M.GAME.open_cells = function() return {[1805] = true} end
+            W.M.GAME.danger = function() return W.danger and {[1805] = true} or {} end
+            W.M.GAME.tired = function() W.tired = W.tired + 1 end
+            W.M.GAME.hands = function(rows) local out = {}
+                for _, r in ipairs(rows) do W.items[r.it].job.worker = {name = 'Urist', id = 7}; out[r.id] = {id = 7, name = 'Urist'} end return out end
+            return W""", (ROOT / "lua/ai-store-watch.lua").read_text(encoding="utf-8"))
+        W.pile(1, "", 1, 30, 100)
+        pile = W.pile(1805, "AI cell larder 17795", 20, 21, 80)
+        b = W.item("BARREL", 1, 4, 100)
+        W.item("DRINK", 25, 0, 0, b)
+        W.M.ordered(pile, b, W.job(b, "StoreItemInStockpile", None, 20, 80), "DRINK", 25)
+        W.run(100)
+        if case == "other":
+            W.job(b, "PrepareMeal", "Cook")
+        W.danger = case != "calm"
+        W.run(100)
+        assert W.off == (1 if case == "danger" else 0), (case, W.off)
+        if case == "danger":
+            r = R.back(W.M.report())["rows"][0]
+            assert r["lost_last"]["why"] == "called back" and W.tired == 0, r
 
 
 @test("lua: the watch gives a cell's load to a hauler while the cell is open; a locked one's to nobody")

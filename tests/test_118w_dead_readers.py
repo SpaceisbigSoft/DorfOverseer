@@ -49,7 +49,7 @@ def _():
     ask = T(lua, {"units": [3]})
     env.cell(ask, False), env.cell(ask, False)
     c = K3.py(env.report())["cells"][0]
-    assert (c["locked"], c["shut"], c["why"]) == (True, False, "it has no door") and "door_free" not in c, c
+    assert not c.get("locked") and c["shut"] is False and "door_free" not in c, c      # (0.119: no door, not locked)
     w.bedrooms[2] = T(lua, {"id": 71, "x1": 60, "y1": 49, "x2": 62, "y2": 51, "z": 100, "assigned_unit_id": -1})
     w.door(T(lua, {"id": 300, "x": 59, "y": 50, "z": 100}))
     assert K3.py(env.report())["cells"][0]["door_free"] is True

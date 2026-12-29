@@ -354,6 +354,7 @@ def _():
         w.incidents[len(w.incidents) + 1] = T(lua, {"criminal": 3, "victim": v, "death_cause": 7,
                                                     "conflict_level": 6, "event_year": 300, "event_time": 0})
     stock(lua, w, drink=10, food=2)
+    advance(env, 1300)                               # (0.119: within the day of a killing he is not let out at all)
     b = w.burrows[1]
     u.counters2.thirst_timer = 30000
     u.counters2.hunger_timer = 50000

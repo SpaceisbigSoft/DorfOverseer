@@ -32,7 +32,9 @@ def murderer():
         K3.kill(lua, w, 3, v)
     w.bedrooms[1] = T(lua, {"id": 70, "x1": 49, "y1": 49, "x2": 51, "y2": 51, "z": 100, "assigned_unit_id": -1})
     env.cell(T(lua, {"units": [3]}), False), env.cell(T(lua, {"units": [3]}), False)
-    assert env.state().cells["3"].locked
+    c = env.state().cells["3"]
+    assert not c.locked and c.move_error == "it has no door"
+    c.locked, c.locked_at, c.wait, c.move_error = True, 0, None, None        # (0.119: as an older version's save has him)
     return lua, env, w, u
 
 

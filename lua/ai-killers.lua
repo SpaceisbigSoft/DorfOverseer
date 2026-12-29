@@ -215,7 +215,7 @@ end
 -- not counted. B, 23 Nov: the sheriff and the captain of the guard each
 -- killed a dwarf with their fists in a tantrum's brawl (one activity, no
 -- crime, no sentence, punches by both at each other too): kills like any other
-function killings(mem, now)
+function killings(mem, now, window)      -- window (0.119): no older than this
     local by = {}
     local scanned, old = 0, 0
     local convicts, is_law = nil, {}
@@ -230,7 +230,7 @@ function killings(mem, now)
         pcall(function()
             local y, t = inc.event_year, inc.event_time
             local age = (type(y) == 'number' and y >= 0) and now - U.abs_tick(y, t or 0) or 0
-            if age > LAW_WINDOW_TICKS then
+            if age > (window or LAW_WINDOW_TICKS) then
                 old = old + 1
                 return
             end
@@ -1075,6 +1075,7 @@ end
 function urgent_now(c, u, t)
     local own = urgent_of(u)
     if own then return own end
+    if SURE and c and c.killed_at and t and t - c.killed_at >= 0 and t - c.killed_at < DAY then return 'killed' end      -- (0.119) mark_kills
     if c and c.urgent_brain and t and t - c.urgent_brain >= 0 and t - c.urgent_brain < DAY then return 'brain' end
     return nil
 end
