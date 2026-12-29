@@ -62,10 +62,16 @@ class Siege:
         self.W.orders = self.lua.table_from(list(ids))
 
     def broken(self, gone=True):
-        """The watcher finds a gate gone (or the map is asked anew for another reason)."""
+        """The watcher finds a gate gone, or the depot asks for a new map: the old one stays there."""
         self.GT.scanned = False
         if gone:
             self.GT.gone_ids = self.lua.table_from({11: True})
+
+    def no_map(self):
+        self.GT.scanned, self.GT.inside, self.old_map = False, None, self.GT.inside
+
+    def map(self):
+        self.GT.scanned, self.GT.inside = True, self.old_map
 
     def leave(self):
         for u in self.men:
@@ -74,13 +80,14 @@ class Siege:
 
 @test("a gate broken, its map not made yet: those inside and the squads on them are seen by the old map")
 def _():
-    s = Siege()
-    s.broken()
-    s.go(3, IN)
-    s.order(2)
-    s.run(0.5)
-    f = s.facts()
-    assert f["inside"] == 3 and f["breach"]["ordered"] and "cleared" not in f["breach"] and not f["unread_for"], f
+    for gone in (True, False):                               # (the depot asks for a new map too, with no gate gone: the AI sees them by the old one)
+        s = Siege()
+        s.broken(gone)
+        s.go(3, IN)
+        s.order(2)
+        s.run(0.5)
+        f = s.facts()
+        assert f["inside"] == 3 and f["breach"]["ordered"] and "cleared" not in f["breach"] and not f["unread_for"], (gone, f)
 
 
 @test("army 13 of the groups: answered under a broken gate, cleared, one man in again a week later: no fail; its own three days")
@@ -175,11 +182,11 @@ def _():
     s = Siege()
     s.go(2, IN)
     s.run(1)
-    s.broken(gone=False)
+    s.no_map()
     s.run(4)
     f = s.facts()
     assert s.got is None and "cleared" not in f["breach"] and f["inside"] == 2 and f["unread"] >= 4 * DAY - 200, (s.got, f)
-    s.GT.scanned = True
+    s.map()
     s.run(1.5)
     assert s.got is None, s.got
     got = s.run(1)
@@ -192,13 +199,13 @@ def _():
     s.go(2, IN)
     s.order(1)
     s.run(1)
-    s.broken(gone=False)
+    s.no_map()
     got = s.run(4, final=True)
     assert got[0] == "void" and "whether anybody is still inside is not known" in got[1][0], got
     s = Siege()
     s.go(2, IN)
     s.run(1)
-    s.broken(gone=False)
+    s.no_map()
     s.run(4)
     s.leave()
     got = s.run(3)
@@ -255,15 +262,57 @@ def _():
     assert p["kind"] == "fail" and "gone from inside after 5.0 days" in p["reasons"][0], p["reasons"]
 
 
+@test("one surely inside at the end is a fail, whatever an earlier breach leaves open; that one gone, it is void")
+def _():
+    for stays, want in ((True, "fail"), (False, "void")):
+        s = Siege()
+        s.go(2, IN)
+        s.run(1)
+        s.no_map()
+        s.run(4)
+        s.map()
+        s.go(2, OUT)
+        s.run(2)
+        s.go(1, IN)
+        s.run(1)
+        assert s.got is None and s.facts()["breaches"] == 2, s.got
+        if not stays:
+            s.go(1, OUT)
+        got = s.run(0.5, final=True)
+        assert got[0] == want and ("1 invader(s) still inside" if stays else "is not known") in got[1][0], got
+
+
+@test("over a load, told by an older copy with no log: an open breach keeps its day; a later one of no known day is never passed by a fresh clock")
+def _():
+    for n, want in ((1, "fail"), (2, "void")):
+        s = Siege()
+        s.go(1, IN)
+        s.run(2.5)
+        f = s.facts()
+        del f["breach_log"]
+        f.update(breaches=n, unread=200)
+        to = lambda v: s.lua.table_from({k: to(x) for k, x in v.items()} if isinstance(v, dict) else [to(x) for x in v]) if isinstance(v, (dict, list)) else v  # noqa: E731
+        assert s.W.env.resume(to(f), s.W.tools).ok and s.facts()["unread"] == 200
+        s.run(1)
+        if n == 1:
+            assert s.got and s.got[0] == want and "no squad ordered" in s.got[1][0], s.got
+            continue
+        s.order(1)
+        s.run(0.5)
+        s.leave()
+        got = s.run(3)
+        assert got and got[0] == want and "is not known" in got[1][0], got
+
+
 @test("Lua: how: a kill under a broken gate is put down by the old map; with no map it is not read")
 def _():
-    need_lua()
+    need_lua()                                               # (`gone`: the gate broken, the old map there)
     src = (ROOT / "lua/ai-scenario-how.lua").read_text(encoding="utf-8")
     from lupa.lua53 import LuaRuntime
     f = LuaRuntime(unpack_returned_tuples=True).execute("""local env = setmetatable({}, {__index = _G})
       assert(load(..., 'how', 't', env))()
       return function(gone, x) return env.credit({pos = {x = x, y = 0, z = 0}}, 'soldier', 'STRUCK_DOWN', nil,
-        {key = function(p) return p end, GATES = {scanned = false, inside = {[7] = true}, entrances = {}, gone_ids = gone and {[3] = true} or nil}}) end""", src)
+        {key = function(p) return p end, GATES = {scanned = false, inside = gone and {[7] = true} or nil, entrances = {}}}) end""", src)
     assert (f(True, 7), f(True, 8), f(False, 7)) == ("inside", "field", "not_read")
 
 

@@ -481,7 +481,7 @@ local function look(run)
     -- (0.119) a gate found broken asks for a new map: till that is made the old one holds, as in ai-breach-watch. 28 Dec, army 13 of
     -- the groups: 16 inside by a broken hatch with four squads on them, and read as nobody inside for a day
     local GT = G.GATES
-    local inside = GT and (GT.scanned or next(GT.gone_ids or {}) ~= nil) and GT.inside or nil
+    local inside = GT and GT.inside or nil              -- (whoever asked for the new map: the AI's own test, ai-breach-watch)
     if not inside then run.inside_unread = true end
     local ids, within, first, shown = {}, {}, nil, false
     for _, u in ipairs(df.global.world.units.active) do
@@ -654,6 +654,16 @@ function resume(f, tools, counted)
         end
     end
     if run.alive == 0 then return {ok = false, alive = 0, error = 'none of the army is on the map after the load'} end
+    run.unread, run.inside_unread = f.unread, f.inside_unread
+    -- (0.119) told by an older copy, without the log: the breach goes on from its own day. Of a later one that copy had no day:
+    -- the time till now is counted as unread, so that it ends in "not known" and never in a pass by a fresh clock
+    local b = f.breach
+    if #run.breach_log == 0 and type(b) == 'table' and type(b.tick) == 'number' then
+        local again = (f.breaches or 1) > 1 and not b.cleared
+        run.breaches = f.breaches or 1
+        run.breach_log[1] = {n = run.breaches, tick = b.tick, id = b.id, x = b.x, y = b.y, z = b.z, most = b.most, last = b.cleared or now(),
+                             cleared = b.cleared, ordered = not again and b.ordered or nil, unread = again and math.max(0, now() - b.tick) or nil}
+    end
     run.unread_for, run.cuts, run.meets, run.caged, run.shown_at, run.counted = f.unread_for, f.cuts, f.meets, f.caged, f.shown_at, {}
     for _, id in ipairs(counted or {}) do run.counted[id] = true end
     S = run
