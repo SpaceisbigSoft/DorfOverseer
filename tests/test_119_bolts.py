@@ -76,6 +76,71 @@ def _():
     assert ask(fort(held=475)[0], m) == []
 
 
+@test("free bolts are on their way to the store and only the remaining gap is ordered")
+def _():
+    s, g = fort(held=350)
+    m = Memory()
+    for free, lots in ((0, 6), (25, 5), (149, 1)):
+        g["bolts_free"] = free
+        p, = ask(s, m)
+        assert p.action["recipe"] == "metal_bolts" and p.action["amount"] == lots
+    for free in (150, 175, 500):
+        g["bolts_free"] = free
+        assert ask(s, m) == []
+    g["bolts_free"] = 125
+    assert ask(s, m)[0].action["amount"] == 1
+    g["bolt_store"]["units"] = 500
+    g["bolts_free"] = 0
+    assert ask(s, m) == [] and "bolt_store_fill" not in m.ext
+
+
+@test("store wood has its own allowance and a reported order is booked only once")
+def _():
+    s, _ = fort(bars=CFG["bolt_bars_keep"], bones=5, bone_units=75, wood=150)
+    s["settings"]["traits"]["militarism"] = 50
+    s.setdefault("date", {})["year"] = 250
+    s["orders"] = []
+    m = Memory()
+    cfg = {**CFG, "gear_bolts_stock_on": False, "bolts_wood_free": 3}
+    PB.note_wood(s, m)
+    p, = ask(s, m, gear_bolts_stock_on=False, bolts_wood_free=3)
+    assert p.action["recipe"] == "wooden_bolts" and p.action["bolt_store"] is True
+    assert p.action["amount"] == 3
+    reply = {"ok": True, "order_id": 71, "amount": 3}
+    PB.book_wood(p.action, reply, m, 250 * 403200)
+    PB.book_wood(p.action, reply, m, 250 * 403200)
+    s["orders"] = [BS.order(71, "wooden_bolts", 3)]
+    PB.note_wood(s, m)
+    assert PB.wood_book(m)["now"] == {"all": 3, "store": 3}
+    assert PB.wood_share(m) is None
+    assert PB.wood_lots(m, cfg) == 3
+    assert PB.wood_lots(m, cfg, share=0.4, store=True) == 0
+
+    squad = {"type": "work_order", "recipe": "wooden_bolts", "amount": 2}
+    PB.book_wood(squad, {"ok": True, "order_id": 72}, m, 250 * 403200)
+    assert PB.wood_book(m)["now"] == {"all": 5, "store": 3, "bolts": 2}
+    assert PB.wood_share(m) == 1 and PB.wood_lots(m, cfg) == 1
+    assert PB.wood_lots(m, cfg, share=0.4, store=True) == 0
+
+    s["date"]["year"] = 251
+    s["orders"] = []
+    PB.note_wood(s, m)
+    assert PB.wood_book(m)["last"]["store"] == 3
+    assert PB.wood_lots(m, cfg) == 3
+    assert PB.wood_lots(m, cfg, share=0.4, store=True) == 3
+
+
+@test("store orders charged against rich stock leave the squads' share unchanged")
+def _():
+    m = Memory()
+    m.ext["bolt_wood"] = {"year": 250, "now": {"all": 100, "bolts": 10}, "last": {}, "ids": []}
+    before = PB.wood_lots(m, CFG), PB.wood_share(m)
+    action = {"type": "work_order", "recipe": "wooden_bolts", "amount": 34, "bolt_store": True}
+    PB.book_wood(action, {"ok": True, "order_id": 81}, m, 250 * 403200)
+    assert PB.wood_book(m)["now"]["store"] == 34
+    assert (PB.wood_lots(m, CFG), PB.wood_share(m)) == before
+
+
 @test("squad orders, open orders and an alarm with ordinary bolt stocks all hold the store")
 def _():
     s, g = fort(held=300, units=260)

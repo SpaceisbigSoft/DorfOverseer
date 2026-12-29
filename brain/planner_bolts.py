@@ -55,6 +55,21 @@ def wood_book(memory) -> dict:
     return _d(_d(getattr(memory, "ext", None)).get("bolt_wood"))
 
 
+def _wood_year(ext: dict, year: int) -> dict:
+    b = _d(ext.get("bolt_wood"))
+    if b.get("year") == year:
+        return b
+    kept = _d(b.get("now")) if b.get("year") == year - 1 else {}
+    return {"year": year, "last": kept, "now": {}, "ids": b.get("ids") or []}
+
+
+def _add_wood(row: dict, recipe, n: int, store: bool = False) -> None:
+    row["all"] = row.get("all", 0) + n
+    if recipe == "wooden_bolts":
+        key = "store" if store else "bolts"
+        row[key] = row.get(key, 0) + n
+
+
 def note_wood(s: dict, memory) -> None:
     """Each cycle: the logs the orders seen for the first time ask for, bolts apart, this year's and last year's."""
     from order_check import order_needs
@@ -62,11 +77,8 @@ def note_wood(s: dict, memory) -> None:
     year, now = _d(s.get("date")).get("year"), abs_tick(s)
     if not isinstance(ext, dict) or not isinstance(year, int) or "orders" in _d(s.get("_errors")):
         return
-    b = _d(ext.get("bolt_wood"))
-    if b.get("year") != year:
-        kept = _d(b.get("now")) if b.get("year") == year - 1 else {}
-        b = {"year": year, "last": kept, "now": {}, "ids": b.get("ids") or []}
-    ids, new, now_ = set(b["ids"]), [], dict(_d(b.get("now")))
+    b = _wood_year(ext, year)
+    ids, new, now_ = set(_l(b.get("ids"))), [], dict(_d(b.get("now")))
     for o in _l(s.get("orders")):
         i = o.get("id") if isinstance(o, dict) else None
         if not isinstance(i, int):
@@ -76,9 +88,8 @@ def note_wood(s: dict, memory) -> None:
         n = n if isinstance(n, int) and n > 0 else o.get("amount_left")
         if i in ids or not isinstance(n, int) or n <= 0 or _d(order_needs(o.get("recipe"))).get("input", None) != ("wood", 1):
             continue
-        now_["all"] = now_.get("all", 0) + n
-        if o.get("recipe") == "wooden_bolts":
-            now_["bolts"] = now_.get("bolts", 0) + n
+        # The reply already booked the store's orders by id.
+        _add_wood(now_, o.get("recipe"), n)
     ext["bolt_wood"] = dict(b, now=now_, ids=sorted(new), tick=now)
 
 
@@ -92,19 +103,30 @@ def book_wood(action: dict, reply: dict, memory, now) -> None:
             or _d(order_needs(a.get("recipe"))).get("input") != ("wood", 1):
         return
     b, year = _d(ext.get("bolt_wood")), int(now) // 403200
+    store = a.get("recipe") == "wooden_bolts" and a.get("bolt_store") is True
+    if store:
+        # Keep the order's purpose even if it opens the year's book.
+        b = _wood_year(ext, year)
     if b.get("year") != year or i in _l(b.get("ids")):
-        return                                           # (the year's first report opens its book)
-    was = _d(b.get("now"))
-    ext["bolt_wood"] = dict(b, ids=[*_l(b.get("ids")), i], now={
-        **was, "all": was.get("all", 0) + n,
-        **({"bolts": was.get("bolts", 0) + n} if a.get("recipe") == "wooden_bolts" else {})})
+        return
+    row = dict(_d(b.get("now")))
+    _add_wood(row, a.get("recipe"), n, store)
+    ext["bolt_wood"] = dict(b, ids=[*_l(b.get("ids")), i], now=row)
+
+
+def _wood_counts(memory, store: bool = False) -> tuple[int, int, int]:
+    b = wood_book(memory)
+    own, other = ("store", "bolts") if store else ("bolts", "store")
+    rows = [_d(b.get(k)) for k in ("now", "last")]
+    # Neither allowance grows or shrinks when the other orders bolts.
+    every = sum(r.get("all", 0) - r.get(other, 0) for r in rows)
+    return every, sum(r.get(own, 0) for r in rows), rows[0].get(own, 0)
 
 
 def wood_share(memory) -> float | None:
-    """Wooden bolts' part of the wood ordered this year and last (None: nothing ordered)."""
-    b = wood_book(memory)
-    every = sum(_d(b.get(k)).get("all", 0) for k in ("now", "last"))
-    return sum(_d(b.get(k)).get("bolts", 0) for k in ("now", "last")) / every if every else None
+    """The squads' share of wood ordered this year and last, with store orders apart."""
+    every, bolts, _ = _wood_counts(memory)
+    return bolts / every if every else None
 
 
 def wood_rich(s: dict, memory, cfg, wood: int) -> bool:
@@ -119,11 +141,12 @@ def wood_rich(s: dict, memory, cfg, wood: int) -> bool:
     return yes
 
 
-def wood_lots(memory, cfg, fill: int = 0, share: float | None = None) -> int:
+def wood_lots(memory, cfg, fill: int = 0, share: float | None = None, *, store: bool = False) -> int:
     """How many more lots of wooden bolts may be ordered now (fill: this many a year whatever the share)."""
-    b, share = wood_book(memory), float(_n(cfg, "bolts_wood_share") if share is None else share)
-    every, bolts = (sum(_d(b.get(k)).get(w, 0) for k in ("now", "last")) for w in ("all", "bolts"))
-    return max(int((share * every - bolts) / (1 - share)), max(fill, int(_n(cfg, "bolts_wood_free"))) - _d(b.get("now")).get("bolts", 0), 0)
+    share = float(_n(cfg, "bolts_wood_share") if share is None else share)
+    every, bolts, this_year = _wood_counts(memory, store)
+    return max(int((share * every - bolts) / (1 - share)),
+               max(fill, int(_n(cfg, "bolts_wood_free"))) - this_year, 0)
 
 
 def practice_lots(memory, members: int, cfg, year) -> int:

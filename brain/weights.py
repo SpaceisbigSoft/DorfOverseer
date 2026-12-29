@@ -163,7 +163,17 @@ def _setting(name: str, quirks: list[str]) -> float:
     return float(v)
 
 
-def choose(area_id: str, traits: dict, history: dict | None = None, _extra: list | None = None) -> dict:
+def _age_area(traits: dict, h: dict, quirks: list[str], extra: list | None) -> str:
+    if not lots.enabled(h) or any(data()["quirks"][q]["name"].casefold() == "traditionalist" for q in quirks):
+        return ""
+    # Only a new age needs the other areas' scores.
+    rankings = ((a, score_area(a, traits, h, quirks, extra)) for a, d in areas().items()
+                if a not in EXPLORE_AREAS and lots.taste(d))
+    return lots.age_area(h, rankings, _setting("near", quirks), _setting("stickiness", quirks))
+
+
+def choose(area_id: str, traits: dict, history: dict | None = None, _extra: list | None = None,
+           _age: str | None = None) -> dict:
     """The area's choice: {area, name, key, id, value, label, score, drivers,
     kept, runner_up}. drivers: up to 3 texts for what pushed it most.
     Taste choices using lots also carry the record to keep at the era update."""
@@ -198,7 +208,9 @@ def choose(area_id: str, traits: dict, history: dict | None = None, _extra: list
     cur = next((r for r in ranked if r["id"] == current), None)
     lot = None
     if use_lots:
-        pick, kept, lot = lots.select(ranked, h, area_id, current, near, _setting("stickiness", quirks))
+        age = _age_area(traits, h, quirks, _extra) if _age is None else _age
+        pick, kept, lot = lots.select(ranked, h, area_id, current, near, _setting("stickiness", quirks),
+                                      reopen=age == area_id)
     elif (not trying and cur and cur is not pick
             and pick["score"] - cur["score"] < _setting("stickiness", quirks)):
         pick, kept = cur, True
@@ -215,8 +227,10 @@ def choose(area_id: str, traits: dict, history: dict | None = None, _extra: list
 
 def choose_all(traits: dict, history: dict | None = None) -> dict:
     from leanings import extras         # (r33) the same for every area: worked out once
-    extra = extras(history or {})
-    return {a: choose(a, traits, history, extra) for a in areas()}
+    h = history or {}
+    extra = extras(h)
+    age = _age_area(traits, h, held_quirks(h), extra)
+    return {a: choose(a, traits, history, extra, age) for a in areas()}
 
 
 def why_text(c: dict) -> str:

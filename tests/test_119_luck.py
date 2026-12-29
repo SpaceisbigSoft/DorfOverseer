@@ -73,7 +73,7 @@ def _():
     history = {"seed": seed, "culture_lots_on": True}
 
     def score(a, *args):
-        return ranked if a == area else real_score(a, *args)
+        return ranked if a == area else real_score(a, {}, {})
 
     def setting(name, quirks):
         return 0 if name == "stickiness" else real_setting(name, quirks)
@@ -102,6 +102,8 @@ def _():
             assert opening["why"] in line["why"]
         assert hall_draws() == 1
 
+        # An age needs a score change. The runner-up has drawn level.
+        ranked[1]["score"] = ranked[0]["score"]
         history["eras"].append({"year": 251, "title": "The Siege Age", "event": "siege",
                                 "style": history["eras"][-1]["style"]})
         resolve(history, 251)
@@ -115,6 +117,92 @@ def _():
         ranked[0]["score"] = 1.0
         assert resolve(history, 251, {"grandeur": 1})["hall"] == ranked[0]["value"]
         assert history["choices"][area] == ranked[0]["id"]
+
+
+@test("older events still weigh after the event list fills and the visible ages are trimmed")
+def _():
+    a = {"seed": "Old", "culture_lots_on": True}
+    b = dict(a)
+    lots.note(a, "siege", 200)
+    lots.note(b, "siege", 201)
+    for h in (a, b):
+        for i in range(3 * lots.MAX_EVENTS):
+            lots.note(h, "citizen death", 202 + i // 10)
+            assert len(h["lot_events"]) <= lots.MAX_EVENTS
+        h["eras"] = [{"year": 250, "event": "siege"}]
+        before = lots._number(h["seed"], h, "halls")
+        lots.keep(h, {})
+        assert len(h["lot_events"]) == lots.MAX_EVENTS
+        assert lots._number(h["seed"], h, "halls") == before
+        h["eras"].clear()
+        assert lots._number(h["seed"], h, "halls") == before
+        assert lots._number(h["seed"], json.loads(json.dumps(h)), "halls") == before
+    assert lots._number("Old", a, "halls") != lots._number("Old", b, "halls")
+
+    old = {"seed": "Old", "lot_events": [["siege", i] for i in range(200)]}
+    lots.configure(old, True)
+    assert len(old["lot_events"]) == lots.MAX_EVENTS and old["lot_digest"]
+
+
+@test("an age opens only the closest changed call, once in five years, with kept records intact")
+def _():
+    data = weights.areas()
+    hall, finish_area = (next(a for a, d in data.items() if d["key"] == key)
+                         for key in ("hall", "smooth"))
+    rows = {a: weights.score_area(a, {}, {}) for a in data}
+    for a in (hall, finish_area):
+        for i, row in enumerate(rows[a]):
+            row["score"] = (0.1, 0.08)[i] if i < 2 else -1.0
+    h = {"seed": "Steady", "culture_lots_on": True}
+
+    def age(year):
+        h["eras"].append({"year": year, "title": "The Siege Age", "event": "siege",
+                          "style": h["eras"][-1]["style"]})
+
+    with patch.object(weights, "score_area", side_effect=lambda a, *args: rows[a]), \
+            patch.object(lots, "draw", wraps=lots.draw) as draws:
+        resolve(h)
+        original = json.loads(json.dumps(h["lot_choices"]))
+        draws.reset_mock()
+        age(251)
+        resolve(h, 251)
+        assert draws.call_count == 0 and h["lot_choices"] == original
+
+        rows[hall][1]["score"] = 0.099
+        rows[finish_area][1]["score"] = 0.095
+        age(252)
+        before = json.dumps(h)
+        one = weights.choose(hall, {}, h)
+        every = weights.choose_all({}, h)
+        assert one == every[hall] and json.dumps(h) == before
+        assert every[finish_area]["lot"] == original[finish_area]
+        draws.reset_mock()
+        resolve(h, 252)
+        assert [c.args[3] for c in draws.call_args_list] == [hall]
+        assert h["lot_redraw_year"] == 252
+        assert h["lot_choices"][finish_area] == original[finish_area]
+
+        h = json.loads(json.dumps(h))
+        draws.reset_mock()
+        for year in (253, 254, 255, 256):
+            age(year)
+            resolve(h, year)
+        assert draws.call_count == 0
+        age(257)
+        resolve(h, 257)
+        assert [c.args[3] for c in draws.call_args_list] == [finish_area]
+        assert h["lot_redraw_year"] == 257
+
+        traditional = next(q for q, d in weights.data()["quirks"].items()
+                           if d["name"].casefold() == "traditionalist")
+        h["quirks"] = {traditional: {}}
+        rows[hall][1]["score"] = 0.1
+        kept = json.loads(json.dumps(h["lot_choices"]))
+        draws.reset_mock()
+        age(262)
+        resolve(h, 262)
+        assert draws.call_count == 0 and h["lot_choices"] == kept
+        assert h["lot_redraw_year"] == 257
 
 
 @test("old choices are taken up, safety keeps its rules, and twins and seedless histories use legacy choices")

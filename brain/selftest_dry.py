@@ -603,6 +603,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "defence_work": lambda f: [{"kind": "refuge", "n": 40}],
     "defence_switch": lambda f: {"switches": {"audit": True}},
     "defence_mend": lambda f: {},
+    "bolt_store": lambda f: {"want": 200},
     "defence_traps": lambda f: {"days": 7},
     "siege_lane": lambda f: [{"entrance_id": 1, "step": "walls"}, {"entrance_id": 1, "step": "traps", "n": 2}],
     "berserk_hold": lambda f: {"on": True},

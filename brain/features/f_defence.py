@@ -31,7 +31,7 @@ FEATURE = {
                 "defence_switch": "defence", "defence_work": "defence", "defence_traps": "defence", "defence_trapmove": "defence"},
     "sections": {"defence": {}},
     "words": {"defence_work": "the next step of a refuge, a second line or an archers' room",
-              "defence_mend": "wall up the hole the enemy dug", "defence_switch": "set the defence's switches",
+              "defence_mend": "wall up the hole the enemy dug", "bolt_store": "keep bolts back for a siege", "defence_switch": "set the defence's switches",
               "defence_traps": "sprung traps loaded and cleaned first"},
     "themes": {"defence_line": "a second line behind the gates", "defence_refuge": "a refuge that holds",
                "defence_refill": "a refuge that holds", "defence_room": "an archers' room", "defence_bolts": "an archers' room",

@@ -39,11 +39,13 @@ Two things keep forts individual but steady:
   rules. Choices within the active close-call band (normally 0.15 score points)
   enter the draw, with more weight for higher scores. A low-scoring option
   elsewhere in the area cannot widen the band.
-- **Choices stick.** An age can reopen a taste choice. A score change can also
-  reopen it when a challenger clears the stickiness margin and exceeds the
-  gap the choice started with. When a style change begins an era, that choice
-  already counts for the new era. The Culture tab keeps the draw's explanation
-  with the choice across routine reports and reloads.
+- **Choices stick.** An age can reopen just one taste choice, at most once in
+  five years and never in a Traditionalist fort. The closest call among the
+  areas whose scores have moved since their draw gets that chance. A challenger
+  can still win by clearing the stickiness margin and exceeding the gap the
+  choice started with. Kept choices retain their original scores and explanation
+  across reports and reloads. The last 64 events are kept individually, with
+  older events folded into the fort's draw.
 - `culture_lots_on` defaults to `true` in `config.json`. Set it to `false` to
   use the founding-seed rule. `fort_seed: 0` and histories without a seed
   also use that rule. Existing choices carry over when lots are enabled.

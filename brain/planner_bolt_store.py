@@ -83,7 +83,7 @@ def _materials(s: dict, g: dict, cfg: dict, memory):
         end = int(_n(cfg, "bolts_wood_rich_end"))
         lots = stock_lots(cfg, wood, end)
         if lots is None:
-            lots = wood_lots(memory, cfg, share=float(_n(cfg, "bolts_wood_rich_share")))
+            lots = wood_lots(memory, cfg, share=float(_n(cfg, "bolts_wood_rich_share")), store=True)
         keep = max(end, int(cfg.get("bolt_wood_keep", 10)))
         yield "wooden_bolts", min(most, lots, wood - keep), {}
 
@@ -131,15 +131,21 @@ def rule(s: dict, cfg: dict, proposals: list, memory, *, engines_only: bool = Fa
         ext["bolt_store_fill"] = True
     if ext.get("bolt_store_fill") is not True or any(p.action.get("recipe") in BOLT_RECIPES for p in proposals):
         return
+    # Finished stacks may still be waiting for the store's next look.
+    gap = want - units - max(0, _int(g.get("bolts_free")) or 0)
+    if gap <= 0:
+        return
     moving, stalled = bolt_orders(s, memory, cfg)
     if moving or stalled or (_crisis(s, cfg) and not bolts_low(s, memory, cfg)):
         return
 
     for recipe, lots, extra in _materials(s, g, cfg, memory):
-        amount = min(lots, -(-(want - units) // per_lot(recipe)))
+        amount = min(lots, -(-gap // per_lot(recipe)))
         if amount <= 0:
             continue
         action = {"type": "work_order", "recipe": recipe, "amount": amount, **extra}
+        if recipe == "wooden_bolts":
+            action["bolt_store"] = True
         if not bolts_held(recipe, action, s, memory, cfg):
             proposals.append(Proposal("bolt_store", action, f"{units} of {want} siege bolts stored: "
                                       f"make {amount} lot(s) of {recipe.replace('_', ' ')}", 6, True))
