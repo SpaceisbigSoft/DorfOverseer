@@ -360,7 +360,9 @@ def _note_sortie(s: dict, memory, cfg: dict, g: dict, now: int) -> None:
                                **({"short": True} if short else {}))
     elif (_c(cfg, "alarm_sortie_on") and want and len(want) == len(rows)
           and player_rules(s).get("attack_policy") != "never" and s.get("civ_alert_ready") is True
-          and shut_out(s, memory) and any(str(t["id"]) not in tried for t in want)):
+          and shut_out(s, memory) and (any(str(t["id"]) not in tried for t in want)
+                                       or _short(s, memory, cfg) and now - max(tried.values()) >= TICKS_PER_DAY)):
+        # (0.119) at enemies gone out at before: a day's rest for a fort that can't hold on, not `alarm_sortie_rest_ticks`
         bar = _c(cfg, "alarm_sortie_ratio")
         short = _short(s, memory, cfg)            # (0.119) at good odds too: all of them go, not as few as reach the bar
         if short:
@@ -419,6 +421,9 @@ def relief(s: dict, memory, cfg: dict) -> list:
     from planner_gates_lockdown import ai_gates_shut
     from planner_muster import held_view
     from planner_war_hold import _ratio
+    from planner_holdfast import armed_militia
+    short = _short(s, memory, cfg)
+    s = _army_view(s, memory, cfg)                 # (0.119) the enemies and the squads as the sortie of a fort that can't hold on takes them
     if (not _c(cfg, "alarm_relief_on") or _unread(s) or s.get("civ_alert") is not True or great_present(s)
             or player_rules(s).get("attack_policy") == "never" or not ai_gates_shut(s, memory)):
         return []
@@ -436,11 +441,11 @@ def relief(s: dict, memory, cfg: dict) -> list:
     if any(not _plain(t) or not t.get("invader") for t in rows) or _talks(s, memory, cfg, rows):
         return []
     sent = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("ai_orders")
-            and can_fight(q, cfg) and not q.get("sheltering") and not q.get("guarding")
+            and (can_fight(q, cfg) or short and armed_militia(q)) and not q.get("sheltering") and not q.get("guarding")
             and set(_l(q.get("kill_ids"))) & set(ids)]
     # (0.119) at any odds once the fort can't hold on: sent, and the gate stayed shut before them
     if not sent or _ratio(s, memory, rows, [held_view(q) for q in sent]) < (
-            _floor(s, cfg) if _short(s, memory, cfg) else _c(cfg, "alarm_sortie_ratio")):
+            _floor(s, cfg) if short else _c(cfg, "alarm_sortie_ratio")):
         return []
     return sorted({i for q in sent for i in _l(q.get("kill_ids"))} & {t.get("id") for t in rows})
 
@@ -449,3 +454,9 @@ def judged(memory, kill) -> bool:
     """These targets are the sortie's: its party was picked by its own, higher bar."""
     ids = set(_l(_d(_gov(memory).get("sortie")).get("ids")))
     return bool(kill) and bool(ids) and set(kill) <= ids
+
+
+def goes_short(s: dict, memory, cfg: dict, q: dict) -> bool:
+    """(0.119) One too small to be sent as a squad, out with the rest of a fort that can't hold on: the gates open for it as well."""
+    from planner_holdfast import armed_militia
+    return bool(memory is not None and cfg.get("all_out_any_odds_on", True) and armed_militia(q) and _short(s, memory, cfg))

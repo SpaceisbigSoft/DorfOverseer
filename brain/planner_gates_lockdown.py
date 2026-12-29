@@ -167,9 +167,10 @@ def sortie_out(s: dict, cfg: dict, memory=None, held_only: bool = True) -> list:
         i in held or (not held_only and t.get("layer") in (None, "surface", "upper_levels")))}
     if not outside:
         return []
+    from planner_alarm_held import goes_short
     hunted = set()
     for q in _l(_d(s.get("military")).get("squads")):
-        if (isinstance(q, dict) and q.get("ai_orders") and can_fight(q, cfg, given=not held_only) and not q.get("sheltering")
+        if (isinstance(q, dict) and q.get("ai_orders") and (can_fight(q, cfg, given=not held_only) or goes_short(s, memory, cfg, q)) and not q.get("sheltering")
                 and not q.get("guarding") and isinstance(q.get("kill_ids"), list)):
             hunted |= outside & {x for x in q["kill_ids"] if isinstance(x, int)}
     if not hunted:

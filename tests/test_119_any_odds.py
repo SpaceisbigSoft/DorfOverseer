@@ -165,4 +165,34 @@ def _():
     assert PM.all_out(s, m, CFG, 0.1, ids_) and SH.any_odds(s, m, CFG), m.holdfast["siege"]
 
 
+@test("gone out at them before: with the reason still there again after a day at home, not after 28; without it as before")
+def _():
+    s, m = W.siege()
+    now = abs_tick(s)
+    rows = [dict(t, can_reach_dwarves=False) for t in s["others_on_map"]["threats"]]
+    s["others_on_map"]["threats"], s["civ_alert_ready"] = rows, True
+    real = AH.shut_out, AH.held_rows
+    AH.shut_out, AH.held_rows = (lambda *_a: 5), (lambda *_a: rows)
+    try:
+        for days, dead, goes in ((0.5, True, False), (1.5, True, True), (1.5, False, False)):
+            s["thirst"] = {"deaths": [{"id": 5, "tick": now - 50}] if dead else []}
+            g = {"shut": {"since": now - 9000, "unhappy": 0.1, "last": now},
+                 "sortie_tried": {str(t["id"]): now - int(days * DAY) for t in rows}}
+            m.alarm_gov = dict(g)
+            AH._note_sortie(s, m, CFG, g, now)
+            assert bool(g.get("sortie")) is goes, (days, dead, g)
+    finally:
+        AH.shut_out, AH.held_rows = real
+
+
+@test("only militia left with a weapon: the gates open for them when the fort can't hold on, not else")
+def _():
+    s, m = W.siege()
+    q = dict(s["military"]["squads"][0], members=2)
+    m.alarm_gov = {"shut": {"since": abs_tick(s) - 100, "unhappy": 0.1}}
+    assert not AH.goes_short(s, m, CFG, q)
+    thirst(s, m)
+    assert AH.goes_short(s, m, CFG, q) and not AH.goes_short(s, m, OFF, q) and not AH.goes_short(s, None, CFG, q)
+
+
 finish()
