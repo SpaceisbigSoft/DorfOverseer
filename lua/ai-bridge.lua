@@ -250,7 +250,7 @@ BRIDGE_MODULES = {
     'ai-bush-leaves',   -- (0.117) the bushes a farmer's workshop threshes, and their leaves
     'ai-scenario-beyond', 'ai-meal-stacks',   -- (0.116)
     'ai-magma-orders',   -- (0.118e) an order that burns fuel, given to the magma shop of its kind
-    'ai-thrower', 'ai-thrower-feed', 'ai-thrower-fire', 'ai-thrower-hand', 'ai-bolt-store', 'ai-gate-first', 'ai-scenario-thrower', 'ai-scenario-lane',
+    'ai-thrower', 'ai-thrower-feed', 'ai-thrower-fire', 'ai-thrower-hand', 'ai-bolt-store', 'ai-gate-first', 'ai-gate-were', 'ai-scenario-thrower', 'ai-scenario-lane',
     'ai-scenario-waited', 'ai-scenario-brook', 'ai-scenario-prey',   -- (0.118) the bench's scenes for switches that waited for luck
     'ai-scenario-fetch',
     'ai-scenario-dry', 'ai-scenario-stair', 'ai-scenario-short',   -- (0.119)

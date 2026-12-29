@@ -173,6 +173,7 @@ function gates_restore(hold)
     -- (0.105.36, D2) still the AI's, and opened (not pulled back shut as a lost close)
     for id in pairs(opening) do if GATES.closed[id] then GATES.opening[id] = true end end
     if not GATES.armed and next(GATES.closed) ~= nil then
+        GATES.open_keep = true         -- (0.119: ai-gate-were)
         pcall(GATES_ORIG.open_all)     -- (waiting gates: its reopen timer tries again)
     end
     GATES_SAVE.restored_from_save = {armed = saved.armed == true, gates = #(saved.gates or {})}

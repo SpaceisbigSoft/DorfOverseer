@@ -159,7 +159,8 @@ def _():
 @test("the bridge: threat rows say `transformed`, squad rows `kill_spared` (kill_target_ok refusing one of the fort's own)")
 def _():
     w = (ROOT / "lua" / "ai-bridge-report-world.lua").read_text(encoding="utf-8")
-    assert "transformed = (function()" in w
+    f = (ROOT / "lua" / "ai-threat-facts.lua").read_text(encoding="utf-8")
+    assert "transformed = " in w and "TF.beast_form(u)" in w and "function beast_form(u)" in f      # (0.119: one helper for both)
     m = (ROOT / "lua" / "ai-military.lua").read_text(encoding="utf-8")
     assert "kill_spared = kill_spared" in m and "not kill_target_ok(u)" in m
 

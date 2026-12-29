@@ -565,6 +565,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.118n2) `lua/ai-thrower-feed.lua` (`settle`, `held`), `defence_feed_on`; `tests/test_118h_range_feed.py` | one stack no squad may claim, kept for the bolt thrower till it holds 50; its loading job first |
 | (0.119) `lua/ai-thrower-fire.lua`, `lua/ai-thrower-hand.lua`; `tests/test_119_fire.py`, `test_119_operator.py` | when the bolt throwers may fire, looked at every 50 ticks; the shelter's burrow reaches to the engine meanwhile |
 | (0.119) `brain/planner_bolt_store.py`, `lua/ai-bolt-store.lua`; `tests/test_119_bolts.py`, `test_119_bolt_store_lua.py` | the siege store of bolts: how many, from what, which stacks no squad may claim |
+| (0.119) `lua/ai-gate-were.lua` (`look`, `holds`; asked by `ai-gates-watch-look` check, lift_restored, open_all, `ai-feat-gates` judge, `ai-way-out` open_way), `ai-threat-facts.beast_form`; `tests/test_119_were_gate.py` | the one hidden danger that shuts a gate: a werebeast in beast form within 12 tiles; when the gate is let go again |
 | (0.119) `lua/ai-gate-first.lua`; `tests/test_119_gates.py` | an army near: the gate shuts first, who may still come in |
 | (0.119) `brain/scenario_lane.py`, `lua/ai-scenario-lane.lua`; `tests/test_119_lane.py` | the bench's scene `open_lane` |
 | (0.119) `brain/lots.py`; `tests/test_119_luck.py` | the lots drawn among close calls of taste |

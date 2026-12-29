@@ -520,6 +520,9 @@ function judge(e, o)
             return refuse('its gate is being shut and opened again to free it', {busy = true})
         end
     end
+    -- (0.119) held for a werebeast in hiding, which the dangers in sight leave out
+    local okw, wolf = pcall(function() return reqscript('ai-gate-were').holds(G, e) end)
+    if okw and wolf then return refuse(reqscript('ai-gate-were').why(wolf), {nearest = wolf.d}) end
     local vis, why = read_dangers()
     local look
     local nearest = math.huge
@@ -970,6 +973,9 @@ function section()
     local out = {on = SWITCH.on, pulse_on = SWITCH.pulse, split_on = SWITCH.split, let_in_on = SWITCH.let_in ~= false,
                  lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, second_way_on = SWITCH.second_way ~= false, past_on = SWITCH.past ~= false, sealed_on = SWITCH.sealed ~= false, race_on = SWITCH.race ~= false, sortie_on = SWITCH.sortie ~= false, perch_on = SWITCH.perch ~= false, call_back_on = SWITCH.call_back == true, call_soldier_on = SWITCH.call_soldier == true, call_soldier = try_soldier(), lying_on = SWITCH.lying ~= false, guard_back_on = SWITCH.guard_back ~= false, race = try_race(), tree_stair = try_stair(), stair_wall = try_stair_wall(), n = {}, log = {}, error = ST.error}
     out.first_on = SWITCH.first ~= false
+    out.hidden_were_on = SWITCH.hidden_were ~= false
+    local okw, wolf = pcall(function() return reqscript('ai-gate-were').report() end)
+    if okw then out.hidden_were = wolf end
     local ok, first = pcall(function() return reqscript('ai-gate-first').report(gates()) end)
     if ok then out.first = first end
     for k, v in pairs(ST.n) do out.n[k] = v end
@@ -992,7 +998,7 @@ end
 
 function switch(a)
     if a.dry_run ~= true then
-        for _, k in ipairs({'on', 'pulse', 'split', 'let_in', 'lost_close', 'canopy', 'call', 'second_way', 'past', 'sealed', 'race', 'first', 'sortie', 'perch', 'call_back', 'call_soldier', 'lying', 'guard_back'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
+        for _, k in ipairs({'on', 'pulse', 'split', 'let_in', 'lost_close', 'canopy', 'call', 'second_way', 'past', 'sealed', 'race', 'first', 'sortie', 'perch', 'call_back', 'call_soldier', 'lying', 'guard_back', 'hidden_were'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
         if not SWITCH.on then ST.wait = {} end          -- (a pulse or a pull under way is still seen through)
         if not SWITCH.on or SWITCH.call == false then      -- (0.109) those called to a gate: their ground back at once
             pcall(function() reqscript('ai-gate-call').sweep({}) end)

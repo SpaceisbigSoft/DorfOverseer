@@ -553,6 +553,15 @@ function were_curse(u, TH)
     return false
 end
 
+-- (0.105.119 item32) A were in beast form now (its race not its own). The report's `transformed`; ai-gate-were.
+function beast_form(u)
+    local ok, v = pcall(function()
+        return u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race
+            and (u.enemy.were_race == nil or u.enemy.were_race == -1 or u.race == u.enemy.were_race)
+    end)
+    return ok and v and true or false
+end
+
 -- (r34b) A unit DF hides from the player (isHidden: an ambusher, or one on
 -- tiles not seen yet) that is a threat all the same: a hostile (isDanger)
 -- night creature or were (beast form, or its curse known) anywhere but the

@@ -36,6 +36,7 @@ CONFIG = {
     "gates_call_soldier_on": False,  # (0.118, on trial) a soldier shut out alone called to the gate, and in as it opens, by a move order of his own
     "gates_lying_on": True,   # (0.116) one of ours lying on the drawbridge a danger comes to: woken, or carried in where nothing else shuts that gate
     "gates_guard_back_on": True,  # (0.119 n5) the gate's guard stands 15 steps behind its bridge, and it is not raised under soldiers at grips there
+    "gates_hidden_were_on": True,  # (0.119) a werebeast in beast form within 12 tiles of a gate shuts it though hidden, to the full moon's end at the latest
     "gates_tree_on": True,    # a citizen up a tree said as such, and the tree felled
     "gates_tree_days": 2,     # ...once up there this many game days
     "gates_tree_stair_on": False,  # (0.114, on trial) a stair built beside it instead: a fall of 3 levels or more, or marked and not cut
@@ -75,7 +76,7 @@ def switch_rule(s, ctx, proposals, notes) -> None:
     want = {"on": on, "pulse": on and bool(_cfg(ctx.cfg, "gates_pulse_on")),
             "split": on and bool(_cfg(ctx.cfg, "gates_split_on"))}
     have = {"on": sec.get("on"), "pulse": sec.get("pulse_on"), "split": sec.get("split_on")}
-    for k in ("let_in", "lost_close", "canopy", "call", "second_way", "past", "sealed", "race", "first", "sortie", "perch", "call_back", "call_soldier", "lying", "guard_back"):
+    for k in ("let_in", "lost_close", "canopy", "call", "second_way", "past", "sealed", "race", "first", "sortie", "perch", "call_back", "call_soldier", "lying", "guard_back", "hidden_were"):
         if isinstance(sec.get(k + "_on"), bool):
             want[k], have[k] = on and bool(_cfg(ctx.cfg, f"gates_{'past_beast' if k == 'past' else k}_on")), sec[k + "_on"]
     if want != have:
