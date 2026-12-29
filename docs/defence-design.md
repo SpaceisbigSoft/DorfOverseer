@@ -77,7 +77,7 @@ A fort has one, by its sliders, and leans to a second. It changes only as eras d
 
 ![The lane from above](img/defence-gate-plan.png)
 
-One square, one tile; walked by `tools/defence_gate_plan.py`. With the outer bridge down and all others up an army reaches the lane and nothing else; by DF's prices the way down into the fort costs it 85 by the depot and 83 or more by any stair.
+One square, one tile; walked by `tools/defence_gate_plan.py`. With the outer bridge down and all others up an army reaches the lane and nothing else; by DF's prices the way down into the fort costs it 85 by the depot and 88 to 106 by the stairs.
 
 **What was wrong in the first version, and is mended:** the wall to the ambush hall was drawn 1 thick, not 3; the hall stood open to the cup, so the inner bridge's fall gave them the hall; the stairs of the archers and throwers had nothing across them; two side ways became one, with two bridges; the squads have their own stair, so they can drink; the gates shut before anybody is counted, not after.
 
