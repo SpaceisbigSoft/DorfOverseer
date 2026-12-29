@@ -122,6 +122,9 @@ def _():
     v = AH._army_view(s, m, CFG)
     assert all(AH._plain(t) for t in v["others_on_map"]["threats"]) and v["others_on_map"]["threats"][0]["id"] == rows[7]["id"]
     assert AH._army_view(s, m, OFF) is s
+    s["thirst"], m.alarm_gov["sortie"] = {}, {"since": abs_tick(s), "ids": [1], "short": True}
+    assert AH._army_view(s, m, CFG) is not s, "one meal cooked, and the sortie stood still"
+    m.alarm_gov.pop("sortie")
     s["others_on_map"]["threats"] = [rows[7]]
     assert AH._army_view(s, m, CFG) is s, "one alone"
     s["military"]["squads"] = [dict(s["military"]["squads"][0], members=2)]
@@ -163,6 +166,36 @@ def _():
     AH.note(s, m, CFG)
     assert m.alarm_gov["shut"]["since"] == now - 3000, m.alarm_gov
     assert PM.all_out(s, m, CFG, 0.1, ids_) and SH.any_odds(s, m, CFG), m.holdfast["siege"]
+
+
+@test("gone out at them before: with the reason still there again after a day at home, not after 28; without it as before")
+def _():
+    s, m = W.siege()
+    now = abs_tick(s)
+    rows = [dict(t, can_reach_dwarves=False) for t in s["others_on_map"]["threats"]]
+    s["others_on_map"]["threats"], s["civ_alert_ready"] = rows, True
+    real = AH.shut_out, AH.held_rows
+    AH.shut_out, AH.held_rows = (lambda *_a: 5), (lambda *_a: rows)
+    try:
+        for days, dead, goes in ((0.5, True, False), (1.5, True, True), (1.5, False, False)):
+            s["thirst"] = {"deaths": [{"id": 5, "tick": now - 50}] if dead else []}
+            g = {"shut": {"since": now - 9000, "unhappy": 0.1, "last": now},
+                 "sortie_tried": {str(t["id"]): now - int(days * DAY) for t in rows}}
+            m.alarm_gov = dict(g)
+            AH._note_sortie(s, m, CFG, g, now)
+            assert bool(g.get("sortie")) is goes, (days, dead, g)
+    finally:
+        AH.shut_out, AH.held_rows = real
+
+
+@test("only militia left with a weapon: the gates open for them when the fort can't hold on, not else")
+def _():
+    s, m = W.siege()
+    q = dict(s["military"]["squads"][0], members=2)
+    m.alarm_gov = {"shut": {"since": abs_tick(s) - 100, "unhappy": 0.1}}
+    assert not AH.goes_short(s, m, CFG, q)
+    thirst(s, m)
+    assert AH.goes_short(s, m, CFG, q) and not AH.goes_short(s, m, OFF, q) and not AH.goes_short(s, None, CFG, q)
 
 
 finish()
