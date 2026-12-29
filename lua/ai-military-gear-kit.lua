@@ -228,6 +228,7 @@ function assign_kit(dry_run, limit)
             end
         end
     end
+    local helms
     for _, slot in ipairs(KIT_GIVE) do
         local cat_name, list_name, flag, need = slot[1], slot[2], slot[3], slot[4]
         local cat = df.uniform_category[cat_name]
@@ -307,18 +308,19 @@ function assign_kit(dry_run, limit)
                 end
             end
         end
-        if list_name == 'HELM' then          -- (0.119) after the empty places
-            local swapped = caps_for_helms(eq, pool, dry_run, dry_run and 50 or math.min(SWAPS_MOST, limit - done))
-            if swapped > 0 then
-                done, given = done + swapped, given + swapped
-                table.insert(out, ('%d metal cap(s) changed for a helm'):format(swapped))
-            end
-        end
+        if list_name == 'HELM' then helms = pool end
         given = given + (own_by[flag] or 0)
         if given > 0 then
             by[flag] = given
             if not dry_run then pcall(function() df.global.plotinfo.equipment.update[flag] = true end) end
         end
+    end
+    -- (0.119) after the empty places, of every slot: five caps changed took the last five places of a hand-out from bare legs
+    local swapped = helms and caps_for_helms(eq, helms, dry_run, math.min(dry_run and 50 or SWAPS_MOST, limit - done)) or 0
+    if swapped > 0 then
+        done, by.helm = done + swapped, (by.helm or 0) + swapped
+        table.insert(out, ('%d metal cap(s) changed for a helm'):format(swapped))
+        if not dry_run then pcall(function() df.global.plotinfo.equipment.update.helm = true end) end
     end
     if not dry_run and done > 0 then KIT_CACHE = {} end
     if dry_run then return {ok = true, dry_run = true, would_assign = done, by = by} end

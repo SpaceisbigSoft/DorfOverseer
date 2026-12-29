@@ -130,8 +130,11 @@ def more_hands(s: dict, cfg: dict, guards: list, there: list, rows: list, threat
     from planner_army_round import _flat
     from planner_matchup import _pos
     ins = {t.get("id") for t in rows}
-    outside = [_pos(t) for i, t in threats.items() if i not in ins and t.get("invader")
-               and not str(t.get("layer") or "").startswith("Cavern")]
+    def cavern(t):
+        return str(t.get("layer") or "").startswith("Cavern")
+
+    from planner_holdfast import _fit
+    outside = [_pos(t) for i, t in threats.items() if i not in ins and t.get("invader") and not cavern(t)]
     few = int(cfg.get("lone_intruder_max", 2))
     if not any(t.get("invader") for t in rows) or len(outside) <= few:
         return []
@@ -140,7 +143,9 @@ def more_hands(s: dict, cfg: dict, guards: list, there: list, rows: list, threat
     where, foes, idle = _d(_d(s.get("muster")).get("where")), [p for p in outside if p], []
     if len(foes) < len(outside):
         return []                                 # (somebody unseen may stand at that gate)
-    for q in left:
+    foes += [_pos(t) for i, t in threats.items() if i not in ins and not t.get("invader") and not cavern(t) and _pos(t)
+             and (t.get("great_danger") or t.get("destroyer"))]      # (review) a beast at that gate is of no army
+    for q in _fit(rows, left, inside=True):       # (review: nor axes at a fire breather among them)
         at = _pos({"pos": _d(where.get(str(q["id"])))})
         if at and all(_flat(at, p) > HANDS_CLEAR for p in foes):
             near = [_flat(at, _pos(t)) + 3 * abs(at["z"] - _pos(t)["z"]) for t in rows if _pos(t)]

@@ -29,6 +29,30 @@ def note_called_back(p, r: dict, memory, now: int) -> None:
             book[str(i)] = now
 
 
+INSIDE_ON = "the enemies inside the fort among the civilians are fought on"      # planner_holdfast's odds leave these orders be
+
+
+def inside_on(s: dict, q: dict) -> list:
+    """(0.119 review) The living enemies inside the fort on the squad's list: a fight that turns bad, or an army outside too strong,
+    calls nobody away from them (every squad goes at those, whatever the odds). [] : none, a great danger with them
+    (fight_or_hide's), or nobody the squad may close in on (a fire breather)."""
+    from planner_holdfast import _fit, _inside_ids, _kill_set, _threats
+    th = _threats(s)
+    ids = sorted(_kill_set(q) & _inside_ids(s) & set(th))
+    rows = [th[i] for i in ids]
+    return ids if ids and not any(t.get("great_danger") for t in rows) and _fit(rows, [q], inside=True) else []
+
+
+def fight_on(s: dict, q: dict, ids: list, why: str) -> list:
+    """The order at those inside alone; none when its list is that already."""
+    from planner_core import Proposal
+    from planner_holdfast import _kill_set, _threats
+    if not _kill_set(q) & set(_threats(s)) - set(ids):
+        return []
+    return [Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids[:50]},
+                     f"{q.get('name') or 'the squad'}: {why}, but {INSIDE_ON}: those alone", 0)]
+
+
 def together_view(s: dict, q: dict) -> dict:
     """The squad with the power of its largest party; as it is when the bridge doesn't say or all are together."""
     w = _d(_d(_d(s.get("muster")).get("where")).get(str(q.get("id"))))
