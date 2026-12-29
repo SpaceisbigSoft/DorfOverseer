@@ -162,7 +162,7 @@ class Facts:
             tr.step("caravan_left", t)
 
 
-ASKS_JOURNAL = ("caravan", "insane", "siege")
+ASKS_JOURNAL = ("caravan", "insane", "siege", "short_siege")
 
 
 def from_journal(kind: str, rows: list[dict], staged: list) -> dict:
@@ -173,6 +173,9 @@ def from_journal(kind: str, rows: list[dict], staged: list) -> dict:
         return out
     if kind == "siege":                 # (0.109.2)
         from scenario_siegerun import from_journal as told
+        return told(rows)
+    if kind == "short_siege":           # (0.119)
+        from scenario_short import from_journal as told
         return told(rows)
     for r in rows:
         a, res = r.get("action"), r.get("result")

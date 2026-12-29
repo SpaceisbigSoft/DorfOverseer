@@ -7,6 +7,7 @@ from __future__ import annotations
 import scenario_dangers
 import scenario_brook
 import scenario_dry
+import scenario_short
 import scenario_stair
 import scenario_caverns
 import scenario_defence
@@ -66,7 +67,7 @@ class FakeSlot:
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
         if scenario_scenes.grouped(name):        # (0.111)
             self.s.update(scenario_scenes.fake_script(name, play))
-        if scenario_hatch.grouped(name) or scenario_waited.grouped(name) or scenario_thrower.grouped(name) or scenario_archers.grouped(name) or scenario_brook.grouped(name) or scenario_dry.grouped(name) or scenario_stair.grouped(name) or scenario_fetch.grouped(name):         # (0.113)
+        if scenario_hatch.grouped(name) or scenario_waited.grouped(name) or scenario_thrower.grouped(name) or scenario_archers.grouped(name) or scenario_brook.grouped(name) or scenario_dry.grouped(name) or scenario_short.grouped(name) or scenario_stair.grouped(name) or scenario_fetch.grouped(name):         # (0.113)
             self.s.update(place=True, die=[])
         if name in ("vampire", "thief", "thief_night"):         # (0.110)
             self.s.update(place=True, die=[], gone=99 if play == "fail" or name.startswith("thief") and play == "void" else 2.0, blind_reach=name == "vampire" and play == "void")
@@ -145,6 +146,8 @@ class FakeSlot:
         """The AI's own journal: the deal a caravan's rule asks for."""
         if self.kind == "siege":                 # (0.109.2)
             return scenario_siegerun.fake(self.play, self.stage_at, self.abs())[1] if self.stage_at else []
+        if scenario_short.grouped(self.name):
+            return scenario_short.fake_journal(self.play, self.stage_at, self.abs())
         if self.kind != "caravan" or not self.past("deal"):
             return []
         return [{"kind": "decision", "rule": "trade", "action": {"type": "trade_deal"}, "result": {"ok": True, "traded": True}}]
@@ -316,7 +319,7 @@ class FakeSlot:
                 "siege": scenario_siegerun.fake(self.play, self.stage_at, t)[0] if self.kind == "siege" and self.stage_at else None,
                 "dangers_told": scenario_dangers.fake(self.name, self.play, self.stage_at, t) if scenario_dangers.grouped(self.name) else
                 scenario_dangers.fake({"thief_night": "thief", "wounded_out": "patient"}.get(self.name, ""), self.play, self.stage_at, t),
-                "scene": next(m for m in (scenario_hatch, scenario_thrower, scenario_archers, scenario_archers, scenario_waited, scenario_brook, scenario_dry, scenario_stair, scenario_fetch, scenario_scenes) if m.grouped(self.name) or m is scenario_scenes).fake(self.name, self.play, self.stage_at, t),
+                "scene": next(m for m in (scenario_hatch, scenario_thrower, scenario_archers, scenario_archers, scenario_waited, scenario_brook, scenario_dry, scenario_short, scenario_stair, scenario_fetch, scenario_scenes) if m.grouped(self.name) or m is scenario_scenes).fake(self.name, self.play, self.stage_at, t),
                 "stair": {"state": "ready", "x": 133, "y": 127, "z": 165} if self.past_start(9) else {"state": "waiting", "why": "the old stair is not closed yet"},
                 "works_told": scenario_works.fake(self.name, self.play, self.stage_at, t) if scenario_works.grouped(self.name) else None,
                 **({k: {"state": "ready" if self.s.get("room") is not None and self.past_start(self.s["room"]) else "building"}

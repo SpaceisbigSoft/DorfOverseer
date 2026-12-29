@@ -335,7 +335,7 @@ class Lua:
 # --- the Python --------------------------------------------------------------------------------------------
 
 # files where `s` and `state` are something else (a watcher's record, a save's folder, a drawing's rules)
-OTHER = {"scenario_scenes", "scenario_brook", "scenario_dry", "scenario_stair", "scenario_fetch", "scenario_waited", "scenario_thrower", "scenario_archers", "scenario_wayback", "scenario_bench", "scenario_cli", "ruler_lease", "saga", "design_rules", "morning_report", "ruler_arms"}
+OTHER = {"scenario_scenes", "scenario_brook", "scenario_dry", "scenario_short", "scenario_stair", "scenario_fetch", "scenario_waited", "scenario_thrower", "scenario_archers", "scenario_wayback", "scenario_bench", "scenario_cli", "ruler_lease", "saga", "design_rules", "morning_report", "ruler_arms"}
 ROOTS = {"s", "state", "report", "before", "now_report"}            # the names the report goes by
 SAME = {"_d", "_l", "dict", "list", "sorted", "reversed", "tuple", "copy", "deepcopy", "iter", "_rows"}
 NUMBER = {"_int", "_n", "_num", "int", "float", "is_num", "num"}

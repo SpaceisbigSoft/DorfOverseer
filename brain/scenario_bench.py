@@ -98,6 +98,7 @@ import scenario_waited  # noqa: E402
 import scenario_archers  # noqa: E402
 import scenario_brook  # noqa: E402
 import scenario_dry  # noqa: E402
+import scenario_short  # noqa: E402
 import scenario_stair  # noqa: E402
 import scenario_fetch  # noqa: E402
 import scenario_slot  # noqa: E402
@@ -435,7 +436,7 @@ class Slot:
     def ask(self, op: str, **q) -> dict:
         # (0.117) a water or magma work's place is tried on paper for up to 12 s in the game: at the ten seconds of any other
         # question it was no answer, and the pool already in the rock
-        more = {"timeout": WORKS_S} if op == "works" else {}
+        more = {"timeout": WORKS_S} if op in ("works", "short_siege") else {}      # ((0.119) ninety goblins armed in one frame)
         return self.bridge.df.run_json("ai-feat-scenario", json.dumps(
             {"op": op, "run": self.run_id, **q}, separators=(",", ":")), **more)
 
@@ -1346,7 +1347,7 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
     if names:
         if names == ["all"]:
             names = [n for n in SCENARIOS if (not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False))
-                     and not any(m.grouped(n) for m in (scenario_firsts, scenario_orders, scenario_thrower, scenario_archers, scenario_waited, scenario_brook, scenario_dry, scenario_stair, scenario_fetch, scenario_hatch, scenario_dangers, scenario_scenes, scenario_works))]      # (they need saves of their own)
+                     and not any(m.grouped(n) for m in (scenario_firsts, scenario_orders, scenario_thrower, scenario_archers, scenario_waited, scenario_brook, scenario_dry, scenario_short, scenario_stair, scenario_fetch, scenario_hatch, scenario_dangers, scenario_scenes, scenario_works))]      # (they need saves of their own)
         bad = [n for n in names if n not in SCENARIOS]
         if bad:
             say(f"no scenario {', '.join(bad)}; there are: {', '.join(SCENARIOS)}, or all")
