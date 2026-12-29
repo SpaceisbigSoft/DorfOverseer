@@ -342,7 +342,7 @@ def stuck_caravans(s: dict, memory, cfg: dict) -> list:
 
 def drought_cause(s: dict, memory, cfg: dict) -> tuple:
     """(kind, words, player) for a fort DF sends no migrants to: kind one of
-    cap, hermit, civ, caravan, danger, unknown; player True when only the
+    cap, hermit, civ, caravan, danger, word, unknown; player True when only the
     player can act."""
     so = _d(s.get("society"))
     pop = _pop(s) or 0
@@ -382,6 +382,11 @@ def drought_cause(s: dict, memory, cfg: dict) -> tuple:
         hold = None
     if hold:
         return ("danger", f"migrants come in at the map's edge: a wave is called once {hold}", False)
+    if CALLS.verdict(_mem(memory), cfg):               # (0.119)
+        w = _d(_mem(memory).get("word"))
+        told = f" ({w.get('people')} dwarves, {w.get('wealth')} of wealth)" if w.get("wealth") is not None else ""
+        return ("word", f"DF looked for migrants on the word the last caravan from home took with it{told} and found nobody; "
+                        "the next word goes home with the next caravan", False)
     return ("unknown", "no cause the AI can see (the cap is open, no caravan is stuck): DF sends migrants by "
                        "the wealth the fort created, as the outgoing caravan reports it", False)
 
@@ -457,7 +462,7 @@ def _drought_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
     if not mig.get("force"):
         return
     if int(mig.get("queued") or 0) > 0:
-        notes.append("a migrant wave is on its way (DF's events)")
+        notes.append(CALLS.looks(mig))
         return
     calls = [t for t in _l(o.get("calls")) if isinstance(t, int) and t >= start]
     if CALLS.enabled(cfg) and (o.get("own_here") or isinstance(o.get("own_left"), int)):

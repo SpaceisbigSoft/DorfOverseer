@@ -13,7 +13,8 @@
 --                       script that can call a wave), queued (Migrants events
 --                       waiting in DF's timed events), civ (the fort's
 --                       civilisation found), hermit_tool (DFHack's own
---                       `hermit` is on: it turns migrants away; nil unknown)}
+--                       `hermit` is on: it turns migrants away; nil unknown),
+--                       (0.119) events, word, fort, answer: see word_home()}
 --   call_migrants(dry)  the `call_migrants` action: refused while a wave is
 --                       already queued; a dry run says what it would run
 --
@@ -690,8 +691,71 @@ function free_caravan(entity, dry, step)
             step = 'walk'}
 end
 
+-- (0.119) What DF goes by when it looks for migrants. Three Deep mines of 28 Dec 2026 got nobody for a year (five waves each, two of
+-- them called) and no log kept what the home civilisation had been told.
+--   events   DF's Migrants events waiting: {{season = 0-3, tick = of the season}}: a look for migrants, not a wave under way
+--   word     what the home civilisation last heard of the fort (historical_entity.activity_stats, bay12's `lastreport`): year and season
+--            it came, people, waves (migrant_wave_idx: DFHack's reading; bay12's own name is age_in_years), wealth, imported,
+--            exported, deaths; nil: never heard
+--   fort     the same of the fort as it stands (plotinfo.tasks), what a caravan would tell today
+--   answer   DF's last message on migrants: {said = 'came' | 'nobody', year, tick}
+local function stats(a)
+    local o = {}
+    pcall(function() o.people = tonumber(a.population) end)
+    pcall(function() o.waves = tonumber(a.migrant_wave_idx) end)
+    pcall(function() o.deaths = tonumber(a.total_deaths) end)
+    pcall(function() o.wealth = tonumber(a.wealth.total) end)
+    pcall(function() o.imported = tonumber(a.wealth.imported) end)
+    pcall(function() o.exported = tonumber(a.wealth.exported) end)
+    return next(o) and o or nil
+end
+
+local ANSWERS = {D_NO_MIGRANT_ARRIVAL = 'nobody', D_MIGRANTS_ARRIVAL = 'came', D_MIGRANT_ARRIVAL = 'came',
+                 MIGRANT_ARRIVAL = 'came', D_MIGRANT_ARRIVAL_DISCOURAGED = 'came'}
+LOOKED, ANSWER, OF_SITE = nil, nil, nil        -- the last message looked at, the last answer found (each message is looked at once)
+
+local function last_answer()
+    pcall(function()
+        local rs = df.global.world.status.reports
+        local top = #rs > 0 and rs[#rs - 1].id or -1
+        local site = df.global.plotinfo.site_id
+        if site ~= OF_SITE or (LOOKED and top < LOOKED) then LOOKED, ANSWER, OF_SITE = nil, nil, site end    -- another fort, an older save
+        for i = #rs - 1, 0, -1 do
+            local r = rs[i]
+            if LOOKED and r.id <= LOOKED then break end
+            local said = ANSWERS[df.announcement_type[r.type]]
+            if said then ANSWER = {said = said, year = r.year, tick = r.time}; break end
+        end
+        LOOKED = top
+    end)
+    return ANSWER
+end
+
+function word_home(out)
+    pcall(function()
+        local list = {}
+        for _, ev in ipairs(df.global.timed_events) do
+            if ev.type == df.timed_event_type.Migrants then
+                table.insert(list, {season = tonumber(ev.season), tick = (tonumber(ev.season_ticks) or 0) * 10})
+            end
+        end
+        if #list > 0 then out.events = list end
+    end)
+    pcall(function()
+        local civ = df.historical_entity.find(df.global.plotinfo.civ_id)
+        local w = civ.activity_stats and stats(civ.activity_stats)
+        if not w then return end
+        pcall(function() w.year = tonumber(civ.last_report_year) end)
+        pcall(function() w.season = tonumber(civ.last_report_season) end)
+        out.word = w
+    end)
+    pcall(function() out.fort = stats(df.global.plotinfo.tasks) end)
+    out.answer = last_answer()
+end
+
 function report()
     local out = {force = force_script(), queued = queued(), hermit_tool = hermit_on()}
+    word_home(out)
     pcall(function()
         out.civ = df.historical_entity.find(df.global.plotinfo.civ_id) ~= nil
     end)

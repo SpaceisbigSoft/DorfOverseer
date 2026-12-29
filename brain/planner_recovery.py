@@ -446,7 +446,8 @@ def _migrants_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
         notes.append(f"the fort is {who}: a migrant wave is called once {hold}")
         return
     if int(mig.get("queued") or 0) > 0:
-        notes.append(f"the fort is {who}: a migrant wave is on its way (DF's events)")
+        from planner_migrant_calls import looks
+        notes.append(f"the fort is {who}: " + looks(mig))
         return
     # (0.106) after the caravan from home has gone, not before (A and F, 251:
     # called with it still here, nobody came; the next call brought a wave)
