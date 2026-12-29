@@ -509,6 +509,10 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **State.** state.json `patient_water.list`: the unconscious in bed from thirst 25000 (`thirst`, `tried`, `n`, `error`). Journal rule `patient_water`: `units[].thirst_before` at 50000 or a little over; at the next report the dwarf is off the list or near 0.
 - **Record**: the reason in `skipped` whenever nobody was watered, any death of thirst with reason `injured`, and whether they wake later.
 
+## 0.119 n5: held fast till thirst kills
+- **State.** state.json `held_thirst.list` from thirst 25000; from 35000 with `held` (meeting, job and its age, place, inside the alarm's burrow or not) and `can_end`. `held_thirst.ended[]`: the meetings the AI ended; `gone`: ticks till DF took each off its list (none after a day: DF does not heed the flag).
+- **Record**: rule `held_thirst`'s line and `units[].held` in bridge.log; any death of thirst with reason `unknown` or `cancelled`.
+
 ## 0.109.2: visitors, great beasts, sieges
 
 - **Citizens-only places**: seen working 24 Dec (A, B, C, F: every tavern, temple and library shut to visitors and residents in all seasonal states from summer 251 on). Left: a fort that is not closed (Outsiders above -50) doing the same; the four were all War-holds at -80.

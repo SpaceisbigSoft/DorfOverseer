@@ -86,6 +86,7 @@ def _worst_helpless(report):
 
 EFFECTS = [
     {"action": "patient_water", "what": "the patient's thirst fell", "within_days": 1, "check": _drank},
+    {"action": "held_thirst", "what": "the dwarf's thirst fell", "within_days": 5, "check": _drank},      # (0.119 n5) only whom it set back
     {"action": "thirst_patient", "what": "the patient's thirst fell", "within_days": 3, "check": _drank},
     {"action": "mood_keep", "what": "silk and glass put by, or let go", "within_days": 2, "check": _put_by},
 ]

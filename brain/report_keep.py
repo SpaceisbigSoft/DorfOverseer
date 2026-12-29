@@ -113,7 +113,7 @@ DANGER_DAILY = frozenset("siege killzones siege_lane food_store provisions homes
 EARLY_SEED = frozenset("""alarm_foes alerts army arrivals buildings captives civ_alert_shelter dead deep diplomacy
     entrances fights field_watch food_store hazards health homes hunt infection insane insane_spared jobs justice killers
     killzones lake_cistern lures military mood_help mood_stock moods muster near_gates necro order_desk orders
-    others_on_map patient_water projects provisions siege siege_lane society stocks stuck supplies taverns tantrums
+    others_on_map patient_water held_thirst projects provisions siege siege_lane society stocks stuck supplies taverns tantrums
     thirst threats trade water way_out well_safety welfare werewatch world wounded""".split())
 EARLY_SEEN: set = set()          # and what they read since this process began (note_urgent)
 # actions that change none of these sections, whatever their rule read

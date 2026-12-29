@@ -63,7 +63,8 @@ that already acts on it this cycle is left to it (no second action):
   unknown      (R1 g2) thirst_probe from the act line: their burrows, the
                alarm's, the AI's locked doors near, the drink forbidden or
                claimed: each finding said (the AI's own undone); a few
-               tries, then Needs you once dehydrated
+               tries, then every safety_held_thirst_probe_days; (0.119 n5) what holds
+               them (a meeting, a job) is ended by planner_held_thirst
   cancelled, drinking   said only once dehydrated
 
 (R1 g2) Every remedy for a dwarf is counted (thirst_book["ladder"]) and
@@ -416,13 +417,22 @@ def _patient_step(r: dict, s: dict, cfg: dict, ex: dict, b: dict, lad: dict) -> 
                   "the well and supply rules go on"), needs
 
 
-def _probe_step(r: dict, cfg: dict, b: dict, lad: dict) -> tuple[dict | None, str, str | None]:
-    """(R1 g2) "unknown": thirst_probe a few times, each finding said; then
-    Needs you once dehydrated."""
+def _probe_step(r: dict, cfg: dict, b: dict, lad: dict, now: int = 0, s: dict | None = None) -> tuple[dict | None, str, str | None]:
+    """(R1 g2) "unknown": thirst_probe a few times, each finding said; (0.119 n5) then again
+    every safety_held_thirst_probe_days, never given up, while planner_held_thirst ends what holds them
+    and at the last sets the timer back. Needs you only where that is off or not in the report."""
     uid, timer = r["id"], int(r.get("timer") or 0)
     last = _last(b, f"thirst_probe:{uid}")
     found = "; ".join(str(x) for x in _l(last.get("findings"))[:4] if isinstance(x, str))
     if _tries(lad, "thirst_probe") >= int(cfg.get("g2_thirst_probe_tries", 3)):
+        from planner_held_thirst import words as held_words      # (0.119 n5) fort A, 29 Dec: four died after the third look
+        at, every = last.get("tick"), int(cfg.get("safety_held_thirst_probe_days", 5)) * 1200
+        if isinstance(at, int) and now - at >= every:
+            return ({"type": "thirst_probe", "unit_id": uid},
+                    "look again at what holds them" + (f" (last time: {found})" if found else ""), None)
+        held = held_words(s if isinstance(s, dict) else {}, cfg, uid)
+        if held:
+            return None, held, None
         if timer >= DEHYDRATED:
             return None, f"looked into {_tries(lad, 'thirst_probe')} times" + (f" (found: {found})" if found else ""), (
                 f"{r.get('name') or 'a dwarf'} at {_where(r)} is dehydrated with drink in reach and the AI found "
@@ -444,13 +454,13 @@ def _remedy(r: dict, s: dict, cfg: dict, ex: dict, b: dict | None = None, lad: d
     lad = lad if lad is not None else {}
     act, words = _remedy_old(r, s, cfg, ex)
     if reason == "no_path" and sum(int(r.get(k) or 0) for k in ("drink_group", "wells_group", "water_group")) > 0:
-        return _probe_step(r, cfg, b, lad)      # (0.118t) DF found no path to what lies in their own walk group: no way to open
+        return _probe_step(r, cfg, b, lad, now, s)      # (0.118t) DF found no path to what lies in their own walk group: no way to open
     if reason == "no_path" and act is not None:
         return _no_path_step(r, cfg, ex, b, lad, now, s)
     if reason == "injured":
         return _patient_step(r, s, cfg, ex, b, lad)
     if reason in ("unknown", "cancelled"):      # (0.118t) a job dropped again and again was never looked into
-        return _probe_step(r, cfg, b, lad)
+        return _probe_step(r, cfg, b, lad, now, s)
     if reason == "stranded":
         got = _stranded_step(r, s, cfg, ex, lad)
         if got is not None:
