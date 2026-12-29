@@ -22,7 +22,7 @@
 BEAT = 25
 COUNT_MIN, COUNT_MAX, BAND, SPREAD, APART = 90, 120, 15, 3, 7      -- (ninety are 0.23x at worst, by hand; small bands fit broken ground)
 STRENGTH = 3000                 -- a goblin has some 1,000
-LEAST_IN, OUT_MAX = 20, 40      -- stacks of food left inside before the alarm; laid outside at most
+LEAST_IN, OUT_MAX, OUT_MIN = 60, 40, 5      -- stacks of food left inside before the alarm; laid outside then; lying there at least from then on
 CHUNK = 300                     -- items deleted a look
 READY = 3                       -- min_squad_to_fight
 AIMED = 10                      -- an order on so many of them (or a third) is one at the army, not at a straggler
@@ -61,7 +61,7 @@ function GAME.food()
     add(try(function() return other.ANY_GOOD_FOOD end), false)
     return out
 end
-function GAME.remove(it) return try(dfhack.items.remove, it) ~= false end
+function GAME.remove(it) return try(dfhack.items.remove, it) == true end      -- (an error is no removal: `inside` would read none)
 function GAME.lay(it, p) return try(dfhack.items.moveToGround, it, xyz2pos(p.x, p.y, p.z)) == true end
 -- our soldiers: {squad, x, y, z, fit}: fit = no patient, awake, a weapon on them
 function GAME.soldiers()
@@ -171,25 +171,21 @@ end
 
 local function larder(run, s, t)
     local ins, out = sorted(GAME.food(), run.T)
-    local left, gone = {}, 0
-    if s.phase == 'coming' and not s.alarm then
-        -- those that stay are the ones to be laid outside: counted by the report, in nobody's hands
-        local kept = 0
-        for _, r in ipairs(ins) do
-            if r.counted and not r.busy and kept < LEAST_IN then kept = kept + 1; left[#left + 1] = r
+    local left, gone, kept, laid = {}, 0, 0, units_of(out, true) > 0 and #out or 0
+    local want = run.laid and OUT_MIN or OUT_MAX          -- (what lies outside may be eaten, carried in or rot: made up again from what is inside)
+    for _, r in ipairs(ins) do
+        if s.phase == 'coming' and not s.alarm then
+            -- what somebody holds stays too: the fort goes on eating till the alarm, and deleting each stack picked up ate the last of the store
+            if r.counted and (r.busy or kept < LEAST_IN) then kept = kept + (r.busy and 0 or 1); left[#left + 1] = r
             elseif gone < CHUNK and GAME.remove(r.it) then gone = gone + 1
             else left[#left + 1] = r end
-        end
-    else
-        for _, r in ipairs(ins) do
-            if not run.laid and r.counted and not r.busy and #out < OUT_MAX and GAME.lay(r.it, run.larder) then
-                r.pos = run.larder
-                out[#out + 1] = r
-            elseif gone < CHUNK and GAME.remove(r.it) then gone = gone + 1
-            else left[#left + 1] = r end
-        end
-        run.laid = true
+        elseif r.counted and not r.busy and laid < want and GAME.lay(r.it, run.larder) then
+            r.pos, laid = run.larder, laid + 1
+            out[#out + 1] = r
+        elseif (laid > 0 or not r.counted) and gone < CHUNK and GAME.remove(r.it) then gone = gone + 1      -- (never the last the store has)
+        else left[#left + 1] = r end
     end
+    if laid > 0 and (s.alarm or s.phase == 'short') then run.laid = true end
     s.removed = s.removed + gone
     s.inside, s.store = units_of(left), units_of(left, true) + units_of(out, true)
     if s.store == 0 then s.emptied_at = s.emptied_at or t end
@@ -300,6 +296,8 @@ function stage(a, dry, T)
         end
     end
     if gated == 0 then return reject('no gate to shut') end
+    -- the alarm's own drawing of the shelter still finds food; the next comes when the gates have shut since (planner_shelter_refresh)
+    if surface(T) ~= 'open' then return reject('no surface gate stands open: their shutting is what has the AI draw its shelter anew') end
     local rows, store = GAME.food(), 0
     for _, r in ipairs(rows) do
         if r.trader then return reject('traders\' food lies about: the shelter would count it') end

@@ -48,7 +48,7 @@ load_(dry, 'ai-scenario-dry')
 load_(scenes, 'ai-scenario-scenes')
 local G = W.G.GATES.entrances[1]
 G.x, G.y, G.z = 49, 100, 10
-W.REAL = {food = D.GAME.food, unlearn = D.GAME.unlearn, soldiers = D.GAME.soldiers, ordered = D.GAME.ordered}
+W.REAL = {remove = D.GAME.remove, food = D.GAME.food, unlearn = D.GAME.unlearn, soldiers = D.GAME.soldiers, ordered = D.GAME.ordered}
 W.mods, W.env = mods, env
 W.items, W.men, W.sent, W.strong, W.green, W.busy_n = {}, {}, {}, 0, 0, 0
 local N = 0
@@ -178,7 +178,7 @@ def _():
     at = [tuple(map(int, c[5:].split(","))) for c in f.w.calls.values() if c.startswith("band")]
     assert len(at) == 8 and all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) >= 7 for a in at for b in at if a is not b), at
     for change, why in (("w.items = {}", "next to no food"), ("w.bring(1, 20, {trader = true})", "traders' food"), ("w.men = {}", "two are wanted"),
-                        ("w.G.GATES.entrances[1].sealed = false", "can't be shut"), ("w.narrow = 201", "room at the edge")):
+                        ("w.G.GATES.entrances[1].sealed = false", "can't be shut"), ("w.narrow = 201", "room at the edge"), ("w.bld.gate_flags.raised = true", "no surface gate stands open")):
         f = Fort()
         f.lua(change)
         r = f.stage()
@@ -189,22 +189,22 @@ def _():
     assert r["ok"] is False and "12 of 15" in r["error"] and not r.get("rejected") and len(r["units"]) == 12, r
 
 
-@test("the larder: twenty stacks left till the alarm, then those outside and none inside; what is made later goes; the store never empty")
+@test("the larder: sixty stacks left till the alarm, then those outside and none inside; what is made later goes; the store never empty")
 def _():
     f = Fort()
     f.stage()
     f.w.run(300)
     s = f.scene
-    assert s["phase"] == "coming" and s["inside"] == 100 == s["store"] and "short_at" not in s and s["squads"][0]["id"] == 1, s
+    assert s["phase"] == "coming" and s["inside"] == 300 == s["store"] and "short_at" not in s and s["squads"][0]["id"] == 1, s
     f.alarm()
     f.w.run(25)
     s = f.scene
-    assert s["phase"] == "short" and s["inside"] == 0 and s["store"] == 100 and s["short_at"] and "emptied_at" not in s, s
+    assert s["phase"] == "short" and s["inside"] == 0 and s["store"] == 200 and s["short_at"] and "emptied_at" not in s, s
     assert all(i.pos.x >= 50 for i in f.w["items"].values())
     assert {q["id"]: q.get("ready", False) for q in s["squads"]} == {1: True, 2: True, 3: False}, "the training squad (4) is none of them"
     f.lua("w.bring(400, 20)")
     f.w.run(50)
-    assert f.scene["inside"] == 0 and f.scene["store"] == 100
+    assert f.scene["inside"] == 0 and f.scene["store"] == 200
     f.lua("w.items = {}")
     f.w.run(25)
     assert f.judge()[0] == "void" and "older rule" in f.judge()[1][0], f.judge()
@@ -221,6 +221,32 @@ def _():
     assert f.scene["phase"] == "short" and f.scene["store"] == 200, f.scene
 
 
+@test("the store is never emptied by the scene: stacks in somebody's hands stay before the alarm; nothing deleted till one lies outside; made up again")
+def _():
+    f = Fort()
+    f.stage()
+    f.w.run(100)
+    f.lua("for _, i in ipairs(w.items) do i.busy = true end")
+    f.w.run(100)
+    assert f.scene["store"] == 300, f.scene
+    f.alarm()
+    f.w.run(100)
+    s = f.scene
+    assert s["phase"] == "coming" and s["store"] == 300 and "emptied_at" not in s, s
+    f.lua("for i = 1, 3 do w.items[i].busy = nil end; w.real_lay = w.mods['ai-scenario-short'].GAME.lay; w.mods['ai-scenario-short'].GAME.lay = function() return false end")
+    f.w.run(50)
+    assert f.scene["store"] == 300, "a laying that failed is none"
+    f.lua("w.mods['ai-scenario-short'].GAME.lay = w.real_lay")
+    f.w.run(50)
+    s = f.scene
+    assert s["phase"] == "short" and s["store"] == 15 and s["inside"] == 0, s
+    f.lua("w.items = {w.items[1]}; w.bring(20, 20)")
+    f.w.run(50)
+    assert f.scene["store"] == 25 and f.scene["inside"] == 0 and "emptied_at" not in f.scene, f.scene
+    f.lua("w.env.dfhack.items = {remove = function(it) if it == 1 then error('x') end return it == 2 end}; w.got = {w.REAL.remove(1), w.REAL.remove(2), w.REAL.remove(3)}")
+    assert list(f.w.got.values()) == [False, True, False]
+
+
 @test("pass: every fit squad ordered at the army and out, a day long not called back; the dead are told alone; the odds by the AI's own formula")
 def _():
     f = short()
@@ -235,7 +261,7 @@ def _():
     f.lua("for i, m in ipairs(w.men) do if m.squad == 1 then m.fit = false end end")
     f.w.run(700)
     got = f.judge()
-    assert got[0] == "pass" and "2 of 2 squads sent" in got[1][0] and "100 food in the fort's store" in got[1][0] and "the squads 0.0" in got[1][0], got
+    assert got[0] == "pass" and "2 of 2 squads sent" in got[1][0] and "200 food in the fort's store" in got[1][0] and "the squads 0.0" in got[1][0], got
 
 
 @test("fail: nobody in a day and a half; only one of two; sent too late; ordered and never out; called back in turns")
@@ -292,11 +318,11 @@ def _():
     assert "gone before the AI read the shelter as short" in got(f)
     f = Fort()
     f.stage()
-    f.w.run(5 * DAY + 50)
+    f.w.run(8 * DAY + 50)
     assert "never gone with the alarm up" in got(f)
     f = short(told=False)
     f.told("tiles_only")
-    f.w.run(5 * DAY)
+    f.w.run(8 * DAY)
     assert "did not draw it again" in got(f)
     f = short(told=False)                       # (at them before the AI knew: the order that stands on is no answer)
     f.order(1, 2)

@@ -36,9 +36,9 @@ SCENARIOS: dict[str, dict] = {
     "short_siege": {
         "about": "an army far too strong for the squads, the shelter without food, the fort's store not empty: every armed squad sent at it "
                  "within a day and a half, whatever the odds, and out",
-        "stage": ("short_siege", {}), "tries_days": 28, "when": {"day": 1}, "days": 12, "ask": {"scenes": True},
+        "stage": ("short_siege", {}), "tries_days": 28, "when": {"day": 1}, "days": 14, "ask": {"scenes": True},
         "config": {"all_out_any_odds_on": True, "bait_on": False, "ambush_on": False},
-        "rule": {"kind": "short_siege", "come_days": 5, "send_days": 1.5, "out_days": 1.5, "settle_days": 1, "turns_max": 1}},
+        "rule": {"kind": "short_siege", "come_days": 8, "send_days": 1.5, "out_days": 1.5, "settle_days": 1, "turns_max": 1}},
 }
 
 
