@@ -95,18 +95,37 @@ def _():
     assert W.first_out(seen) == 10 and f.m.alarm_gov["sortie"]["short"] and f.m.alarm_gov["shut"]["since"], (seen, f.m.alarm_gov)
 
 
-@test("a great danger that leads an army: any odds, as at the army; one alone keeps 0.25x")
+@test("a great danger that leads an army: any odds, and no losses call them back; one alone keeps its own rule")
 def _():
-    from planner_military_threats import _least
+    from planner_military import fight_or_hide
+    for led in (False, True):
+        s, m = W.siege()
+        s["civ_alert"] = True
+        big = Y.beast()
+        s["others_on_map"]["threats"] = [big] + (foes(40) if led else [])
+        m.shelter_supply = dict(W.DRY)
+        m.fight = {"tick": abs_tick(s), "soldiers": 90, "keys": ["x"], "ids": [big["id"]]}
+        qs = [dict(q, power=dict(q["power"], power=1.0, melee_power=1.0)) for q in s["military"]["squads"]]
+        assert fight_or_hide(s, m, CFG, [big], qs)[0] is led, led
+        assert fight_or_hide(s, m, OFF, [big], qs)[0] is False
+
+
+@test("held off by the shut gate, a troll among forty: the squads of a fort that can't hold on go at all of them, the militia too")
+def _():
     s, m = W.siege()
-    m.shelter_supply = dict(W.DRY)
-    s["civ_alert"] = True
-    assert PM.all_out(s, m, CFG)
-    beast = Y.beast()
-    s["others_on_map"]["threats"] = [beast]
-    assert _least(s, m, CFG) == 0.25
-    s["others_on_map"]["threats"] = [beast] + foes(40)
-    assert _least(s, m, CFG) < 0.02 and _least(s, m, OFF) == 0.25
+    rows = [dict(t, can_reach_dwarves=False) for t in foes(40)]
+    rows[7]["destroyer"] = True
+    s["others_on_map"]["threats"] = rows
+    m.alarm_gov = {"shut": {"since": abs_tick(s) - 100, "unhappy": 0.1}}
+    assert AH._army_view(s, m, CFG) is s
+    thirst(s, m)
+    v = AH._army_view(s, m, CFG)
+    assert all(AH._plain(t) for t in v["others_on_map"]["threats"]) and v["others_on_map"]["threats"][0]["id"] == rows[7]["id"]
+    assert AH._army_view(s, m, OFF) is s
+    s["others_on_map"]["threats"] = [rows[7]]
+    assert AH._army_view(s, m, CFG) is s, "one alone"
+    s["military"]["squads"] = [dict(s["military"]["squads"][0], members=2)]
+    assert AH._party(s, m, CFG, rows, 0.0, True)[0] and not AH._party(s, m, CFG, rows, 0.0)[0]
 
 
 @test("a third of them lost: called back from an ordinary fight, not from one at any odds")

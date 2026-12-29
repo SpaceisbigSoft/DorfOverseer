@@ -195,6 +195,14 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
                                        info, army=army, need=need, ratio=ratio)
     words = (f"squads {army:.0f} against {need:.0f} ({ratio:.1f}x; {bar_why})"
              + ("; " + "; ".join(j["reasons"]) if j["reasons"] else ""))
+    # (0.119, the owner) one that leads an army, and the fort can't hold on: every squad goes at the army whatever the odds, it stands
+    # among them, and no losses call them back (planner_siege_hold.any_odds). One alone: as below
+    from planner_lastout import army as an_army
+    from planner_siege_hold import any_odds
+    if not inside and an_army(s, cfg):
+        ao = all_out(s, memory, cfg, ratio, {t.get("id") for t in great})
+        if ao and any_odds(s, memory, cfg):
+            return True, words + f"; all-out: {ao}"
     off = called_off_ids(s, memory) & {t.get("id") for t in great}
     if off:
         # (0.105.26) A's titan was sent at three times: a fight called off for
@@ -207,7 +215,7 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
         wait_ok = (since is not None
                    and abs_tick(s) - since >= float(cfg.get("siege_wait_max_days", 4)) * TICKS_PER_DAY)
         ao = all_out(s, memory, cfg, ratio, {t.get("id") for t in great}) if wait_ok else ""
-        if ratio >= full_bar or (ao and ratio >= _least(s, memory, cfg)):
+        if ratio >= full_bar or (ao and ratio >= float(cfg.get("all_out_min_ratio", 0.25))):
             for i in off:
                 co.pop(str(i), None)
             if memory is not None:
@@ -279,21 +287,12 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
     if ratio >= bar:
         return True, words
     ao = all_out(s, memory, cfg, ratio, ids)
-    lo = _least(s, memory, cfg)
-    if ao and ratio >= lo:
+    if ao and ratio >= float(cfg.get("all_out_min_ratio", 0.25)):
         return True, words + f"; all-out: {ao}"
     if ao:
         return False, words + (f"; the wait is over ({ao}) but the squads are only {ratio:.1f}x "
-                               f"({lo:g}x at least for an all-out attack)")
+                               f"({cfg.get('all_out_min_ratio', 0.25):g}x at least for an all-out attack)")
     return False, words
-
-
-def _least(s: dict, memory, cfg: dict) -> float:
-    """The least odds of an all-out attack at great dangers. (0.119) Any, where one leads an army and the fort can't hold on: the squads
-    go at the army whatever the odds, and it stands among them. One alone: as before (planner_lastout when the fort has nothing left)."""
-    from planner_holdfast import all_out_floor
-    from planner_lastout import army
-    return all_out_floor(s, cfg, memory) if army(s, cfg) else float(cfg.get("all_out_min_ratio", 0.25))
 
 
 def _players(q: dict) -> bool:
