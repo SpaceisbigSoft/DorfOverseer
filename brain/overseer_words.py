@@ -291,7 +291,7 @@ SHORT_WORDS = {
     "hunt_recall": "hunt back: call the hunting squads home",    # (0.105.45)
     "call_migrants": "call a migrant wave (DFHack's force Migrants) to a fallen fort DF sends none to",  # (0.105.46, I4)
     "clear_caravan_goods": "the goods a long-gone caravan left in the depot taken away (never the fort's)",  # (item3)
-    "free_caravan": "a caravan stuck leaving: its merchants told to walk off the map, taken to its edge or (one cut off) to the depot, or (one shut in) let out by a gate, a dig or the same move, or (gone) DFHack's fixes run",  # (r2 h9; 0.105.97 steps)
+    "free_caravan": "a caravan stuck leaving: its merchants told to walk off the map, taken to its edge or (one cut off) to the depot, or (one shut in) let out by a gate or the same move, or (gone) DFHack's fixes run",  # (r2 h9; 0.105.97 steps)
     "open_meeting": "open the meeting waiting behind DF's diplomacy light",  # (0.105.47)
     "close_world": "leave DF's World screen",   # (0.105.48, K9) unattended backstop
     "hospital_guard": "station a calm squad in the hospital while a tantrum is loose (or take it off)",  # (0.105.47)

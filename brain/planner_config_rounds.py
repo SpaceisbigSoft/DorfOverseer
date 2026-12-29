@@ -290,7 +290,7 @@ PART.update({
     "h9_caravan_dismiss_max": 1,          # tries at DFHack's fix/stuck-merchants + caravan leave once they're gone
     "h9_caravan_step_days": 14,           # a try (any step) this long after the one before; a dismiss this long
                                           # after its last merchant left the map (DF may end it itself)
-    # (0.119 n4) one shut in (the Monastery's yak, 886 days): the AI's own gate opened, rock dug, last taken to the edge without a way
+    # (0.119 n4) one shut in (the Monastery's yak, 886 days): the AI's own gate opened, then taken to the edge without a way
     "caravan_shut_in_on": True,
     "caravan_lift_days": 28,              # leaving this long before that last move
     "caravan_lift_max": 2,                # such moves, h9_caravan_step_days apart, then a Needs you
