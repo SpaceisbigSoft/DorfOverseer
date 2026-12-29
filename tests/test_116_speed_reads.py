@@ -123,7 +123,8 @@ end
 @test("a bridge looked at: the same word on who is on it, near it, on his way over it, for 300 made-up crowds; fewer reads")
 def _():
     need_lua()
-    head = BRIDGE + part("ai-gates-watch.lua", "function no_headway") + "local NEAR_BOX = 4\n"
+    head = BRIDGE + part("ai-gates-watch.lua", "function no_headway") + "local NEAR_BOX = 4\n" \
+        + part("ai-gates-watch-look.lua", "function is_wagon") + "fierce_unit = function() return false end\n"
     watch = part("ai-gates-watch.lua", "function bridge_watch")
     steps = part("ai-gates-watch-look.lua", "function bridge_steps")
     each = swap(steps, ("i = i + d\n", "i = i + 1\n"))

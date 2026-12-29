@@ -135,7 +135,7 @@ def _():
     at = rises(E, W, 2000)
     assert at is not None and 1190 <= at <= 1220, at
     for _i in range(30):
-        assert E.wagon_waits(G.blds[9], LUA.table_from({"coming": True})) is False
+        assert E.caravan_holds(G.blds[9], LUA.table_from({"coming": True, "merchant": True}), True) is None
         W.t += 100
     # one that stands still on its way over it lets go sooner (no_headway)
     E, G, W = world()
@@ -211,6 +211,155 @@ def _():
     w.pos.x = 150
     go(W, 100)
     assert W.n == 0
+
+
+# --- what two outside readers found, 28 Dec ---------------------------------
+
+
+@test("our own civ's caravan (the autumn one): its wagon holds the gate as any other's, and no longer; its people as before")
+def _():
+    for far, x, n in ((20, 108, 0), (20, 109, 0), (12, 108, 1), (5, 109, 1)):
+        E, G, W = world()
+        trader(G, x).civ_id = 1
+        foe(G, far)
+        shut(E)
+        assert W.n == n, (far, x)
+    E, G, W = world()           # stuck beside it: a day
+    trader(G, 109).civ_id = 1
+    foe(G, 20)
+    at = rises(E, W, 2000)
+    assert at is not None and 1190 <= at <= 1220, at
+    E, G, W = world()           # a dwarf's pull is no way round it
+    trader(G, 109).civ_id = 1
+    foe(G, 40)
+    assert E.pull_instant(137)[0] is False and W.n == 0
+    E, G, W = world()           # one of its merchants on it: as before, a person of ours
+    trader(G, 108, race=HORSE).civ_id = 1
+    foe(G, 5)
+    shut(E)
+    assert W.n == 0
+
+
+@test("one of ours on the bridge beside the wagon for a while: it is still asked for every 10 ticks")
+def _():
+    E, G, W = world()
+    trader(G, 109)
+    f = foe(G, 20)
+    shut(E)
+    u = unit(G, 108, 149, 171)
+    go(W, 25)
+    u.pos.x = 150
+    f.pos.x = 108 - 12
+    go(W, 11)
+    assert W.n == 1
+
+
+@test("an enemy at the gate's mouth, far from its bridge: within 12 of the gate it goes up under any of the caravan")
+def _():
+    for race in (WAGON, HORSE):
+        for away, n in ((12, 1), (30, 0)):
+            E, G, W = world()
+            trader(G, 108, race=race)
+            foe(G, 100)
+            E.distance_to = LUA.eval("function(n) return function() return n end end")(away)
+            shut(E)
+            assert W.n == n, (race, away)
+
+
+@test("a hostile pack counts as the watcher counts it, though DF calls none of them a danger")
+def _():
+    for far, n in ((8, 1), (20, 0)):
+        E, G, W = world()
+        trader(G, 108)
+        foe(G, 40)
+        wolf = unit(G, 108 - far, 149, 171, own=False)
+        E.wild_pack_ids = LUA.eval("function(id) return function() return {[id] = true}, 0 end end")(wolf.id)
+        shut(E)
+        assert W.n == n, far
+
+
+@test("a danger that can't be read: no wait for a wagon")
+def _():
+    E, G, W = world()
+    trader(G, 108)
+    foe(G, 20)
+    E.dfhack.units.isGreatDanger = LUA.eval("function() error('unread') end")
+    shut(E)
+    assert W.n == 1
+
+
+@test("an enemy coming at another bridge of the same lever: a wagon on this one is waited for all the same")
+def _():
+    E, G, W = world()
+    trader(G, 108)
+    w = E.bridge_watch(G.blds[9])
+    assert w.merchant and not w.coming
+    assert E.caravan_holds(G.blds[9], w, True, True) == "a wagon on it"
+
+
+@test("the enemy was at 12 before any wagon came: a dwarf's pull is not taken off for one that comes with him at 13")
+def _():
+    E, G, W = world()
+    f = foe(G, 12)
+    E.set_entrance(E.GATES.entrances[1], True)
+    assert len(W.lever.jobs) == 1
+    f.pos.x = 108 - 13
+    x, path = walk_in(8)
+    trader(G, x, path)
+    go(W, 20)
+    assert len(W.lever.jobs) == 1
+
+
+@test("a wagon out again within the day has a day of its own")
+def _():
+    E, G, W = world()
+    w = trader(G, 108)
+    foe(G, 30)
+    b = G.blds[9]
+    for t in range(0, 600, 100):
+        W.t = 1000 + t
+        assert E.bridge_hold(b, True) == (True, "a wagon on it")
+    w.pos.x = 140
+    W.t = 2000
+    E.bridge_hold(b, True)
+    w.pos.x = 108
+    for t in range(2190, 2900, 100):
+        W.t = t
+        assert E.bridge_hold(b, True) == (True, "a wagon on it"), t
+
+
+@test("up a hill 13 levels over the gate the enemy is not 20 tiles off: no wagon holds it again")
+def _():
+    E, G, W = world()
+    trader(G, 108)
+    foe(G, 40)
+    f = foe(G, 10)
+    b = G.blds[9]
+    E.distance_to = LUA.eval("function(e, p) return math.max(math.abs(p.x - 108), math.abs(p.z - 171)) end")
+    f.pos.z = 171 + 12
+    assert E.bridge_hold(b, True) is False
+    f.pos.z = 171 + 13
+    W.t += 300
+    assert E.bridge_hold(b, True) is False
+
+
+@test("the brain away: a bridge kept down for a wagon is not \"found open\", its gate not opened and shut at every look")
+def _():
+    E, G, W = world()
+    trader(G, 108)
+    f = foe(G, 40)
+    E.GATES.brain_tick = 1
+    E.brain_away = LUA.eval("function() return true end")
+    E.citizens_outside = LUA.eval("function() return 0 end")
+    E.now_tick_abs = LUA.eval("function(W) return function() return W.t end end")(W)
+    said = LUA.eval("""function(E) local n = {n = 0} E.dfhack.gui = {showAnnouncement = function() n.n = n.n + 1 end}
+        E.lead_distance = function() return 20, 5 end return n end""")(E)
+    f.pos.x = 108 - 20
+    for _i in range(5):
+        E.check()
+        go(W, 100)
+    assert W.n == 0 and E.GATES.closed[1]
+    assert not E.GATES.let_open and said.n == 1, (E.GATES.let_open, said.n)
 
 
 finish()

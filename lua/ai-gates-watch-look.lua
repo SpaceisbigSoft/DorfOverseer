@@ -79,62 +79,90 @@ end
 
 -- (0.119, the owner's word of 28 Dec: four wagons crushed) A caravan's wagon on a gate's bridge, or on its way over it,
 -- keeps it down with an enemy coming, until one is within IMMINENT (12 tiles) of the bridge or the gate: then it goes up as
--- before. Asked by ai-gates-watch bridge_hold and bridge_pull_hold for a raise with one of a caravan's there (w.merchant).
+-- before. Asked by ai-gates-watch bridge_hold and bridge_pull_hold.
 --   on it: its middle on the bridge's tiles or beside them (a wagon is 3 wide)
 --   on its way over it: the bridge within the next BRIDGE_PATH_STEPS of its path, and it gets on (no_headway)
---   the wagon alone: merchants, guards and pack animals hold nothing with an enemy coming, as before
---   a great beast in sight anywhere on the map (visible_dangers' great), or the dangers not read: no wait, as before
---   one wagon for WAGON_FOR ticks at most (a day): one stuck or left there holds no gate for ever
+--   the wagon alone: merchants, guards and pack animals hold nothing with an enemy within WIDE of the bridge, as before
+--   an enemy: whoever the watcher shuts the gate for (visible_dangers: a wild pack too), and one still hidden
+--   a great beast in sight anywhere on the map (visible_dangers' great), or a danger not read: no wait, as before
+--   one wagon for WAGON_FOR ticks at most (a day) a crossing: one stuck or left there holds no gate for ever
 --   no to and fro at 12 tiles: once an enemy was that near no wagon holds the gate for WAGON_REST ticks, nor until the
 --     nearest is WAGON_BACK tiles off again
 -- While it waits the gate is asked for again every 10 ticks (ai-span-safe): the watcher's 100 are too long at 13 tiles
 WAGON_FOR, WAGON_REST, WAGON_BACK = 1200, 200, 20
-WAGON = WAGON or {}                -- [bridge id] = {seen, near = tick an enemy was last within 12, by = {[unit id] = first tick}}
+-- [bridge id] = {seen, near = tick an enemy was last within 12, held = tick it last waited, by = {[unit id] = {since, seen}}}
+WAGON = WAGON or {}
 function is_wagon(u)
     local ok, yes = pcall(function()
         return u.flags1.merchant and df.creature_raw.find(u.race).creature_id:find('WAGON$') ~= nil     -- EQUIPMENT_WAGON
     end)
     return ok and yes == true
 end
-function wagon_waits(b, w)
-    local t = now_tick_abs()
-    if not t or w.blind then return false end
+local function wagon_row(b, t)
     local r = WAGON[b.id]
     if not r or t < r.seen or t - r.seen > WAGON_FOR then r = {by = {}}; WAGON[b.id] = r end
     r.seen = t
-    if w.enemy then r.near = t return false end
-    if not w.coming then return false end          -- (nobody near: 'merchants on it' holds it, as before)
+    return r
+end
+function wagon_near(b)             -- (told by bridge_watch, a wagon there or not)
+    local t = now_tick_abs()
+    if t then wagon_row(b, t).near = t end
+end
+function wagon_held(id)            -- did a wagon keep this bridge down just now?
+    local r, t = WAGON[id], now_tick_abs()
+    return r ~= nil and r.held ~= nil and t ~= nil and t >= r.held and t - r.held <= CHECK_TICKS
+end
+-- w: bridge_watch(b); coming: an enemy comes at another bridge of the same lever. Why the bridge waits, or nil
+function caravan_holds(b, w, close, coming)
+    if not w.merchant or w.blind then return nil end
+    if not close then return 'merchants on it' end
+    if w.enemy then return nil end
+    coming = coming or w.coming
+    local t = now_tick_abs()
+    if not t then return not coming and 'merchants on it' or nil end
+    local r = wagon_row(b, t)
     local _, e = pcall(entrance_of_piece, b.id)
     e = type(e) == 'table' and e or nil
-    local nearest, there = math.huge, false
+    local nearest, great, wagons = math.huge, false, {}
+    local function off(p) return math.max(b.x1 - p.x, p.x - b.x2, b.y1 - p.y, p.y - b.y2, 0), math.abs(p.z - b.z) end
+    local function foe(p)
+        local d, dz = off(p)
+        if dz <= 3 then nearest = math.min(nearest, d) end
+        local okd, far = pcall(function() return e and distance_to(e, p) end)
+        if okd and far then nearest = math.min(nearest, far) end
+    end
+    local okv, rows, unread = pcall(visible_dangers)
+    if not okv or (unread or 0) > 0 then great = true end
+    for _, d in ipairs(okv and rows or {}) do foe(d.pos); great = great or d.great end
     for _, u in ipairs(df.global.world.units.active) do
         pcall(function()
-            local p = u.pos
-            local d = math.max(b.x1 - p.x, p.x - b.x2, b.y1 - p.y, p.y - b.y2, 0)
-            local dz = math.abs(p.z - b.z)
-            if d > WIDE or dz > 12 or dfhack.units.isDead(u) then return end
+            local d, dz = off(u.pos)
+            if d > WIDE or dz > WAGON_BACK or dfhack.units.isDead(u) then return end
             if dfhack.units.isDanger(u) or dfhack.units.isInvader(u) then
-                if u.flags1.caged or u.flags1.chained then return end
-                if dz <= 3 then nearest = math.min(nearest, d) end
-                local okd, far = pcall(function() return e and distance_to(e, p) end)
-                if okd and far then nearest = math.min(nearest, far) end
+                if not u.flags1.caged and not u.flags1.chained then foe(u.pos) end
             elseif is_wagon(u) then
                 local steps = not (dz == 0 and d <= 1) and bridge_steps(u, b)
-                if steps == nil or steps and no_headway(b, u, steps) then return end
-                r.by[u.id] = r.by[u.id] or t
-                if t - r.by[u.id] < WAGON_FOR then there = true end
+                if steps == false or steps and not no_headway(b, u, steps) then table.insert(wagons, u.id) end
             end
         end)
     end
-    if nearest <= IMMINENT then r.near = t return false end
-    if r.near and (t - r.near < WAGON_REST or nearest < WAGON_BACK) then return false end
+    if nearest <= IMMINENT then r.near = t return nil end
+    if not coming and nearest > WIDE then return 'merchants on it' end         -- (nobody near: as before)
+    if r.near and (t - r.near < WAGON_REST or nearest < WAGON_BACK) then return nil end
     r.near = nil
-    if not there then return false end
-    local great = false
-    local okv = pcall(function() for _, d in ipairs(visible_dangers()) do great = great or d.great end end)
-    if great or not okv then return false end
+    if #wagons == 0 then return not coming and 'merchants on it' or nil end
+    if great then return nil end
+    local there = false
+    for _, id in ipairs(wagons) do
+        local o = r.by[id]
+        if not o or t - o.seen > CROSS_GAP then o = {since = t}; r.by[id] = o end      -- (another crossing)
+        o.seen = t
+        there = there or t - o.since < WAGON_FOR
+    end
+    if not there then return nil end
+    r.held = t
     pcall(function() reqscript('ai-span-safe').ask_again(b.id, 'a wagon on it or on its way over it') end)
-    return true
+    return 'a wagon on it'
 end
 
 local function real_now()
@@ -505,6 +533,7 @@ function check()
                 local cp = GATES.close_pulled and GATES.close_pulled[g.id]
                 local tnow = now_tick_abs()
                 if not own_pull and cp and tnow and tnow >= cp and tnow - cp <= 10 * CHECK_TICKS then own_pull = true end
+                if wagon_held(g.id) then own_pull = true end          -- (0.119) kept down for a wagon: not found open either
                 if ok and still and let_open and not seal_has(held_by_seal, g) then
                     if not own_pull then
                         drift_open, drift_let = true, true
