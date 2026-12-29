@@ -65,15 +65,15 @@ def _():
     assert any("last level into the cavern" in p.reason and not p.action.get("hold_break") for p in acts), acts
 
 
-@test("the shaft goes on while a dwarf dies of thirst and no other shaft is finished; and with the switch off")
+@test("the shaft waits though a dwarf dies of thirst (0.119 n4: it went on, open with no hatch for days); it goes on with the switch off")
 def _():
     s = wells()
     assert not any("last level" in p.reason for p in ask(s)[0])
     s["thirst"] = {"list": [{"id": 5, "name": "Kib", "reason": "injured", "level": "dehydrated", "timer": 57044}]}
-    assert SG.shaft_thirst_lethal(s) and not SG.held_shaft_beast(s, s["projects"]["well_lids"])
+    assert SG.shaft_thirst_lethal(s) and 89 in SG.held_shaft_beast(s, s["projects"]["well_lids"])
     t = wells(32)
     t["thirst"] = s["thirst"]
-    assert 89 in SG.held_shaft_beast(t, t["projects"]["well_lids"])         # a finished one can be opened instead
+    assert 89 in SG.held_shaft_beast(t, t["projects"]["well_lids"])
     SG.WELL_BREAK_BEAST_ON = False
     try:
         assert any("last level into the cavern" in p.reason for p in ask(wells(32, 70, 74))[0])

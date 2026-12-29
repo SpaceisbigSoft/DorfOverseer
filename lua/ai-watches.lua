@@ -60,7 +60,7 @@ LIST = {
     {file = 'ai-well-safety', timers = 3, name = {'well_digs'}, every = 50, reads = 'citizens', acts = 'digs under somebody\'s feet', away = 'on', ends = 'no cavern well'},
     {file = 'ai-far-rescue', timers = 2, name = {'far_rescue'}, every = '10 or 50', reads = 'the rescue\'s stair and doors, dangers', acts = 'digs, locks, walls the way to somebody lost in a cavern', away = 'on', ends = 'no such rescue'},
     {file = 'ai-builder-wells-watch', timers = 3, name = {'well_hatches'}, every = 100, reads = 'units', acts = 'the shafts\' hatches', away = 'on', ends = 'no well'},
-    {file = 'ai-shaft-reach', timers = 2, name = {'well_hatches_close'}, every = 10, reads = 'the great beasts, by id', acts = 'the shafts\' hatches, shut only', away = 'on', ends = 'no hatch open'},
+    {file = 'ai-shaft-reach', timers = 3, name = {'well_hatches_close'}, every = '10; a spell also every 10 frames', reads = 'the great beasts, by id', acts = 'the shafts\' hatches, shut only', away = 'on', ends = 'no hatch open'},
     {file = 'ai-cistern-swim', timers = 2, name = {'cistern_swim'}, every = 100, reads = 'units; water while a swimmer is near', acts = 'an ordinary cistern\'s floodgate', away = 'on', ends = 'its gate shut, not by this look'},
     {file = 'ai-lake-cistern', timers = 2, name = {'lake_gate'}, every = 100, reads = 'units near the lake', acts = 'its floodgate', away = 'on', ends = 'its gate shut'},
     {file = 'ai-waterworks-brook', timers = 2, name = {'waterworks'}, every = '10, 50 or 100', reads = 'its own tiles; citizens', acts = 'its floodgate, pumps', away = 'on', ends = 'nothing left to watch'},

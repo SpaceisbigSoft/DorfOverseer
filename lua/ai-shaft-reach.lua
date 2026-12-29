@@ -23,12 +23,15 @@
 -- 23 Moonstone on, the beast 88 to 117 tiles off). The tiles come from the beat, so the beat is what is shortened:
 --   * close look: while a hatch stands open the great beasts are looked at every CLOSE_TICKS as well, by the same test (also
 --     while there is none: the first to come is seen in 10 ticks, not 100). It opens nothing: it only shuts sooner.
---   * spell: the brain asks for ONE shaft for SPELL_MOST ticks, while a patient lies parched (or, on trial, thirsty:
---     water_shaft_spell_on). For it a great beast counts at two CLOSE looks at DF's own top speed (one tile a tick, whatever
+--   * spell (off as shipped, water_shaft_spell_on): the brain asks for ONE shaft for SPELL_MOST ticks, while a patient thirsts. For it a great beast counts at two CLOSE looks at DF's own top speed (one tile a tick, whatever
 --     its raws say) and SLACK: shut at 40, opened from 65. It ends by itself, on a load, and at once with its hatch shut when
 --     a close look came late, failed or never began, or the hatch did not shut (LATE). Not before SPELL_REST after the last.
 --     Before, thirst's `dry` let every shaft go to 40 tiles for a watcher that looked every 100 ticks (a beast flew 44).
 --     The lid is shut before the beast is there; whether it then breaks it from below no game has shown (ai-cavern-lids).
+--   * its end, whatever ends it (two days, the brain's word, a clock gone back, a load, LATE): the hatch is SHUT, and the
+--     spell stays on the book (kept in the save, KEY_SPELL) until the hatch's own flag reads shut, tried again every look
+--     wherever the beast is; till then, and while a spell runs, the watch opens no other shaft (`only`).
+--   * the second clock counts frames, not ticks: it ends a spell whose hatch is open and whose close look is behind.
 -- The watcher uses the union of its own ranges and this one, so nothing is ever shut later than without it; one test
 -- (`row`) serves the watcher, the well_shaft step and the verdict the brain opens by, short of water (`dry`) or not.
 --
@@ -44,16 +47,18 @@ SLACK = 20
 FASTEST = 100             -- ticks per 100 tiles: DF's own floor
 SHUT_MORE = 25            -- a shut hatch opens only with the beast this much further (no flapping at the edge)
 CLOSE_TICKS = 10          -- the close look's beat
-CLOSE_LATE = 30           -- a gap between two of them longer than this: not to be trusted
+CLOSE_LATE = 15           -- a gap between two of them longer than this: not to be trusted
+DOG_FRAMES = 10           -- the second clock (below) looks this often: a frame is a game tick at most, so 26 of 40 tiles gone at worst
 DISTRUST = 33600          -- ...for this long (28 days)
 SPELL_MOST = 2400
 SPELL_REST = 1200
 CLOSE = CLOSE or {}       -- {timer, at, here (who is on the map), ids (the great ones), late (tick), why}
-SPELL = SPELL or {}       -- {id, till, p (the well's record), rest (the tick before which none begins)}
+SPELL = SPELL or {}       -- {id, till, p (the well's record), ending (why), tried (tick), rest (the tick before which none begins), read}
+KEY_SPELL = 'ai-overseer/shaft_spell'
 ON = ON                   -- nil: not read from the save yet
 
 if dfhack and dfhack.onStateChange then
-    dfhack.onStateChange['ai-shaft-reach'] = function(sc) if sc == SC_MAP_UNLOADED then ON, CLOSE, SPELL = nil, {}, {} end end
+    dfhack.onStateChange['ai-shaft-reach'] = function(sc) if sc == SC_MAP_UNLOADED then ON, CLOSE, SPELL, DOG = nil, {}, {}, nil end end
 end
 
 local function B() return BUILDER or reqscript('ai-builder') end
@@ -68,6 +73,7 @@ end
 
 function set(v)
     ON = v == true
+    if not ON then spell(false) end
     pcall(dfhack.persistent.saveSiteData, KEY, {on = ON})
     return ON
 end
@@ -94,52 +100,124 @@ local function distrusted(now)
     return CLOSE.late ~= nil and now >= CLOSE.late and now - CLOSE.late < DISTRUST
 end
 
+local function book_spell(id)
+    return pcall(dfhack.persistent.saveSiteData, KEY_SPELL, {id = id})
+end
+
+-- The spell on the book. One found there with none in hand is another session's: its hatch may stand open, it is shut.
+local function the_spell()
+    if not SPELL.read then
+        local ok, d = pcall(dfhack.persistent.getSiteData, KEY_SPELL, {})
+        if ok then
+            SPELL.read = true
+            if not SPELL.id and type(d) == 'table' and type(d.id) == 'number' then SPELL.id, SPELL.ending = d.id, 'the map was loaded' end
+        end
+    end
+    return SPELL
+end
+
+-- An ended spell's hatch: shut, and off the book once its own flag says so. One try a tick.
+local function settle(now)
+    local S = the_spell()
+    if not S.id or not S.ending or S.tried == now then return end
+    S.tried = now
+    local b = B()
+    local data, w
+    local function find(list)
+        for _, x in ipairs(b.shaft_linked(list)) do if x.id == S.id then return x end end
+    end
+    pcall(function() data = b.watch_projects(b.SHAFT_WATCH); w = find(data) end)
+    if not w then pcall(function() w = S.p and find({list = {S.p}}) end) end      -- (the record can't be read: as the spell found it)
+    if not w then return end
+    if not b.shaft_reads_shut(w) then
+        w.shut = false
+        local ok, save = pcall(b.shaft_shut, w, {v = {great = true, mobile = true, by_reach = true}}, now)
+        if ok and save and data then pcall(b.watch_projects_save, b.SHAFT_WATCH, data) end
+    end
+    if b.shaft_reads_shut(w) then
+        book_spell(nil)
+        SPELL = {rest = now + SPELL_REST, read = true}
+    end
+end
+
+local function dog()
+    local ok, err = pcall(function()
+        local S = the_spell()
+        if not S.id then DOG = nil; return end
+        local now = now_abs()
+        if not S.ending and not spelled(S.id) then S.ending = S.ending or 'over' end
+        if not S.ending then
+            local w
+            for _, x in ipairs(B().shaft_linked({list = {S.p}})) do w = x end
+            if not w then S.ending = 'its hatch is gone'
+            elseif not B().shaft_reads_shut(w) and not (CLOSE.at and now >= CLOSE.at and now - CLOSE.at <= CLOSE_LATE) then
+                distrust(now, 'the close look is behind')
+            end
+        end
+        settle(now)
+    end)
+    if not ok and SPELL.id then SPELL.ending = SPELL.ending or tostring(err):sub(1, 120) end
+    if SPELL.id then
+        local okt, t = pcall(dfhack.timeout, DOG_FRAMES, 'frames', function() dog() end)
+        DOG = okt and t or nil
+    else DOG = nil end
+end
+
+local function dog_start()
+    local up = DOG ~= nil
+    if up and type(dfhack.timeout_active) == 'function' then
+        local ok, a = pcall(dfhack.timeout_active, DOG)
+        up = ok and a ~= nil and a ~= false
+    end
+    if not up then dog() end
+    return DOG ~= nil or not SPELL.id
+end
+
+-- Every look, load and beat: a spell on the book has its second clock, an ended one is shut.
+function spell_beat()
+    local S = the_spell()
+    if not S.id then return end
+    if S.ending then settle(now_abs()) end
+    if SPELL.id then dog_start() end
+end
+
 -- No close look can be relied on: the spell ends here and its hatch is shut in this tick, wherever the beast is.
 function distrust(now, why)
     CLOSE.late, CLOSE.why = now, tostring(why):sub(1, 120)
-    local id, p = SPELL.id, SPELL.p
-    if not id then return end
-    SPELL = {rest = now + SPELL_REST}
-    local b = B()
-    local function shut_in(data)
-        for _, w in ipairs(b.shaft_linked(data)) do
-            if w.id == id then
-                local save = not w.shut and b.shaft_shut(w, {v = {great = true, by_reach = true}}, now)
-                return true, save
-            end
-        end
-    end
-    local ok, found = pcall(function()
-        local data = b.watch_projects(b.SHAFT_WATCH)
-        local there, save = shut_in(data)
-        if save then pcall(b.watch_projects_save, b.SHAFT_WATCH, data) end
-        return there
-    end)
-    if not (ok and found) then pcall(shut_in, {list = {p}}) end      -- (the record can't be read: by the well as the spell found it)
+    local S = the_spell()
+    if not S.id then return end
+    S.ending = S.ending or CLOSE.why
+    settle(now)
 end
 
 function spelled(id)
-    if id == nil or SPELL.id ~= id then return false end
+    local S = the_spell()
+    if id == nil or S.id ~= id or S.ending then return false end
     local ok, now = pcall(now_abs)
     if not ok or distrusted(now) then return false end
-    if now >= SPELL.till or now < SPELL.till - SPELL_MOST then
-        SPELL = {rest = SPELL.till + SPELL_REST}
-        return false
-    end
+    if now >= S.till or now < S.till - SPELL_MOST then S.ending = 'its two days are over'; return false end
     return true
+end
+
+-- No other shaft is opened while a spell is on the book, nor its own once it has ended.
+function only(id)
+    local S = the_spell()
+    return S.id ~= nil and (S.id ~= id or S.ending ~= nil)
 end
 
 -- The brain's word: a shaft's id, or false (nobody thirsts now). True: a spell began, or one that ran is over. What the wide marks alone saw of a beast no longer keeps
 -- that shaft shut; what was at its opening does.
 function spell(id)
-    local now = now_abs()
+    local S = the_spell()
     if id == false then
-        local ran = SPELL.id ~= nil
-        if ran then SPELL = {rest = now + SPELL_REST} end
-        return ran
+        if not S.id then return false end
+        S.ending = S.ending or 'nobody thirsts'
+        settle(now_abs())
+        return true
     end
-    if type(id) ~= 'number' or not on() or distrusted(now) or SPELL.id or (SPELL.rest and now < SPELL.rest
-            and SPELL.rest - now <= SPELL_MOST + SPELL_REST) then return false end
+    local now = now_abs()
+    if type(id) ~= 'number' or not on() or distrusted(now) or not S.read or S.id or (S.rest and now < S.rest
+            and S.rest - now <= SPELL_MOST + SPELL_REST) then return false end
     local b = B()
     local g = (b.SHAFT_WATCH.gates or {})[id]
     -- the day a hatch stays shut at least is not waited out inside the spell: it begins after it
@@ -148,7 +226,16 @@ function spell(id)
         if w.id == id then at = (g and g.shut_at) or w.p.shaft_gate.shut_at or now - b.SHAFT_MIN_SHUT; p = w.p end
     end
     if not at or (now >= at and now - at < b.SHAFT_MIN_SHUT) then return false end
-    SPELL = {id = id, till = now + SPELL_MOST, p = p}
+    -- on the book before the hatch is touched, and read back
+    local okw = book_spell(id)
+    local okr, d = pcall(dfhack.persistent.getSiteData, KEY_SPELL, {})
+    if not (okw and okr and type(d) == 'table' and d.id == id) then return false end
+    SPELL = {id = id, till = now + SPELL_MOST, p = p, read = true}
+    if not dog_start() then
+        book_spell(nil)
+        SPELL = {rest = now + SPELL_REST, read = true}
+        return false
+    end
     if g and g.seen_far then g.seen, g.seen_wall, g.seen_far = nil, nil, nil end
     return true
 end
@@ -202,6 +289,7 @@ function row(u, w, shut, all)
     local close = not all and spelled(w.id)
     if close then speed, beat, looks = FASTEST, CLOSE_TICKS, LOOKS end
     local n = tiles_for(speed, beat, looks) + (shut and SHUT_MORE or 0)
+    if close and shut then n = n - 1 end          -- (opened from 65, not from 66)
     local d = math.max(math.abs(u.pos.x - w.x), math.abs(u.pos.y - w.y), w.hz - u.pos.z)
     return {d = d, need = n, near = d <= n, close = close or nil, guessed = (not read) or nil}
 end
@@ -270,6 +358,7 @@ end
 
 -- One look: true while a hatch stands open.
 local function close_pass(fresh)
+    spell_beat()
     local b = B()
     local data = b.watch_projects(b.SHAFT_WATCH)
     local open = {}
@@ -278,7 +367,8 @@ local function close_pass(fresh)
     local list = close_greats(fresh)
     if #list == 0 then return true end
     local now, saved, stuck = now_abs(), false, nil
-    for i, hit in pairs(b.shaft_threats(open, list)) do
+    local hits, unread = b.shaft_threats(open, list)
+    for i, hit in pairs(hits) do
         if hit.v and hit.v.great then
             local save, failed = b.shaft_shut(open[i], hit, now)
             saved, stuck = saved or save, stuck or (failed and open[i].id) or nil
@@ -286,12 +376,13 @@ local function close_pass(fresh)
     end
     if saved then b.watch_projects_save(b.SHAFT_WATCH, data) end
     if stuck then distrust(now, 'the hatch of well ' .. stuck .. ' does not shut') end
+    if unread then error('a great beast could not be judged: ' .. tostring(unread)) end
     return true
 end
 
 local function close_beat()
     CLOSE.timer = nil
-    if not on() or not B().SHAFT_WATCH.on then CLOSE.at = nil; return end
+    if not on() or not B().SHAFT_WATCH.on then CLOSE.at = nil; spell(false); return end
     local now = now_abs()
     if CLOSE.at and now - CLOSE.at > CLOSE_LATE then distrust(now, (now - CLOSE.at) .. ' ticks between two close looks') end
     CLOSE.at = now
@@ -339,10 +430,10 @@ end
 -- For the report: {close (it runs), late (why it is not trusted), spell (the shaft), left, rest (ticks)}
 function close_state()
     local now = now_abs()
-    local id = SPELL.id
+    local id = the_spell().id
     if id and not spelled(id) then id = nil end
     local rest = SPELL.rest and SPELL.rest > now and SPELL.rest - now <= SPELL_MOST + SPELL_REST and SPELL.rest - now or nil
-    return {close = close_alive(), late = distrusted(now) and (CLOSE.why or 'late') or nil, spell = id,
+    return {close = close_alive(), late = distrusted(now) and (CLOSE.why or 'late') or nil, spell = id, ending = SPELL.id and SPELL.ending or nil,
             left = id and SPELL.till - now or nil, rest = rest}
 end
 

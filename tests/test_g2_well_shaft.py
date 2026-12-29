@@ -290,7 +290,7 @@ def _():
 THIRSTY = {"id": 501, "name": "Urist", "timer": 61000, "level": "dehydrated", "reason": "injured"}
 
 
-@test("item2: dying of thirst with no other water: the guarded shaft farthest from the beast opened, and said")
+@test("item2: dying of thirst with no other water: no guarded shaft opened (0.119 n4: it was, the farthest); one into another layer is")
 def _():
     g1, g2 = bgate(1, 100, shut_hold=900), bgate(2, 160, shut_hold=900)
     s = bstate(g1, g2, threats=[paddle(80)], wells=2, patients=1)
@@ -298,17 +298,8 @@ def _():
     assert [x.action for x in p] == [{"type": "well_shaft", "close": False, "keep_shut": [1, 2]}], [x.action for x in p]
     s["thirst"] = {"list": [THIRSTY]}
     p, _ = run(s)
-    assert [x.action for x in p] == [{"type": "well_shaft", "close": False, "dry": True, "keep_shut": [1]}], \
-        [x.action for x in p]
-    assert "farthest from Paddlecrevice" in p[0].reason and "80 tiles from it" in p[0].reason, p[0].reason
-    assert "Urist" in p[0].reason and p[0].priority == 2
-    # opened: the same one stays the spare (not shut again next turn)
-    g2["gate"] = "open"
-    p, _ = run(s)
-    assert not p or all(2 not in x.action.get("keep_shut", []) and not x.action.get("close") for x in p), \
-        [x.action for x in p]
+    assert [x.action for x in p] == [{"type": "well_shaft", "close": False, "keep_shut": [1, 2]}], [x.action for x in p]
     # a dehydrated dwarf who can drink booze (reason "unknown"): no shaft opened
-    g2["gate"] = "closed"
     s["thirst"] = {"list": [dict(THIRSTY, reason="unknown")]}
     p, _ = run(s)
     assert [x.action for x in p] == [{"type": "well_shaft", "close": False, "keep_shut": [1, 2]}], [x.action for x in p]

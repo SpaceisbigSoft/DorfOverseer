@@ -259,6 +259,14 @@ local function watch()
     pcall(ponds_first)
 end
 
+-- (0.119 n4) A map just loaded: a hatch a spell left open is shut, and open hatches have their watcher again (it began with
+-- the brain's first well_shaft step).
+function shafts()
+    local R, b = reqscript('ai-shaft-reach'), reqscript('ai-builder')
+    R.spell_beat()
+    if R.on() and #b.shaft_linked(b.load_projects()) > 0 then b.shaft_watch_start() end
+end
+
 FEATURE = {
     name = 'water',
     actions = {
@@ -269,7 +277,7 @@ FEATURE = {
     dry_ok = {'lake_cistern'},
     sections = {lake_cistern = function() return reqscript('ai-lake-cistern').report() end},
     pulse = {'lake_cistern'},
-    on_load = watch,
-    ensure = watch,
+    on_load = function() pcall(shafts); return watch() end,
+    ensure = function() pcall(function() reqscript('ai-shaft-reach').spell_beat() end); return watch() end,
     on_unload = function() S.ponds, S.dirty, S.at, S.tanks_at, S.tanks_none = nil, nil, nil, nil, nil; pcall(function() reqscript('ai-util').dig_keep_off('lake_cistern', nil) end) end,
 }
