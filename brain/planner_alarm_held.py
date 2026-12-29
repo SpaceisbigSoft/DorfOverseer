@@ -14,7 +14,7 @@ five that never came, nothing dug, nobody buried, no trade. Four rules, each its
     party (`reach_alarm_siege_days` at most) or a report that couldn't be read.
   * sortie: the squads sent at them were called off when the gate shut. With the odds clearly
     good (`alarm_sortie_ratio`; the owner's "fight back" is about even), or (0.109.5) the fort short
-    of drink or food (planner_siege_hold, from `all_out_min_ratio`), they go on: the alarm
+    of drink or food, or (0.119) thirst deaths or the mood fallen since the gate shut (at any odds), they go on: the alarm
     up, the gates opened for them (planner_gates_lockdown.sortie_out). `alarm_sortie_ticks` at
     most, and the same enemies not again for `alarm_sortie_rest_ticks`.
   * relief (0.110): the same with citizens shut out beside them. Those make the enemies "able to reach the dwarves", so
@@ -30,7 +30,7 @@ five that never came, nothing dug, nobody buried, no trade. Four rules, each its
     sealed in"). The alarm's cap did this only for enemies in reach.
 
 State: memory.alarm_gov: held {since}, sortie {since, ids}, sortie_tried {id: tick}, afar {since,
-on, ids}, clear {since}, lifts [ticks], raise_near, held_down (it came down by `held`), out_raise tick. Written only in note(), once a cycle (planner_cycle.note_cycle)."""
+on, ids}, clear {since}, shut {since, unhappy}, lifts [ticks], raise_near, held_down (it came down by `held`), out_raise tick. Written only in note(), once a cycle (planner_cycle.note_cycle)."""
 
 from __future__ import annotations
 
@@ -164,6 +164,17 @@ def note(s: dict, memory, cfg: dict) -> None:
         from planner_gates_lockdown import few_near
         near = {"few_at": few_near(s, cfg, ids), "near_at": bool(reach_near(s, cfg, ids) or reach_never_capped(s, cfg, ids))}
         g["raise_near"] = {k: now for k, v in near.items() if v}
+    # (0.119) shut in since when, and how unhappy they were then: planner_siege_hold's record ends half a day after the gate shut
+    if not _unread(s) and not shut_out(s, memory):
+        g.pop("shut", None)
+    elif not _unread(s) and not _int(_d(g.get("shut")).get("since")):
+        try:
+            from planner_society import unhappy_share
+            share = round(unhappy_share(s), 3)
+        except Exception:  # noqa: BLE001
+            share = None
+        g["shut"] = {"since": now, "unhappy": share}
+    memory.alarm_gov = {**_gov(memory), **{k: g[k] for k in ("shut",) if k in g}}
     _note_sortie(s, memory, cfg, g, now)
     memory.alarm_gov = {k: v for k, v in g.items() if v or k in _gov(memory)}
 
@@ -254,14 +265,22 @@ def lift(s: dict, memory, cfg: dict) -> str:
 # --- the squads --------------------------------------------------------------------------
 
 def _short(s: dict, memory, cfg: dict) -> bool:
-    """(0.109.5) Shut in and short of drink or food: the squads that held the gate go out at bad odds too."""
+    """(0.109.5) Shut in and short of drink or food: the squads that held the gate go out at bad odds too. (0.119) So they do when
+    dwarves died of thirst or the mood fell since the gate shut (planner_matchup._worn; `shut` in note)."""
+    from planner_matchup import _worn
     from planner_siege_hold import fort_short, on
-    return bool(on(cfg) and fort_short(s, memory, cfg))
+    if not on(cfg):
+        return False
+    rec = _d(_gov(memory).get("shut"))
+    if cfg.get("all_out_any_odds_on", True) and _int(rec.get("since")):
+        return bool(_worn(s, memory, cfg, rec))
+    return bool(fort_short(s, memory, cfg))
 
 
 def _floor(s: dict, cfg: dict) -> float:
-    from planner_holdfast import all_out_floor
-    return all_out_floor(s, cfg)
+    """(0.119, the owner) Short, they go at any odds."""
+    from planner_siege_hold import fort_dry
+    return 0.01 if cfg.get("all_out_any_odds_on", True) or fort_dry(s, cfg) else float(cfg.get("all_out_min_ratio", 0.25))
 
 
 def _party(s: dict, memory, cfg: dict, rows: list, bar: float, every: bool = False) -> tuple[list, float]:
@@ -361,7 +380,7 @@ def sortie_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> set
         for q in (q for q in party if q["id"] not in out):
             proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids[:50]},
                                       f"{len(ids)} enemies held off outside ({names}): send {q.get('name') or 'the squad'} "
-                                      f"({r:.1f}x: " + ("the fort runs short of drink or food, so every squad goes)" if short
+                                      f"({r:.1f}x: " + ("the fort can't hold on, so every squad goes)" if short
                                                         else "clearly the stronger), so the fort needn't stay shut"), 0))
     notes.append(f"{names}: {len(out or party)} squad(s) go at the {len(ids)} held off outside ({r:.1f}x); the alarm "
                  "stays up meanwhile")

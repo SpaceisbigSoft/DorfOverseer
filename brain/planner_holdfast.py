@@ -568,14 +568,10 @@ def _standing_lost(s, memory, cfg, squads: dict, proposals: list, notes: list) -
 
 
 def all_out_floor(s: dict, cfg: dict, memory=None) -> float:
-    """The odds an all-out attack needs at least. (0.118y) None once the fort itself has no drink and no water, or no food:
-    behind the gate they die for certain (the owner: then all go). (0.118z) Nor in the day that reason stands on with squads
-    out for it (planner_siege_hold.worn_on): one meal cooked, and 0.25x called all of them back half way."""
-    from planner_siege_hold import DRY, fort_dry
-    w = _d(_d(_d(getattr(memory, "holdfast", None)).get("siege")).get("worn"))
-    stands = w.get("why") in DRY and _int(w.get("t")) is not None and 0 <= abs_tick(s) - w["t"] < TICKS_PER_DAY and any(
-        q.get("ai_orders") and _kill_set(q) for q in _squads(s))
-    return 0.01 if stands or fort_dry(s, cfg) else float(cfg.get("all_out_min_ratio", 0.25))
+    """The odds an all-out attack needs at least: none (0.01) once the fort can't hold on (planner_siege_hold.any_odds: the
+    owner, 28 Dec), `all_out_min_ratio` for any other reason."""
+    from planner_siege_hold import any_odds
+    return 0.01 if any_odds(s, memory, cfg) else float(cfg.get("all_out_min_ratio", 0.25))
 
 
 def _asked(proposals: list) -> set:
@@ -599,6 +595,7 @@ def _losses_pass(s: dict, memory, cfg: dict, squads: dict, proposals: list, note
         return proposals
     from planner_lastout import mine as lastout
     from planner_matchup import losses_turned
+    from planner_siege_hold import any_odds
     start = kill_start(memory)
     try:
         from planner_hunt import hunt_rows
@@ -615,6 +612,9 @@ def _losses_pass(s: dict, memory, cfg: dict, squads: dict, proposals: list, note
             continue
         rows = _target_rows(s, kill)
         if not rows or any(t.get("great_danger") for t in rows) or lastout(memory, kill):
+            continue
+        # (0.119) out at any odds: called back for losses they were sent again the next cycle (no regrouping in an all-out)
+        if any_odds(s, memory, cfg) and not kill <= _inside_ids(s):
             continue
         turned = losses_turned([q], start, cfg)
         ins = inside_on(s, q) if turned else []

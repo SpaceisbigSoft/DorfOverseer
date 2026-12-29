@@ -97,7 +97,7 @@ def _():
     assert at_gate(f, army, dry), "starved behind the gate"
 
 
-@test("no food left: every squad goes, under 0.25x too; a mood risen or the like still wants 0.25x")
+@test("no food left: every squad goes, under 0.25x too; so they do for a short shelter (0.119, the owner, 28 Dec)")
 def _():
     army = foes(160)
     w = 0.15 / strength(army)
@@ -105,7 +105,7 @@ def _():
     assert len(f.kills) >= 6, (f.kills, f.notes)
     from planner_matchup import all_out
     f = Fight().look(army, power=w, prep=lambda s, m: s.update(civ_alert=True) or setattr(m, "shelter_supply", {"no_food": "no food in it"}))
-    assert all_out(f.s, f.m, CFG, 0.15, ids(army)) and f.kills == {}, (f.kills, f.notes)
+    assert all_out(f.s, f.m, CFG, 0.15, ids(army)) and len(f.kills) >= 6, (f.kills, f.notes)
 
 
 @test("every squad out and more come: no order is asked for, and those who lose are called back; not in an all-out attack")
