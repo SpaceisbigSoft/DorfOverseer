@@ -10,7 +10,7 @@
 --                        booked = in some job, barred = forbidden, for the dump or to melt, away = no way there},
 --               hands = {n = grown, in no squad, with the labour, near = can walk to it, idle, kept = their burrows leave it out},
 --               alert = the civilians' alarm is up}
---@ module = true
+--@module = true
 
 BOLTS = 'ITEM_AMMO_BOLTS'
 
@@ -144,6 +144,8 @@ local function hand_row(b, ways)
     end
     return r
 end
+
+function operator_report(b) return hand_row(b, beside(b)) end
 
 function first_gap(use, j, bolts, hands)
     if bolts.inside > 0 then return 'loaded' end

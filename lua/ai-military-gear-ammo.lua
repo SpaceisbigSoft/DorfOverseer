@@ -606,6 +606,7 @@ function free_bolts()
     end
     local claimed, far = ammo_claims(), far_test(false)
     pcall(function() for id in pairs(reqscript('ai-thrower-feed').held()) do claimed[id] = true end end)      -- (0.118n2) the bolt thrower's
+    pcall(function() for id in pairs(reqscript('ai-bolt-store').held()) do claimed[id] = true end end)
     pcall(function()
         for _, it in ipairs(df.global.world.items.other.AMMO) do
             local f = it.flags
@@ -659,7 +660,17 @@ function assign_bolts(dry_run, limit)
     local pool = free_bolts()
     local eq = equipment_lists()
     local stacks, units, squads, short = 0, 0, {}, 0
-    for _, sid in ipairs(fort.squads) do
+    local order, here = {}, {}
+    for _, sid in ipairs(fort.squads) do here[sid] = true end
+    local ok, priority = pcall(function() return reqscript('ai-bolt-store').priority() end)
+    for _, sid in ipairs(ok and priority or {}) do
+        if here[sid] then
+            order[#order + 1] = sid
+            here[sid] = nil
+        end
+    end
+    for _, sid in ipairs(fort.squads) do if here[sid] then order[#order + 1] = sid end end
+    for _, sid in ipairs(order) do
         local sq = df.squad.find(sid)
         local okv, specs = pcall(function() return sq.ammo.ammunition end)
         for _, a in ipairs((sq and okv and specs) or {}) do

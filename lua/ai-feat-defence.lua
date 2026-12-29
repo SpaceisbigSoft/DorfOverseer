@@ -15,9 +15,11 @@ local function ST() return reqscript('ai-store-watch') end      -- (0.114) what 
 
 local function G_dangers() return reqscript('ai-gates').visible_dangers() end
 local function TF() return reqscript('ai-thrower-fire') end
+local function BS() return reqscript('ai-bolt-store') end
 
 local function ensure()
     pcall(function() TF().ensure() end)
+    pcall(function() BS().ensure() end)
     W().watch_ensure()
     BR().ensure()
     pcall(function() ST().ensure() end)
@@ -42,6 +44,7 @@ FEATURE = {
             end
             return r
         end,
+        bolt_store = function(a) return BS().set(a) end,
         defence_mend = function(a) return BR().mend(a.dry_run == true, a.fast == true) end,
         defence_traps = function(a)
             if a.move == true then            -- (0.114) those the enemy has seen spring, to other floor
@@ -52,7 +55,7 @@ FEATURE = {
             return A().traps_mend(a)
         end,      -- (0.112 5.6)
     },
-    dry_ok = {'defence_work', 'defence_switch', 'defence_mend', 'defence_traps'},
+    dry_ok = {'defence_work', 'defence_switch', 'defence_mend', 'defence_traps', 'bolt_store'},
     sections = {defence = function()
         local out = W().report()
         out.switches = A().all()
@@ -75,6 +78,7 @@ FEATURE = {
     end},
     on_load = function()
         pcall(function() TF().unload() end)
+        pcall(function() BS().unload() end)
         W().unload()
         BR().unload()
         pcall(function() ST().unload(true) end)
@@ -82,6 +86,7 @@ FEATURE = {
     end,
     on_unload = function()
         pcall(function() TF().unload() end)
+        pcall(function() BS().unload() end)
         W().unload()
         BR().unload()
         pcall(function() ST().unload() end)

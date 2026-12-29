@@ -98,9 +98,9 @@ def rule(s: dict, cfg: dict, proposals: list, memory, *, engines_only: bool = Fa
     ext = getattr(memory, "ext", None)
     if not isinstance(ext, dict):
         return
-    if not cfg.get("gear_bolt_store_on", True):
+    enabled = cfg.get("gear_bolt_store_on", True)
+    if not enabled:
         ext.pop("bolt_store_fill", None)
-        return
 
     mil = _d(s.get("military"))
     g = _d(mil.get("gear"))
@@ -115,7 +115,15 @@ def rule(s: dict, cfg: dict, proposals: list, memory, *, engines_only: bool = Fa
     if engines_only and ranged:
         return
     citizens = _int(_d(s.get("dwarves")).get("total")) or 0
-    want = wanted(citizens, ranged, throwers, _d(_d(s.get("settings")).get("traits")), cfg)
+    want = wanted(citizens, ranged, throwers, _d(_d(s.get("settings")).get("traits")), cfg) if enabled else 0
+    acknowledged = _int(store.get("want"))
+    if acknowledged is not None and acknowledged != want:
+        if not any(p.action.get("type") == "bolt_store" for p in proposals):
+            proposals.append(Proposal("bolt_store", {"type": "bolt_store", "want": want},
+                                      f"keep up to {want} bolts in the siege store", 6))
+        return
+    if not enabled:
+        return
     if units >= want:
         ext.pop("bolt_store_fill", None)
         return

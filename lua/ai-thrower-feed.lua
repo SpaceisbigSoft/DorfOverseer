@@ -10,7 +10,7 @@
 --           given to nobody by name: of 32 loads handed out so (addWorker) two came (ai-defence-audit, 26 Dec)
 -- The civilians' alarm, the switch off, the engine full, gone or set not in use: the hold ends, the squads have it all.
 --   settle(on)   from ai-feat-defence's ensure;   held()  {[item id] = true};   state()  {[engine id] = {item, at}}
---@ module = true
+--@module = true
 
 KEY = 'ai-overseer/thrower-feed'
 FILL, FIGHT, LOOK = 50, 25, 100          -- bolts in it; bolts a man the squad keeps; ticks between two looks
@@ -27,16 +27,23 @@ function GAME.now() return reqscript('ai-util').abs_tick() end
 function GAME.load() return reqscript('ai-util').site_get(KEY, {}) or {} end
 function GAME.save(d) reqscript('ai-util').site_put(KEY, d) end
 function GAME.thrower() return reqscript('ai-thrower') end
--- the AI's bolt throwers that stand and are to be kept loaded
-function GAME.engines()
+-- The store counts standing engines even when loading is switched off.
+function GAME.engine(id, include_off)
+    local b = df.building.find(id)
+    if b and b:getType() == df.building_type.SiegeEngine and b.type == df.siegeengine_type.BoltThrower
+            and b:getBuildStage() >= b:getMaxBuildStage()
+            and (include_off or df.siegeengine_action[b.action] ~= 'NotInUse') then return b end
+    return false
+end
+function GAME.engines(include_off)
     local out = {}
     for id in pairs(reqscript('ai-siege').PART_LOCALS.engine_ids()) do
-        local b = df.building.find(id)
-        if b and b:getType() == df.building_type.SiegeEngine and b.type == df.siegeengine_type.BoltThrower
-                and b:getBuildStage() >= b:getMaxBuildStage() and df.siegeengine_action[b.action] ~= 'NotInUse' then out[#out + 1] = b end
+        local b = GAME.engine(id, include_off)
+        if b then out[#out + 1] = b end
     end
     return out
 end
+function GAME.store() return reqscript('ai-bolt-store') end
 function GAME.inside(b)
     local n = 0
     for _, c in ipairs(b.contained_items) do
@@ -116,15 +123,16 @@ local function owners(TH)
 end
 local function spared(o, it) return not o or not o.fetched and o.spare >= it:getStackSize() end
 
--- the stack to keep for it: {id, free, range, d}, the best first by free, the range's, the nearest
-local function pick(b, TH, ways, taken, owner)
+-- Use loose spare bolts first, then the store, then what a squad can spare.
+local function pick(b, TH, ways, taken, owner, reserve, use_store)
     local best = nil
     for _, it in ipairs(TH.GAME.ammo()) do
-        local o = owner[it.id]
-        if bolts(it, TH) and not taken[it.id] and not it.flags.in_job and spared(o, it) then
+        local o, kept = owner[it.id], reserve[it.id]
+        if bolts(it, TH) and not taken[it.id] and not it.flags.in_job
+                and (not kept or use_store and not o) and spared(o, it) then
             local ok, p = lies(it, TH, ways)
             if ok then
-                local r = {id = it.id, rank = not o and 0 or o.range and 1 or 2,
+                local r = {id = it.id, store = kept, rank = kept and 1 or not o and 0 or o.range and 2 or 3,
                            d = math.max(math.abs(p.x - b.centerx), math.abs(p.y - b.centery)) + 5 * math.abs(p.z - b.z)}
                 if not best or r.rank < best.rank or r.rank == best.rank and (r.d < best.d or r.d == best.d and r.id < best.id) then best = r end
             end
@@ -151,6 +159,8 @@ function settle(on)
         if next(was) ~= nil then GAME.save({}) end
         return
     end
+    local store = try(GAME.store)
+    local reserve
     local now, taken, changed = {}, {}, false
     for _, h in pairs(was) do if h.item then taken[h.item] = true end end
     for _, b in ipairs(GAME.engines()) do
@@ -161,7 +171,12 @@ function settle(on)
             -- (0.118o) DF listed it again, and now a hunter has it or its squad can't miss it: theirs (but one on a job already is waited for)
             local free = it and spared(owner[h.item], it)
             if not it or not lies(it, TH, ways) or not free and not it.flags.in_job then
-                local r = pick(b, TH, ways, taken, owner)
+                reserve = reserve or (store and store.held()) or {}
+                local r = pick(b, TH, ways, taken, owner, reserve, true)
+                -- The store saves its release before this engine can hold the stack.
+                if r and r.store and try(store.take, r.id) ~= true then
+                    r = pick(b, TH, ways, taken, owner, reserve, false)
+                end
                 free = true
                 h = r and {item = r.id, at = t} or nil
                 if h then taken[h.item], changed = true, true end
