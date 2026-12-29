@@ -170,35 +170,154 @@ def _():
     assert not e.H[3].closed
 
 
-@test("no spell: nothing opens sooner than before, and with `dry` (thirst's last word) a beast is met by the close look")
+@test("codex 1: no `dry` (short of water) lets a great beast nearer than two looks any more: a flier 60 tiles off, a tile a tick, "
+      "keeps every hatch shut")
 def _():
     _lua, e = game()
-    u = beast(e, 60, speed=100)
-    e.put(u)
+    e.put(beast(e, 60, speed=100))
     e.SHAFT_WATCH.dry = True
-    e.run(101)
-    assert not e.H[3].closed, "as before: only what is at the opening counts"
-    begun, seen = int(e.NOW), []
-
-    def move(now):
-        u.pos.x = 100 + max(0, 60 - (now - begun))
-        if e.H[3].closed and not seen:
-            seen.append(u.pos.x - 100)
-    e.run(60, move)
-    assert seen and seen[0] >= 29, ("the beast was at the hatch between two looks of 100", seen)
-    u.pos.x = 170
-    pulls = e.PULLS
-    e.run(300)
-    assert e.PULLS == pulls, "half a day shut after a great beast at the opening"
     e.run(500)
-    assert not e.H[3].closed
+    assert e.H[3].closed and e.H[4].closed
 
 
-@test("no great beast, or no hatch open: no close look runs")
+@test("codex 6, agy 1: a spell under `dry` keeps its marks and its end: a climber at 36 shut out, at 55 shut after two days")
+def _():
+    for to in (155, 136):
+        _lua, e = game()
+        u = beast(e, 85, False)
+        e.put(u)
+        e.SHAFT_WATCH.dry = True
+        e.run(3000)
+        assert e.H[3].closed and e.R.spell(3) is True
+        e.run(150)
+        assert not e.H[3].closed
+        u.pos.x = to
+        if to == 155:
+            e.run(2000)
+            assert not e.H[3].closed
+            e.run(300)
+            assert e.H[3].closed, "over, shut by the wide marks"
+        else:
+            e.run(11)
+            assert e.H[3].closed
+            u.pos.x = 190
+            pulls = e.PULLS
+            e.run(500)
+            assert e.PULLS == pulls, "half a day shut, `dry` or not"
+
+
+@test("codex 2: the first great beast of all, the hatches open and none known: seen within 10 ticks, not 100")
 def _():
     _lua, e = game()
-    e.run(3000)
-    assert not e.H[3].closed and not e.R.close_state().close
+    e.run(3005)
+    assert not e.H[3].closed and e.R.close_state().close is True
+    e.put(beast(e, 60))
+    e.run(11)
+    assert e.H[3].closed
+
+
+@test("codex 4: a second beast let off its chain, or come in another's place, the count unchanged: seen within 10 ticks")
+def _():
+    for how in ("chain", "place"):
+        _lua, e = game()
+        e.put(beast(e, 170))
+        v = beast(e, 30, bid=6)
+        v.flags1.chained = True
+        if how == "place":
+            v.great = False
+        e.UNITS[2] = v
+        e.run(3005)
+        assert not e.H[3].closed, how
+        if how == "chain":
+            v.flags1.chained = False
+        else:
+            e.UNITS[2] = beast(e, 30, bid=7)
+            e.df["global"].unit_next_id = 8
+        e.run(11)
+        assert e.H[3].closed, how
+
+
+@test("codex 3: a lever that fails is no shutting: the hatch is shut by its flag; one that will not shut at all is an error the brain "
+      "reads, no shut_at, and no spell for 28 days; a pull that did not take is not pulled again")
+def _():
+    for how in ("fails", "throws", "takes nothing", "stuck"):
+        lua, e = game()
+        lua.execute("""local env, how = ...
+          for _, h in pairs(env.H) do h.b = h end
+          local req = env.reqscript
+          env.reqscript = function(n)
+            if n == 'ai-util' then return {shut_door = function(b, on) if how ~= 'stuck' then b.closed = on end end} end
+            return req(n)
+          end""", e, how)
+        u = beast(e, 100)
+        e.put(u)
+        e.run(3000)
+        e.R.spell(3)
+        e.run(150)
+        assert not e.H[3].closed
+        lua.execute("""local env, how = ...
+          env.pull = function() env.PULLS = env.PULLS + 1
+            if how == 'throws' then error('no lever') end
+            return how == 'takes nothing' end""", e, how)
+        n, u.pos.x = e.PULLS, 138
+        e.run(21)
+        if how == "stuck":
+            assert not e.H[3].closed and e.DATA.list[1].shaft_gate.shut_at is None
+            e.run(100)
+            assert "does not shut" in e.SHAFT_WATCH.error and e.R.close_state().late and e.R.spell(3) is False
+        else:
+            assert e.H[3].closed and e.DATA.list[1].shaft_gate.shut_at, how
+            assert e.PULLS == n + 1, how
+
+
+@test("a close look that never starts: the hatch the spell opened is shut again in the same tick, also when the record can't be read")
+def _():
+    for how in ("no timer", "no record"):
+        lua, e = game()
+        e.put(beast(e, 100))
+        e.run(3000)
+        e.R.spell(3)
+        lua.execute("""local env, how = ...
+          if how == 'no record' then
+            local real, pull = env.watch_projects, env.pull
+            env.pull = function(id) local ok = pull(id); env.watch_projects = function() error('unread') end; return ok end
+          else
+            local real = env.dfhack.timeout
+            env.dfhack.timeout = function(n, w, f) if n == 10 then return nil end return real(n, w, f) end
+          end""", e, how)
+        e.run(105)
+        assert e.PULLS >= 2 and e.H[3].closed and e.R.close_state().late, (how, e.PULLS)
+
+
+@test("agy 2: a spell is not spent on the day a hatch stays shut at least: it does not begin before")
+def _():
+    _lua, e = game()
+    u = beast(e, 170)
+    e.put(u)
+    e.run(300)
+    assert not e.H[3].closed
+    u.pos.x = 200
+    e.run(700)
+    assert e.H[3].closed and e.R.spell(3) is False
+    e.run(600)
+    assert e.R.spell(3) is True
+
+
+@test("codex 8: a hatch shut by the well_shaft step books what it saw as the watcher does")
+def _():
+    src = (ROOT / "lua" / "ai-builder-wells-shaft.lua").read_text(encoding="utf-8")
+    assert src.count("if hit then shaft_seen(p.id, hit, now) end") == 2 and "gate_mem(p.id).seen =" not in src
+    lua, e = game()
+    e.shaft_seen(3, lua.eval("{v = {great = true, mobile = true}}"), 500)
+    e.SHAFT_WATCH.dry = True
+    assert e.shaft_hold(3, None, 700) == 400
+    e.shaft_seen(4, lua.eval("{v = {great = true, mobile = false}}"), 500)
+    assert e.shaft_hold(4, None, 700) == 0, "one that only walks comes up no shaft"
+
+
+@test("no hatch open: no close look runs")
+def _():
+    _lua, e = game()
     e.put(beast(e, 100))
     e.run(200)
     assert e.H[3].closed and not e.R.close_state().close
@@ -234,22 +353,17 @@ class on:
         PLANNER_CONFIG["water_shaft_spell_on"] = self.was
 
 
-@test("Monastery: a climber 107 tiles off and a patient parched: the farther shaft opened for thirst, as it always was for a flier; the other kept")
+@test("Monastery: a climber 107 tiles off and a patient parched: one spell for the farther shaft, as for a flier, with the trial switch off; "
+      "never `dry`; at 26,000 not yet")
 def _():
     s = patient(G.state(row(52, 107), row(56, 105), wells=2, patients=1), 36000)
     p, _n = G.run(s)
-    assert [x.action for x in p] == [{"type": "well_shaft", "close": False, "dry": True, "keep_shut": [56]}], [x.action for x in p]
-    lids = s["projects"]["well_lids"]                       # the next cycle, `dry`: the watcher names nobody so far off
-    for x in lids:
-        x.update(watch_near=None, watch_dry=True, shut_hold=0)
-    lids[0]["gate"] = "open"
-    lids[1]["layer_guard"] = True
-    p, _n = G.run(s)
+    assert [x.action for x in p] == [{"type": "well_shaft", "close": False, "spell": 52}], [x.action for x in p]
+    p, _n = G.run(patient(s, 26000))
     assert not p, [x.action for x in p]
-    s["thirst"], s["dwarves"]["needs_medical_care"] = {"list": []}, 0
-    lids[0]["watch_near"] = row(52, 107)["watch_near"]
+    s = patient(G.state(row(52, 60), row(56, 60), wells=2, patients=1), 60000)
     p, _n = G.run(s)
-    assert p and p[0].action["close"] is True and p[0].action["dry"] is False, [x.action for x in p]
+    assert not p, ("a beast within 65: shut, whoever thirsts", [x.action for x in p])
 
 
 @test("the spell: off as shipped and on trial; on, a thirsty patient has one shaft opened, the farthest; not a dry one, not with a beast "
@@ -262,11 +376,11 @@ def _():
     assert not any("spell" in x.action for x in p)
     with on(True):
         p, _n = G.run(make(row(52, 107), row(56, 105)))
-        assert [x.action for x in p] == [{"type": "well_shaft", "close": False, "keep_shut": [56], "spell": 52}], [x.action for x in p]
+        assert [x.action for x in p] == [{"type": "well_shaft", "close": False, "spell": 52}], [x.action for x in p]
         assert "107 tiles off" in p[0].reason and "Zasit" in p[0].reason, p[0].reason
         for bad in (make(row(52, 65)), make(row(52, 107, close={"late": "x"})), make(row(52, 107, close={"rest": 300})),
                     make(row(52, 107, close={}, watch_error="x")), make(row(52, 107), timer=20000), make(row(52, 107), wells=2),
-                    make(row(52, 107, shut_hold=900))):
+                    make(row(52, 107, shut_hold=900)), make(row(52, 107, digging=True))):
             p, _n = G.run(bad)
             assert not any("spell" in x.action for x in p), [x.action for x in p]
         s = make(row(52, 107), row(56, 105))
@@ -282,17 +396,72 @@ def _():
     run = {"close": True, "spell": 52, "left": 2000}
     with on(True):
         a = row(52, 107, close=run, watch_near=None, shut_hold=300)
+        b = row(56, 105, close=run)
         a["reach"]["clear"] = True
-        s = patient(G.state(a, row(56, 105, close=run, layer_guard=True), wells=2, patients=1), 27000)
+        s = patient(G.state(a, b, wells=2, patients=1), 27000)
         p, _n = G.run(s)
         assert not p, [x.action for x in p]
         a["shut_hold"] = 0
         p, _n = G.run(s)
-        assert [x.action for x in p] == [{"type": "well_shaft", "close": False, "keep_shut": [56]}], [x.action for x in p]
+        assert [x.action for x in p] == [{"type": "well_shaft", "close": False}], [x.action for x in p]
         a["gate"] = "open"
         s["thirst"] = {"list": []}
         p, _n = G.run(s)
         assert p and p[0].action.get("spell") is False, [x.action for x in p]
+
+
+@test("codex 5, 7: a dry, locked or unfinished well is no water: it does not stand in the way of the one that is, nor takes its spell")
+def _():
+    for bad in ({"door_locked": True}, {"digging": True}, {"held": True}):
+        n = 2 if "door_locked" in bad else 1
+        s = patient(G.state(row(52, 120, watch_near=None, gate="open", **bad), row(56, 105), wells=n, patients=1), 36000)
+        p, _n = G.run(s)
+        assert [x.action.get("spell") for x in p] == [56], (bad, [x.action for x in p])
+        s = patient(G.state(row(52, 120, **bad), row(56, 105), wells=n, patients=1), 36000)
+        p, _n = G.run(s)
+        assert [x.action.get("spell") for x in p] == [56], (bad, [x.action for x in p])
+    s = patient(G.state(row(52, 120), row(56, 105), wells=2, patients=1), 36000)
+    s["projects"]["open"] = [{"id": 52, "kind": "well", "phase": "furnish"}]
+    p, _n = G.run(s)
+    assert [x.action.get("spell") for x in p if x.action.get("type") == "well_shaft"] == [56], [x.action for x in p]
+
+
+@test("agy 4: a call that shuts a hatch begins no spell (it would open nothing); the next one does")
+def _():
+    near = {"id": 3, "name": "Troll", "d": 10, "mobile": True, "climber": True}
+    s = patient(G.state(row(52, 107), row(56, 105, gate="open", door_locked=True, watch_near=near), wells=2, patients=1), 36000)
+    with on(True):
+        p, _n = G.run(s)
+    assert p[0].action["close"] is True and "spell" not in p[0].action, p[0].action
+
+
+@test("agy 5: a spell ended is a step done, whatever the hatches had to do; the lever of a hatch is set by the hatch before a pull")
+def _():
+    need_lua()
+    src = (ROOT / "lua" / "ai-bridge-actions.lua").read_text(encoding="utf-8")
+    fn = src[src.index("function act_well_shaft(a)"):]
+    fn = fn[:fn.index("\nend\n") + 5]
+    lua = T.LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""RAN = true
+      function reject(e) return {ok = false, error = e} end
+      function reqscript(n) if n == 'ai-shaft-reach' then return {spell = function(v) return RAN end, set = function() end} end
+        return {well_shaft_step = function() return {ok = false, rejected = true, error = 'nothing to do: open', wells = {}} end} end
+""" + fn)
+    act = lambda **k: lua.globals().act_well_shaft(lua.table_from({"close": False, **k}))  # noqa: E731
+    assert act(spell=False).ok is True and act(spell=3).ok is False and act().ok is False
+    lua.execute("RAN = false")
+    assert act(spell=False).ok is False
+    src = (ROOT / "lua" / "ai-builder-cistern-status.lua").read_text(encoding="utf-8")
+    fn = src[src.index("function lever_in_step("):]
+    fn = fn[:fn.index("\nend\n") + 5]
+    lua.execute("""HATCH = {door_flags = {closed = false}, getType = function() return 5 end}
+      LEVER = {state = 0, linked_mechanisms = {[0] = {}, [1] = nil}}
+      setmetatable(LEVER.linked_mechanisms, {__len = function() return 1 end})
+      df = {building = {find = function() return LEVER end}, building_type = {Hatch = 5, Floodgate = 6}, general_ref_type = {BUILDING_HOLDER = 1}}
+      dfhack = {items = {getGeneralRef = function() return {getBuilding = function() return HATCH end} end}}
+""" + fn)
+    lua.execute("lever_in_step(1)")
+    assert lua.eval("LEVER.state") == 1, "an open hatch: the next pull shuts it"
 
 
 if __name__ == "__main__":

@@ -124,7 +124,7 @@ end
 function shaft_hold(pid, sg, now)
     now = now or abs_now()
     local g = (SHAFT_WATCH.gates or {})[pid] or {}
-    if SHAFT_WATCH.dry then      -- (0.119 n4) thirst waits for no hold, but half a day after a great beast at the opening (no flapping)
+    if SHAFT_WATCH.dry then      -- (0.119 n4) thirst waits for no hold, but half a day after a flier or climber at the opening
         local t = g.great_at
         return (t and now >= t) and math.max(0, SHAFT_CLEAR - (now - t)) or 0
     end
@@ -228,7 +228,7 @@ function shaft_threats(wells, units)
         if w.cave == nil then w.cave = feature_at(w.x, w.y, w.hz - 1) or feature_at(w.x, w.y, w.hz) or false end
     end
     local dry = SHAFT_WATCH.dry == true
-    local reach = not dry and reach_module() or nil        -- (short of water: only a danger near the opening counts)
+    local reach = reach_module()        -- (0.119 n4) short of water too: one shaft is opened by a spell, not all by a shorter reach
     for _, u in ipairs(units or shaft_dangers()) do
         pcall(function()
             local danger = dfhack.units.isDanger(u)
@@ -253,7 +253,7 @@ function shaft_threats(wells, units)
                 -- (0.110 2.1) a great beast that could be at the hatch within two looks, though out of the ranges above
                 if not v and reach and c.great then
                     local r = reach.row(u, w, w.shut)
-                    if r and r.near then v = {d = r.d, mobile = true, great = true, reach = r.need, by_reach = true} end
+                    if r and r.near then v = {d = r.d, mobile = true, great = true, reach = r.need, by_reach = true, close = r.close} end
                 end
                 if v then
                     v.flier = c.flier or nil
@@ -327,20 +327,46 @@ function shaft_linked(data)
     return wells
 end
 
--- One danger at one shaft: its hatch shut (a shut one's pull on order called off). true: the record is to be saved.
-function shaft_shut(w, hit, now)
-    local g = gate_mem(w.id)
+-- What was seen at a shaft, for its holds: by the watcher and by a well_shaft step alike.
+function shaft_seen(id, hit, now)
+    local g = gate_mem(id)
     local v = type(hit.v) == 'table' and hit.v or {}
     g.seen = now
-    g.seen_far = v.by_reach or nil          -- (0.119 n4) only by how fast it could come, not in the watcher's own ranges
-    if v.great and not v.by_reach then g.great_at = now end
+    g.seen_far = (v.by_reach and not v.close) or nil      -- (0.119 n4) only by the wide marks: a spell passes over it
+    if v.great and v.mobile and not g.seen_far then g.great_at = now end
     local okw, tw = pcall(function() return os.time() end)
     g.seen_wall = (okw and type(tw) == 'number') and tw or nil      -- (fix148 S4)
+    return g, v
+end
+
+-- One danger at one shaft: its hatch shut (a shut one's pull on order called off). Two answers: the record is to be saved;
+-- the hatch could not be shut. (0.119 n4) A pull that failed is no shutting, and one that did not take by the next look is
+-- not pulled for ever: the hatch's own flag is set, as a hand would shut it.
+function shaft_shut(w, hit, now)
+    local g, v = shaft_seen(w.id, hit, now)
     -- (0.114) shut, but a pull on order would open it to the danger
     local pending = job_of(w.lever_id, df.job_type.PullLever)
     if pending then pcall(dfhack.job.removeJob, pending) end
-    if w.shut then return false end
-    pull(w.lever_id, true)
+    if w.shut then g.pulled = nil; return false, false end
+    local ok = false
+    if not (g.pulled and now > g.pulled and now - g.pulled <= 2 * SHAFT_WATCH_TICKS) then
+        local okp, done = pcall(pull, w.lever_id, true)
+        ok = okp and done == true
+    end
+    if ok then g.pulled = now else
+        g.pulled = nil
+        pcall(function()
+            local h = hatch_at(w.x, w.y, w.hz)
+            if not h.closed then reqscript('ai-util').shut_door(h.b, true, 'a danger under a well') end
+            ok = hatch_at(w.x, w.y, w.hz).closed == true
+        end)
+    end
+    if not ok then
+        SHAFT_WATCH.stuck = SHAFT_WATCH.stuck or {}
+        SHAFT_WATCH.stuck[w.id] = now
+        return false, true
+    end
+    if SHAFT_WATCH.stuck then SHAFT_WATCH.stuck[w.id] = nil end
     g.shut_at = now
     w.p.shaft_gate.shut_at = now
     -- (fix148 S4) a danger that is not a great one: the real-time minimum too
@@ -350,15 +376,7 @@ function shaft_shut(w, hit, now)
     w.p.shaft_gate.auto_shut = true       -- (K48-K4) shut for a danger: the watcher opens it again
     SHAFT_WATCH.last = {project_id = w.id, tick = df.global.cur_year_tick, year = df.global.cur_year,
                         unit = hit.u and hit.u.id or nil}
-    return true
-end
-
--- (0.119 n4) the close look (ai-shaft-reach) kept going while a hatch stands open over a great beast
-local function close_look()
-    pcall(function()
-        local r = reach_module()
-        if r and r.close_start then r.close_start() end
-    end)
+    return true, false
 end
 
 local function shaft_watch_tick()
@@ -414,7 +432,11 @@ local function shaft_watch_tick()
             end
         end
         if saved and save_projects then watch_projects_save(SHAFT_WATCH, data) end
-        close_look()
+        local R = reach_module()
+        if R and R.close_guard then R.close_guard() end      -- (0.119 n4) the close look kept going while a hatch stands open
+        for id, t in pairs(SHAFT_WATCH.stuck or {}) do
+            if now - t <= SHAFT_WATCH_TICKS and now >= t then error('the hatch of cavern well ' .. id .. ' does not shut') end
+        end
     end, 'well_hatches')
     SHAFT_WATCH.error = (not ok) and tostring(err):sub(1, 160) or nil
     SHAFT_WATCH.timer = dfhack.timeout(SHAFT_WATCH_TICKS, 'ticks', shaft_watch_tick)

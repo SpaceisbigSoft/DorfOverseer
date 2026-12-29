@@ -825,13 +825,18 @@ function act_well_shaft(a)
     end
     if a.reach ~= nil and a.dry_run ~= true then pcall(function() reqscript('ai-shaft-reach').set(a.reach) end) end   -- (0.110 2.1)
     -- (0.119 n4) spell: one shaft's id, opened for a thirsty patient by the close look's marks; false: ended
-    if a.spell ~= nil and a.dry_run ~= true then pcall(function() reqscript('ai-shaft-reach').spell(a.spell) end) end
+    local over = false
+    if a.spell ~= nil and a.dry_run ~= true then
+        pcall(function() over = reqscript('ai-shaft-reach').spell(a.spell) == true and a.spell == false end)
+    end
     -- (0.119) let_go: the fort is short of water, the hatches locked for the cavern way's last tile are let go and opened
     -- (a miner at that tile is called off first; 'now', somebody dying of thirst: not waited for)
     if (a.let_go == true or a.let_go == 'now') and a.dry_run ~= true then
         pcall(function() reqscript('ai-breach-lids').let_go('the fort is short of water', a.let_go == 'now') end)
     end
-    return reqscript('ai-builder').well_shaft_step(a.close == true, a.dry_run == true, dry, keep, hold)
+    local r = reqscript('ai-builder').well_shaft_step(a.close == true, a.dry_run == true, dry, keep, hold)
+    if over and type(r) == 'table' and not r.ok then r = {ok = true, wells = r.wells, spell_over = true} end
+    return r
 end
 
 function act_finish_project(a)

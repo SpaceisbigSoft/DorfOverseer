@@ -76,6 +76,7 @@ def fly(e, way, speed, phase, start=170, actual=1.0, flier=True, hid=False):
     at `phase`: (the tick the hatch shut, the tick the beast is at it)."""
     dx, dy, dz = way
     e.HATCH.closed, e.NOW = False, 0
+    e.MEM[3] = None                                        # (another day: nothing pulled a moment ago)
     e.shaft_watch_start()
     n = start if not dz else 39                            # (a lower cavern floor is 39 levels down at most here)
     per = speed / 100 / actual
@@ -181,7 +182,7 @@ def _():
 
 
 @test("switched off: the watcher as before, a flier 60 tiles off shuts nothing and a halted AI none; on: a halted AI's open "
-      "hatch is still shut before a great beast, and never opened; short of water only the near ranges count")
+      "hatch is still shut before a great beast, and never opened; (0.119 n4) short of water no less")
 def _():
     for on in (False, True):
         e = game(on)
@@ -205,10 +206,7 @@ def _():
             e.SHAFT_WATCH.dry = True
             e.put(far)
             e.CB()
-            assert not e.HATCH.closed
-            far.pos.x = 130
-            e.CB()
-            assert e.HATCH.closed, "an enemy at the opening"
+            assert e.HATCH.closed, "60 tiles are two looks: `dry` waited for 40 (0.119 n4: one shaft by a spell instead)"
 
 
 # --- the brain ------------------------------------------------------------------------------------------
@@ -248,25 +246,21 @@ def _():
         assert p[0].action["keep_shut"] == [1, 2] and p[0].action["reach"] is False
 
 
-@test("the brain: thirst wins over all but an enemy at the opening: a patient ten days short of dehydrated opens the farthest "
-      "shaft, a beast that could come in time or not; not one with the beast at it")
+@test("the brain: thirst wins over a beast far off, not one near: a patient ten days short of dehydrated opens the farthest shaft, "
+      "(0.119 n4) by a spell of the close look (it was `dry`, to 40 tiles by looks 100 ticks apart); none with a beast within 65")
 def _():
-    far = {"id": 1, "name": "Paddlecrevice", "d": 90, "reach": 114, "great": True, "flier": True, "mobile": True, "by_reach": True}
-    s = G.bstate(G.bgate(1, 100, reach=dict(COMING), watch_near=dict(far, d=60)), G.bgate(2, 160, reach=dict(COMING), watch_near=far),
-                 threats=[G.paddle(60)], wells=2, patients=1)
+    def row(pid, x, d):
+        near = {"id": 1, "name": "Paddlecrevice", "d": d, "reach": 114, "great": True, "flier": True, "mobile": True, "by_reach": True}
+        reach = {**COMING, "great": [{"id": 1, "name": "Paddlecrevice", "d": d, "need": 114}], "close": {"close": False}}
+        return G.bgate(pid, x, reach=reach, watch_near=near)
+    s = G.bstate(row(1, 100, 60), row(2, 160, 90), threats=[G.paddle(60)], wells=2, patients=1)
     s["thirst"] = {"list": [dict(G.THIRSTY, timer=36000, level="thirsty")]}
     with switched(True):
         p, _n = G.run(s)
-        assert len(p) == 1 and p[0].action["keep_shut"] == [1] and p[0].action["dry"] is True, [x.action for x in p]
-        g2 = s["projects"]["well_lids"][1]
-        g2["gate"] = "open"                                       # and stays open the next turn
+        assert len(p) == 1 and p[0].action["keep_shut"] == [1] and p[0].action["spell"] == 2 and "dry" not in p[0].action, [x.action for x in p]
+        s["projects"]["well_lids"][1] = row(2, 160, 64)
         p, _n = G.run(s)
-        assert all(2 not in x.action.get("keep_shut", []) and not x.action.get("close") for x in p), [x.action for x in p]
-        g2["gate"] = "closed"
-        for g in s["projects"]["well_lids"]:
-            g["watch_near"] = dict(far, d=20, by_reach=None)      # at the opening
-        p, _n = G.run(s)
-        assert all(x.action["keep_shut"] == [1, 2] for x in p), [x.action for x in p]
+        assert all(x.action["keep_shut"] == [1, 2] and "spell" not in x.action for x in p), [x.action for x in p]
     with switched(False):
         for g in s["projects"]["well_lids"]:
             g["watch_near"] = None

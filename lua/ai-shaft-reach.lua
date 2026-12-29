@@ -21,17 +21,16 @@
 -- shut at and 134 to open at; a map is 144 to 192 tiles from its middle to its edge, so a fort in the middle of one kept every
 -- cavern well shut for the life of one flier or climber anywhere below it (28 Dec: fort A, four seasons; Monastery from
 -- 23 Moonstone on, the beast 88 to 117 tiles off). The tiles come from the beat, so the beat is what is shortened:
---   * close look: while a hatch stands open and a great beast lives in the caverns, it is looked at every CLOSE_TICKS as
---     well, by the same test. It opens nothing: it only shuts sooner (thirst's `dry` opens at 40 tiles, 44 of which that
---     beast flew between two looks of 100).
---   * spell: the brain asks for ONE shaft for SPELL_MOST ticks, while a patient thirsts. For it a great beast counts at two
---     CLOSE looks at DF's own top speed (one tile a tick, whatever its raws say) and SLACK: shut at 40, opened from 65.
---     It ends by itself, on a load, and at once when a close look came late or failed (LATE): the wide marks shut then.
---     Not before SPELL_REST after the last. Off as shipped (water_shaft_spell_on): the lid is shut before the beast is
---     there; whether the beast then breaks it from below no game has shown (ai-cavern-lids).
+--   * close look: while a hatch stands open the great beasts are looked at every CLOSE_TICKS as well, by the same test (also
+--     while there is none: the first to come is seen in 10 ticks, not 100). It opens nothing: it only shuts sooner.
+--   * spell: the brain asks for ONE shaft for SPELL_MOST ticks, while a patient lies parched (or, on trial, thirsty:
+--     water_shaft_spell_on). For it a great beast counts at two CLOSE looks at DF's own top speed (one tile a tick, whatever
+--     its raws say) and SLACK: shut at 40, opened from 65. It ends by itself, on a load, and at once with its hatch shut when
+--     a close look came late, failed or never began, or the hatch did not shut (LATE). Not before SPELL_REST after the last.
+--     Before, thirst's `dry` let every shaft go to 40 tiles for a watcher that looked every 100 ticks (a beast flew 44).
+--     The lid is shut before the beast is there; whether it then breaks it from below no game has shown (ai-cavern-lids).
 -- The watcher uses the union of its own ranges and this one, so nothing is ever shut later than without it; one test
--- (`row`) serves the watcher, the well_shaft step and the verdict the brain opens by. Short of water (the watcher's
--- `dry`) only the watcher's own ranges count: thirst wins over all but an enemy at the opening.
+-- (`row`) serves the watcher, the well_shaft step and the verdict the brain opens by, short of water (`dry`) or not.
 --
 --   on(), set(v)           the brain's switch, kept in the save (off until the brain sends it)
 --   row(u, w, shut, all)   {d, need, near} for a great beast that counts for this shaft, or nil
@@ -49,8 +48,8 @@ CLOSE_LATE = 30           -- a gap between two of them longer than this: not to 
 DISTRUST = 33600          -- ...for this long (28 days)
 SPELL_MOST = 2400
 SPELL_REST = 1200
-CLOSE = CLOSE or {}       -- {timer, at, n (units on the map at the last walk), ids (the great ones), late (tick), why}
-SPELL = SPELL or {}       -- {id, till, rest (the tick before which none begins)}
+CLOSE = CLOSE or {}       -- {timer, at, here (who is on the map), ids (the great ones), late (tick), why}
+SPELL = SPELL or {}       -- {id, till, p (the well's record), rest (the tick before which none begins)}
 ON = ON                   -- nil: not read from the save yet
 
 if dfhack and dfhack.onStateChange then
@@ -98,19 +97,25 @@ end
 -- No close look can be relied on: the spell ends here and its hatch is shut in this tick, wherever the beast is.
 function distrust(now, why)
     CLOSE.late, CLOSE.why = now, tostring(why):sub(1, 120)
-    local id = SPELL.id
+    local id, p = SPELL.id, SPELL.p
     if not id then return end
     SPELL = {rest = now + SPELL_REST}
-    pcall(function()
-        local b = B()
-        local data = b.watch_projects(b.SHAFT_WATCH)
+    local b = B()
+    local function shut_in(data)
         for _, w in ipairs(b.shaft_linked(data)) do
-            if w.id == id and not w.shut then
-                b.shaft_shut(w, {v = {great = true, by_reach = true}}, now)
-                b.watch_projects_save(b.SHAFT_WATCH, data)
+            if w.id == id then
+                local save = not w.shut and b.shaft_shut(w, {v = {great = true, by_reach = true}}, now)
+                return true, save
             end
         end
+    end
+    local ok, found = pcall(function()
+        local data = b.watch_projects(b.SHAFT_WATCH)
+        local there, save = shut_in(data)
+        if save then pcall(b.watch_projects_save, b.SHAFT_WATCH, data) end
+        return there
     end)
+    if not (ok and found) then pcall(shut_in, {list = {p}}) end      -- (the record can't be read: by the well as the spell found it)
 end
 
 function spelled(id)
@@ -124,19 +129,26 @@ function spelled(id)
     return true
 end
 
--- The brain's word: a shaft's id, or false (nobody thirsts now). What the wide marks alone saw of a beast no longer keeps
+-- The brain's word: a shaft's id, or false (nobody thirsts now). True: a spell began, or one that ran is over. What the wide marks alone saw of a beast no longer keeps
 -- that shaft shut; what was at its opening does.
 function spell(id)
     local now = now_abs()
     if id == false then
-        if SPELL.id then SPELL = {rest = now + SPELL_REST} end
-        return false
+        local ran = SPELL.id ~= nil
+        if ran then SPELL = {rest = now + SPELL_REST} end
+        return ran
     end
     if type(id) ~= 'number' or not on() or distrusted(now) or SPELL.id or (SPELL.rest and now < SPELL.rest
             and SPELL.rest - now <= SPELL_MOST + SPELL_REST) then return false end
-    SPELL = {id = id, till = now + SPELL_MOST}
-    local w = B().SHAFT_WATCH
-    local g = type(w) == 'table' and (w.gates or {})[id]
+    local b = B()
+    local g = (b.SHAFT_WATCH.gates or {})[id]
+    -- the day a hatch stays shut at least is not waited out inside the spell: it begins after it
+    local at, p
+    for _, w in ipairs(b.shaft_linked(b.watch_projects(b.SHAFT_WATCH))) do
+        if w.id == id then at = (g and g.shut_at) or w.p.shaft_gate.shut_at or now - b.SHAFT_MIN_SHUT; p = w.p end
+    end
+    if not at or (now >= at and now - at < b.SHAFT_MIN_SHUT) then return false end
+    SPELL = {id = id, till = now + SPELL_MOST, p = p}
     if g and g.seen_far then g.seen, g.seen_wall, g.seen_far = nil, nil, nil end
     return true
 end
@@ -187,20 +199,24 @@ function row(u, w, shut, all)
     end
     local speed, read = fastest(u)
     local beat = B().SHAFT_WATCH_TICKS or 100
-    if not all and spelled(w.id) then speed, beat, looks = FASTEST, CLOSE_TICKS, LOOKS end
+    local close = not all and spelled(w.id)
+    if close then speed, beat, looks = FASTEST, CLOSE_TICKS, LOOKS end
     local n = tiles_for(speed, beat, looks) + (shut and SHUT_MORE or 0)
     local d = math.max(math.abs(u.pos.x - w.x), math.abs(u.pos.y - w.y), w.hz - u.pos.z)
-    return {d = d, need = n, near = d <= n, guessed = (not read) or nil}
+    return {d = d, need = n, near = d <= n, close = close or nil, guessed = (not read) or nil}
 end
 
-local function walk_greats()
+local function kept(u) return u.flags1.caged or u.flags1.chained end
+
+-- held: those in a cage or on a chain too (the close look asks each time whether they still are)
+local function walk_greats(held)
     local out, read = {}, true
     local ok = pcall(function()
         for _, u in ipairs(df.global.world.units.active) do
             local okg, great = pcall(dfhack.units.isGreatDanger, u)
             if not okg then read = false
             elseif great and dfhack.units.isActive(u) and not dfhack.units.isDead(u)
-                    and not (u.flags1.caged or u.flags1.chained) then table.insert(out, u) end
+                    and (held or not kept(u)) then table.insert(out, u) end
         end
     end)
     return {list = out, read = ok and read}
@@ -210,7 +226,7 @@ end
 -- a watcher, outside a report, walks each time (ai-util report_memo).
 function greats()
     local ok, U = pcall(reqscript, 'ai-util')
-    local g = ok and type(U) == 'table' and U.report_memo and U.report_memo('great_dangers', walk_greats) or walk_greats()
+    local g = ok and type(U) == 'table' and U.report_memo and U.report_memo('great_dangers', function() return walk_greats() end) or walk_greats()
     return g.list, g.read
 end
 
@@ -223,27 +239,36 @@ local function close_alive()
     return (ok and a) and true or false
 end
 
--- The great ones by id: a unit's own address may be gone by the next look. Walked again when the map's count changed
--- (one more came up) and with every beat of the watcher.
+-- Who is on the map, in three numbers: how many, the last one's id, the next unit's id. One more, or one gone and another
+-- come in its place, changes them.
+local function who_is_here()
+    local a = df.global.world.units.active
+    local n = #a
+    local last, nxt
+    pcall(function() last = (a[n - 1] or a[n]).id end)
+    pcall(function() nxt = df.global.unit_next_id end)
+    return n .. '/' .. tostring(last) .. '/' .. tostring(nxt)
+end
+
+-- The great ones by id: a unit's own address may be gone by the next look. Walked again when somebody came or went, and
+-- with every beat of the watcher.
 local function close_greats(fresh)
-    local active = df.global.world.units.active
-    if fresh or not CLOSE.ids or CLOSE.n ~= #active then
-        local list, read = greats()
-        if not read then error('a unit could not be read') end
-        CLOSE.ids, CLOSE.n = {}, #active
-        for _, u in ipairs(list) do table.insert(CLOSE.ids, u.id) end
+    local here = who_is_here()
+    if fresh or not CLOSE.ids or CLOSE.here ~= here then
+        local g = walk_greats(true)
+        if not g.read then error('a unit could not be read') end
+        CLOSE.ids, CLOSE.here = {}, here
+        for _, u in ipairs(g.list) do table.insert(CLOSE.ids, u.id) end
     end
     local out = {}
     for _, id in ipairs(CLOSE.ids) do
         local u = df.unit.find(id)
-        if u and dfhack.units.isActive(u) and not dfhack.units.isDead(u) and not (u.flags1.caged or u.flags1.chained) then
-            table.insert(out, u)
-        end
+        if u and dfhack.units.isActive(u) and not dfhack.units.isDead(u) and not kept(u) then table.insert(out, u) end
     end
     return out
 end
 
--- One look: true while there is something to look at.
+-- One look: true while a hatch stands open.
 local function close_pass(fresh)
     local b = B()
     local data = b.watch_projects(b.SHAFT_WATCH)
@@ -251,16 +276,20 @@ local function close_pass(fresh)
     for _, w in ipairs(b.shaft_linked(data)) do if not w.shut then table.insert(open, w) end end
     if #open == 0 then return false end
     local list = close_greats(fresh)
-    if #list == 0 then return false end
-    local now, saved = now_abs(), false
+    if #list == 0 then return true end
+    local now, saved, stuck = now_abs(), false, nil
     for i, hit in pairs(b.shaft_threats(open, list)) do
-        if hit.v and hit.v.great and b.shaft_shut(open[i], hit, now) then saved = true end
+        if hit.v and hit.v.great then
+            local save, failed = b.shaft_shut(open[i], hit, now)
+            saved, stuck = saved or save, stuck or (failed and open[i].id) or nil
+        end
     end
     if saved then b.watch_projects_save(b.SHAFT_WATCH, data) end
+    if stuck then distrust(now, 'the hatch of well ' .. stuck .. ' does not shut') end
     return true
 end
 
-local function close_tick()
+local function close_beat()
     CLOSE.timer = nil
     if not on() or not B().SHAFT_WATCH.on then CLOSE.at = nil; return end
     local now = now_abs()
@@ -268,25 +297,43 @@ local function close_tick()
     CLOSE.at = now
     local ok, more = (dfhack.ai_watched or pcall)(function() return close_pass(false) end, 'well_hatches_close')
     if not ok then distrust(now, more) end
-    if ok and more then CLOSE.timer = dfhack.timeout(CLOSE_TICKS, 'ticks', close_tick) else CLOSE.at = nil end
+    if ok and not more then CLOSE.at = nil; return end
+    -- (one that failed goes on: what a load of the next tick can read, it reads)
+    CLOSE.timer = dfhack.timeout(CLOSE_TICKS, 'ticks', close_tick)
+    if not CLOSE.timer then error('no timer') end
+end
+
+local function failed(err)
+    CLOSE.at = nil
+    local ok, now = pcall(now_abs)
+    distrust(ok and now or 0, err)
+end
+
+function close_tick()
+    local ok, err = pcall(close_beat)
+    if not ok then failed(err) end
 end
 
 -- Asked by the watcher's every beat and by whatever has just opened a hatch: looks at once, and goes on every CLOSE_TICKS
--- while a hatch stands open and a great beast lives. One that should run and does not: distrusted.
-function close_start()
-    if not on() then return false end
+-- while a hatch stands open. One that should run and does not: distrusted, and a spell's hatch shut.
+local function close_start()
+    if not on() then return end
     local now = now_abs()
     local alive = close_alive() or (CLOSE.at ~= nil and now >= CLOSE.at and now - CLOSE.at <= CLOSE_TICKS)      -- (due in this very tick)
     if CLOSE.at and not alive then distrust(now, 'the close look had stopped') end
-    local ok, more = pcall(close_pass, true)
-    if not ok then distrust(now, more) end
-    if alive then return true end
+    local more = close_pass(true)
+    if alive then return end
     CLOSE.at = nil
-    if ok and more then
+    if more then
         CLOSE.at, CLOSE.timer = now, dfhack.timeout(CLOSE_TICKS, 'ticks', close_tick)
-        if not CLOSE.timer then CLOSE.at = nil; distrust(now, 'no timer') end
+        if not CLOSE.timer then error('no timer') end
     end
-    return CLOSE.timer ~= nil
+end
+
+function close_guard()
+    local ok, err = pcall(close_start)
+    if not ok then failed(err) end
+    return ok
 end
 
 -- For the report: {close (it runs), late (why it is not trusted), spell (the shaft), left, rest (ticks)}

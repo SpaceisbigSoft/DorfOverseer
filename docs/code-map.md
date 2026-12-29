@@ -277,7 +277,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `lua/ai-scenario-dangers.lua` | ai-scenario-dangers (0.110, packages 2.5 and 5.1) |
 | (0.110.0) `lua/ai-scenario-how.lua` | ai-scenario-how (0.110, packages 2.5 and 5.1) |
 | (0.110.0) `lua/ai-shaft-reach.lua` | (0.110 2.1) A cavern well's shaft judged by reach |
-| (0.119 n4) `lua/ai-shaft-reach.lua`, `brain/planner_shaft_reach.py`; `tests/test_119_n4_wells.py` | the close look (every 10 ticks while a well's hatch stands open and a great beast lives) and the spell (`water_shaft_spell_on`, off: one shaft open two days for a thirsty patient) |
+| (0.119 n4) `lua/ai-shaft-reach.lua`, `brain/planner_shaft_reach.py`; `tests/test_119_n4_wells.py` | the close look (every 10 ticks while a well's hatch stands open and a great beast lives) and the spell (one shaft open two days at most for a parched patient; `water_shaft_spell_on`, off: from thirsty on) |
 | (0.110.0) `lua/ai-stock-word.lua` | ai-stock-word (0.110): what lies in the fort by kind, so that a heap DF refuses can be left out and the next one tried |
 | (0.110.0) `lua/ai-unit-kinds.lua` | ai-unit-kinds (0.110, 2.7): who is on the map, by kind, for the report's perf section (one row a game day in perf.jsonl) |
 | (0.110.0) `lua/ai-wounded.lua` | ai-wounded (0.110 2.9): how long the wounded lie before they are in a hospital bed, and the bleeding first |
