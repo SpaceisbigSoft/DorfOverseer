@@ -2,7 +2,7 @@
 lua/ai-scenario-short.lua). The owner, 28 Dec 19:33: "yes" to everyone going out at any odds "when the shelter runs short, dwarves die of
 thirst or the mood turns bad" (all_out_any_odds_on; planner_siege_hold.any_odds, planner_alarm_held).
 
-    short_siege   ninety strong goblins from the map's edge, the copy's soldiers without skill: far under 0.25x. The alarm up, all food inside is
+    short_siege   a hundred and twenty strong goblins (ninety at least) from the map's edge, the copy's soldiers without skill: far under 0.25x. The alarm up, all food inside is
                   gone and the last of it lies outside the gates: the shelter has none, the fort's store is not empty (an empty one is the older
                   rule, and proves nothing). From the AI's own reading of that (the drawing of the shelter in its journal) every squad with three
                   armed and fit has a day and a half to get its order at the army, and as long again to be outside
@@ -16,6 +16,9 @@ void    no army, or it came in by itself first; the AI never read the shelter as
         by the AI's own formula on the game's own numbers, 0.25x or better, or not to be read
 `--switches-off all_out_any_odds_on` has to fail it: under 0.25x nobody goes for a shelter without food.
 (Not in the odds: what the fort learned of goblins from its own fights, planner_beast_factor.)
+
+An order counts from its first tick, and only one given after the AI's reading: a squad that was at the army already then is left out of the
+count and told (void if that is all of them). Out is a man who was inside after the order and is outside now.
 """
 
 from __future__ import annotations
@@ -48,7 +51,7 @@ def _rows(v) -> list:
 
 
 def from_journal(rows: list[dict]) -> dict:
-    """When the AI drew its shelter and was told it holds too little: [[tick, what]]."""
+    """Each drawing of the shelter by the AI, and what it was told is short in it: [[tick, "" or what]]."""
     out = []
     for r in rows:
         a, res, d = _d(r.get("action")), _d(r.get("result")), _d(r.get("date"))
@@ -56,7 +59,7 @@ def from_journal(rows: list[dict]) -> dict:
             continue
         sh = res if a.get("type") in ("setup_shelter", "refresh_shelter") else _d(res.get("shelter")) if a.get("type") == "civ_alert" and a.get("on") is True else {}
         why = [str(sh[k]) for k in SHORT if sh.get(k)]
-        if why and sh.get("ok") is not False:
+        if is_int(sh.get("tiles")) and sh.get("ok") is not False:
             out.append([d["year"] * YEAR + d["tick"], "; ".join(why)])
     return {"shelter_short": out}
 
@@ -78,67 +81,96 @@ def odds(s: dict) -> float | None:
     return j["army"] / need if need > 0 else None
 
 
+def _spells(q: dict) -> list:
+    return [x for x in _rows(q.get("spells")) if is_int(x.get("from"))]
+
+
+def _reason(drawn: list, starts: list):
+    """[tick, what] from which on the AI knew it short: the run of short drawings that still lasts, or the one an order was given in."""
+    run = None
+    for tick, why in drawn:
+        if why:
+            run = run or [tick, why]
+        elif run and not any(run[0] < x <= tick for x in starts):
+            run = None
+    return run
+
+
 def _short(tr, rule, final, s):
     t, foes = tr.now, s.get("foes")
-    told = next((x for x in getattr(tr, "shelter_short", None) or []), None)
-    sent, gone = s.get("sent_at"), is_int(s.get("gone_at")) or foes == 0
+    every = _rows(s.get("squads"))
+    starts = [x["from"] for q in every for x in _spells(q)]
+    told = _reason(getattr(tr, "shelter_short", None) or [], starts)
+    gone = is_int(s.get("gone_at")) or foes == 0
     now = f"the alarm {'up' if s.get('alarm') else 'not up'}, the gates {s.get('gates') or 'not read'}, food inside {s.get('inside')}, in the fort's store {s.get('store')}"
-    if is_int(s.get("in_at")) and not is_int(sent):
-        return "void", [f"they got into the fort by themselves {_on(tr, s['in_at'])}, before anybody was sent: not tested ({now})"]
-    if is_int(s.get("emptied_at")) and (not is_int(sent) or s["emptied_at"] <= sent):
+    since = told[0] if told else None
+    # the answer of each squad: its first order after the reading. One at the army already when it came can give none
+    before = [q for q in every if told and any(x["from"] <= since and not (is_int(x.get("to")) and x["to"] <= since) for x in _spells(q))]
+    answer = {q.get("id"): next((x for x in _spells(q) if x["from"] > since), None) for q in every if told and q not in before}
+    sent = min((x["from"] for x in answer.values() if x), default=None)
+    if is_int(s.get("in_at")) and (sent is None or s["in_at"] <= sent):
+        return "void", [f"they got into the fort by themselves {_on(tr, s['in_at'])}, before anybody was sent for the shelter's sake: not tested ({now})"]
+    if is_int(s.get("emptied_at")) and (sent is None or s["emptied_at"] <= sent):
         return "void", [f"the fort's whole store was empty {_on(tr, s['emptied_at'])}, before anybody was sent: that is the older rule ({now})"]
-    if told is None or not is_int(s.get("short_at")):
-        if is_int(sent):
-            return "void", [f"a squad was sent {_on(tr, sent)}, and the AI's journal has no shelter drawn short before it: for another reason ({now})"]
+    if told is None:
         if gone:
-            return "void", [f"the army was gone before the shelter was short ({now})"]
+            return "void", [f"the army was gone before the AI read the shelter as short ({now})"]
         if final or t - s["placed_at"] > rule["come_days"] * DAY:
             return "void", ["the reason never came: " + (f"the shelter had no food from {_on(tr, s['short_at'])}, but the AI did not draw it again"
                             if is_int(s.get("short_at")) else "the food inside was never gone with the alarm up") + f" ({now})"]
         return None
-    since = max(told[0], s["short_at"])
     # (one with fewer than three fit men left can't be asked for; one that has gone stays in the count)
-    squads = [q for q in _rows(s.get("squads")) if q.get("ready") and ((q.get("fit") or 0) >= READY or is_int(q.get("sent")))]
-    went = [q for q in squads if is_int(q.get("sent"))]
-    home = [q for q in squads if not is_int(q.get("sent"))]
-    out = [q for q in went if is_int(q.get("out"))]
-    turns = sum(q.get("back") or 0 for q in squads)
+    squads = [q for q in every if q not in before and q.get("ready") and ((q.get("fit") or 0) >= READY or answer[q.get("id")])]
+    went = [(q, answer[q.get("id")]) for q in squads if answer[q.get("id")]]
+    home = [q for q in squads if not answer[q.get("id")]]
+    out = [(q, x) for q, x in went if is_int(x.get("out"))]
+    turns = sum(1 for q, first in went for x in _spells(q) if x["from"] >= first["from"] and x.get("lost"))
     r = odds(s)
     words = f"{s.get('count')} goblins, the squads {f'{r:.2f}x' if r is not None else 'of odds not read'}; the shelter short {_on(tr, since)} ({told[1][:80]}), " \
             f"{s.get('store')} food in the fort's store; {len(went)} of {len(squads)} squads sent" \
-            + (f", the first {_on(tr, sent)}, the last {_on(tr, max(q['sent'] for q in went))}, {len(out)} out" if went else "") \
+            + (f", the first {_on(tr, sent)}, the last {_on(tr, max(x['from'] for _q, x in went))}, {len(out)} out" if went else "") \
             + (f", the gates open {_on(tr, s.get('opened_at'))}" if went else "") + f"; orders lost {turns} time(s); {len(tr.deaths)} of ours dead, {foes} of them left" \
-            + (f"; {s['early']} squad(s) had been at them before it was short" if s.get("early") else "") + f" ({now})"
+            + (f"; not counted: {len(before)} squad(s) at them already when it ran short" if before else "") + f" ({now})"
+
+    def names(qs):
+        return ", ".join(str(q.get("id")) for q in qs)
 
     def tested(outcome, why):
         """No verdict either way at odds the rule was not made for."""
         if r is None:
             return "void", ["the odds could not be read: " + words]
         return ("void", [f"the odds were {r:.2f}x, {ODDS:g}x or better: they would have gone before too: {words}"]) if r >= ODDS else (outcome, [f"{why}: {words}"])
+    send, leave = rule["send_days"] * DAY, rule["out_days"] * DAY
     if turns > rule["turns_max"]:
         return tested("fail", "sent and called back in turns")
     if not squads:
-        return ("void", [f"no squad with {READY} armed and fit: {words}"]) if final or gone or t - since > rule["send_days"] * DAY else None
-    late = [q for q in went if q["sent"] - since > rule["send_days"] * DAY]
-    if home or late:
-        if gone and not late:
-            return "void", [f"the army was gone before all had their time: {words}"]
-        if late or t - since > rule["send_days"] * DAY:
-            ids = ", ".join(str(q.get("id")) for q in home or late)
-            return tested("fail", "nobody was sent" if not went else f"only some were sent in time, not squad {ids}" if len(home or late) < len(squads) else f"sent too late, squad {ids}")
-        return ("void", [f"not long enough to tell: {words}"]) if final else None
-    never = [q for q in went if q not in out]
-    if never:
+        why = "every squad was at them already, for another reason" if before else f"no squad with {READY} armed and fit"
+        return ("void", [f"{why}: {words}"]) if final or gone or t - since > send else None
+    late = [q for q, x in went if x["from"] - since > send]
+    slow = [q for q, x in out if x["out"] - x["from"] > leave]
+    if late:
+        return tested("fail", f"sent too late, squad {names(late)}")
+    if slow:
+        return tested("fail", f"sent, but out too late, squad {names(slow)}")
+    ended = s["gone_at"] if is_int(s.get("gone_at")) else t          # (nobody owes anything once the army is gone)
+    if home:
+        if ended - since > send:
+            return tested("fail", "nobody was sent" if not went else f"only some were sent in time, not squad {names(home)}")
         if gone:
-            return tested("pass", "all sent; the army was gone before the last of them were out") if out else ("void", [f"the army was gone before anybody was out: {words}"])
-        stuck = [q for q in never if (q.get("fit") or 0) >= READY and t - q["sent"] > rule["out_days"] * DAY]
-        if stuck:
-            return tested("fail", "sent, but squad " + ", ".join(str(q.get("id")) for q in stuck) + " never came out")
-        if [q for q in never if (q.get("fit") or 0) >= READY]:
-            return ("void", [f"not long enough to tell: {words}"]) if final else None
-    if not out:
-        return tested("fail", "sent, but nobody came out")
-    if not gone and not final and t - max(q["out"] for q in out) < rule["settle_days"] * DAY:
+            return "void", [f"the army was gone before all had their time: {words}"]
+        return ("void", [f"not long enough to tell: {words}"]) if final else None
+    never = [(q, x) for q, x in went if not is_int(x.get("out"))]
+    stuck = [q for q, x in never if ended - x["from"] > leave and (q.get("fit") or 0) >= READY]
+    if stuck:
+        return tested("fail", f"sent, but squad {names(stuck)} never came out")
+    waits = [q for q, _x in never if (q.get("fit") or 0) >= READY]
+    if waits or not out:
+        if gone:
+            return "void", [f"the army was gone before squad {names(waits or [q for q, _x in never])} had its time to come out: {words}"]
+        if not waits:
+            return "void", [f"those sent were unfit before any of them was out: {words}"]
+        return ("void", [f"not long enough to tell: {words}"]) if final else None
+    if not gone and not final and t - max(x["out"] for _q, x in out) < rule["settle_days"] * DAY:
         return None                                     # (are they called back?)
     return tested("pass", "every fit squad went out")
 
@@ -152,14 +184,14 @@ def fake(name: str, play: str, zero, t: int) -> dict | None:
     if zero is None:
         return None
     short, sent = zero + 900, zero + 1500
-    s = {"phase": "coming", "placed_at": zero, "count": 90, "foes": 90, "alarm": t >= zero + 300, "gates": "shut", "inside": 60, "store": 60, "early": 0, "squads": [],
-         "odds": {"foes": 90, "rows": [{"size": 6000, "facts": 1, "facts_v": 2, "strength": 3000}], "squads": [{"id": i, "power": {"power": 16.0}} for i in range(1, 7)]}}
+    s = {"phase": "coming", "placed_at": zero, "count": 120, "foes": 120, "alarm": t >= zero + 300, "gates": "shut", "inside": 60, "store": 60, "squads": [],
+         "odds": {"foes": 120, "rows": [{"size": 6000, "facts": 1, "facts_v": 2, "strength": 3000}], "squads": [{"id": i, "power": {"power": 16.0}} for i in range(1, 7)]}}
     if play != "void" and t >= short:
-        s.update(phase="short", short_at=short, inside=0, squads=[{"id": i, "ready": True, "fit": 9, "back": 0} for i in range(1, 7)])
+        s.update(phase="short", short_at=short, inside=0, squads=[{"id": i, "ready": True, "fit": 9, "spells": []} for i in range(1, 7)])
         if t >= sent:
             for q in s["squads"][: 6 if play == "pass" else 2]:
-                q.update(sent=sent, out=sent + 300, on=True)
-            s.update(sent_at=sent, opened_at=sent + 200, gates="open")
+                q["spells"] = [{"from": sent, "out": sent + 300}]
+            s.update(opened_at=sent + 200, gates="open")
     return {"op": "short_siege", "scene": s}
 
 
