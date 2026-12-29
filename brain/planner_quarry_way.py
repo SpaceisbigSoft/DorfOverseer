@@ -15,7 +15,8 @@ touched for quarryway_stall_days are taken off. Not under the alarm, with an ene
 while much other digging or a quarry waits.
 
 memory.ext["quarryway"]: {"short": bool, "quarry": [refusals in a row, tick], "level": the same, "at": tick of the last way, "until":
-no search before, "nos": searches that found nothing, "cuts": searches cut short, "left": [tiles to dig, since], "say": lines for the journal}."""
+no search before, "nos": searches that found nothing, "cuts": searches cut short; "stair": {the same three} of the searches for a stair
+only (a drift was never looked for in them: no rest for the masons' stone), "left": [tiles to dig, since], "say": lines for the journal}."""
 
 from __future__ import annotations
 
@@ -39,6 +40,11 @@ YEAR = 336
 
 def _book(memory) -> dict:
     return memory.ext.setdefault(BOOK, {})
+
+
+def _tries(book: dict, stair) -> dict:
+    """Where the searches of this kind are counted: until, nos, cuts."""
+    return book.setdefault("stair", {}) if stair else book
 
 
 def _streak(book: dict, key: str, now: int, c: dict) -> bool:
@@ -96,18 +102,21 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if (s.get("civ_alert") is True or not _int(lb.get("miners")) or _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves")
             or (_int(lb.get("dig")) or 0) >= int(cfg["quarry_when_dig_below"])):
         return
-    at, until = book.get("at"), book.get("until")
-    if (isinstance(at, int) and 0 <= now - at < c["quarryway_days"] * TICKS_PER_DAY
-            or isinstance(until, int) and 0 < until - now <= YEAR * TICKS_PER_DAY):
+    at = book.get("at")
+    if isinstance(at, int) and 0 <= now - at < c["quarryway_days"] * TICKS_PER_DAY:
         return
     stone = short and _streak(book, "quarry", now, c)
+    tries = _tries(book, not stone)
+    until = tries.get("until")
+    if isinstance(until, int) and 0 < until - now <= YEAR * TICKS_PER_DAY:
+        return
     if not stone and not _streak(book, "level", now, c) or quarry_wait(s, m, cfg):
         return
     act = {"type": "quarry_way", "count": min(40, quarry_size(s, cfg))}
     if not stone:
         act["stair"] = True
-    if _int(book.get("cuts")):
-        act["longer"] = 2 ** book["cuts"]
+    if _int(tries.get("cuts")):
+        act["longer"] = 2 ** tries["cuts"]
     spine = _d(_d(_d(getattr(m, "atlas", None)).get("plan")).get("spine"))
     if _int(spine.get("x")) is not None and _int(spine.get("y")) is not None:
         act["spine"] = {"x": spine["x"], "y": spine["y"]}
@@ -132,19 +141,22 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
         return
     if action.get("drop"):
         if ok or r.get("rejected"):
-            book["left"], book["until"] = [], now + int(CONFIG["quarryway_again_days"]) * TICKS_PER_DAY
+            book["left"] = []
+            for stair in (False, True):
+                _tries(book, stair)["until"] = now + int(CONFIG["quarryway_again_days"]) * TICKS_PER_DAY
             _say(book, f"given up, {_int(r.get('dropped')) or 0} marks taken off", state="given up", way=r.get("kind"), undug=r.get("dropped"))
     elif ok:
-        book.update(at=now, quarry=[], level=[], nos=0, cuts=0, until=None, left=[_int(r.get("tiles")) or 0, now])
+        book.update(at=now, quarry=[], level=[], nos=0, cuts=0, until=None, stair={}, left=[_int(r.get("tiles")) or 0, now])
         _say(book, f"{_name(r.get('kind'))} begun, {r.get('tiles')} tiles, to x{r.get('x')} y{r.get('y')} z{r.get('z')}", state="begun", way=r.get("kind"), tiles=r.get("tiles"), x=r.get("x"), y=r.get("y"), z=r.get("z"))
     elif r.get("rejected"):
-        nos, cuts = _int(book.get("nos")) or 0, _int(book.get("cuts")) or 0
+        tries = _tries(book, action.get("stair") is True)
+        nos, cuts = _int(tries.get("nos")) or 0, _int(tries.get("cuts")) or 0
         if r.get("timed_out") and cuts < 2:             # twice as long next time; cut short a third time: nothing found
-            days, book["cuts"] = 2, cuts + 1
+            days, tries["cuts"] = 2, cuts + 1
         else:
             days = min(YEAR, int(CONFIG["quarryway_again_days"]) * 2 ** min(nos, 3))
-            book["nos"], book["cuts"] = nos + 1, 0
-        book["until"] = now + days * TICKS_PER_DAY
+            tries["nos"], tries["cuts"] = nos + 1, 0
+        tries["until"] = now + days * TICKS_PER_DAY
         _say(book, f"none found, looked for again in {days} days ({why[:200]})", state="none found", next_days=days)
 
 
