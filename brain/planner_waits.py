@@ -399,6 +399,9 @@ WAITS = {
     "stair_open": ("occasion", "an old stair closed for good and, for seven calm days, fewer than two bridged gates left; never played", "119_stairwall"),
     "free_squad": ("occasion", "a calm fort with a whole squad of three to ten off duty and another of three or more on it; made from the War-hold of 28 Dec, never played", "119_nresting_week"),
     "ownworks": ("occasion", "a fort at its cap with a free slot, stone in store and few pieces waiting; made from the Monastery of 28 Dec, never played", "119_nyearfour_ownworks"),
+    "warway_work": ("occasion", "a calm fort of 30 whose last siege left three dead at one gate, a breach by an open way or a flier inside, and that gate has a place for it; made from drawn sieges, never played", "119_war_works"),
+    "warway_cages": ("occasion", "a thief got into the fort or enemies came by an open way, and three cages and five mechanisms lie in store; never played", "119_war_works"),
+    "warway_level": ("occasion", "a siege, a victory or five quiet years, a free slot, stone in store and few pieces waiting; never played", "119_war_works"),
     "quarry_way": ("occasion", "a fort short of stone whose quarry was refused twice, or a main stair shut below by a room; made from the Garden fort of 28 Dec, never played", "119_fquarry_way"),
     "zoo_trained": ("gated", "an animal trained by an order of zoo_training's: told when the order is tidied away", "118_crafts_shown"),
 }

@@ -67,7 +67,7 @@ def told(entries: list, memory) -> None:
     if not isinstance(m, dict):
         return
     for e in _l(entries):
-        if isinstance(e, dict) and e.get("what") == "siege_summary" and not e.get("invited") and is_int(e.get("until")):
+        if isinstance(e, dict) and e.get("what") == "siege_summary" and is_int(e.get("until")):
             m["rows"] = war_events.from_siege(m.get("rows"), e, e["until"])
 
 
@@ -267,11 +267,11 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     part, why, e = got["part"], got["why"], None
     if part in LEVEL:
-        a, name = _level(s, ctx, part), "warway_level"
+        a = _level(s, ctx, part)
     else:
         e = _gate_at(s, ctx.memory, got["spot"])
-        a, name = ({"type": "place_traps", "entrance_id": e["id"], "kind": "cage", "count": int(ctx.cfg["defence_cages_a_gate"])}, "warway_cages") \
-            if part == "cages" else ({"type": "defence_work", "kind": GATE_WORK[part], "spot": _spot(e)}, "warway_work")
+        a = {"type": "place_traps", "entrance_id": e["id"], "kind": "cage", "count": int(ctx.cfg["defence_cages_a_gate"])} \
+            if part == "cages" else {"type": "defence_work", "kind": GATE_WORK[part], "spot": _spot(e)}
         why += f" at x{e['x']} y{e['y']}"
     if a["type"] == "start_project":
         from culture import layout_style, new_history, profile_from
@@ -282,7 +282,12 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         apply_customs(a, ctx.memory, ctx.traits, profile, ctx.citizens)
     m["asked"] = {"part": part, "spot": got["spot"], "at": _spot(e) if e else "", "why": why, "tick": ctx.now,
                   "act": [a["type"], a.get("kind"), a.get("spot") or a.get("entrance_id")], "row": {k: got["event"].get(k) for k in ("k", "t", "spot")}}
-    proposals.append(Proposal(name, a, why, 6))
+    if part in LEVEL:
+        proposals.append(Proposal("warway_level", a, why, 6))
+    elif part == "cages":
+        proposals.append(Proposal("warway_cages", a, why, 6))
+    else:
+        proposals.append(Proposal("warway_work", a, why, 6))
 
 
 def record(action, reply, memory, now) -> None:

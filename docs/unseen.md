@@ -189,6 +189,7 @@ No scene of tonight and no proof yet, the scene is in the next table: `gates_cal
 | (0.119, 29 Dec) `defence_fire_on`: the bolt throwers fire at an army, all gates shut, nobody of ours outside; `lua/ai-thrower-fire.lua`, `-hand` | the scene `thrower_fire` |
 | (0.119) `gates_first_on`: an army of 3 or more within 60 tiles, the gate shuts first (`lua/ai-gate-first.lua`) | `short_siege`, `armies`: `gates_watch.first` (shut_early, outside, came_in) |
 | (0.119) `gear_bolt_store_on`: the siege store of bolts (`brain/planner_bolt_store.py`, `lua/ai-bolt-store.lua`) | a year: `military.gear.bolt_store` |
+| (0.119 chooser) `warway_on`: what happened leaves a work behind, one a season (`brain/planner_war_works.py`) | `long-A`, the War-hold: journal lines `warway` (`way` once, `begun` with its reason after a siege), the work stands at the gate it names; two forts of one setting after three years: which works differ |
 | (0.119) `culture_lots_on`: close calls of taste by seed and history (`brain/lots.py`) | two forts of one setting, their Culture pages |
 | (0.119) does an army enter an open lane? `open_lane` (`brain/scenario_lane.py`) | the scene itself: test A of `docs/defence-design.md` |
 | `metal_later_on` (KEEP, 29 Dec: 38, 42, 54 dwarves with it, 33, 33, 34 without; 0.119; the owner, 27 Dec: rooms and trade goods first) | a new Deep mine or Merchant city, two years: smelter and forge asked for only after beds, a craftsdwarf's shop and 30 goods, the first autumn caravan or 1 Timber; the A/B: three with, three without, one save (reports, x-yearone.md) |
