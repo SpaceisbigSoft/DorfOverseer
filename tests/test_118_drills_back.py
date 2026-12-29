@@ -21,7 +21,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TMP = Path(tempfile.mkdtemp())
+TMP = Path(tempfile.mkdtemp()) / "in"      # (not in the temp folder itself: with a world.sav there it reads as a folder of saves to other tests)
+TMP.mkdir()
 os.environ["DFAI_LOG_DIR"] = str(TMP / "logs")
 from harness import finish, skip, test  # noqa: E402
 
