@@ -453,7 +453,7 @@ def watch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if want and any(str(i) not in have for i in want) and not (f.get("held") and len(have) >= 40):      # (full: the beasts at the ways in first)
         proposals.append(Proposal("alarm_watch", {"type": "alarm_watch", "ids": want},
                                   f"the alarm is up for {len(want)} enemy/enemies: watch what becomes of them", 1))
-    elif not want and have and s.get("civ_alert") is not True:      # (up: the watch may be asked for before the alarm comes down)
+    elif not want and have and not (s.get("civ_alert") is True and f.get("held")):      # (up: the watch may be asked for before the alarm comes down)
         proposals.append(Proposal("alarm_watch", {"type": "alarm_watch", "ids": []},
                                   "the alarm is down: its enemies are no longer watched", 6))
 
