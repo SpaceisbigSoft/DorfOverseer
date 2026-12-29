@@ -427,7 +427,7 @@ def _probe_step(r: dict, cfg: dict, b: dict, lad: dict, now: int = 0, s: dict | 
     if _tries(lad, "thirst_probe") >= int(cfg.get("g2_thirst_probe_tries", 3)):
         from planner_held_thirst import words as held_words      # (0.119 n5) fort A, 29 Dec: four died after the third look
         at, every = last.get("tick"), int(cfg.get("safety_held_thirst_probe_days", 5)) * 1200
-        if isinstance(at, int) and now - at >= every:
+        if not isinstance(at, int) or not 0 <= now - at < every:      # (its answer lost, or of a later day than the save loaded: due)
             return ({"type": "thirst_probe", "unit_id": uid},
                     "look again at what holds them" + (f" (last time: {found})" if found else ""), None)
         held = held_words(s if isinstance(s, dict) else {}, cfg, uid)

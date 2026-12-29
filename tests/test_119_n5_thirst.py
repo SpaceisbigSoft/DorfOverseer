@@ -29,7 +29,7 @@ local src = ...
 local W = {units = {}, acts = {}, site = {}, now = 1000000, alarm = false, drink = {[1] = 1100}, food = {}, log = {}, held = {}, patient = {}}
 local env = setmetatable({}, {__index = _G})
 env._G = env
-local jobs = {[1] = 'MakeCrafts', [2] = 'DrinkItem', [3] = 'StrangeMoodCrafter', [4] = 'Rest'}
+local jobs = {[1] = 'MakeCrafts', [2] = 'DrinkItem', [3] = 'StrangeMoodCrafter', [4] = 'Rest', [5] = 'SmoothWall'}
 env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
 env.df = {unit = {find = function(id) return W.units[id] end}, job_type = jobs, unit_path_goal = {[5] = 'SeekStation'}, mood_type = {},
           building = {find = function(id) return id == 751 and {centerx = 100, centery = 150, z = 171} or nil end},
@@ -44,8 +44,10 @@ local U = {now_tick = function() return W.now end, name_of_conv = function(u, co
   site_get = function(k, d) return W.site[k] or d end, site_put = function(k, v) W.site[k] = v end,
   item_pos = function(it) return it.g, 0, 0 end,
   never_cancelled = function(k) return k:find('Drink') or k:find('Strange') or k == 'Rest' or false end,
+  left_to_him = function(k) return k == 'SmoothWall' end,
   drop_job = function(u) W.log[#W.log + 1] = 'dropped'; u.job.current_job = nil; return true end,
   citizens = function() local o = {} for _, u in pairs(W.units) do table.insert(o, u) end return o end}
+W.U = U
 local none = function() return {by_group = {}} end
 local T = {PART_LOCALS = {held_kind = function(u) return W.held[u.id] end, burrow_by_id = function() return {name = 'AI shelter'} end,
   civ_alert = function() return {on = W.alarm, burrows = {[7] = true}} end, group_at = function(x) return x ~= 99 and 1 or nil end,
@@ -144,6 +146,69 @@ def _():
     assert [len(q["ended"]) for q in r["units"]] == [0, 0, 0, 1] and w.log[2] == "dropped", r
 
 
+@test("lua: twelve nearer to death whom nothing helps don't hide the one a meeting holds, nor the one with drink in reach")
+def _():
+    env, w, unit, _act = world()
+    for i in range(1, 16):
+        unit(i, 60000 + i, x=99)
+    unit(50, 100)
+    unit(20, 36000), unit(21, 50000)
+    w.meet(20, 50)
+    env.report()
+    w.now += 2400
+    r = py(env.report())
+    ids = [x["id"] for x in r["list"]]
+    assert 20 in ids and 21 in ids and len(ids) == 14 and r["n"] == 17, ids
+
+
+@test("lua: a fresh meeting or a fresh job of the same kind is let be; two days old, on one tile, it is ended; walking about it is not")
+def _():
+    env, w, unit, act = world()
+    u = unit(1, 36000, job=1)
+    unit(2, 100)
+    w.meet(1, 2)
+    env.report()
+    w.now += 1300
+    u.job.current_job.id = 10                             # one more MakeCrafts at the same bench
+    assert act(1)["freed"] == 0 and w.acts[1].flags.meeting_done is False
+    w.now += 1100
+    u.pos.x = 110
+    assert act(1)["freed"] == 0
+    w.now += 1200
+    r = act(1)
+    assert r["units"][0]["ended"] == ["meeting", "job"], r
+    u.counters2.thirst_timer = 36000
+    w.acts[1] = None
+    w.meet(1, 2)                                          # the same two meet again
+    assert act(1)["freed"] == 0 and w.acts[1].flags.meeting_done is False
+
+
+@test("lua: a noble's meeting that is over, or with a stranger, hides not the one that holds him")
+def _():
+    env, w, unit, act = world()
+    unit(1, 36000), unit(2, 100), unit(3, 100, citizen=False), unit(4, 100)
+    w.meet(2, 1).flags.meeting_done = True
+    w.meet(3, 1)
+    m = w.meet(4, 1)
+    env.report()
+    w.now += 2400
+    assert act(1)["freed"] == 1 and m.flags.meeting_done is True and w.acts[2].flags.meeting_done is False
+
+
+@test("lua: an order drop_job refuses is not offered; a helper that fails costs nobody the last resort")
+def _():
+    env, w, unit, act = world()
+    u = unit(1, 49000, job=5)
+    env.report()
+    w.now += 5000
+    assert not py(env.report())["list"][0]["can_end"]
+    w.U.never_cancelled = None
+    u.counters2.thirst_timer = 51000
+    row = py(env.report())["list"][0]
+    assert row["drink"] is True and not row["can_end"], row
+    assert act(1)["watered"] == 1 and u.counters2.thirst_timer == 0
+
+
 @test("lua: one on his way to a drink is set back only at 60000; hunger from 65000 with food in reach")
 def _():
     _env, w, unit, act = world()
@@ -208,6 +273,33 @@ def _():
         a, _n = cycle(SITTING, m, 250000 + d * 1300)
         asked += [d for x in a if x["type"] == "thirst_probe"]
     assert asked[:3] == [0, 1, 2] and len(asked) >= 4 and asked[3] in (6, 7), asked
+
+
+@test("brain: the last look's answer lost, or an earlier save loaded: looked at again, not given up")
+def _():
+    for lose, back in ((True, 0), (False, 9000)):
+        m = Memory()
+        for d in range(3):
+            cycle(SITTING, m, 250000 + d * 1300)
+        if lose:
+            m.thirst_book["results"].clear()
+        a, _n = cycle(SITTING, m, 254000 - back)
+        assert any(x["type"] == "thirst_probe" for x in a), (lose, back)
+
+
+@test("effects: a hunger set back is judged by the dwarf's own number in held_thirst.list")
+def _():
+    from effects.health_cheap_deaths import _drank
+    act, res = {"type": "held_thirst", "units": [7]}, {"units": [{"id": 7, "fed": True, "hunger_before": 66000}]}
+
+    def rep(n, hunger=None, **o):
+        return {"thirst": {"list": [], "new_deaths": 0}, "dead": {"deaths": {"n": n, "since_year": 250}},
+                "held_thirst": {"list": [] if hunger is None else [{"id": 7, "hunger": hunger}]}, **o}
+    assert _drank(rep(1, 66000), rep(1, 66500), act, res) is False
+    assert _drank(rep(1, 66000), rep(2, 51000), act, res) is True
+    unread = rep(1)
+    unread.pop("held_thirst")
+    assert _drank(rep(1, 66000), rep(1), act, res) is True and _drank(rep(1, 66000), unread, act, res) is None
 
 
 @test("brain, the alarm up: held_thirst asked from 35000 with the reading in its words, at 50000 to set back; off: nothing")

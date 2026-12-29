@@ -5,7 +5,7 @@ in a meeting with the mayor that never ended (the alarm up for months; it went t
 every look. The thirst rule looked three times, found nothing and stopped.
 
 `held_thirst` (lua/ai-held-thirst.lua: who may be touched is judged there, on the live unit) lists such dwarves:
-  from safety_held_thirst_free (35000)   the meeting they are in is told that it is over, a job they have stood at for a day is dropped;
+  from safety_held_thirst_free (35000)   a meeting two days old is told that it is over, a job they have stood at for a day is dropped;
                                   asked only while there is something to end, again after safety_held_thirst_free_ticks
   from safety_held_thirst_bar (50000)    their thirst (hunger from safety_held_thirst_hunger) set back to 0 through DFHack, a cheat, said each
                                   time and as often as needed, while drink (food) is in their walk group

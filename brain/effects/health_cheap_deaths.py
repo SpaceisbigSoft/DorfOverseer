@@ -19,7 +19,7 @@ def _num(v):
 
 
 def _timer(report, uid, what="thirst"):
-    for sec, key in (("patient_water", what), *([("thirst", "timer")] if what == "thirst" else [])):
+    for sec, key in (("patient_water", what), ("held_thirst", what), *([("thirst", "timer")] if what == "thirst" else [])):
         for r in _rows(report, sec) or []:
             if r.get("id") == uid and _num(r.get(key)) is not None:
                 return r[key]
@@ -55,7 +55,7 @@ def _drank(before, now, action, result):
     seen = []
     for uid, what, was in asked:
         a, b = was if was is not None else _timer(before, uid, what), _timer(now, uid, what)
-        off = action.get("type") != "patient_water" or _rows(now, "patient_water") is not None      # (his own list was read)
+        off = action.get("type") not in ("patient_water", "held_thirst") or _rows(now, action["type"]) is not None      # (his own list was read)
         died = _died(before, now)
         alive = off and _num(_d(_d(now).get("thirst")).get("new_deaths")) == 0 and died is not None and died <= 0
         seen.append((True if alive else None) if b is None else None if a is None else b < a)

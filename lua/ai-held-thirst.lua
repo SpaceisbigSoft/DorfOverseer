@@ -4,7 +4,7 @@
 -- never ARRIVEDATSITE, the alarm up for months; it went the day each of them died), one had MakeCrafts at every look.
 -- (Inferred: DF lets nobody go for a drink out of such a meeting or job.)
 --
---   from FREE_THIRST    what holds him is ended: the meeting (DF's own flag MEETINGCOMPLETE set, nothing freed or taken off
+--   from FREE_THIRST    what holds him is ended: the meeting he has stood in for MEET_OLD ticks (DF's own flag MEETINGCOMPLETE set, nothing freed or taken off
 --                       a list by hand), a job he has stood at on one tile for JOB_OLD ticks (ai-util drop_job)
 --   from THIRST         as the last resort the timer set to 0, as DFHack's full-heal and ai-patient-water do: a cheat,
 --                       said each time, as often as it is needed
@@ -25,10 +25,11 @@ FREE_THIRST, FREE_HUNGER = 35000, 55000  -- what holds him is ended
 THIRST, HUNGER = 50000, 65000            -- the timer set back (dead of either at 75000)
 LATE_THIRST, LATE_HUNGER = 60000, 70000  -- ...of one on his way to a drink or a meal just now
 JOB_OLD = 1200                           -- a job held on one tile for a day, by one that thirsty, is dropped
+MEET_OLD = 2400                          -- a meeting is over in a day or two (medians of both nights); one this old, he on one tile for JOB_OLD, is stuck
 COOLDOWN = 1000                          -- ...and that bench not taken up again by him at once
 RETRY = 600                              -- a dwarf's timer not twice within half a day
 KEEP = 403200
-MAX_ROWS = 12
+MAX_ROWS = 12                            -- of those nothing can be done for now; whoever can be helped is always listed
 local SEEN = 'ai_held_thirst_seen'       -- this session's ages; a reload starts them afresh
 
 local function read(fn)
@@ -83,12 +84,19 @@ function fit(u)
     return true
 end
 
--- his meeting in DF's list (with a noble; a noble's own with a citizen), or nil
+-- his meeting in DF's list (with a noble; a noble's own with a citizen), or nil: of several the first that is not over
+-- and is with a citizen, else the first
 local function meeting_of(u)
     return read(function()
+        local first
         for _, a in ipairs(df.global.plotinfo.activities) do
-            if a.unit_actor == u.id or a.unit_noble == u.id then return a end
+            if a.unit_actor == u.id or a.unit_noble == u.id then
+                first = first or a
+                local o = not a.flags.meeting_done and df.unit.find(a.unit_actor == u.id and a.unit_noble or a.unit_actor)
+                if o and dfhack.units.isCitizen(o) then return a end
+            end
         end
+        return first
     end)
 end
 
@@ -106,9 +114,11 @@ local function ages(u, now)
     if type(r) ~= 'table' or now < (r.last or 0) then r = {}; S[u.id] = r end
     r.last = now
     local tile = u.pos.x .. ',' .. u.pos.y .. ',' .. u.pos.z
-    local _, kind = job_of(u)
+    local j = job_of(u)
     local a = meeting_of(u)
-    local job, meet = kind and kind .. '@' .. tile or false, a and a.unit_actor .. ':' .. a.unit_noble or false
+    -- (this very job and meeting, not one more of the same kind; DF gives a meeting its id only at a save: its address)
+    local id = j and read(function() return j.id end)
+    local job, meet = id and id .. '@' .. tile or false, a and a.unit_actor .. ':' .. a.unit_noble .. ' ' .. tostring(a) or false
     if r.tile ~= tile then r.tile, r.tile_at = tile, now end
     if r.job ~= job then r.job, r.job_at = job, now end
     if r.meet ~= meet then r.meet, r.meet_at = meet, now end
@@ -185,16 +195,17 @@ function reading(u, age)
     return h
 end
 
--- What of it the AI can end: 'meeting', 'job' (old enough and none of drinking, eating, resting, a mood).
+-- What of it the AI can end: 'meeting', 'job' (each old enough; no drinking, eating, resting, mood, nor an order drop_job refuses).
 local function breakable(h)
     local out = {}
     local m = h.meeting
-    if m and m.citizen == true then
+    if m and m.citizen == true and (m.age or 0) >= MEET_OLD and (h.tile_age or 0) >= JOB_OLD then
         local done = false
         for _, f in ipairs(m.flags) do done = done or f == 'meeting_done' end
         if not done then table.insert(out, 'meeting') end
     end
-    if h.job and (h.job_age or 0) >= JOB_OLD and not h.job_special and not U.never_cancelled(h.job) then table.insert(out, 'job') end
+    if h.job and (h.job_age or 0) >= JOB_OLD and not h.job_special and not U.never_cancelled(h.job)
+            and not U.left_to_him(h.job) then table.insert(out, 'job') end
     return out
 end
 
@@ -259,8 +270,11 @@ function report()
             local bt, bh = bars(kind)
             row.bar_thirst, row.bar_hunger = bt, bh
             if (th or 0) >= FREE_THIRST or (hu or 0) >= FREE_HUNGER then
-                row.held = reading(u, age)
-                row.can_end = breakable(row.held)
+                -- (one reading that fails costs neither him nor the others the last resort)
+                local okh, h = pcall(reading, u, age)
+                row.held = okh and h or {error = tostring(h):sub(1, 120)}
+                local okb, can = pcall(breakable, row.held)
+                row.can_end = okb and can or {}
                 if (th or 0) >= bt then row.drink = in_reach(u, 'drink', maps) end
                 if (hu or 0) >= bh then row.food = in_reach(u, 'food', maps) end
             end
@@ -275,9 +289,14 @@ function report()
         if x ~= y then return x > y end
         return a.id < b.id
     end)
-    local n = #rows
-    for i = n, MAX_ROWS + 1, -1 do rows[i] = nil end
-    return {n = n, list = rows, ended = #st.ended > 0 and st.ended or nil, free_thirst = FREE_THIRST, free_hunger = FREE_HUNGER,
+    -- whoever can be helped is always listed: twelve nearer to death with nothing to drink would hide him
+    local n, out, idle = #rows, {}, 0
+    for _, r in ipairs(rows) do
+        local helped = r.can_end and #r.can_end > 0 or r.drink or r.food
+        if not helped then idle = idle + 1 end
+        if helped or idle <= MAX_ROWS then table.insert(out, r) end
+    end
+    return {n = n, list = out, ended = #st.ended > 0 and st.ended or nil, free_thirst = FREE_THIRST, free_hunger = FREE_HUNGER,
             bar_thirst = THIRST, bar_hunger = HUNGER, retry = RETRY}
 end
 
@@ -342,10 +361,12 @@ function act(a)
             table.insert(skipped, {id = id, why = why})
         else
             local rec = type(st.who[key]) == 'table' and st.who[key] or {}
-            local h = reading(u, ages(u, now))
+            local okh, h = pcall(function() return reading(u, ages(u, now)) end)
+            if not okh then h = {error = tostring(h):sub(1, 120), job = select(2, job_of(u))} end
             local bt, bh = bars(h.job)               -- (as he was found: his job may be gone in a moment)
             local row = {id = id, name = name_of(u), thirst_before = th, hunger_before = hu, held = h}
-            row.ended, row.error = let_go(u, h, st, now, dry)
+            local okl, did, failed = pcall(let_go, u, h, st, now, dry)      -- (whatever fails here, the last resort goes on)
+            row.ended, row.error = okl and did or {}, not okl and tostring(did):sub(1, 120) or failed
             local set_at = tonumber(rec.set_at)
             local lately = set_at ~= nil and now - set_at >= 0 and now - set_at < RETRY
             for _, t in ipairs({{v = th, bar = bt, what = 'drink', field = 'thirst_timer', flag = 'watered'},
