@@ -362,24 +362,55 @@ local function before_gates(x, y, z)
     return out, here, ring
 end
 
+-- (0.119 n5) A gate's bridge rises 105 ticks after its signal, and nothing calls it back. 29 Dec, armies, 24 Granite 258: the
+-- guard stood 2 to 9 tiles behind it; an ambush showed itself 2 tiles before it, the signal was given with nobody on it, and
+-- 25 soldiers ran out at them onto it: all dead. They stand so many steps in that none is there in time (7 ticks a step; the
+-- farthest of the 25 did 9 steps in 100). No room there: beside the bridge as before
+GUARD_BACK, GUARD_FAR, GUARD_ROOM, GUARD_BARE = 15, 30, 6, 4
+
+-- the gathering place so far in and the steps to each tile there; and the fewest that will do; nil: a gate without a bridge, no room, switched off
+local function far_post(here)
+    local ok, p, steps, least = pcall(function()
+        local okf, off = pcall(function() return reqscript('ai-feat-gates').SWITCH.guard_back == false end)
+        if not here or okf and off then return nil end
+        local bridge = false
+        for _, list in ipairs({here.equipment or {}, here.outer or {}}) do
+            for _, g in ipairs(list) do bridge = bridge or g.kind == 'bridge' end
+        end
+        -- (a way in with no gate at all: a few steps inside it, where they come in one by one, not in its mouth)
+        local bare = #(here.equipment or {}) + #(here.outer or {}) == 0
+        if not bridge and not bare then return nil end
+        local G, by = reqscript('ai-gates'), {}
+        local at, seen = reqscript('ai-muster-call').post(G, here, bare and GUARD_BARE or GUARD_BACK, bare and GUARD_BACK or GUARD_FAR)
+        for k, n in pairs(at and seen or {}) do by[('%d,%d,%d'):format(G.unkey(k))] = n end
+        return at, at and seen and by, bare and GUARD_BARE or GUARD_BACK
+    end)
+    if ok and p and steps then return p, steps, least end
+end
+
 function guard_gate(squad_ids, x, y, z, radius, dry_run)
     radius = radius or 5
     local tiles = {}
     local before, here, ring = before_gates(x, y, z)
+    local steps, least
     local okw, front = pcall(function() return reqscript('ai-siege-way').fronts() end)      -- (0.114) never before a second line
     local function box(x, y, z)
         for zz = z, z - 2, -1 do
             for xx = x - radius, x + radius do
                 for yy = y - radius, y + radius do
                     local k = ('%d,%d,%d'):format(xx, yy, zz)
-                    if not before[k] and not ring[k] and inside_tile(xx, yy, zz) and not (okw and front[k]) then table.insert(tiles, xyz2pos(xx, yy, zz)) end
+                    if not before[k] and not ring[k] and (not steps or (steps[k] or 0) >= least) and inside_tile(xx, yy, zz) and not (okw and front[k]) then table.insert(tiles, xyz2pos(xx, yy, zz)) end
                 end
             end
         end
     end
     -- (0.119) a gate moved in behind its opening: round the gathering place inside it, not round the mouth
     local okp, p = pcall(function() return here and here.porch and reqscript('ai-muster-call').post(reqscript('ai-gates'), here) end)
-    if okp and p then box(p.x, p.y, p.z) end
+    local far
+    far, steps, least = far_post(here)
+    if far then box(far.x, far.y, far.z) end
+    if #tiles < GUARD_ROOM then tiles, steps, far = {}, nil, nil end
+    if not far and okp and p then box(p.x, p.y, p.z) end
     if #tiles == 0 then box(x, y, z) end
     if #tiles == 0 then         -- (no room but beside the bridge: there, then)
         ring = {}
@@ -405,7 +436,7 @@ function guard_gate(squad_ids, x, y, z, radius, dry_run)
         return {ok = false, rejected = true, error = 'no squad took the order (' .. table.concat(refused, '; ') .. ')'}
     end
     local okh, home = pcall(function() return reqscript('ai-gate-call').send_home(sent) end)      -- (0.109)
-    return {ok = true, burrow_id = b.id, tiles = #tiles, squads = sent, sent_home = okh and home > 0 and home or nil, refused = #refused > 0 and refused or nil}
+    return {ok = true, burrow_id = b.id, tiles = #tiles, back = far and least or nil, squads = sent, sent_home = okh and home > 0 and home or nil, refused = #refused > 0 and refused or nil}
 end
 
 -- (0.104.83) War dogs at the gate: the war-trained animals put in the gate

@@ -120,7 +120,7 @@ def _note_word(o: dict, s: dict, now: int) -> None:
     word = _d(mig.get("word"))
     if word and word != _d(o.get("word")):
         o["word"] = dict(word)
-        say.append({"what": "home was told", "tick": now, "word": dict(word), "fort": _d(mig.get("fort"))})
+        say.append({"what": "home was told", "tick": now, "word": dict(word), "home_fort": _d(mig.get("fort"))})
     a = _d(mig.get("answer"))
     y, t = _int(a.get("year")), _int(a.get("tick"))
     if y is not None and t is not None and a.get("said") in ("came", "nobody"):
@@ -132,7 +132,7 @@ def _note_word(o: dict, s: dict, now: int) -> None:
             cap, pops = _int(_d(s.get("society")).get("pop_cap")), [_int(o.get("pop_was")), _int(o.get("last_pop"))]
             fresh = now - at <= 7 * TICKS_PER_DAY and None not in pops and cap is not None
             o["answer"] = {"tick": at, "said": a["said"], "open": fresh and max(pops) < cap}
-            say.append({"what": a["said"], "tick": at, "word": _d(o.get("word")), "fort": _d(mig.get("fort"))})
+            say.append({"what": a["said"], "tick": at, "word": _d(o.get("word")), "home_fort": _d(mig.get("fort"))})
     if say:
         o["word_log"] = say[-8:]
 

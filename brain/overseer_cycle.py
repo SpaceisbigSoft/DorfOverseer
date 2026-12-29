@@ -359,7 +359,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         def _feature_journals():                      # (hooks) the feature files' lines, kind = the feature's name
             import features
             for e in features.journal(state, memory, PLANNER_CONFIG):
-                journal({"kind": "feature", "fort": key, "date": state["date"], **e})
+                # (0.119 n5) the fort's key last: a line with a "fort" of its own went to no journal, and all after it with it
+                journal({"kind": "feature", "date": state["date"], **e, "fort": key})
         cycle_step(memory, state, "feature_journals", _feature_journals)
         cycle_step(memory, state, "note_tantrums", lambda: note_tantrums(state, memory, events))   # (0.104.31) tantrums counted for the jail
         cycle_step(memory, state, "note_tantrum_book", lambda: note_tantrum_book(state, memory, events))   # (0.105.47) tantrum/berserk/possession reports

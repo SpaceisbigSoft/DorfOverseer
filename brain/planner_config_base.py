@@ -69,6 +69,7 @@ PART = {
     "siege_unhappy_rise": 0.15,        # ...or the unhappy share up this much since it began...
     "siege_unhappy_min": 0.3,          # ...and at least this share
     "all_out_min_ratio": 0.25,         # an all-out attack only at this ratio or better (not at an enemy inside)
+    "siege_open_way_on": True,         # (0.119 n5) ...the gate held: a way in that stands open with no gate, before one that is shut
     "all_out_any_odds_on": True,       # (0.119, the owner) ...at any odds when the shelter is short, dwarves died of thirst or the mood fell
     "fight_lost_share": 0.33,          # squads out that lost this share (a third) of their soldiers fall back...
     "fight_wounded_share": 0.5,        # ...or with this share of them wounded

@@ -78,7 +78,10 @@ end
 
 -- Pure but for the tiles: walked inwards from the entrance's own tiles (0.118: with a porch, from its gates) over the scan's map of the inside, the place
 -- STEPS_MIN to STEPS_MAX steps in with the most room round it (the nearer one when alike). nil: none.
-function post(G, e)
+-- (0.119 n5) lo, hi: other steps than those (the gate's guard: ai-society-animals GUARD_BACK). Second value: {[tile] = its steps}
+function post(G, e, lo, hi)
+    local most = hi and 2500 or 900
+    lo, hi = lo or STEPS_MIN, hi or STEPS_MAX
     local map, seen, queue, head = G.GATES.inside or {}, {}, {}, 1
     local porch = e.porch or {}
     for _, g in ipairs(e.porch and e.equipment or {}) do
@@ -96,11 +99,11 @@ function post(G, e)
         if map[k] then seen[k] = 0; queue[1] = k end
     end
     table.sort(queue)
-    while head <= #queue and #queue < 900 do
+    while head <= #queue and #queue < most do
         local k = queue[head]
         head = head + 1
         local n = seen[k] + 1
-        if n <= STEPS_MAX then
+        if n <= hi then
             local x, y, z = G.unkey(k)
             local here = shape(x, y, z)
             local function visit(nx, ny, nz)
@@ -118,7 +121,7 @@ function post(G, e)
     local best, score
     for _, k in ipairs(queue) do
         local x, y, z = G.unkey(k)
-        local f = seen[k] >= STEPS_MIN and dfhack.maps.getTileFlags(x, y, z)
+        local f = seen[k] >= lo and dfhack.maps.getTileFlags(x, y, z)
         if f and not f.outside and f.flow_size == 0 and shape(x, y, z) == 'FLOOR' and group_at(x, y, z) ~= 0 and not near_gate(e, x, y, z) then
             local room = 0
             for dx = -2, 2 do for dy = -2, 2 do if seen[G.key(x + dx, y + dy, z)] then room = room + 1 end end end
@@ -126,7 +129,7 @@ function post(G, e)
             if not score or v > score then best, score = {x = x, y = y, z = z, room = room, steps = seen[k]}, v end
         end
     end
-    return best
+    return best, seen
 end
 
 function posts()
