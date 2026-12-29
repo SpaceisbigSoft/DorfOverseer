@@ -31,7 +31,26 @@ There is no one plan. There is a **box of parts** (sections 4 to 6), a few **law
 | A great victory | a gate hall with the enemy's arms, a name for the gate |
 | Five quiet years | nothing: the guard shrinks, a tavern moves into the empty tower |
 
-So two War-holds from one slider setting part ways at their first bad day, and an old fort can be read like a face. Works are built in the style of their age, as halls are now; nothing old is rebuilt to match.
+An old fort can be read like a face. Works are built in the style of their age, as halls are now; nothing old is rebuilt to match.
+
+### Same settings, still not the same fort
+
+The owner, 29 Dec 16:24: "even the same settings" should give "slightly different results as well based on the progressing history of the forts save and overseer \"randomness\"", while forts "retain the same basic concepts but still grow slightly differently".
+
+| | From the same settings |
+| --- | --- |
+| **Stays the same** | the laws (section 3), the first way of war, the type's character, how much is spent on defence, the safety numbers |
+| **Differs a little from the first day** | the form of the gate among those that fit, which side is built first, the order of works close in worth, sizes by a tile or two, stone, names, the second way of war when two are close |
+| **Differs more each year** | whatever its history asked for |
+
+How the overseer draws its lots:
+
+- **Only between good answers.** Works are scored first; the draw is among those within about 15 % of the best. A clearly better answer always wins, and nothing that keeps dwarves alive is ever drawn.
+- **From the fort's own number and its history so far.** The number exists (`brain/fort_seed.py`, one for each fort begun, kept in its save). New: each draw also takes in what has happened up to that day, so two copies of one save part as soon as their stories do.
+- **Drawn once and written down** in the save with its reason. A reload or a restart changes nothing, and the fort never wavers.
+- **Tests can switch it off:** paired games are given the same number (`fort_seed` in the config), or luck would be read as the effect of a change.
+
+This holds for all of a fort, not its defence alone: halls, levels, crafts, customs, names.
 
 ![Four forts from the same parts](img/defence-four-forts.png)
 
@@ -143,7 +162,7 @@ Laid out by the fort's own way: the Monastery's levels ring its cloister, the De
 | 1 | Bolt throwers fire (enemies out there, gates shut, none of ours outside); 1,000 bolts | enemies die by it, none of ours |
 | 2 | Shut first, one hand on the bridges, nobody fetches | no more of ours dead on or before a gate; fewer shut out than now |
 | 3 | **Test A:** does an army walk into an open lane that ends at a raised bridge, and when does it leave? | it does; else no fort gets the lane |
-| 4 | The chooser: way of war, event and answer, one work a season | two forts of one type, three years, differ in at least three works, each with its reason |
+| 4 | The chooser: way of war, event and answer, one work a season | three forts with the SAME sliders on one site, three years: all of one way of war and all laws kept, yet each pair differs in at least three works, each with its reason |
 | 5 | Built windows and roofed walks at every gate that wants them | archers' share of kills from 0.5 % to 10 % |
 | 6 | Above ground: gatehouse, first yard, the fort's own first building | wagons come, work goes on, no more dead outside than before |
 | 7 | Towers, second buildings, levels that shut off, the refuge | a staged hole costs no civilian |
