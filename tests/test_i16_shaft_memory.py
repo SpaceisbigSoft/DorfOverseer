@@ -165,7 +165,7 @@ def _():
     assert [x.action for x in p] == [{"type": "well_shaft", "close": False}], [x.action for x in p]
 
 
-@test("item16: dying of thirst with only well water: the farthest guarded shaft still opened for a remembered beast")
+@test("item16: dying of thirst with only well water: no guarded shaft is opened over a remembered flier (0.119: only by water_shaft_spell_on)")
 def _():
     m = Memory()
     cycle(state(*gates3(), threats=[urnut()]), m)
@@ -173,8 +173,8 @@ def _():
     s["dwarves"]["needs_medical_care"] = 1
     s["thirst"] = {"list": [{"id": 501, "name": "Urist", "timer": 61000, "level": "dehydrated", "reason": "injured"}]}
     p, _ = cycle(s, m)
-    assert len(p) == 1 and "Urist" in p[0].reason, [(x.action, x.reason) for x in p]
-    assert len(p[0].action.get("keep_shut") or []) == 2, p[0].action
+    # (until 0.119 the farthest was opened for him: a lid open over such a beast could not be shown to shut in time)
+    assert all(len(x.action.get("keep_shut") or []) == 3 for x in p), [(x.action, x.reason) for x in p]
 
 
 @test("item16: the memory round-trips; no memory (an older run, a test) acts as before")

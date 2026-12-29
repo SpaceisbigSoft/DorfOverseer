@@ -273,7 +273,8 @@ function shaft_threats(wells, units)
         end)
         if units and not read then unread = err or 'unread' end
     end
-    return out, unread
+    if units then return out, unread end
+    return out
 end
 
 -- (0.105.48, K3) the AI halted in the game: false when it can't be read

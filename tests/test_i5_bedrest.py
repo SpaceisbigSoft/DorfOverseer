@@ -193,7 +193,7 @@ def _():
     assert "w.flags.diagnosed = true" in undo and "u.health.flags.rq_diagnosis = false" in undo
     survey = HEALTH_RAW[HEALTH_RAW.index("function survey("):HEALTH_RAW.index("local function give_rest")]
     assert "pcall(bed_survey, zones, staff, citizens, txt)" in survey
-    assert len(HEALTH_RAW.encode("utf-8")) + HEALTH_RAW.count("\n") < 58 * 1024
+    assert len(HEALTH_RAW.encode("utf-8")) + HEALTH_RAW.count("\n") < 60000      # (the limit of every Lua file, with Windows' line ends)
 
 
 # --- the bridge in a Lua engine (lupa: on the PC) ----------------------------------------------
