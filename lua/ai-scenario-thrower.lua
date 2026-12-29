@@ -33,9 +33,9 @@ function GAME.thrower() return reqscript('ai-thrower') end
 -- (0.118n2) the stack the fort itself keeps for this engine now (ai-thrower-feed), or nil
 function GAME.fed(id) return (reqscript('ai-thrower-feed').state()[tostring(id)] or {}).item end
 function GAME.building(id) return df.building.find(id) end
-function GAME.standing()
+function GAME.standing(owned)
     for _, b in ipairs(df.global.world.buildings.all) do
-        if b:getType() == df.building_type.SiegeEngine and b.type == df.siegeengine_type.BoltThrower and b.name == NAME
+        if (not owned or owned[b.id]) and b:getType() == df.building_type.SiegeEngine and b.type == df.siegeengine_type.BoltThrower and b.name == NAME
                 and b:getBuildStage() >= b:getMaxBuildStage() then return b end
     end
 end
@@ -280,4 +280,158 @@ function stage(a, dry, T)
         put_back(run.was)
     end
     return {ok = true, what = 'thrower', units = {}, spot = {x = s.x, y = s.y, z = s.z}, name = 'a bolt thrower and four stacks of bolts'}
+end
+
+-- The firing scene uses the fort's orders and ammunition.
+FIRE_DAYS = 6
+
+function GAME.fire_target()
+    local F = reqscript('ai-thrower-fire')
+    local ids = F.GAME.ids()
+    local b = type(ids) == 'table' and GAME.standing(ids)
+    if b then return b.id, reqscript('ai-thrower-hand').GAME.geometry(b) end
+end
+
+function GAME.fire_ready() return reqscript('ai-thrower-fire').ready() end
+function GAME.fire_row(id) return (reqscript('ai-thrower-fire').engine_report(id)) end
+function GAME.fire_squads_out() return reqscript('ai-thrower-fire').GAME.squads_out() end
+function GAME.fire_alarm(T) return T.alarm_on() end
+function GAME.fire_pending(T) return T.hold_result('thrower_fire') end
+function GAME.fire_alone(T, put) return reqscript('ai-scenario-prey').alone(T, put) end
+
+function GAME.fire_danger(T)
+    local u = T.danger_about(false)
+    if u then return T.plain_name(u) end
+end
+
+function GAME.fire_ground(T, p)
+    return T.outside(p) == true and reqscript('ai-spawn').standable(p.x, p.y, p.z, true)
+end
+
+function GAME.fire_raid(T, batch) return T.goblins(batch, false) end
+
+local function ahead(e, p) return (p.x - e.x) * e.dx + (p.y - e.y) * e.dy > 0 end
+
+function GAME.fire_placed(T, id, e)
+    local u = df.unit.find(id)
+    return u ~= nil and dfhack.units.isInvader(u) == true and dfhack.units.isDead(u) == false
+        and ahead(e, u.pos) and T.outside(u.pos) == true
+end
+
+function GAME.fire_dead(id)
+    local u = df.unit.find(id)
+    if u then return dfhack.units.isDead(u) end
+    local why = reqscript('ai-last-seen').gone(id)
+    if why == 'dead' or why == 'left' then return why == 'dead' end
+end
+
+function GAME.fire_begin(s, fn, T)
+    return reqscript('ai-scenario-scenes').begin_scene('thrower_fire', s, BEAT, fn, T)
+end
+
+local function batches(T, e, n)
+    local out = {}
+    for d = 15, 24, 3 do
+        for _, side in ipairs({0, -1, 1, -2, 2}) do
+            local p = {x = e.x + d * e.dx - side * e.dy, y = e.y + d * e.dy + side * e.dx, z = e.z}
+            if try(GAME.fire_ground, T, p) == true then
+                local count = math.min(n, 10)
+                out[#out + 1], n = {count = count, spot = p}, n - count
+                break
+            end
+        end
+        if n == 0 then return out end
+    end
+end
+
+local function fire_deaths(run, s)
+    local fresh, unread = 0, 0
+    for _, id in ipairs(run.ids) do
+        if not run.dead[id] then
+            local dead = try(GAME.fire_dead, id)
+            if dead == true then
+                run.dead[id], fresh = true, fresh + 1
+            elseif dead == nil then
+                unread = unread + 1
+            end
+        end
+    end
+    s.dead_unread = unread
+    if fresh == 0 then return end
+    s.invaders_dead = s.invaders_dead + fresh
+    local squads = try(GAME.fire_squads_out)
+    if squads == 0 then s.dead_without_squads = s.dead_without_squads + fresh
+    elseif squads == nil then s.dead_squads_unread = (s.dead_squads_unread or 0) + fresh end
+end
+
+local function fire_look(run, s)
+    local t = try(GAME.now)
+    if not t or s.over then return end
+    local row = try(GAME.fire_row, s.engine)
+    if row then
+        for _, k in ipairs({'looks_firing', 'operator_looks', 'bolts_gone', 'ammo_pairs', 'ammo_unread'}) do
+            s[k] = math.max(s[k] or 0, row[k] - (run.base[k] or 0))
+        end
+        s.reason, s.hand_reason = row.reason, row.hand_reason
+        if row.worker then s.worker, s.worker_steps = row.worker, row.worker_steps end
+        if row.worker_status then s.worker_status = row.worker_status end
+    else
+        s.watch_unread = (s.watch_unread or 0) + 1
+    end
+    if try(GAME.fire_alarm, run.tools) == true then s.alarm_looks = (s.alarm_looks or 0) + 1 end
+    fire_deaths(run, s)
+    if t - s.at >= FIRE_DAYS * DAY then s.over = t end
+end
+
+local function place_fire(T, plan, e)
+    local ids, seen = {}, {}
+    local valid, error = true, nil
+    for _, batch in ipairs(plan) do
+        local r = try(GAME.fire_raid, T, batch)
+        if not r or not r.ok then valid, error = false, r and r.error break end
+        for _, id in ipairs(r.units or {}) do
+            if not seen[id] then
+                ids[#ids + 1], seen[id] = id, true
+                if try(GAME.fire_placed, T, id, e) ~= true then valid = false end
+            end
+        end
+    end
+    return ids, valid and #ids >= 15 and #ids <= 25, error
+end
+
+function stage_fire(a, dry, T)
+    local was = not dry and try(GAME.fire_pending, T)
+    if was then return was end
+    local n = math.tointeger(tonumber(a.count or 20))
+    if not n or n < 15 or n > 25 then return reject('thrower_fire: count 15-25') end
+    local read, id, e = pcall(GAME.fire_target)
+    if not read then return reject('the AI bolt thrower could not be read') end
+    if not id then return reject('no AI bolt thrower stands') end
+    if not e then return reject('the bolt thrower facing could not be read') end
+    local danger = try(GAME.fire_danger, T)
+    if danger then return reject('there is already a threat on the map (' .. danger .. ')') end
+    if dry then
+        local plan = batches(T, e, n)
+        if not plan then return reject('no open ground for the army in front of the bolt thrower') end
+        return {ok = true, dry_run = true, engine = id, count = n, spot = plan[1].spot}
+    end
+    return GAME.fire_alone(T, function()
+        local ready, yes, why = pcall(GAME.fire_ready)
+        if not ready or not yes then return reject(why or 'the shut gates and citizens inside could not be confirmed') end
+        local held, facing = GAME.fire_target()
+        if id ~= held or not facing then return reject('the AI bolt thrower is gone or unread') end
+        local plan = batches(T, facing, n)
+        if not plan then return reject('no open ground for the army in front of the bolt thrower') end
+        local base = try(GAME.fire_row, id) or {}
+        local ids, placed, error = place_fire(T, plan, facing)
+        if not placed then
+            return {ok = false, rejected = true, units = ids,
+                    error = error or '15-25 invaders did not read back in front of the bolt thrower'}
+        end
+        local s = {engine = id, at = GAME.now(), invaders_dead = 0, dead_without_squads = 0}
+        local run = GAME.fire_begin(s, fire_look, T)
+        run.ids, run.dead, run.base, run.tools = ids, {}, base, T
+        return {ok = true, what = 'thrower_fire', units = ids, spot = plan[1].spot,
+                name = 'an army in front of the bolt thrower', engine = id}
+    end)
 end

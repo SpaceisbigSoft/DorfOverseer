@@ -25,6 +25,10 @@ SCENARIOS: dict[str, dict] = {
         "about": "a bolt thrower kept loaded: as the fort stands, then with bolts beside it claimed by a squad, then unclaimed, then its job first: which fills it",
         "stage": ("thrower", {}), "when": {"day": 1}, "days": 11, "ask": {"scenes": True},
         "rule": {"kind": "thrower"}},
+    "thrower_fire": {
+        "about": "an army in front of an AI bolt thrower with the gates shut and everyone inside",
+        "stage": ("thrower_fire", {"count": 20}), "when": {"day": 1}, "days": 6, "ask": {"scenes": True},
+        "rule": {"kind": "thrower_fire"}},
 }
 
 
@@ -82,7 +86,58 @@ def _thrower(tr, rule, final, s):
     return "fail", [f"never loaded, with free bolts beside it and {first}", *rows]
 
 
-KINDS = {"thrower": _judged(_thrower)}
+def _fire_facts(s: dict) -> list[str]:
+    hurt, dead = s.get("own_bolt_hurt"), s.get("own_bolt_dead")
+    rows = [
+        f"{s.get('looks_firing', 0)} firing looks, {s.get('operator_looks', 0)} with an operator at it",
+        f"{s.get('bolts_gone', 0)} bolts gone from the engine between firing looks",
+        f"{s.get('invaders_dead', 0)} invaders dead, {s.get('dead_without_squads', 0)} first seen dead with no squads out",
+        f"our own hurt by its bolts: {hurt if hurt is not None else 'unread'}, "
+        f"dead by its bolts: {dead if dead is not None else 'unread'}",
+    ]
+    if s.get("worker") is not None:
+        rows.append(f"last worker {s['worker']}, at least {s['worker_steps']} steps away when last seen"
+                    if s.get("worker_steps") is not None else f"last worker {s['worker']}")
+    if s.get("worker_status"):
+        rows.append(s["worker_status"])
+    if s.get("hand_reason"):
+        rows.append(s["hand_reason"])
+    return rows
+
+
+def _thrower_fire(tr, rule, final):
+    if not final:
+        return None
+    scene = _d(tr.last.get("scene"))
+    s = _d(scene.get("scene"))
+    if scene.get("op") != "thrower_fire" or s.get("over") is None:
+        return "void", ["the firing scene was not read through day six"]
+    rows = _fire_facts(s)
+    if (s.get("own_bolt_hurt") or 0) + (s.get("own_bolt_dead") or 0):
+        return "fail", ["one of ours was hurt or killed by the engine's bolts", *rows]
+    if s.get("watch_unread"):
+        return "void", ["some fire watch readings were missing", *rows]
+    if not s.get("looks_firing"):
+        return "fail", [f"never set to fire. {s.get('reason') or 'the watch gave no reason'}", *rows]
+    if not s.get("operator_looks"):
+        return "fail", ["nobody came", *rows]
+    shots = s.get("shots")
+    gone = s.get("bolts_gone", 0)
+    if shots == 0 or shots is None and not gone and s.get("ammo_pairs") and not s.get("ammo_unread"):
+        return "fail", ["no bolt left it at the watched looks", *rows]
+    kills = s.get("bolt_kills")
+    if shots and kills == 0:
+        return "fail", ["shot but nobody hit fatally", *rows]
+    if not s.get("invaders_dead") and s.get("dead_unread") == 0:
+        why = "shot but nobody hit fatally" if shots else "bolts left it and no invader fell"
+        if gone or shots:
+            return "fail", [why, *rows]
+    if shots is None or kills is None or s.get("own_bolt_hurt") != 0 or s.get("own_bolt_dead") != 0:
+        return "void", ["the engine's shots and their casualties could not be attributed", *rows]
+    return "pass", [f"{shots} bolts shot, {kills} invaders killed and nobody of ours hurt", *rows]
+
+
+KINDS = {"thrower": _judged(_thrower), "thrower_fire": _thrower_fire}
 
 
 # --- the made-up game (scenario_fake) ---------------------------------------------------------------------
@@ -93,6 +148,14 @@ def fake(name: str, play: str, zero, t: int) -> dict | None:
 
     def at(d):
         return zero + int(d * DAY) if t - zero >= d * DAY else None
+    if name == "thrower_fire":
+        s = {"engine": 9, "over": at(6), "looks_firing": 32, "operator_looks": 0, "bolts_gone": 0,
+             "invaders_dead": 0, "dead_without_squads": 0, "dead_unread": 0}
+        if play in ("pass", "void"):
+            s.update(operator_looks=12, bolts_gone=4, invaders_dead=1, dead_without_squads=1)
+        if play == "pass":
+            s.update(shots=4, bolt_kills=1, own_bolt_hurt=0, own_bolt_dead=0)
+        return {"op": name, "scene": s}
     row = {"looks": 90, "job": 60, "jobs": 3, "worker": 0, "near": 100, "lying": 80, "link": "nobody takes its job: every bolt in its reach is claimed"}
     loaded = at(6) if play == "pass" else None
     return {"op": "thrower", "scene": {"engine": 9, "phases": {n: row for n in (STRETCHES[:3] if play == "pass" else STRETCHES)}, "by": loaded and "freed",

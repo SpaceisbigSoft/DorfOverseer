@@ -41,7 +41,7 @@ LIST = {
     {file = 'ai-defence-works', timers = 1, name = {'refuge_bridges'}, every = '25, 200 when calm', reads = 'units', acts = 'the refuge\'s and the line\'s bridge', away = 'on', ends = 'no such work'},
     {file = 'ai-defence-breach', timers = 2, name = {'breach'}, every = '100, 600 when calm', reads = 'units', acts = 'a map of the ways in; one wall', away = 'on', ends = 'never'},
     {file = 'ai-bolt-store', timers = 1, name = {'bolt_store'}, every = '100, its stacks every 1200 (100 in a siege)', reads = 'the dangers in sight; free ammo, squads', acts = 'which stacks no squad may claim', away = 'on', ends = 'no store wanted'},
-    {file = 'ai-thrower-fire', timers = 1, name = {'thrower_fire'}, every = 50, reads = 'surface gates, citizens and units', acts = 'the AI\'s siege engine actions', away = 'on', ends = 'no seen invader or switched off'},
+    {file = 'ai-thrower-fire', timers = 1, name = {'thrower_fire'}, every = 50, reads = 'surface gates, units, engine jobs and the shelter', acts = 'engine actions and temporary shelter tiles', away = 'on', ends = 'no seen invader or switched off'},
     {file = 'ai-feat-depot', timers = 1, name = {'depot_passage'}, every = 100, reads = 'its own pieces', acts = 'its door and bridge', away = 'on', ends = 'no passage'},
     -- people and soldiers
     {file = 'ai-feat-safety', timers = 1, name = {'insane_orders', 'mad', 'berserk'}, every = '25, 3 while one is judged', reads = 'units; squads', acts = 'kill orders; the squads sent at a berserk dwarf', away = 'on', ends = 'never'},

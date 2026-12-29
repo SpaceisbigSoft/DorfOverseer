@@ -929,6 +929,7 @@ end
 STAGE.open_lane = function(a, dry)
     return reqscript('ai-scenario-lane').stage(a, dry, TOOLS, STAGE.siege, run_mark)
 end
+STAGE.thrower_fire = function(a, dry) return reqscript('ai-scenario-thrower').stage_fire(a, dry, TOOLS) end
 STAGE.siege_resume = function(a)
     return reqscript('ai-scenario-siege').resume(a.siege, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark}, a.counted)
 end
