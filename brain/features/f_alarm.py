@@ -437,6 +437,16 @@ def watch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     up = _d(_ext(ctx.memory).get("up"))
     want = [int(k) for k in _d(up.get("foes"))]
     have = set(_d(f.get("watch")))
+    if not want:                            # (0.119 n5) the alarm down with a beast outside: the game's own watch over the ways in
+        from planner_alarm_walled import watch_for
+        w = watch_for(s, ctx.memory, ctx.cfg)
+        if w:
+            sig = ";".join([str(w["held"]["near"])] + [",".join(map(str, x)) for x in w["held"]["ways"]])
+            if f.get("held") != sig or have != {str(i) for i in w["ids"]}:
+                proposals.append(Proposal("alarm_watch", {"type": "alarm_watch", **w},
+                                          f"the alarm is down with {len(w['ids'])} beast(s) outside the shut gates: the game itself looks "
+                                          f"every hour whether one comes within {w['held']['near']} tiles of a way in it may break or burn", 1))
+            return
     if want and any(str(i) not in have for i in want):
         proposals.append(Proposal("alarm_watch", {"type": "alarm_watch", "ids": want},
                                   f"the alarm is up for {len(want)} enemy/enemies: watch what becomes of them", 1))

@@ -97,7 +97,9 @@ def _():
 
 @test("one way held by a hatch alone, a titan too (by bridges alone: test_119_fcross1_beasts), or one that flies: the alarm stays as before")
 def _():
-    for ways, kw in (([BRIDGE, HATCH], {}), ([BRIDGE, HATCH], {"great_danger": True}), ([BRIDGE], {"flier": True})):
+    near = Y.base(90)["entrances"]["entrances"][1]            # (0.119 n5: the hatch 30 tiles from it; far off is test_119_n5_alarm's)
+    at = {"pos": {"x": near["x"] - 30, "y": near["y"], "z": near["z"]}}
+    for ways, kw in (([BRIDGE, HATCH], at), ([BRIDGE, HATCH], {"great_danger": True, **at}), ([BRIDGE], {"flier": True})):
         assert days("ettin", ettin(ways, **kw), CFG, most=30).r["alarm"] >= 26, (ways, kw)
 
 

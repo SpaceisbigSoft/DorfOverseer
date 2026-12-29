@@ -631,6 +631,11 @@ function look()
             end)
             if not ok then S.errors, S.error = S.errors + 1, short(err) end
         end
+        do                                                       -- (0.119 n5)
+            local W = mod('ai-held-watch')
+            local ok, err = pcall(function() if W then W.look(now, function(ep) sound(S, ep, now) end) end end)
+            if not ok then S.errors, S.error = S.errors + 1, short(err) end
+        end
         for id, ep in pairs(S.eps) do
             local ok, err = pcall(follow, S, ep, now, outs_now)
             if not ok then S.errors, S.error = S.errors + 1, short(err) end

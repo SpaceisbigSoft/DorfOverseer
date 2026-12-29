@@ -94,6 +94,7 @@ function foes()
         out.watch[tostring(id)] = fate(id)
         out.n = out.n + 1
     end
+    pcall(function() out.held = reqscript('ai-held-watch').sig() end)      -- (0.119 n5)
     out.lurk = 0          -- (0.111) looked for with nobody watched too: with the alarm down the gates' lift took "not looked" for none
     local ok = pcall(function()
         for _, u in ipairs(units()) do
@@ -123,8 +124,14 @@ function watch(a)
         if not n or n < 0 then return {ok = false, rejected = true, error = 'alarm_watch: an id is not a unit id'} end
         table.insert(ids, n)
     end
+    local held, why
+    if a.held ~= nil then
+        held, why = reqscript('ai-held-watch').read(a.held)
+        if not held then return {ok = false, rejected = true, error = 'alarm_watch: ' .. why} end
+    end
     if not a.dry_run then
         WATCH = ids
+        pcall(function() reqscript('ai-held-watch').set(held and ids, held) end)
         pcall(function() reqscript('ai-last-seen').follow(ids) end)
     end
     local w = {}
@@ -251,6 +258,7 @@ FEATURE = {
     pulse = {'alarm_foes'},
     on_unload = function()
         WATCH = {}
+        pcall(function() reqscript('ai-held-watch').set() end)
         pcall(function() reqscript('ai-last-seen').clear() end)
     end,
 }

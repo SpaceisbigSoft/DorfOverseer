@@ -343,6 +343,7 @@ BRIDGE_MODULES = {
     'ai-mood-guard',   -- (0.109) a strange mood in its last day: soldiers near, the others away
     'ai-glass-draft',   -- (0.117) the glassmakers drafted first where no sand is
     'ai-patient-water',   -- (0.109.1) the thirst of an unconscious patient near death set back
+    'ai-held-watch',    -- (0.119 n5) the alarm down with a fire breather or door-breaker outside: up again when it nears a way in
     'ai-held-thirst',   -- (0.119 n5) one held fast by a meeting or a job till he dies of thirst: let go, at the last set back
     'ai-camera-taste',   -- (0.110) the camera's choice between the news: stories to their end, people before places
     'ai-pace-watch',   -- (0.107.2) the status poll's counts for the urgent pace
