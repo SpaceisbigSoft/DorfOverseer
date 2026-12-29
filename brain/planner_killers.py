@@ -290,6 +290,22 @@ def _fed_notes(cells: list, memory, notes: list) -> None:
                      f"{'locked in' if f.get('locked') else 'not locked in'}): set back to 0 directly through DFHack, the last resort ({c.get('fed')} time(s) so far)")
     for key in [k for k in told if k not in {str(c["unit_id"]) for c in cells}]:
         del told[key]
+    # (0.119 n5) his door stood open and he was out: the first three times, then each time the count has doubled; and what keeps him out now
+    out = ext.setdefault("cells_slipped", {}) if isinstance(ext, dict) else {}
+    for c in cells:
+        key, n, p, why = str(c["unit_id"]), c.get("slips"), _d(c.get("slip")), c.get("move_error") if not c.get("locked") else None
+        rec = out.setdefault(key, {})
+        last = rec.get("n") or 0
+        if isinstance(n, int) and n and (n < last or last < n <= 3 or n >= 2 * last):
+            rec["n"] = n
+            notes.append(f"unit {key} got out of his locked cell ({n} time(s) so far): its door read unlocked {p.get('after')} ticks after the lock, "
+                         f"opened by: {p.get('by')}; his job {p.get('job')}, way {p.get('goal')}, thirst {p.get('thirst')}, at ({p.get('x')}, {p.get('y')}, "
+                         f"{p.get('z')}): " + ("back in it and locked" if c.get("locked") else f"not back yet{': ' + str(why) if why else ''}"))
+        elif why and why != rec.get("why"):
+            notes.append(f"unit {key} is not in his cell yet: {why}")
+        rec["why"] = why
+    for key in [k for k in out if k not in {str(c["unit_id"]) for c in cells}]:
+        del out[key]
 
 
 def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
@@ -461,7 +477,8 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
             pending = []
     waits = [i for i in cell_ids if i in held and _pile_waits(held[i]) and i not in urgent and i not in stocking]
     # (0.119) the save's switch is not ours: one ask puts it right, though no cell needs a thing
-    flip = bool(held) and (k.get("sure_off") is True) == (cfg.get("cell_sure_on", True) is not False)
+    sure, hold = (cfg.get(x, True) is not False for x in ("cell_sure_on", "cell_hold_on"))
+    flip = bool(held) and ((k.get("sure_off") is True) == sure or sure and (k.get("hold_off") is True) == hold)
     if pending or stale or dry or squadded or flip:
         why = ["the cells' own guard switched as the settings say"] if flip else []
         if pending:
@@ -493,6 +510,8 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
         action = {"type": "killer_cell", "units": cell_ids}
         if cfg.get("cell_sure_on", True) is False:
             action["sure"] = False
+        if cfg.get("cell_hold_on", True) is False:
+            action["hold"] = False
         if cfg.get("rare_dangers_on", True) is False:
             action["rare"] = False
         if not lurk.on(cfg, "vampire"):
@@ -551,6 +570,7 @@ def _urgent_holds(s: dict, memory, cell_ids: list, cfg: dict | None = None) -> d
 # --- (0.105.112) who stays held ------------------------------------------------
 
 CHRONIC_HEAD = "chronic tantrum case"
+CHRONIC_DAYS = 28             # (0.119 n5) so long at least one of them stays in his cell
 UNHAPPY = ("miserable", "very_unhappy")
 STRESS_WORDS = {0: "miserable", 1: "very_unhappy"}
 
@@ -661,9 +681,12 @@ def _kept_holds(s: dict, cfg: dict, memory, held: dict, cell_ids: list) -> dict:
                 out[i] = (f"{who} killed a citizen and {why}: kept in the AI's cell (never let out while in a "
                           f"tantrum, miserable or very unhappy, nor within {hold // TICKS_PER_DAY} days of the killing)")
             continue
-        if _d(t).get("now") or stress == "miserable":
+        # (0.119 n5) and CHRONIC_DAYS at least: one put in at a tantrum was let go at the next look, five times over (18310's fort, 29 Dec)
+        days = held[i].get("since_days", held[i].get("days"))
+        fresh = cfg.get("cell_hold_on", True) is not False and isinstance(days, int) and days < CHRONIC_DAYS
+        if _d(t).get("now") or stress == "miserable" or fresh:
             out[i] = (f"{CHRONIC_HEAD}: {who} ({t.get('year')} tantrums this year, "
-                      f"{'in a tantrum' if t.get('now') else 'miserable'}) attacked a citizen: kept in the AI's cell "
+                      f"{'in a tantrum' if t.get('now') else 'miserable' if stress == 'miserable' else f'{CHRONIC_DAYS} days in it are not over'}) attacked a citizen: kept in the AI's cell "
                       "until no longer miserable")
     # the chronic attackers not held yet
     attack_win = int(cfg.get("chronic_hold_attack_days", 336)) * TICKS_PER_DAY

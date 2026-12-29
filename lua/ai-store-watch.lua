@@ -271,7 +271,7 @@ function ordered(b, it, job, kind, units)
     DIRTY = true
     ensure()
 end
-function hand(it) HAND[tostring(it.id)] = true end
+function hand(it, how) HAND[tostring(it.id)] = how or 'hand' end      -- how: 'set' (0.119 n5: ai-cell-stock)
 
 -- what became of a load whose job is no more and that is not in its pile. l: the load; w: where the thing is
 function why_lost(l, w, now)
@@ -423,7 +423,7 @@ local function look_pile(P, t, alarm, here)
             local was = p.seen[id]
             if not was then
                 local box = r.b and tostring(r.b)
-                local how = (HAND[id] or box and HAND[box]) and 'hand' or here and (here[tonumber(id)] or r.b and here[r.b]) and 'ordered' or 'own'
+                local how = (HAND[id] or box and HAND[box]) or here and (here[tonumber(id)] or r.b and here[r.b]) and 'ordered' or 'own'
                 came(p, how, r.n)
                 HAND[id] = nil
                 DIRTY = true

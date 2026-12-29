@@ -341,6 +341,7 @@ function state()
     d.tried = type(d.tried) == 'table' and d.tried or {}
     RARE = d.rare_off ~= true
     SURE = d.sure_off ~= true
+    HOLD = SURE and d.hold_off ~= true
     return d
 end
 
@@ -986,7 +987,7 @@ end
 -- (item 5) no meal can reach the pile: the fort has none free, or the pile
 -- has held none for MEAL_WAIT since the doors were opened for the haulers
 function meals_unreachable(c, t, memo)
-    if fort_meals(memo) <= 0 then return true end
+    if fort_meals(memo) <= 0 or c.no_meals then return true end      -- (0.119 n5: none could be set down: cell_stock)
     return c.meal_open ~= nil and t ~= nil and t - c.meal_open >= MEAL_WAIT
 end
 
@@ -1093,6 +1094,7 @@ local function larder_check(uid, c, z, t, dry, memo, u)
     if sp and not dry and not (SURE and urgent_now(c, u, t)) then pcall(larder_feed, c, t, memo) end     -- (0.119: no load to one not calm)
     if not sp or not c.locked or c.out then return nil end
     if not larder_low(c, memo) then return nil end
+    if not dry and cell_stock(c, t, memo) then return nil end      -- (0.119 n5) set down in there: no door opens for it
     -- (0.105.97, merge) never opened while the killer rages (B's killings were tantrums)
     if raging(u) or urgent_now(c, u, t) then return 'wait' end   -- (0.105.114) nor while not calm
     if c.restock_end and t - c.restock_end < RESTOCK_GAP then return 'wait' end

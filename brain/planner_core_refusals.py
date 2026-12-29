@@ -409,6 +409,10 @@ def _loop_count(memory: Memory, p: Proposal, now: int) -> int | None:
     over its limit and it was done again recently (else None)."""
     if p.rule in LOOP_EXEMPT or (p.rule in EMERGENCY and not getattr(p, "guard", False)):
         return None
+    # (0.119 n5) nor a killer on the way to his cell: night of 29 Dec, two forts: 80 asks in a year and he walked free for 28 days each
+    # time, 7 times over. What asks in vain is spaced out by the bridge itself (`idle`)
+    if p.action.get("type") == "killer_cell" and PLANNER_CONFIG.get("cell_hold_on", True) is not False:
+        return None
     if is_release(p.action):          # (0.105.48, K3) letting go is never a loop to hold
         return None
     log = (getattr(memory, "action_log", None) or {}).get(refusal_key(p)) or []
