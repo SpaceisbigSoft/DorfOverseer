@@ -122,6 +122,9 @@ def _():
     v = AH._army_view(s, m, CFG)
     assert all(AH._plain(t) for t in v["others_on_map"]["threats"]) and v["others_on_map"]["threats"][0]["id"] == rows[7]["id"]
     assert AH._army_view(s, m, OFF) is s
+    s["thirst"], m.alarm_gov["sortie"] = {}, {"since": abs_tick(s), "ids": [1], "short": True}
+    assert AH._army_view(s, m, CFG) is not s, "one meal cooked, and the sortie stood still"
+    m.alarm_gov.pop("sortie")
     s["others_on_map"]["threats"] = [rows[7]]
     assert AH._army_view(s, m, CFG) is s, "one alone"
     s["military"]["squads"] = [dict(s["military"]["squads"][0], members=2)]

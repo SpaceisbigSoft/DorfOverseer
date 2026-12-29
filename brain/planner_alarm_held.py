@@ -179,7 +179,7 @@ def note(s: dict, memory, cfg: dict) -> None:
         except Exception:  # noqa: BLE001
             share = None
         g["shut"] = {"since": now, "unhappy": share, "last": now}
-    memory.alarm_gov = {**_gov(memory), **{k: g[k] for k in ("shut",) if k in g}}
+    memory.alarm_gov = {**{k: v for k, v in _gov(memory).items() if k != "shut"}, **{k: g[k] for k in ("shut",) if k in g}}
     _note_sortie(s, memory, cfg, g, now)
     # the enemy can reach the fort through the opened gate: the siege's record begins anew, without the deaths and the mood they went for
     sg = _d(_d(getattr(memory, "holdfast", None)).get("siege"))
@@ -317,7 +317,8 @@ def _army_view(s: dict, memory, cfg: dict) -> dict:
     """(0.119) An army with a troll, a flier or a great danger in it, outside the shut gate of a fort that can't hold on: the squads go at
     all of it, so these count as any other. Else s itself (one alone, without an army: planner_lastout, planner_beast_gate)."""
     from planner_lastout import army, hard
-    if not cfg.get("all_out_any_odds_on", True) or not army(s, cfg) or not _short(s, memory, cfg):
+    if not cfg.get("all_out_any_odds_on", True) or not army(s, cfg) or not (
+            _d(_gov(memory).get("sortie")).get("short") is True or _short(s, memory, cfg)):       # (one sent for it goes on, as its record does)
         return s
     o = s["others_on_map"]
     rows = [dict({k: v for k, v in t.items() if k != "breath"}, destroyer=None, flier=None, great_danger=False, fire_breather=False)

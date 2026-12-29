@@ -106,7 +106,7 @@ def any_odds(s: dict, memory, cfg: dict) -> bool:
     if fort_dry(s, cfg):
         return True
     w = _d(_d(_d(getattr(memory, "holdfast", None)).get("siege")).get("worn")) if memory is not None else {}
-    if not on(cfg) or not _int(w.get("t")) or not (cfg.get("all_out_any_odds_on", True) or w.get("why") in DRY):
+    if not on(cfg) or not _int(w.get("t")) or not _int(abs_tick(s)) or not (cfg.get("all_out_any_odds_on", True) or w.get("why") in DRY):
         return False
     age = abs_tick(s) - w["t"]
     return age == 0 or 0 < age < TICKS_PER_DAY and any(
