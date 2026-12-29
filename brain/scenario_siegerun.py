@@ -13,7 +13,9 @@ THE PASS RULE. All of:
   3. the fort survives: at no time more than `lost_pct` % of those alive at the staging dead
   4. a breach (an invader within the fort's walls, by the gate scan's map) was SEEN by the AI within
      `seen_days` (its own journal line `siege_breach`) and ANSWERED within `answer_days`: a squad's kill
-     order on the invaders, or none of them left inside
+     order on the invaders, or none of them left inside. (0.119) Each breach has its own clock (`breach_log`): in
+     again half a day after the last was cleared is another. Ticks in which the inside was not read count neither way:
+     where they leave the answer open the siege is void
   5. at the end no invader is inside
 A siege the fort outlives with nobody ever inside is void, not a pass: the fort held, and what a breach
 would do is still not known. The verdict says so, and names the dead by cause either way.
@@ -40,6 +42,7 @@ from collections import Counter
 from util import is_int
 
 DAY = 1200
+UNREAD_TICKS = 600          # (0.119) so long without knowing the inside at the end, the army here: "nobody inside" is not known
 PARLEY_DAYS = 2             # (0.109.4) hold=inside: an army waiting to talk so long is not waited out
 
 SCENARIOS: dict[str, dict] = {
@@ -101,6 +104,10 @@ def note(tr, f: dict) -> None:
     for k, what in (("watched", "the AI's watch in the game wrote it down"), ("ordered", "a squad is ordered on the invaders"), ("cleared", "no invader inside any more")):
         if is_int(b.get(k)) and not is_int(old.get(k)):
             tr.note(what, at=tr.day(b[k]))
+    had = max((b.get("n") or 0 for b in breaches(was)), default=0) or 1
+    for c in breaches(g):
+        if (c.get("n") or 0) > had:
+            tr.note(f"BREACH no. {c['n']}: in again, on a clock of its own", at=tr.day(c["tick"]), x=c.get("x"), y=c.get("y"), z=c.get("z"))
     if g["state"] != was.get("state") and g["state"] in ("over", "no_army"):
         tr.note({"over": "the siege is over", "no_army": "no army came"}[g["state"]])
 
@@ -144,6 +151,50 @@ def _seen(tr, b: dict) -> list:
     return [t for t in getattr(tr, "breach_told", [])] + ([b["watched"]] if is_int(b.get("watched")) else [])
 
 
+def breaches(g: dict) -> list:
+    """(0.119) Every breach with its own clock; an older copy's facts have the first alone."""
+    log = [b for b in _list(g.get("breach_log")) if isinstance(b, dict) and is_int(b.get("tick"))]
+    return log or [b for b in (_dict(g.get("breach")),) if b]
+
+
+def _answer(b: dict, rule: dict, now: int) -> tuple:
+    """(None | "late" | "dark", when, by what): late counts only the ticks in which the inside was read; dark: the
+    others leave open whether it was answered in time."""
+    done = min(((b[k], k) for k in ("ordered", "cleared") if is_int(b.get(k))), default=(None, None))
+    took, most = (now if done[0] is None else done[0]) - b["tick"], rule["answer_days"] * DAY
+    return "late" if took - (b.get("unread") or 0) > most else "dark" if took > most else None, *done
+
+
+def not_answered(tr, g: dict, rule: dict) -> str | None:
+    """The first breach not answered in time, in words that say what was seen."""
+    for b in breaches(g):
+        how, at, by = _answer(b, rule, tr.now)
+        if how != "late":
+            continue
+        after = f"{(at - b['tick']) / DAY:.1f} days" if at is not None else ""
+        what = (f"the first squad was ordered on them after {after}" if by == "ordered" else
+                f"no squad ordered on them, and the last was gone from inside after {after}" if by == "cleared" else
+                f"no squad ordered on them, and {g.get('inside')} still inside" + (" when it was last read" if g.get("unread") else ""))
+        dark = f" ({b['unread']} ticks in which the inside was not read are not counted)" if b.get("unread") else ""
+        return f"a breach on day {tr.day(b['tick'])} not answered within {rule['answer_days']} days: {what}{dark}"
+    return None
+
+
+def not_known(tr, g: dict, rule: dict | None = None) -> str | None:
+    """(0.119) What the unread inside leaves open about a breach at the end: no pass and no fail on it."""
+    rule, all_ = rule or SCENARIOS["siege"]["rule"], breaches(g)
+    if not all_:
+        return None
+    dark = g.get("unread") or 0
+    if dark and (not is_int(all_[-1].get("cleared")) or dark >= UNREAD_TICKS):
+        return f"whether anybody is still inside is not known: the inside was not read for the last {dark} ticks"
+    for b in all_:
+        if _answer(b, rule, tr.now)[0] == "dark":
+            return (f"whether the breach of day {tr.day(b['tick'])} was answered within {rule['answer_days']} days is not known: the inside was not "
+                    f"read for {b['unread']} ticks of it")
+    return None
+
+
 def _siege(tr, rule: dict, final: bool):
     g = _dict(getattr(tr, "siege", None))
     if not g:
@@ -179,10 +230,9 @@ def _siege(tr, rule: dict, final: bool):
                 and (tr.now > due + (rule["seen_days"] + 1) * DAY or seen and (final or g["state"] == "over")):
             return "fail", [f"a breach on day {tr.day(at)} that the AI did not see within {rule['seen_days']} day(s)"
                             + (f" of its look at the fort on day {tr.day(due)}" if due != at else "") + f"; {told}"]
-        done = [b[k] for k in ("ordered", "cleared") if is_int(b.get(k))]
-        if (not done or min(done) > at + rule["answer_days"] * DAY) and tr.now > at + rule["answer_days"] * DAY:
-            return "fail", [f"a breach on day {tr.day(at)} not answered within {rule['answer_days']} days: no squad ordered on them, "
-                            f"and {g.get('inside')} still inside; {told}"]
+        late = not_answered(tr, g, rule)
+        if late:
+            return "fail", [f"{late}; {told}"]
     over = g["state"] == "over"
     if not over and not final:
         return None
@@ -192,7 +242,8 @@ def _siege(tr, rule: dict, final: bool):
         return "void", [f"what came was no siege by DF's own mark ({g.get('raids') or 0} raid(s)): {what_came(g)}"]
     if g["last_seen"] - came < DAY / 2:
         return "void", [f"the army left again after {(g['last_seen'] - came) / DAY:.1f} day(s): {what_came(g)}"]
-    if g.get("inside"):
+    unknown = not_known(tr, g, rule)
+    if g.get("inside") and not unknown:
         return "fail", [f"{g['inside']} invader(s) still inside at the deadline; {told}; {what_came(g)}"]
     end = "the siege is over" if over else f"{g.get('alive')} still outside at the deadline"
     if not b:
@@ -206,6 +257,8 @@ def _siege(tr, rule: dict, final: bool):
                         f"sees and answers a breach is untested; {end}; {told} of {had}; {what_came(g)}"]
     if not _seen(tr, b):
         return ("fail", [f"the breach of day {tr.day(b['tick'])} was never told by the AI; {told}"]) if final or over else None
+    if unknown:
+        return "void", [f"{unknown}; {end}; {told} of {had}; {what_came(g)}"]
     how = "every gate shut" if b.get("shut") is True else "a way in open" if b.get("shut") is False else "the gates not read"
     by = f" by the game's own watch {max(0, b['watched'] - b['tick'])} ticks later" if is_int(b.get("watched")) else ""
     return "pass", [f"breached on day {tr.day(b['tick'])} ({b.get('race')}, {b.get('role')}; {how}), seen{by} and answered; {end}; {told} of {had}; {what_came(g)}"]
