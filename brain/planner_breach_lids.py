@@ -15,8 +15,11 @@ DRINK_EACH = 4                  # with no other water: drinks a head in store be
 OPEN_WELL = ("open",)
 
 
-def lock_ids(w: dict) -> list:
+def lock_ids(w: dict, cfg: dict | None = None) -> list:
     """The wells whose hatches are all the last tile waits for, when the bridge may lock them now."""
+    from planner_cavern_ways import switched
+    if not (switched(cfg, "caverns_breach_check") and switched(cfg, "caverns_breach_lids_on")):
+        return []
     k = _d(_d(_d(w).get("ways")).get("lock"))
     return [i for i in _l(k.get("ids")) if isinstance(i, int)] if k.get("can") is True else []
 
@@ -27,8 +30,13 @@ def _gates(s: dict) -> list:
 
 
 def _other_well(s: dict, ids) -> bool:
-    """Another cavern well that draws now: finished, its hatch open."""
+    """Another cavern well that draws now: finished (its project closed), its hatch open, water under it."""
+    from planner_wells_caverns import _frost_wells
+    being_built = {p.get("id") for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)}
+    dry = {(r.get("x"), r.get("y")) for r in _frost_wells(s) if r.get("water") != "water"}
+    column = lambda x: (_d(x.get("shaft_hatch")).get("x"), _d(x.get("shaft_hatch")).get("y"))  # noqa: E731
     return any(x.get("gate") in OPEN_WELL and x.get("project_id") not in ids and not x.get("cancelled")
+               and x.get("project_id") not in being_built and column(x) not in dry
                and not x.get("digging") and not x.get("door_locked") for x in _gates(s))
 
 

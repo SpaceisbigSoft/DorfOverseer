@@ -8,17 +8,21 @@
 -- breach asks for the lock (the brain, once the fort has other water or drink):
 --   begin     every shaft of that cavern shut by its lever, then locked; none before all of them can be
 --   the hold  kept so by the wells' watch (every 100 ticks), let go when the tile is dug and the way's own drawbridge is up
---             or the way is ready; for a great beast below; when the brain says the fort is short of water; after HOLD_DAYS;
---             when something else opened them TRIES_MAX times. Let go: unlocked, and the wells' watch opens them again.
---             Then no new hold for REST_DAYS: no coming and going.
+--             or the way is ready; when the brain says the fort is short of water; after HOLD_DAYS; when something else
+--             opened them TRIES_MAX times; with the switch off (caverns_breach_lids_on, sent as `breachlids`).
+--             A miner at the last tile is called off first. Then no new hold for REST_DAYS: no coming and going.
+--   a beast   a great beast or a seal lets go of nothing: the breach is off, the hatches stay shut and locked. Where the
+--             hold ends for another reason with one about (or not read), they are left shut, marked as shut by the brain:
+--             the wells' watch opens none, and the brain's own rule (planner_shaft_guard) says when. Else the watch opens them.
 -- Halted: nothing is shut, locked or opened; a hold that has run out is unlocked all the same.
 --
---   shut(s, clear)       does this row of ai-cavern-ways well_shafts() count as shut for the breach?
---   beasts_clear()       no great beast known in the caverns (not read: false)
+--   shut(s, clear)       does this row of ai-cavern-ways well_shafts() count as shut for the breach? (only a hatch of the hold:
+--                        one locked by somebody else is taken into it first, and keeps its lock after)
+--   beasts_clear()       no seal, and no great beast known in the caverns (not read: false)
 --   ask(rows)            {can = true, ids} when these shafts may be locked now; {can = false, why} else
 --   begin(ids, dry_run)  the step's answer
 --   holds(pid)           the hatch is the hold's: nobody opens it
---   beat(halted), keep(st, sealed), let_go(why)
+--   beat(halted), keep(st), let_go(why, now)      now: whatever is under way at the last tile (thirst)
 --@ module = true
 
 KEY = 'ai-overseer/breach-lids'
@@ -44,7 +48,37 @@ GAME = {
     lock = function(b, on) return select(2, U().lock_door(b, on, 'well')) end,
     -- who stands in the shaft, on its hatch or under it
     below = function(pid) return reqscript('ai-well-safety').gate_block(pid, true, false) end,
-    beast = function() return reqscript('ai-way-guard').blocked(nil, reqscript('ai-lure').great_beasts(), {}) end,
+    beast = function()
+        if reqscript('ai-cavern-way').CAVERN_WAY_LOCALS.sealed() then return 'the caverns are sealed' end
+        return reqscript('ai-way-guard').blocked(nil, reqscript('ai-lure').great_beasts(), {})
+    end,
+    on = function() return reqscript('ai-cavern-ways').switch('breachlids') end,
+    watch = function() return reqscript('ai-builder').shaft_watch_start() end,
+    -- fn(shaft_gate, the watch's own row) for these wells ({[id as text] = ...}), saved
+    mark = function(ids, fn)
+        local B = reqscript('ai-builder')
+        local data, any = B.load_projects(), false
+        for _, p in ipairs(data.list or {}) do
+            if ids[tostring(p.id)] ~= nil and type(p.shaft_gate) == 'table' and p.phase ~= 'cancelled' then
+                fn(p.shaft_gate, type(B.SHAFT_WATCH) == 'table' and (B.SHAFT_WATCH.gates or {})[p.id] or {})
+                any = true
+            end
+        end
+        if any then B.save_projects(data, true) end
+    end,
+    -- the last tile's mark and job taken back; true: nobody digs it (any more)
+    call_off_dig = function()
+        local C = reqscript('ai-cavern-way')
+        local L = C.CAVERN_WAY_LOCALS
+        local d = L.load()
+        if type(d.plan) ~= 'table' then return true end
+        local st = C.status(d)
+        if st.state ~= 'breaching' then return true end
+        -- (its own calling off: the gate shut as well; it asks other_way, which reads a hatch let go as open)
+        if L.open_on() then pcall(function() L.O().breaching(d, st, L.set_pieces, false, L.sealed) end) end
+        if C.status(d).state == 'breaching' then reqscript('ai-cavern-plug').unmark(d.plan.door, false) end
+        return C.status(d).state ~= 'breaching'
+    end,
 }
 
 local function book()
@@ -62,8 +96,13 @@ function beasts_clear()
     return ok and why == nil
 end
 
+function on()
+    local ok, v = pcall(GAME.on)
+    return ok and v == true
+end
+
 function shut(s, clear)
-    return clear == true and s.state == 'closed' and s.locked == true
+    return clear == true and s.state == 'closed' and s.locked == true and book().wells[tostring(s.project_id)] ~= nil
 end
 
 function holds(pid)
@@ -72,6 +111,7 @@ function holds(pid)
 end
 
 function ask(rows)
+    if not on() then return nil end
     local d, t, ids = book(), GAME.now(), {}
     local function no(why) return {can = false, why = why} end
     if next(d.wells) then return no('it is being shut and locked for the last tile') end
@@ -84,10 +124,10 @@ function ask(rows)
         if (s.state ~= 'open' and s.state ~= 'closed') or not s.built then
             return no(('well %s has no hatch built and linked on its shaft (%s)'):format(tostring(s.project_id), tostring(s.state)))
         end
-        if s.locked then return no('a great beast is known below') end        -- (locked, and yet not shut: see shut())
         ids[#ids + 1] = s.project_id
     end
     if #ids == 0 then return no('no hatch to lock') end
+    if not beasts_clear() then return no('a great beast is known below, or could not be looked for') end
     return {can = true, ids = ids}
 end
 
@@ -97,7 +137,8 @@ function beat(halted)
     if not busy(d) then return end
     local t, changed, over = GAME.now(), false, nil
     local since = tonumber(d.since) or t
-    if next(d.wells) and (t < since or t - since >= HOLD_DAYS * DAY) then
+    if next(d.wells) and not on() then over = 'switched off'
+    elseif next(d.wells) and (t < since or t - since >= HOLD_DAYS * DAY) then
         over = ('%d days were not enough'):format(HOLD_DAYS)
     end
     if not over and not halted then
@@ -122,21 +163,37 @@ function beat(halted)
         end
     end
     if over then return let_go(over) end
+    if not next(d.letting) then
+        if changed then GAME.save(d) end
+        return
+    end
+    -- (a miner at the last tile digs it on the strength of these locks)
+    local okd, idle = pcall(GAME.call_off_dig)
+    if not (okd and idle) and not d.now then return end
     for id in pairs(d.letting) do
         local g = GAME.gate(math.tointeger(tonumber(id)))
         local h = g and g.hatch
-        if h and h.forbidden then GAME.lock(h.b, false) end
+        local theirs = type(d.theirs) == 'table' and d.theirs[id]
+        if h and h.forbidden and not theirs then GAME.lock(h.b, false) end
         g = h and GAME.gate(math.tointeger(tonumber(id)))
-        if not (g and g.hatch and g.hatch.forbidden) then d.letting[id], changed = nil, true end
+        if theirs or not (g and g.hatch and g.hatch.forbidden) then d.letting[id], changed = nil, true end
     end
     if changed then GAME.save(d) end
 end
 
-function let_go(why)
+function let_go(why, now)
     local d = book()
-    if not next(d.wells) then return false end
+    if not next(d.wells) then
+        if next(d.letting) then      -- (an unlock that failed, or waits for the miner: tried again)
+            if now then d.now = true; GAME.save(d) end
+            beat(true)
+        end
+        return false
+    end
+    -- a beast about: left shut, for the brain's rule to open
+    if not beasts_clear() then GAME.mark(d.wells, function(sg) sg.brain_shut, sg.auto_shut = true, nil end) end
     for id in pairs(d.wells) do d.letting[id] = true end
-    d.wells, d.since, d.ended, d.why = {}, nil, GAME.now(), tostring(why):sub(1, 80)
+    d.wells, d.since, d.ended, d.why, d.now = {}, nil, GAME.now(), tostring(why):sub(1, 80), now and true or nil
     GAME.save(d)
     beat(true)
     return true
@@ -153,18 +210,27 @@ function begin(ids, dry_run)
     if dry_run then return {ok = true, dry_run = true, stage = 'lock_hatches', wells = ids} end
     local d = book()
     if busy(d) then return wait('the wells\' hatches are being locked') end
-    for _, id in ipairs(ids) do d.wells[tostring(id)] = 0 end
-    d.since, d.ended, d.why = GAME.now(), nil, nil
+    local t, opened = GAME.now(), {}
+    d.theirs = {}
+    for _, id in ipairs(ids) do
+        local k, g = tostring(id), GAME.gate(id)
+        d.wells[k] = 0
+        if g and g.hatch and g.hatch.forbidden then d.theirs[k] = true end
+        if g and g.state == 'open' then opened[k] = true end
+    end
+    d.since, d.ended, d.why, d.now = t, nil, nil, nil
     GAME.save(d)                          -- (on record before anything is touched: a save made now lets them go too)
+    -- (shut since now, as any other: a danger seen under it meanwhile keeps it shut its while after, ai-builder shaft_hold)
+    GAME.mark(opened, function(sg, row) sg.shut_at, row.shut_at = t, nil end)
     beat(false)
+    pcall(GAME.watch)
     return {ok = true, stage = 'lock_hatches', wells = ids}
 end
 
 -- The way's report: its state st says whether the hold is still wanted.
 local WANTED = {breach = true, breaching = true, door = true, door_building = true}
-function keep(st, sealed)
+function keep(st)
     if not next(book().wells) then return end
     if not WANTED[st.state or ''] then return let_go('the way stands at ' .. tostring(st.state)) end
     if st.breached and st.bridge_up and st.bridge_risen ~= false then return let_go('the last tile is dug and its drawbridge is up') end
-    if sealed or not beasts_clear() then return let_go('a great beast below') end
 end

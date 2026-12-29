@@ -149,7 +149,7 @@ function build_step(a, dry_run, layers)
         if #near > 0 then return wait(('%s is near the cavern side'):format(near[1].name)) end
         -- (0.106) every other way shut, the bridge raised
         local okw, wg = pcall(function() return reqscript('ai-cavern-ways').breach_gate(d, st, set_pieces, dry_run,
-            a.lock_wells == true and free_doors() >= 1) end)            -- (0.119: no well locked while its door is wanting)
+            free_doors() >= 1 and a.lock_wells or nil) end)            -- (0.119: no well locked while its door is wanting)
         if not okw or wg then return okw and wg or wait('the ways into the cavern could not be checked') end
         if free_doors() < 1 then return wait('a door is needed in store before the cavern is opened (the brain has one made meanwhile)', {doors_free = 0}) end
         if st.hatch_closed or st.bridge_up then

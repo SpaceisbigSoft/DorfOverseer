@@ -36,6 +36,14 @@ W.B.pull = function(id) local h = W.hatch[id]; if not W.stuck then h.closed = no
 W.B.cancel_lever_pulls = function(id) W.hatch[id].state = nil return 1 end
 W.stub['ai-util'].lock_door = function(b, on, why) if W.refuse then return false, false end b.forbidden = on; W.locks = W.locks + 1 return true, true end
 W.WS.BUILDER = W.B
+W.B.shaft_watch_start = function() W.watches = (W.watches or 0) + 1 end
+W.B.save_projects = function() W.saves = (W.saves or 0) + 1 end
+W.way = {state = 'breach'}
+W.stub['ai-cavern-way'].CAVERN_WAY_LOCALS = {sealed = function() if W.seal == 'unread' then error('x') end return W.seal == true end,
+    load = function() return W.d or {} end, open_on = function() return W.open_on ~= false end, set_pieces = 1,
+    O = function() return {breaching = function(d) if W.C.other_way(d, false) then W.called = (W.called or 0) + 1 if not W.miner then W.way.state = 'breach' end end end} end}
+W.stub['ai-cavern-way'].status = function() return W.way end
+W.stub['ai-cavern-plug'] = {unmark = function() W.unmarked = (W.unmarked or 0) + 1 if not W.miner then W.way.state = 'breach' end end}
 W.new = function(id, closed, locked)
     local h = {built = true, closed = closed, forbidden = locked}
     h.b = h
@@ -60,7 +68,7 @@ def world(wells=(26,), closed=False, locked=False, lids=True):
         end""", srcs, w)
     L.execute(HATCHES, w)
     p = w.list[1]
-    p.rescue = None
+    p.rescue, p.shaft_gate = None, T(L, {})
     for z in range(137, 143):
         w.tiles[w.k(134, 131, z)] = None
         w.groups[w.k(134, 131, z)] = None
@@ -70,24 +78,29 @@ def world(wells=(26,), closed=False, locked=False, lids=True):
         for z in range(137, 167):
             w.set(x, 60, z, "EMPTY", z < 143)
         rows.append(T(L, {"id": pid, "kind": "well", "phase": "done", "z": 166, "anchor": {"x": x, "y": 60}, "open_shaft": True,
-                          "shaft": list(range(165, 142, -1)), "shaft_stairs": [{"x": x - 1, "y": 60, "z": 166}]}))
+                          "shaft": list(range(165, 142, -1)), "shaft_stairs": [{"x": x - 1, "y": 60, "z": 166}], "shaft_gate": {}}))
     w.list = L.table_from(rows)
     for pid in wells:
         w.new(pid, closed, locked)
     w.C.set_switches(T(L, {"lids": lids}), False)
     w.d = C6.way_rec(L, w)
     w.st = T(L, {"state": "breach", "breached": False, "bridge": {"built": True, "id": 30}, "bridge_linked": True, "bridge_up": True})
+    if closed and locked:
+        w.site["ai-overseer/breach-lids"] = T(L, {"wells": {str(i): 2 for i in wells}, "since": w.now})
     return L, w
 
 
-def ask(L, w, lock=False, dry=False):
+def ask(L, w, lock=None, dry=False):
+    if lock is True:
+        lock = [26, 40]
     L.execute("function SP(st, close) st.bridge_up = close; return {ok = true} end")
-    return w.C.breach_gate(w.d, w.st, L.globals().SP, dry, lock)
+    return w.C.breach_gate(w.d, w.st, L.globals().SP, dry, T(L, lock) if lock else None)
 
 
-def report(L, w, sealed=False):
+def report(L, w):
     out = T(L, {})
-    w.C.report(out, w.d, w.st, sealed)
+    BL(w).beat(False)                      # (the wells' watch, every 100 ticks)
+    w.C.report(out, w.d, w.st)
     return out.ways
 
 
@@ -173,7 +186,7 @@ def _():
     assert h.forbidden is False and not BL(w).holds(26) and h.closed is True    # (the wells' watch opens it: below)
 
 
-@test("the hold ends: after its days, for a great beast or the seal, when the way is given up; then it rests a season's third before another")
+@test("the hold ends after its days and when the way is given up; then it rests a season's third before another")
 def _():
     def held():
         L, w = world()
@@ -195,13 +208,6 @@ def _():
     ask(L, w)
     assert report(L, w).lock.can is True
     L, w = held()
-    w.beasts = T(L, [BEAST])
-    report(L, w)
-    assert w.hatch[26].forbidden is False
-    L, w = held()
-    report(L, w, True)
-    assert w.hatch[26].forbidden is False
-    L, w = held()
     w.st.state = "dig"
     report(L, w)
     assert w.hatch[26].forbidden is False
@@ -216,7 +222,7 @@ def _():
     for _i in range(12):
         BL(w).beat(False)
         w.hatch[26].forbidden = False
-    assert w.locks <= 7 and not BL(w).holds(26) and "something else" in report(L, w).words
+    assert w.locks <= 7 and w.saves and not BL(w).holds(26) and "something else" in report(L, w).words
     L, w = world()
     ask(L, w, True)
     BL(w).beat(False)
@@ -230,6 +236,91 @@ def _():
     w.site["ai-overseer/breach-lids"] = T(L, {"wells": {"26": 0}, "since": w.now})
     BL(w).beat(False)
     assert w.hatch[26].forbidden is True and w.hatch[26].state is None and w.pulls == 0
+
+
+@test("a great beast or a seal opens no held hatch: it stays shut and locked; the hold's days over meanwhile, it is left shut for the brain's rule")
+def _():
+    for how in ("beast", "seal", "unread"):
+        L, w = world()
+        ask(L, w, True)
+        report(L, w)
+        h, sg = w.hatch[26], w.list[1].shaft_gate
+        w.beasts = T(L, [BEAST] if how == "beast" else [])
+        w.seal = {"beast": False, "seal": True, "unread": "unread"}[how]
+        for _i in range(5):
+            w.now += DAY
+            assert report(L, w).closed is False, "and the last tile is not dug"
+            assert h.forbidden is True and h.closed is True and BL(w).holds(26) and sg.brain_shut is None, how
+        w.now += 14 * DAY
+        BL(w).beat(False)
+        assert h.forbidden is False and h.closed is True and sg.brain_shut is True and sg.auto_shut is None, how
+    L, w = world()
+    w.beasts = T(L, [BEAST])
+    r = ask(L, w, True)
+    assert r.ways.lock.can is False and w.pulls == 0
+    L, w = world()
+    ask(L, w, True)
+    BL(w).let_go("done")
+    assert w.list[1].shaft_gate.brain_shut is None
+
+
+@test("a miner at the last tile is called off before the locks come off; one who digs on keeps them, but for thirst")
+def _():
+    for open_on in (True, False):
+        L, w = world()
+        ask(L, w, True)
+        report(L, w)
+        w.way.state, w.open_on = "breaching", open_on
+        w.miner = True
+        w.now += 14 * DAY
+        BL(w).beat(False)
+        assert w.hatch[26].forbidden is True and w.unmarked == 1 and (w.called == 1) is open_on
+        assert BL(w).holds(26) and w.C.other_way(w.d, False) is not None
+        w.miner = None
+        BL(w).beat(False)
+        assert w.hatch[26].forbidden is False and w.way.state == "breach" and not BL(w).holds(26)
+    L, w = world()
+    ask(L, w, True)
+    report(L, w)
+    w.way.state, w.miner = "breaching", True
+    BL(w).let_go("a")
+    assert w.hatch[26].forbidden is True
+    BL(w).let_go("short of water", True)
+    assert w.hatch[26].forbidden is False
+
+
+@test("a hatch locked by somebody else is taken into the hold first, and keeps its lock after; only wells the brain named are locked")
+def _():
+    L, w = world(closed=True, locked=True)
+    w.site["ai-overseer/breach-lids"] = None
+    assert ask(L, w).ok is False                                  # (nobody keeps it shut: the wells' watch would open it)
+    assert ask(L, w, True).ok and ask(L, w) is None and w.locks == 0 and w.pulls == 0
+    BL(w).let_go("done")
+    assert w.hatch[26].forbidden is True and not BL(w).holds(26)
+    L, w = world((26, 40))
+    r = ask(L, w, [26])
+    assert r.ok is False and "well 40" in r.error and w.pulls == 0
+
+
+@test("switched off: nothing is locked or offered, and a hold under way is let go; the key is on, declared and sent")
+def _():
+    from features.f_caverns import FEATURE
+    assert FEATURE["config"]["caverns_breach_lids_on"] is True and W.LUA_SWITCHES["breachlids"] == "caverns_breach_lids_on"
+    assert "'breachlids'" in SRC("ai-feat-caverns")
+    L, w = world()
+    ask(L, w, True)
+    report(L, w)
+    w.C.set_switches(T(L, {"breachlids": False}), False)
+    v = report(L, w)
+    assert w.hatch[26].forbidden is False and v.closed is False and v.lock is None
+    assert ask(L, w, True).ok is False and w.pulls == 1
+
+
+@test("a danger seen under a held hatch keeps it shut its while after: the shut has its time")
+def _():
+    L, w = world()
+    ask(L, w, True)
+    assert w.list[1].shaft_gate.shut_at == w.now and w.watches == 1
 
 
 @test("no well is locked while anything else is open: a stair, a survey not whole")
@@ -261,7 +352,7 @@ def _():
     for f in (ROOT / "lua").glob("*.lua"):
         if "ai-breach-lids" in f.read_text(encoding="utf-8"):
             assert f.name in ("ai-breach-lids.lua", "ai-bridge.lua", "ai-bridge-actions.lua", "ai-cavern-ways.lua", "ai-builder-wells-shaft.lua",
-                              "ai-builder-wells-watch.lua"), f.name
+                              "ai-builder-wells-watch.lua", "ai-feat-caverns.lua"), f.name
 
 
 @test("the wells' watch: a held hatch is not opened, and is locked by its beat; let go, it is opened at the next one")
@@ -280,6 +371,11 @@ def _():
         m.GAME.pull = env.pull
         m.GAME.lock = function(b, on) b.forbidden = on end
         m.GAME.below = function() end
+        m.GAME.on = function() return true end
+        m.GAME.beast = function() return env.BEAST end
+        m.GAME.watch = function() end
+        m.GAME.call_off_dig = function() return true end
+        m.GAME.mark = function(ids, fn) fn(env.DATA.list[1].shaft_gate, {}) end
         return m""", SRC("ai-breach-lids"), e)
     e.shaft_watch_start()
     assert e.BL.begin(T(L, [3]), False).ok and e.HATCH.closed is True
@@ -293,6 +389,27 @@ def _():
         e.NOW += 100
         e.CB()
     assert e.HATCH.closed is False and e.PULLS == 2
+    e.BL.begin(T(L, [3]), False)
+    for _i in range(20):
+        e.NOW += 100
+        e.CB()
+    e.put(e.unit(120, 100, 39, 400, True, False, True))         # a danger comes under the held hatch and goes again
+    e.CB()
+    e.put(None)
+    e.BL.let_go("done")
+    for n in range(1, 8):
+        e.NOW += 100
+        e.CB()
+        assert e.HATCH.closed is (n < 6), n                     # (half a day clear, as after any danger)
+    e.BL.begin(T(L, [3]), False)
+    e.NOW += 100
+    e.CB()
+    e.BEAST = "Shoreperplex"                                    # far off, or unseen: no danger by the watch's own ranges
+    e.BL.let_go("its days are over")
+    for _i in range(40):
+        e.NOW += 100
+        e.CB()
+        assert e.HATCH.closed is True and e.PULLS == 5, "opened into a cavern with a great beast"
 
 
 STEP = r"""
@@ -356,7 +473,7 @@ def asked(s):
 @test("the brain asks for the lock with drink enough and nobody hurt, or with other water; not else, and says why")
 def _():
     a, _n = asked(fort())
-    assert len(a) == 1 and a[0]["lock_wells"] is True and a[0]["next"] == "lock_wells 30", a
+    assert len(a) == 1 and a[0]["lock_wells"] == [63] and a[0]["next"] == "lock_wells 30", a
     for s in (fort(dwarves={"needs_medical_care": 2}), fort(stocks={"drink": 100}), fort(stocks={"drink": None}), fort(society={"parched": 1})):
         a, n = asked(s)
         assert not a and any("not locked for it now" in x for x in n), n
@@ -367,13 +484,21 @@ def _():
     assert not asked(fort(wells=2, thirst=dying))[0]
 
 
+@test("the brain with the switch off, or with the check of the other ways off: no well is asked for")
+def _():
+    off = dict(C6.CFG, caverns_breach_lids_on=False)
+    assert not [x for x in C6.run(fort(), off)[0] if x.action.get("step") == "build"]
+    props = C6.run(fort(), dict(C6.CFG, caverns_breach_check=False))[0]
+    assert not any(x.action.get("lock_wells") for x in props)
+
+
 @test("no lock offered: as before; every way shut: the plain step; a survey only old goes on to the bridge's own")
 def _():
     for lock in (None, {"can": False, "why": "it was locked"}, {}):
         assert not asked(fort(ways(lock=lock)))[0], lock
     a, _n = asked(fort(dict(C6.SHUT, locked=1)))
     assert len(a) == 1 and "lock_wells" not in a[0], a
-    assert asked(fort(ways(complete=False, stale=True)))[0][0]["lock_wells"] is True
+    assert asked(fort(ways(complete=False, stale=True)))[0][0]["lock_wells"] == [63]
     assert W.breach_waits({}, C6.OFF, {}) == ""
 
 
@@ -393,6 +518,22 @@ def _():
     assert lid_rule(fort(gates=(held,), stocks={"drink": 20})) == go
     assert lid_rule(fort(gates=(held,), wells=2, dwarves={"needs_medical_care": 1})) == []
     assert lid_rule(fort(gates=(held, SM.gate(70, 200, z=110, gate="open")), wells=2, dwarves={"needs_medical_care": 1})) == []
+    # another well shut for a great beast in its own layer stays shut when the held one is let go
+    beast = SM.urnut(x=400, layer="Cavern2")
+    s = fort(gates=(held, SM.gate(70, 200, z=110)), wells=2, dwarves={"needs_medical_care": 1})
+    s["others_on_map"] = {"threats": [beast], "hidden_great": []}
+    assert lid_rule(s) == [{"type": "well_shaft", "close": False, "keep_shut": [70], "let_go": True}], lid_rule(s)
+    s["others_on_map"] = {"threats": [dict(beast, layer="Cavern1")], "hidden_great": []}
+    s["projects"]["well_lids"] = [held]
+    assert not any(a.get("let_go") for a in lid_rule(s)), "nor is the held one opened to a beast in its own"
+    # a well not furnished yet, or over too little water, is no other water
+    s = fort(gates=(held, SM.gate(70, 200, z=110, gate="open")), wells=1, dwarves={"needs_medical_care": 1})
+    s["projects"]["open"] = [{"id": 70, "kind": "well", "phase": "furnish"}]
+    assert lid_rule(s) == go
+    s["projects"]["open"] = []
+    s["env_hazards"] = {"frost": {"wells": [{"id": 1, "x": 200, "y": 100, "z": 156, "water": "water", "depth": 2}]}}
+    from planner_breach_lids import _other_well
+    assert _other_well(s, {63}) is False
     m = Memory()
     p, _n = SM.cycle(SM.state(held, threats=[SM.urnut()]), m)
     assert not any(x.action.get("let_go") for x in p)
@@ -400,9 +541,9 @@ def _():
 
 @test("wired: the bridge knows the module, the action's word reaches the step, the files keep under the limit")
 def _():
-    assert "'ai-breach-lids'" in SRC("ai-bridge") and "lock_wells = a.lock_wells == true" in SRC("ai-bridge-catalog")
-    assert "let_go('the fort is short of water')" in SRC("ai-bridge-actions")
-    assert "a.lock_wells == true and free_doors() >= 1" in SRC("ai-cavern-way-build")
+    assert "'ai-breach-lids'" in SRC("ai-bridge") and "lock_wells = type(a.lock_wells)" in SRC("ai-bridge-catalog")
+    assert "let_go('the fort is short of water', true)" in SRC("ai-bridge-actions")
+    assert "free_doors() >= 1 and a.lock_wells or nil" in SRC("ai-cavern-way-build")
     for n in ("ai-breach-lids", "ai-cavern-ways", "ai-cavern-way", "ai-builder-wells-watch", "ai-builder-wells-shaft", "ai-bridge-actions", "ai-bridge-catalog"):
         assert (ROOT / f"lua/{n}.lua").stat().st_size < 60_000, n
 

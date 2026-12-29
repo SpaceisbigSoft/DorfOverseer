@@ -522,9 +522,9 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                 notes.append(f"the cavern way's last tile into the cavern waits: {why}")
                 return
             from planner_breach_lids import lock_ids
-            wells = lock_ids(w) if _d(w.get("ways")).get("closed") is not True else []
+            wells = lock_ids(w, cfg) if _d(w.get("ways")).get("closed") is not True else []
             if wells:
-                proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build", "lock_wells": True,
+                proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build", "lock_wells": wells,
                                                                "next": f"lock_wells {w.get('bridge_id') or ''}".strip()},
                                           f"the cavern way's last tile waits for {len(wells)} cavern well(s) alone: their "
                                           "hatches shut and locked while it is dug, then opened again", 4))

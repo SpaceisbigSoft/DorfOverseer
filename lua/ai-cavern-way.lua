@@ -925,7 +925,7 @@ function report(layers)
     out.hatch_closed = st.hatch_closed
     out.guard = (st.bridge_linked and 'bridge') or 'door only'
     pcall(function() reqscript('ai-cavern-plug').report(out, d, st, off) end)   -- (G1) plug, breached, guard
-    pcall(function() reqscript('ai-cavern-ways').report(out, d, st, sealed()) end)        -- (0.106) out.ways
+    pcall(function() reqscript('ai-cavern-ways').report(out, d, st) end)        -- (0.106) out.ways
     out.bridge_given_up = type(d.bridge_given_up) == 'table' and d.bridge_given_up or nil   -- (fixway)
     if type(d.bridge_try) == 'table' then
         out.bridge_try = {since = d.bridge_try.since, fails = d.bridge_try.fails, last = d.bridge_try.last}

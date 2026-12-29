@@ -45,7 +45,7 @@ LUA_SWITCHES = {"feet": "caverns_feet_on", "breach": "caverns_breach_check", "re
                 "open": "caverns_open_on", "apart": "caverns_apart_on", "plug": "caverns_plug_on",
                 "plugwells": "caverns_plug_wells_on",
                 "cut": "caverns_cut_on", "cutlids": "caverns_cut_lids_on", "lids": "caverns_lids_on", "lidstair": "caverns_lids_stair_on",
-                "lost": "caverns_lost_on", "far": "caverns_far_rescue_on"}
+                "lost": "caverns_lost_on", "far": "caverns_far_rescue_on", "breachlids": "caverns_breach_lids_on"}
 
 
 def switched(cfg: dict | None, key: str) -> bool:
@@ -81,7 +81,7 @@ def breach_waits(s: dict, cfg: dict, w: dict) -> str:
     if not isinstance(v, dict) or not v:
         return "the ways between the cavern and the fort are not surveyed yet"
     from planner_breach_lids import lock_ids, lock_waits
-    if lock_ids(w) and v.get("closed") is not True:      # (0.119) the wells' hatches alone: locked for it, if the fort can spare them
+    if lock_ids(w, cfg) and v.get("closed") is not True:      # (0.119) the wells' hatches alone: locked for it, if the fort can spare them
         dry = lock_waits(s, cfg, w)
         return f"{str(v.get('words') or 'a well stands open to that cavern')[:160]}: not locked for it now ({dry})" if dry else ""
     if v.get("complete") is not True:

@@ -287,14 +287,10 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
     where = lambda x: f"x{x.get('x')} y{x.get('y')} elevation {x.get('elevation')}"
     live = [x for x in gates if not x.get("cancelled")]
     # (0.119) a hatch locked for the cavern way's last tile is not opened by this rule, but let go when the fort needs it
-    shut_now = [x for x in live if x.get("gate") in ("closed", "pulling") and not x.get("breach_lock")]
     short = shaft_water_short(s, gates)
     from planner_breach_lids import short_now
     need = short_now(s, gates, short)
-    if need:
-        proposals.append(Proposal("well_shaft", {"type": "well_shaft", "close": False, "let_go": True},
-                                  f"{need}: the wells locked for the cavern way's last tile are opened again", 2))
-        return
+    shut_now = [x for x in live if x.get("gate") in ("closed", "pulling") and (need or not x.get("breach_lock"))]
     dry_on = any(x.get("watch_dry") for x in gates)
     # (item2) a great beast in the cavern layer a shaft opens into (a flier
     # near any shaft into it, or one unseen there) keeps the shaft shut, short
@@ -401,6 +397,8 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
         act["dry"] = want_dry
     if keep:
         act["keep_shut"] = keep
+    if need and any(x.get("breach_lock") for x in opens + far):      # (none that may open: they stay locked, as the guard has them)
+        act["let_go"] = True
     if reach_set is not None:
         act["reach"] = reach_set
     words = _shaft_build_words(build)
@@ -421,6 +419,8 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
             how = f"{d} tiles from it" if d >= 0 else "its place unknown"
             why = (f"{lethal} and no other water: open the one cavern well's shaft farthest from {info['name']} "
                    f"(at {where(spare)}, {how}) though {info['why']} is in its layer; the others kept shut")
+        elif act.get("let_go"):
+            why = f"{need}: the wells locked for the cavern way's last tile are opened again"
         elif guarded:
             why += f"; the shaft(s) into a layer with {guard[guarded[0]['project_id']]['why']} kept shut"
     elif words:

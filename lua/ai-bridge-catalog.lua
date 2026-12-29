@@ -384,7 +384,7 @@ ACTIONS = {
         local CW = reqscript('ai-cavern-way')
         if a.step == 'build' then
             return CW.build_step({caution = tonumber(a.caution), unfound_ok = a.unfound_ok == true,
-                                  lock_wells = a.lock_wells == true}, a.dry_run == true,
+                                  lock_wells = type(a.lock_wells) == 'table' and a.lock_wells or nil}, a.dry_run == true,
                                  get_layers())
         elseif a.step == 'open' or a.step == 'shut' then
             return CW.set_gate(a.step == 'open', type(a.why) == 'string' and a.why or nil, a.dry_run == true,

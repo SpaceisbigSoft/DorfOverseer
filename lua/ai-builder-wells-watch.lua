@@ -379,7 +379,8 @@ local function shaft_watch_tick()
             -- (K48-K4b) a gate shut with no mark at all (0.105.47's watcher shut
             -- without one, or a new gate built shut) and no danger near: adopted,
             -- opened by the same rules. Never one the brain shut for its own reason.
-            if w.shut and not hits[i] and not sg.auto_shut and not sg.brain_shut and w.p.phase ~= 'cancelled' then
+            if w.shut and not hits[i] and not sg.auto_shut and not sg.brain_shut and w.p.phase ~= 'cancelled'
+                    and not breach_locked(w.id) then
                 sg.auto_shut, saved = true, true
             end
             if w.shut and not hits[i] and sg.auto_shut and w.p.phase ~= 'cancelled'

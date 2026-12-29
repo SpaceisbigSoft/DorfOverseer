@@ -77,7 +77,7 @@ end
 
 function set_switches(t, dry_run)
     local d = {}
-    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart', 'plug', 'plugwells', 'cut', 'cutlids', 'lids', 'lidstair', 'lost', 'far'}) do
+    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart', 'plug', 'plugwells', 'cut', 'cutlids', 'lids', 'lidstair', 'lost', 'far', 'breachlids'}) do
         if type(t) == 'table' and t[k] == false then d[k] = false end
     end
     if type(t) == 'table' and t.apart == true then d.apart = true end
@@ -809,7 +809,14 @@ function breach_gate(d, st, set_pieces, dry_run, lock)
     end
     local v = verdict(d)
     if not v.closed then
-        if lock == true and v.lock and v.lock.can then return BL().begin(v.lock.ids, dry_run) end       -- (0.119)
+        if type(lock) == 'table' and v.lock and v.lock.can then       -- (0.119) lock: the wells the brain says can be spared
+            local may = {}
+            for _, id in ipairs(lock) do may[tonumber(id) or false] = true end
+            for _, id in ipairs(v.lock.ids) do
+                if not may[id] then return wait(('well %s opens there too since the last report'):format(tostring(id)), v) end
+            end
+            return BL().begin(v.lock.ids, dry_run)
+        end
         return wait(words(v), v)
     end
     -- (0.110) seen raised once for this drawbridge, not again before every try (B: 39 rounds of it)
@@ -870,9 +877,9 @@ end
 
 local WANTED = {breach = true, breaching = true, bridge_link = true, bridge_linking = true, bridge_lever = true,
                 bridge_lever_building = true}
-function report(out, d, st, sealed)
+function report(out, d, st)
     if type(st) == 'table' and BL() then      -- (0.119) the wells' hatches locked for the last tile: still wanted?
-        pcall(function() BL().beat(reqscript('ai-status').is_halted()) BL().keep(st, sealed == true) end)
+        pcall(function() BL().keep(st) end)
     end
     if type(out) ~= 'table' or type(st) ~= 'table' or st.breached or not WANTED[st.state or ''] then return end
     if not switch('breach') then return end
