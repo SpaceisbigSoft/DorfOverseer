@@ -1,6 +1,6 @@
 # DF AI Overseer: Handoff
 
-v0.119 (built), 28 Dec 2026 (22:21), night 3 ready · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
+v0.119 (built), 28 Dec 2026 (23:15), night 3 armed · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
 
 ## Standing instructions
 
@@ -11,11 +11,11 @@ The AI Overseer runs a Dwarf Fortress fort through DFHack while the player watch
 
 **AI module work (Phase 14.3, 14a-14d) has its own note: `handoff-ai.md` (project doc "DF AI Overseer AI Module Handoff"), rewritten 29 Nov for the offline rule-writer; read it with this one.**
 
-**Where it stands (28 Dec, 22:21):** **0.109.3 is installed in all six folders** and has never run in a real fort; it can crash DF with two caravans at the depot, so the forts stay off until the new build is on them. The night of 28 Dec (13 games on 6de5493b): three types through four full years without a citizen's death on record. **`dev-0.119` on GitHub (code 72150140): the evening's lanes, his decisions of 19:33 and the torn save, suite run, none of it played before night 3.** What is next: START HERE. The real forts last ran on 24 Dec (0.109.0).
+**Where it stands (28 Dec, 23:15):** **0.109.3 is installed in all six folders** and has never run in a real fort; it can crash DF with two caravans at the depot, so the forts stay off until the new build is on them. The night of 28 Dec (13 games on 6de5493b): three types through four full years without a citizen's death on record. **`dev-0.119` on GitHub (code 80fe7eaa): the evening's lanes, his decisions of 19:33, the torn save and the four mends of 23:00, suite green, none of it played before night 3.** What is next: START HERE. The real forts last ran on 24 Dec (0.109.0).
 
 **The PC:** corrected processor errors (internal parity) came inside three of the four full suites of 27-28 Dec (23:20, 23:49, 00:18), none seen outside them (#28209); nine from 27 Dec 21:05 to 28 Dec 00:18, none after it up to 18:30 (told him); his call. The blue screen of 23 Dec 03:42 came seconds after a 28-worker suite was started on top of six games. Undervolt since then -0.160 V (RAM 7000), not proven stable; his words: "will be dealt with later" (30 Nov): don't press it.
 
-**The branches (GitHub):** **`main` = 0.109.3 (6b0f949a).** **`dev-0.119`: its code 72150140 plays night 3** (the games of 28 Dec: 80935ea4). `dev-0.118` = 6de5493b, what the night of 28 Dec played. `lane-feelings` (fe7e4cb1): not joined, see START HERE 5. (The version mark still says 0.110.0: bump at release.) Off as shipped: the list `TRIAL` in `brain/switches_off.py`, each row explained in `docs/unseen.md`. One fort's own: config.json `"switches_off"` and `"switches_on"`, then its keeper restarted.
+**The branches (GitHub):** **`main` = 0.109.3 (6b0f949a).** **`dev-0.119`: its code 80fe7eaa plays night 3** (the games of 28 Dec: 80935ea4). `dev-0.118` = 6de5493b, what the night of 28 Dec played. `lane-feelings` (fe7e4cb1): not joined, see START HERE 5. (The version mark still says 0.110.0: bump at release.) Off as shipped: the list `TRIAL` in `brain/switches_off.py`, each row explained in `docs/unseen.md`. One fort's own: config.json `"switches_off"` and `"switches_on"`, then its keeper restarted.
 
 ## Current plan and checklist
 
@@ -155,12 +155,12 @@ In the local log folder (`C:\Users\skulr\Documents\Claude Project Creation Logs\
 Inside the project folder: `DF-AI\docs\` (code-level design notes: building, military, culture, controls, testing, local-planner) and `DF-AI\logs\` (run logs, season reports, soak report).
 
 ## Starting the next step
-**START HERE (28 Dec, 22:21). Asked of him at 22:20: first `Start more games.bat` (three mines the restart of 22:04 cut off, 2.5 h, build 80935ea4), then `Start night 3.bat` (waits for it by itself, then 20 jobs, 5.5 to 6.5 h, code-0.119-72150140). Over about 06:30 to 07:30.** Not seen started: look in `Work\more\many-games`, `Work\many-games` (`*-many-0119`) and `running`. While they play: no suite, `close_game`, restart or fort; offload is fine.
+**START HERE (28 Dec, 23:15). Night 3 is armed with code-0.119-80fe7eaa: he was asked to start `Work\Start night 3.bat` (21 jobs, 5.5 to 7 h; no new job begins that would end after 8).** Not seen started: look in `Work\many-games` (`*-many-0119`) and `running`. While it plays: no suite, `close_game`, restart or fort; offload is fine. Afterwards, by day, `Start more games.bat`: the three mines the restart of 22:04 cut off (2.5 h, old build 80935ea4 on purpose).
 
-1. **Read night 3** (`after.txt` beside its page; `tools\read_game.py`): the armies pair by ARMY_RULE (the first: NOT SHOWN, #28282, `p-pair2.md`), `drill` (its torn save), `cavern_fetch*` (then `caverns_far_rescue_on`), `short_siege`, `gate_beast`, `stair_trolls`, `restart`. The mines by `x-yearone.md`, six of one build: so far 38 dwarves with rooms first, 33 and 33 without; no verdict before three a side.
-2. **Mend what 28 Dec's long games showed** (Codex and Gemini each read all; `Work\plan-0.118\n3read\findings.md`; nobody died of the Monastery's own, one of old A's): (a) the locked cell's larder never brought a thing in two years (129 daily lines "none of them ever stood on DF's job board"), its dwarf dehydrated; (b) every cavern well shut for one beast somewhere in that cavern: hospitals dry for seasons; (c) one merchant shut in 886 days, only told to the player; (d) no migrants for a year from the first winter in all three mines, called waves brought nobody; (e) 48 % of the Monastery miss friends, idle share up since 27 newcomers of one day, many poets and bards.
-3. **Done 28 Dec 22:00-22:21:** the torn save mended (`_start_again_for` in `brain/revive.py`: DF's title did not list the restored save; the game is started again once for it, not counted; `test_119_relist.py`). Full suite of e6c96aa6: 1,485 of 1,487 files green, the two red by one test that ran the real close on Windows; mended (72150140), those files green there, no full run since. The page file is 12.8 GB on C: and on D: (#28300: until 22:15 D:'s was ignored).
-4. **Not taken up:** the launcher saying which is short, RAM or page file (#28299).
+1. **Read night 3** (`after.txt` beside its page; `tools\read_game.py`): the armies pair by ARMY_RULE (the first: NOT SHOWN, #28282, `p-pair2.md`), `long-A` (the killer's cell), `drill` (its torn save), `cavern_fetch*` (then `caverns_far_rescue_on`), `short_siege`, `gate_beast`, `stair_trolls`, `restart`, `reserve_beasts` (then `water_reserve_on`: water without a cavern well). The mines by `x-yearone.md`, six of one build: so far 38 dwarves with rooms first, 33 and 33 without; no verdict before three a side.
+2. **Mended the same evening, unplayed** (what a game must show, line by line: `Work\plan-0.118\n3read\findings.md`): the killer who thirsted (he was never locked in; `cell_sure_on`), the merchant of 886 days (most likely a wagon's yak; `caravan_shut_in_on`), no repeated migrant calls (`trade_call_verdict_on`), the torn save (`_start_again_for`, `test_119_relist.py`). Codex and Gemini read twice.
+3. **Not mended:** (a) **the year without migrants in new forts**: in 10 of 10 forts it came when the second wave was there before the first home caravan left; why is a guess; read `migrant_word` in the new War-hold's journal. (b) **Wells shut under a cavern beast**: a patient's two-day opening is built and OFF (`water_shaft_spell_on`): three readings each found holes, no scene shows it. (c) 48 % of the Monastery miss friends; many poets and bards in one wave.
+4. **The PC:** page file 12.8 GB on C: and on D: since 22:15 (#28300). Not taken up: the launcher saying which is short, RAM or page file (#28299).
 5. **`lane-feelings`:** joined only if the trade probe answered without killing its game (#28201); tonight's probe failed on its own JSON, the mended one is in night 3.
 6. **Install on ONE fort first, B** (`docs/install-0118.md`, the why `docs/upgrade.md`; backup of the whole `save` AND the whole `logs` together; `forts-on.txt` = B; bump by `release_prep.py`), then A, C, F. Only after a good night and his yes. Once B plays for real, point the bench at the backup: the games copy `D:\DF-B\save\region4`.
 7. Then `docs/unseen.md` in its order (n-types.md has last night's verdict on its rows: "52 shown" on the page means touched, not good), long runs, the ruler's live night.
@@ -189,6 +189,7 @@ Inside the project folder: `DF-AI\docs\` (code-level design notes: building, mil
 | `grandplan_on`, `mist_on`, `bees_on`, `cartline_on`, `orders_turns_work_on` | a `long` run |
 | `gear_life_share_on`, `gear_life_clothes_on` | fort B's copy, 14 days: in `soldiers.doing` idle falls, work rises |
 | `tradefeel_home_envoy_on` (an envoy to our own halls) | whether DF offers it is unknown |
+| `water_shaft_spell_on` (a cavern well opened two days for a thirsty patient, a beast 65+ tiles off) | a scene of its own: START HERE 3 |
 | `ruler_mode` | his yes (tokens) |
 
 **Decided 27 Dec 23:25** (#28210, #28211; `lastout_on`, `metal_later_on`, an unhappy fort shut to newcomers): the archive, 28 Dec 21:30.
@@ -218,5 +219,5 @@ One line per version, newest first. Older rows: the archive (search the version 
 
 | Version | Date | What changed | Status |
 | --- | --- | --- | --- |
-| 0.119 | Dec 28 | What the night of 28 Dec showed, 26 lanes; the evening's 13 (beasts at the gate, squads in the field, the old stair walled, a way to new rock), two outside reviews mended; his five answers of 19:33 | `dev-0.119`: 80935ea4 played 28 Dec; 72150140 built, in night 3 |
+| 0.119 | Dec 28 | What the night of 28 Dec showed, 26 lanes; the evening's 13 (beasts at the gate, squads in the field, the old stair walled, a way to new rock), two outside reviews mended; his five answers of 19:33 | `dev-0.119`: 80935ea4 played 28 Dec; 80fe7eaa built, in night 3 |
 | 0.118 | Dec 26-27 | All that was left of the release plan's packages; the rest: the archive | `dev-0.118` (6de5493b): played: all six types two years, three of them four, eight armies; not installed |
