@@ -137,11 +137,11 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # disposal_field_max, disposal_field_cooldown_ticks, industry_farmless_on, shops_early_on, magma_orders_on,
 # burial_lying_slab_on, farm_sky_last_on, farm_first_on, gather_wild_brew_on; changed: g9_all_closed_hold_s
 # (0.118y) re-pinned, new: dining_short_min, dining_first_tables
-DUMP_6298B4A = "ea6772a9bff2cb0be68b45742bb7db60b6c2c66b9af5a51b38faf0f766cbe82a"
-KEYS_6298B4A = "90c116223c10e6dc75a8497e03a51e23b307d6a99ad2013f52ef10b6fcb9ed71"
+DUMP_6298B4A = "8b4b67dbb150feb6099151a06847edac3163ca3649e81b4f784478757ce0d87f"
+KEYS_6298B4A = "0c05294b400e5f62bc11aa76036c71bd7740ead4a6db338cbb200a888721d644"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
-# (0.119) one deliberate key: all_out_any_odds_on (the owner, 28 Dec 19:33)
-COUNT_6298B4A = 1495
+# (0.119) one deliberate key: all_out_any_odds_on (the owner, 28 Dec 19:33); (n4) cell_sure_on, caravan_shut_in_on, caravan_lift_days, caravan_lift_max
+COUNT_6298B4A = 1499
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 
