@@ -3,7 +3,7 @@
 --
 -- Called by ai-feat-scenario alone, which refuses every fort but a marked copy of the bench's own.
 --
---   short_siege {count = 90}
+--   short_siege {count = 120}
 --     The copy's soldiers lose their fighting skill (gear and squads stay), and `count` goblins of the STRENGTH below are set down at the
 --     map's edge in bands of BAND: they walk to the fort as any raid does, and the alarm, the gates and the gate guard are the fort's own.
 --     Until the alarm the food inside is let down to LEAST_IN stacks. In the look that sees the alarm up those are laid on open ground
@@ -12,16 +12,17 @@
 --     everybody drink can't be short in a shelter, and fort B has them.
 -- Nothing of the AI's is written: it learns of it when it draws the shelter (as the alarm sounds, or as the gates have shut).
 -- The record: {phase = 'coming' | 'short', placed_at, count, alarm, alarm_at, gates, store (units of food the report counts, wherever),
---   inside (units inside), short_at (none inside, some outside, the alarm up), emptied_at (none anywhere), in_at (one of them on the fort's own
---   floor before any order), foes (alive), gone_at, squads = {{id, ready (as the shelter ran short), fit, sent, out, back (orders lost for
---   BACK ticks with them still about)}}, early (squads ordered at them before it was short), opened_at,
---   odds = {foes, rows = a sample of the threats' rows, squads = {{power...}}}: kept as it was at the first order}
+--   inside (units inside), short_at (none inside, some outside, the alarm up), emptied_at (none anywhere), in_at (the first of them on the
+--   fort's own floor), foes (alive), gone_at, squads = {{id, ready (READY armed and fit since the alarm), fit, spells = {{from, to, out (a man seen
+--   inside since the order seen outside, or nobody was inside), lost (no order for BACK ticks after it, with them still about)}}}}: every order at
+--   the army from its first tick, whatever it was for: which one answers the shortage is the judge's to say}}, opened_at,
+--   odds = {foes, rows = a sample of the threats' rows, squads = {{power...}}}: kept as it was at the first order once the shelter was short}
 --@ module = true
 
 BEAT = 25
-COUNT_MIN, COUNT_MAX, BAND, SPREAD, APART = 40, 90, 30, 5, 11
+COUNT_MIN, COUNT_MAX, BAND, SPREAD, APART = 90, 120, 15, 3, 7      -- (ninety are 0.23x at worst, by hand; small bands fit broken ground)
 STRENGTH = 3000                 -- a goblin has some 1,000
-LEAST_IN, OUT_MAX = 20, 40      -- stacks of food left inside before the alarm; laid outside at most
+LEAST_IN, OUT_MAX, OUT_MIN = 60, 40, 5      -- stacks of food left inside before the alarm; laid outside then; lying there at least from then on
 CHUNK = 300                     -- items deleted a look
 READY = 3                       -- min_squad_to_fight
 AIMED = 10                      -- an order on so many of them (or a third) is one at the army, not at a straggler
@@ -60,7 +61,7 @@ function GAME.food()
     add(try(function() return other.ANY_GOOD_FOOD end), false)
     return out
 end
-function GAME.remove(it) return try(dfhack.items.remove, it) ~= false end
+function GAME.remove(it) return try(dfhack.items.remove, it) == true end      -- (an error is no removal: `inside` would read none)
 function GAME.lay(it, p) return try(dfhack.items.moveToGround, it, xyz2pos(p.x, p.y, p.z)) == true end
 -- our soldiers: {squad, x, y, z, fit}: fit = no patient, awake, a weapon on them
 function GAME.soldiers()
@@ -75,7 +76,7 @@ function GAME.soldiers()
                 end
             end
             local hurt = u.counters.unconscious > 0 or u.health and u.health.flags.needs_healthcare
-            out[#out + 1] = {squad = u.military.squad_id, x = u.pos.x, y = u.pos.y, z = u.pos.z, fit = armed and not hurt}
+            out[#out + 1] = {id = u.id, squad = u.military.squad_id, x = u.pos.x, y = u.pos.y, z = u.pos.z, fit = armed and not hurt}
         end
     end
     return out
@@ -170,25 +171,21 @@ end
 
 local function larder(run, s, t)
     local ins, out = sorted(GAME.food(), run.T)
-    local left, gone = {}, 0
-    if s.phase == 'coming' and not s.alarm then
-        -- those that stay are the ones to be laid outside: counted by the report, in nobody's hands
-        local kept = 0
-        for _, r in ipairs(ins) do
-            if r.counted and not r.busy and kept < LEAST_IN then kept = kept + 1; left[#left + 1] = r
+    local left, gone, kept, laid = {}, 0, 0, units_of(out, true) > 0 and #out or 0
+    local want = run.laid and OUT_MIN or OUT_MAX          -- (what lies outside may be eaten, carried in or rot: made up again from what is inside)
+    for _, r in ipairs(ins) do
+        if s.phase == 'coming' and not s.alarm then
+            -- what somebody holds stays too: the fort goes on eating till the alarm, and deleting each stack picked up ate the last of the store
+            if r.counted and (r.busy or kept < LEAST_IN) then kept = kept + (r.busy and 0 or 1); left[#left + 1] = r
             elseif gone < CHUNK and GAME.remove(r.it) then gone = gone + 1
             else left[#left + 1] = r end
-        end
-    else
-        for _, r in ipairs(ins) do
-            if not run.laid and r.counted and not r.busy and #out < OUT_MAX and GAME.lay(r.it, run.larder) then
-                r.pos = run.larder
-                out[#out + 1] = r
-            elseif gone < CHUNK and GAME.remove(r.it) then gone = gone + 1
-            else left[#left + 1] = r end
-        end
-        run.laid = true
+        elseif r.counted and not r.busy and laid < want and GAME.lay(r.it, run.larder) then
+            r.pos, laid = run.larder, laid + 1
+            out[#out + 1] = r
+        elseif (laid > 0 or not r.counted) and gone < CHUNK and GAME.remove(r.it) then gone = gone + 1      -- (never the last the store has)
+        else left[#left + 1] = r end
     end
+    if laid > 0 and (s.alarm or s.phase == 'short') then run.laid = true end
     s.removed = s.removed + gone
     s.inside, s.store = units_of(left), units_of(left, true) + units_of(out, true)
     if s.store == 0 then s.emptied_at = s.emptied_at or t end
@@ -219,44 +216,52 @@ function look(run, s)
     end
     s.foes = #living
     if #living == 0 then s.gone_at = s.gone_at or t end
+    if walked then s.in_at = s.in_at or t end
     -- the squads
-    local fit, abroad, aimed, train = {}, {}, {}, GAME.trainees()
+    local fit, men, aimed, train = {}, {}, {}, GAME.trainees()
     for _, m in ipairs(GAME.soldiers()) do
         if not train[tostring(m.squad)] then
             fit[m.squad] = (fit[m.squad] or 0) + (m.fit and 1 or 0)
-            if T.outside(m) == true then abroad[m.squad] = true end
+            men[m.squad] = men[m.squad] or {}
+            table.insert(men[m.squad], m)
         end
     end
     for id, n in pairs(GAME.ordered(run.set)) do aimed[id] = n >= math.min(AIMED, math.max(1, #living // 3)) or nil end
     for id in pairs(fit) do
         if not run.by[id] then
-            run.by[id] = {id = id, back = 0}
+            run.by[id] = {id = id, spells = {}}
             table.insert(s.squads, run.by[id])
         end
     end
     table.sort(s.squads, function(a, b) return a.id < b.id end)
-    local first = false
+    local on, began = 0, false
     for _, q in ipairs(s.squads) do
         q.fit = fit[q.id] or 0
-        if s.short_at == t then q.ready = q.fit >= READY end
-        if aimed[q.id] and not s.short_at then
-            if not run.early[q.id] then run.early[q.id] = true; s.early = s.early + 1 end
-        elseif aimed[q.id] then
-            first = first or not s.sent_at
-            q.sent, s.sent_at = q.sent or t, s.sent_at or t
-            q.on, run.lost[q.id] = true, nil
-        elseif q.sent then
-            q.on = false
-            local l = run.lost[q.id]
-            if not l then run.lost[q.id] = {at = t}
-            elseif not l.told and t - l.at >= BACK and #living > 0 and q.fit >= READY then l.told, q.back = true, q.back + 1 end
+        if s.alarm and q.fit >= READY then q.ready = true end
+        local sp = q.spells[#q.spells]
+        if aimed[q.id] then
+            on = on + 1
+            if not sp or sp.to then
+                sp = {from = t}
+                table.insert(q.spells, sp)
+                began, run.home[q.id] = true, {}
+            end
+        elseif sp and not sp.to then sp.to = t
+        elseif sp and not sp.lost and t - sp.to >= BACK and #living > 0 and q.fit >= READY then sp.lost = true end
+        if sp and not sp.to and not sp.out then
+            -- left: one that was inside after the order is outside now (one shut out before it proves nothing, unless they all were)
+            local home, inside, left = run.home[q.id], false, false
+            for _, m in ipairs(men[q.id] or {}) do
+                local sky = T.outside(m)
+                if sky == false then home[m.id], inside = true, true
+                elseif sky == true and home[m.id] then left = true end
+            end
+            if left or sp.from == t and not inside and men[q.id] then sp.out = t end
         end
-        if q.sent and abroad[q.id] then q.out = q.out or t end
     end
-    if walked and not s.sent_at then s.in_at = s.in_at or t end
-    if s.sent_at and s.gates == 'open' then s.opened_at = s.opened_at or t end
-    if #living > 0 and (first or not s.sent_at and (s.short_at == t or t - (run.weighed or -ODDS_BEAT) >= ODDS_BEAT)) then
-        run.weighed = t
+    if on > 0 and s.gates == 'open' then s.opened_at = s.opened_at or t end
+    if #living > 0 and not run.weighed_last and (began or on == 0 and t - (run.weighed or -ODDS_BEAT) >= ODDS_BEAT) then
+        run.weighed, run.weighed_last = t, began and s.short_at ~= nil
         local ok, e = pcall(weigh, run, s, living)       -- (not read: the verdict says so; the look goes on)
         if not ok then s.odds, s.odds_error = nil, tostring(e):sub(1, 160) end
     end
@@ -267,7 +272,7 @@ end
 -- places for the bands: round the edge's spot, each with room for its goblins and none in another's
 local function bands(spot, n)
     local out, need = {}, (n + BAND - 1) // BAND
-    for _, c in ipairs(GAME.tiles(spot, APART * 3)) do
+    for _, c in ipairs(GAME.tiles(spot, APART * 5)) do
         local free = true
         for _, p in ipairs(out) do free = free and math.max(math.abs(p.x - c.x), math.abs(p.y - c.y)) >= APART end
         if free and #GAME.tiles(c, SPREAD) >= math.min(BAND, n) then out[#out + 1] = {x = c.x, y = c.y, z = c.z} end
@@ -291,6 +296,8 @@ function stage(a, dry, T)
         end
     end
     if gated == 0 then return reject('no gate to shut') end
+    -- the alarm's own drawing of the shelter still finds food; the next comes when the gates have shut since (planner_shelter_refresh)
+    if surface(T) ~= 'open' then return reject('no surface gate stands open: their shutting is what has the AI draw its shelter anew') end
     local rows, store = GAME.food(), 0
     for _, r in ipairs(rows) do
         if r.trader then return reject('traders\' food lies about: the shelter would count it') end
@@ -322,8 +329,8 @@ function stage(a, dry, T)
     end
     for _, id in ipairs(all) do GAME.harden(id) end
     local green = GAME.unlearn()
-    local run = GAME.begin({phase = 'coming', placed_at = GAME.now(), count = #all, green = green, removed = 0, early = 0, squads = {}}, look, T)
-    run.ids, run.larder, run.set, run.by, run.early, run.lost = all, larder_at, {}, {}, {}, {}
+    local run = GAME.begin({phase = 'coming', placed_at = GAME.now(), count = #all, green = green, removed = 0, squads = {}}, look, T)
+    run.ids, run.larder, run.set, run.by, run.home = all, larder_at, {}, {}, {}
     for _, id in ipairs(all) do run.set[id] = true end
     return {ok = true, what = 'short_siege', name = ('%d goblins at the edge of the map'):format(#all), units = all, spot = edge, race = 'GOBLIN', civ = civ}
 end

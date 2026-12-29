@@ -48,7 +48,7 @@ load_(dry, 'ai-scenario-dry')
 load_(scenes, 'ai-scenario-scenes')
 local G = W.G.GATES.entrances[1]
 G.x, G.y, G.z = 49, 100, 10
-W.REAL = {food = D.GAME.food, unlearn = D.GAME.unlearn, soldiers = D.GAME.soldiers, ordered = D.GAME.ordered}
+W.REAL = {remove = D.GAME.remove, food = D.GAME.food, unlearn = D.GAME.unlearn, soldiers = D.GAME.soldiers, ordered = D.GAME.ordered}
 W.mods, W.env = mods, env
 W.items, W.men, W.sent, W.strong, W.green, W.busy_n = {}, {}, {}, 0, 0, 0
 local N = 0
@@ -95,7 +95,7 @@ D.GAME.spawn = function(p, n)
     return ids
 end
 mods['ai-siege'] = {edge_spot = function() return {x = 280, y = 100, z = 10} end}
-for sq = 1, 4 do for k = 1, sq == 3 and 2 or 4 do W.men[#W.men + 1] = {squad = sq, x = 20, y = 100, z = 10, fit = true} end end
+for sq = 1, 4 do for k = 1, sq == 3 and 2 or 4 do W.men[#W.men + 1] = {id = 100 + #W.men, squad = sq, x = 20, y = 100, z = 10, fit = true} end end
 W.run = function(n)
     for _ = 1, n do
         W.now = W.now + 1
@@ -168,17 +168,17 @@ def short(told=True):
     return f
 
 
-@test("staged: three bands of thirty at the edge, no two on one ground, made strong; the soldiers' skill gone; a dry run and refusals change nothing")
+@test("staged: eight bands of fifteen at the edge, no two on one ground, made strong; the soldiers' skill gone; a dry run and refusals change nothing")
 def _():
     f = Fort()
     r = f.ask("short_siege", args={}, dry=True)
-    assert r["ok"] and r["dry_run"] and r["squads"] == 2 and r["count"] == 90 and len(f.w.calls) == 0 and f.w.green == 0, r
+    assert r["ok"] and r["dry_run"] and r["squads"] == 2 and r["count"] == 120 and len(f.w.calls) == 0 and f.w.green == 0, r
     r = f.stage()
-    assert r["ok"] and r["what"] == "short_siege" and len(r["units"]) == 90 and f.w.strong == 90 and f.w.green == 14, r
+    assert r["ok"] and r["what"] == "short_siege" and len(r["units"]) == 120 and f.w.strong == 120 and f.w.green == 14, r
     at = [tuple(map(int, c[5:].split(","))) for c in f.w.calls.values() if c.startswith("band")]
-    assert len(at) == 3 and all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) >= 11 for a in at for b in at if a is not b), at
+    assert len(at) == 8 and all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) >= 7 for a in at for b in at if a is not b), at
     for change, why in (("w.items = {}", "next to no food"), ("w.bring(1, 20, {trader = true})", "traders' food"), ("w.men = {}", "two are wanted"),
-                        ("w.G.GATES.entrances[1].sealed = false", "can't be shut"), ("w.narrow = 201", "room at the edge")):
+                        ("w.G.GATES.entrances[1].sealed = false", "can't be shut"), ("w.narrow = 201", "room at the edge"), ("w.bld.gate_flags.raised = true", "no surface gate stands open")):
         f = Fort()
         f.lua(change)
         r = f.stage()
@@ -186,25 +186,25 @@ def _():
     f = Fort()
     f.w.few = 3
     r = f.ask("short_siege", args={})
-    assert r["ok"] is False and "27 of 30" in r["error"] and not r.get("rejected") and len(r["units"]) == 27, r
+    assert r["ok"] is False and "12 of 15" in r["error"] and not r.get("rejected") and len(r["units"]) == 12, r
 
 
-@test("the larder: twenty stacks left till the alarm, then those outside and none inside; what is made later goes; the store never empty")
+@test("the larder: sixty stacks left till the alarm, then those outside and none inside; what is made later goes; the store never empty")
 def _():
     f = Fort()
     f.stage()
     f.w.run(300)
     s = f.scene
-    assert s["phase"] == "coming" and s["inside"] == 100 == s["store"] and "short_at" not in s and s["squads"][0]["id"] == 1, s
+    assert s["phase"] == "coming" and s["inside"] == 300 == s["store"] and "short_at" not in s and s["squads"][0]["id"] == 1, s
     f.alarm()
     f.w.run(25)
     s = f.scene
-    assert s["phase"] == "short" and s["inside"] == 0 and s["store"] == 100 and s["short_at"] and "emptied_at" not in s, s
+    assert s["phase"] == "short" and s["inside"] == 0 and s["store"] == 200 and s["short_at"] and "emptied_at" not in s, s
     assert all(i.pos.x >= 50 for i in f.w["items"].values())
-    assert {q["id"]: q["ready"] for q in s["squads"]} == {1: True, 2: True, 3: False}, "the training squad (4) is none of them"
+    assert {q["id"]: q.get("ready", False) for q in s["squads"]} == {1: True, 2: True, 3: False}, "the training squad (4) is none of them"
     f.lua("w.bring(400, 20)")
     f.w.run(50)
-    assert f.scene["inside"] == 0 and f.scene["store"] == 100
+    assert f.scene["inside"] == 0 and f.scene["store"] == 200
     f.lua("w.items = {}")
     f.w.run(25)
     assert f.judge()[0] == "void" and "older rule" in f.judge()[1][0], f.judge()
@@ -221,6 +221,32 @@ def _():
     assert f.scene["phase"] == "short" and f.scene["store"] == 200, f.scene
 
 
+@test("the store is never emptied by the scene: stacks in somebody's hands stay before the alarm; nothing deleted till one lies outside; made up again")
+def _():
+    f = Fort()
+    f.stage()
+    f.w.run(100)
+    f.lua("for _, i in ipairs(w.items) do i.busy = true end")
+    f.w.run(100)
+    assert f.scene["store"] == 300, f.scene
+    f.alarm()
+    f.w.run(100)
+    s = f.scene
+    assert s["phase"] == "coming" and s["store"] == 300 and "emptied_at" not in s, s
+    f.lua("for i = 1, 3 do w.items[i].busy = nil end; w.real_lay = w.mods['ai-scenario-short'].GAME.lay; w.mods['ai-scenario-short'].GAME.lay = function() return false end")
+    f.w.run(50)
+    assert f.scene["store"] == 300, "a laying that failed is none"
+    f.lua("w.mods['ai-scenario-short'].GAME.lay = w.real_lay")
+    f.w.run(50)
+    s = f.scene
+    assert s["phase"] == "short" and s["store"] == 15 and s["inside"] == 0, s
+    f.lua("w.items = {w.items[1]}; w.bring(20, 20)")
+    f.w.run(50)
+    assert f.scene["store"] == 25 and f.scene["inside"] == 0 and "emptied_at" not in f.scene, f.scene
+    f.lua("w.env.dfhack.items = {remove = function(it) if it == 1 then error('x') end return it == 2 end}; w.got = {w.REAL.remove(1), w.REAL.remove(2), w.REAL.remove(3)}")
+    assert list(f.w.got.values()) == [False, True, False]
+
+
 @test("pass: every fit squad ordered at the army and out, a day long not called back; the dead are told alone; the odds by the AI's own formula")
 def _():
     f = short()
@@ -228,14 +254,14 @@ def _():
     assert f.judge() is None
     f.order(1, 2)
     f.w.run(100)
-    assert f.judge() is None and f.scene["sent_at"]
+    assert f.judge() is None and f.scene["squads"][0]["spells"][0]["from"]
     f.out(1, 2)
     f.w.run(600)
     assert f.judge() is None
     f.lua("for i, m in ipairs(w.men) do if m.squad == 1 then m.fit = false end end")
     f.w.run(700)
     got = f.judge()
-    assert got[0] == "pass" and "2 of 2 squads sent" in got[1][0] and "100 food in the fort's store" in got[1][0] and "the squads 0.0" in got[1][0], got
+    assert got[0] == "pass" and "2 of 2 squads sent" in got[1][0] and "200 food in the fort's store" in got[1][0] and "the squads 0.0" in got[1][0], got
 
 
 @test("fail: nobody in a day and a half; only one of two; sent too late; ordered and never out; called back in turns")
@@ -273,7 +299,7 @@ def _():
         f.w.run(100)
         f.w.sent[1] = None
         f.w.run(950)
-    assert f.scene["squads"][0]["back"] == 2 and f.judge()[0] == "fail" and "in turns" in f.judge()[1][0], f.judge()
+    assert [bool(x.get("lost")) for x in f.scene["squads"][0]["spells"]] == [True, True] and f.judge()[0] == "fail" and "in turns" in f.judge()[1][0], f.judge()
 
 
 @test("void: they came in first; gone first; never an alarm; the AI never drew the shelter short; sent for another reason; odds of 0.25x or none read")
@@ -289,19 +315,37 @@ def _():
     f = short(told=False)
     f.lua("for id in pairs(w.danger) do w.dead[id] = true end")
     f.w.run(50)
-    assert "gone before the shelter was short" in got(f)
+    assert "gone before the AI read the shelter as short" in got(f)
     f = Fort()
     f.stage()
-    f.w.run(5 * DAY + 50)
+    f.w.run(8 * DAY + 50)
     assert "never gone with the alarm up" in got(f)
     f = short(told=False)
     f.told("tiles_only")
-    f.w.run(5 * DAY)
+    f.w.run(8 * DAY)
     assert "did not draw it again" in got(f)
-    f = short(told=False)
+    f = short(told=False)                       # (at them before the AI knew: the order that stands on is no answer)
     f.order(1, 2)
     f.w.run(50)
+    f.told()
+    f.out(1, 2)
+    f.w.run(1850)
     assert "for another reason" in got(f)
+    f = short()                                 # (they were in first, and the squads went for that)
+    f.w.units[f.tr.staged[0]].pos.x = 30
+    f.w.run(50)
+    f.order(1, 2)
+    f.out(1, 2)
+    f.w.run(50)
+    assert "by themselves" in got(f)
+    f = short()                                 # (gone while one still had its time)
+    f.order(1, 2)
+    f.w.run(50)
+    f.out(1)
+    f.w.run(50)
+    f.lua("for id in pairs(w.danger) do w.dead[id] = true end")
+    f.w.run(50)
+    assert "before squad 2 had its time" in got(f)
     for each in (400, None):
         f = Fort()
         f.w.each = each
@@ -316,6 +360,68 @@ def _():
         assert ("0.25x or better" if each else "odds could not be read") in got(f)
     f = short()
     assert "not long enough" in got(f, True)
+
+
+@test("an order from before the reading is left out, the others are judged; called home and sent anew after it, it counts")
+def _():
+    def early():
+        f = short(told=False)
+        f.order(1)
+        f.w.run(50)
+        f.told()
+        f.w.run(25)
+        return f
+    f = early()
+    f.w.run(1850)
+    assert f.judge()[0] == "fail" and "nobody was sent" in f.judge()[1][0] and "not counted: 1 squad" in f.judge()[1][0], f.judge()
+    f = early()
+    f.order(2)
+    f.w.run(50)
+    f.out(1, 2)
+    f.w.run(1300)
+    assert f.judge()[0] == "pass" and "1 of 1 squads" in f.judge()[1][0], f.judge()
+    f = short(told=False)
+    f.order(1, 2)
+    f.w.run(50)
+    f.order(1, 2, n=None)
+    f.w.run(50)
+    f.told()
+    f.w.run(50)
+    f.order(1, 2)
+    f.w.run(50)
+    f.out(1, 2)
+    f.w.run(1300)
+    assert f.judge()[0] == "pass" and "2 of 2" in f.judge()[1][0], f.judge()
+
+
+@test("out too late, seen only afterwards, is a fail; a man shut out before the order proves no departure; a shelter drawn full again ends the reason")
+def _():
+    f = short()
+    f.order(1, 2)
+    f.w.run(50)
+    f.out(1)
+    f.w.run(1850)
+    f.out(2)
+    f.w.run(50)
+    assert f.judge()[0] == "fail" and "out too late, squad 2" in f.judge()[1][0], f.judge()
+    f = short()
+    f.lua("w.men[1].x = 60")
+    f.order(1, 2)
+    f.w.run(50)
+    assert "out" not in f.scene["squads"][0]["spells"][0], f.scene["squads"]
+    f.out(2)
+    f.w.run(1850)
+    assert f.judge()[0] == "fail" and "squad 1 never came out" in f.judge()[1][0], f.judge()
+    f = short()
+    f.w.run(600)
+    f.told("fine")
+    f.w.run(1300)
+    assert f.judge() is None
+    f.told()
+    f.w.run(1700)
+    assert f.judge() is None
+    f.w.run(150)
+    assert f.judge()[0] == "fail", f.judge()
 
 
 @test("the game's side as it is written: what counts as food, no drink among it; the skills of the soldiers alone; whom an order names")
@@ -358,7 +464,7 @@ def real(on: bool, shut: bool):
         t0 = 100 * DAY
         base = {"year": 0, "tick": t0, "citizens": [1], "soldiers": []}
         tr = SD.Track(SC, {"ok": True, "what": "short_siege", "units": [7000], "year": 0, "tick": t0}, base)
-        squads = {q["id"]: {"id": q["id"], "ready": True, "fit": 10, "back": 0} for q in f.sq}
+        squads = {q["id"]: {"id": q["id"], "ready": True, "fit": 10, "spells": []} for q in f.sq}
         for d in W.quarters(0, 9):
             t = t0 + int(d * DAY)
             in_ = shut and d >= 1
@@ -369,14 +475,12 @@ def real(on: bool, shut: bool):
             assert SH.fort_dry(f.s, CFG) == "", "the older rule must not be what sends them"
             for q in f.sq:
                 if q["at"] == "kill":
-                    squads[q["id"]].setdefault("sent", t)
-                    squads[q["id"]].setdefault("out", t + 100)
-            sent = [q["sent"] for q in squads.values() if "sent" in q]
+                    squads[q["id"]]["spells"] = squads[q["id"]]["spells"] or [{"from": t + 25, "out": t + 100}]
             s = {"phase": "short", "placed_at": t0, "count": 90, "foes": 90, "store": 20, "inside": 0, "alarm": f.alert, "squads": list(squads.values()),
-                 **({"short_at": t0 + 2 * DAY} if d >= 2 else {}), **({"sent_at": min(sent)} if sent else {}),
+                 **({"short_at": t0 + 2 * DAY} if d >= 2 else {}),
                  "odds": {"foes": 90, "rows": rows[:10], "squads": f.s["military"]["squads"]}}
             tr.now, tr.last = t, {"scene": {"scene": s}, "citizens": [1]}
-            j = [{"kind": "decision", "date": {"year": 0, "tick": t0 + 2 * DAY}, "action": {"type": "refresh_shelter"}, "result": {"ok": True, **W.DRY}}] if d >= 2 else []
+            j = [{"kind": "decision", "date": {"year": 0, "tick": t0 + 2 * DAY}, "action": {"type": "refresh_shelter"}, "result": {"ok": True, "tiles": 900, **W.DRY}}] if d >= 2 else []
             got = SD.judge(tr, {"cycles": 5, **SR.from_journal("short_siege", j, [])})
             if got:
                 return got
