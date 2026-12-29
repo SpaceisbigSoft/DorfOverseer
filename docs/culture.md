@@ -132,7 +132,7 @@ counts them, one line per preset.
 | Monastery | `cells` | Piety 100+ and Welfare 40+ | bedroom levels in the halls district, beside the temple |
 | Merchant city | `wide_ways` | Trade 80+ and Outsiders 50+ | every level's approach corridor 3 wide |
 | Merchant city | `market_gate` | Trade 80+ and Outsiders 50+ | the tavern level in the gate band (the 3 levels under the way in) |
-| Hermit hold | `winding_ways` | Outsiders -120 or lower and Caution 30+ | approach corridors 1 wide and dog-legged, while 80 citizens or fewer |
+| Hermit hold | `winding_ways` | Outsiders -120 or lower and Caution 30+ | approach corridors 1 wide and dog-legged, while 50 citizens or fewer (80 before 0.119) |
 | Hermit hold | `hidden_hold` | Outsiders -120 or lower and Caution 30+ | no new level at or above the surface |
 | War-hold | `gate_barracks` | Militarism 100+ | barracks and archery levels in the gate band, facing the way in |
 | War-hold | `armoury` | Militarism 100+ | barracks get an alcove past the racks with a weapon and an armour pile |

@@ -143,6 +143,8 @@ def _():
 def _():
     s = fort()
     s["settings"]["traits"] = {"militarism": 60, "trade": 90, "mining": -100}
+    assert F.own(s["settings"]["traits"], C)[0] in ("trade", "militarism")      # (0.119 mix, meant) between two types it is no fort of none: one of theirs comes first
+    s["settings"]["traits"] = {"militarism": 30, "trade": 40}
     assert level(s) is None and not F.dogs_early(s, C, s["settings"]["traits"]) and not F.goods_early(s, C, s["settings"]["traits"])
     assert level(fort("Monastery")) is None and level(fort("Monastery", militarism=100)) is None
     s = fort()

@@ -50,7 +50,28 @@ def _n(v) -> int:
 def leading(traits: dict) -> str | None:
     """The slider of WORKS that leans the furthest, None under the line."""
     best = max(WORKS, key=lambda k: _n(_d(traits).get(k)))
-    return best if _n(_d(traits).get(best)) >= LINE else None
+    if _n(_d(traits).get(best)) >= LINE:
+        return best
+    return next(iter(shares(traits)), None)
+
+
+OF_TYPE = {"Monastery": "piety", "Garden fort": "agriculture", "War-hold": "militarism"}
+
+
+def shares(traits: dict) -> dict:
+    """(0.119 mix) {slider of WORKS: share} of a fort between types, largest first; {} for one of a single type."""
+    from design_rules import mix_of
+    return {OF_TYPE[n]: w for n, w in mix_of(traits) if n in OF_TYPE}
+
+
+def row(traits: dict) -> list:
+    """The works of its type; between types those of each, by turns."""
+    import blend
+    got, lead = shares(traits), leading(traits)
+    if len(got) < 2:
+        return list(WORKS[lead]) if lead else []
+    whole = sum(got.values())
+    return blend.interleave({k: list(WORKS[k]) for k in got}, [(k, w / whole) for k, w in got.items()], 9)
 
 
 def _open(s: dict) -> list:
@@ -177,7 +198,7 @@ def choose(s: dict, traits: dict, cfg: dict, memory, book: dict) -> tuple | None
     if lead is None:
         return None
     done, cit, now = _d(book.get("n")), _n(_d(s.get("dwarves")).get("total")), abs_tick(s)
-    for what in sorted(WORKS[lead], key=lambda w: _n(done.get(w))):         # (stable: the table's own order among equals)
+    for what in sorted(row(traits), key=lambda w: _n(done.get(w))):         # (stable: the table's own order among equals)
         kind = KIND[what]
         if _n(done.get(what)) >= min(cfg["ownworks_each"], MOST.get(what, 99)) or held(s, cfg, memory, kind) or any(p.get("kind") == kind for p in _open(s)):
             continue

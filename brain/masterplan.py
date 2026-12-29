@@ -713,7 +713,12 @@ def variety(memory, kind: str) -> dict:
         orient = 0 if orient in (0, 1) else 3
     elif sym == "radial":
         orient = 0
-    return {"orient": orient, "rhythm": 3 + (h // 4) % 4}
+    out = {"orient": orient, "rhythm": 3 + (h // 4) % 4}
+    lang = design.current(memory.culture if isinstance(memory.culture, dict) else None)
+    if lang and lang.get("mix"):               # (0.119 mix) a fort between types: each level in the manner of one of them, by their shares
+        import design_rules
+        out.update(design_rules.hall_voice(lang, kind, n, str(seed or "fort")))
+    return out
 
 
 def apply_quirks(memory) -> list[str]:

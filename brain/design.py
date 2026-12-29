@@ -56,7 +56,7 @@ LEVEL_KINDS = ("bedrooms", "suites", "jail", "dining", "storage", "workshops", "
 CUSTOM_LEVEL = {"cloister": "temple", "cells": "temple", "armoury": "barracks", "gate_barracks": "barracks",
                 "market_gate": "tavern"}
 FIELDS = ("name", "story", "motif", "hall", "scale", "aspect", "arms", "symmetry", "finish", "materials",
-          "customs", "emphasis", "naming", "landmarks", "era", "changes")
+          "customs", "emphasis", "naming", "landmarks", "era", "changes", "mix")
 
 LANG_MAX_BYTES = 1500
 SCALE = (80, 150)
@@ -151,6 +151,14 @@ def check_language(obj, ctx: dict | None = None) -> tuple[dict, list[str]]:
                 out[k] = v
             else:
                 bad(k, f"{v!r} must be a whole number {SCALE[0]}-{SCALE[1]}")
+        elif k == "mix":                     # (0.119 mix) the types a fort lies between: [[type, share], ...], the rules' own
+            ok = isinstance(v, (list, tuple)) and 2 <= len(v) <= 3 and all(
+                isinstance(m, (list, tuple)) and len(m) == 2 and isinstance(m[0], str) and isinstance(m[1], (int, float))
+                and not isinstance(m[1], bool) and 0 < m[1] < 1 for m in v)
+            if ok:
+                out[k] = [[m[0], m[1]] for m in v]
+            else:
+                bad(k, "must be two or three types with their shares")
         elif k == "era":
             if _int(v) and 0 <= v <= 999:
                 out[k] = v

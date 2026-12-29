@@ -27,7 +27,7 @@ CUSTOMS = {
 }
 LAYOUT = {"cloister": "temple", "armoury": "barracks", "ore_piles": "workshops"}
 FOOD_SHOPS = {"Still", "Kitchen", "Farmers", "Quern", "Millstone", "Butchers", "Fishery"}
-WINDING_MAX_CITIZENS = 80     # (0.104.107: 1-wide ways jammed a fort of 300)
+WINDING_MAX_CITIZENS = 50     # (0.104.107: 1-wide ways jammed a fort of 300; 0.119 spaces: 80, but a way 50 dwarves use is 3 wide)
 GATE_BAND = 3                 # the gate band: the 3 levels under the way in
 
 
@@ -92,6 +92,17 @@ def keeps_under(traits: dict | None) -> bool:
     return TABOO == TABOO_SURFACE or has(traits, "hidden_hold")
 
 
+def mixed(traits: dict | None) -> list[str]:
+    """(0.119 mix) A fort between types keeps some of each one's customs: the first from a share of 0.3 on, both from 0.45. By the
+    thresholds alone 57 of 75 mixed forts had none of either's. Defence and the surface stay the sliders' (SLIDERS_ONLY)."""
+    from design_rules import mix_of
+    out = []
+    for name, share in mix_of(traits):
+        own = [c for c, (_conds, owner, _words) in CUSTOMS.items() if owner == name and c not in SLIDERS_ONLY]
+        out += own[:2 if share >= 0.45 else 1 if share >= 0.3 else 0]
+    return [c for c in CUSTOMS if c in out]
+
+
 def active(traits: dict | None) -> list[str]:
     """The sliders' customs, then the adopted ones (each in CUSTOMS order, no
     duplicates)."""
@@ -99,6 +110,7 @@ def active(traits: dict | None) -> list[str]:
     for cid, (conds, _owner, _words) in CUSTOMS.items():
         if all((_v(traits, k) >= n) if op == ">=" else (_v(traits, k) <= n) for k, op, n in conds):
             out.append(cid)
+    out.extend(c for c in mixed(traits) if c not in out)
     out.extend(c for c in ADOPTED if c not in out)
     return out
 

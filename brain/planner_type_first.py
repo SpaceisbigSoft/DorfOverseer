@@ -32,6 +32,7 @@ PLANNER_CONFIG.update({k: v for k, v in CONFIG.items() if k not in PLANNER_CONFI
 # (slider, its sign, the level, its benches: how many must stand)
 OWN = (("militarism", 1, "barracks", {}), ("trade", 1, "workshops", {"Craftsdwarfs": 2, "Jewelers": 1}), ("outsiders", -1, "storage", {}),
        ("mining", 1, "workshops", {"Masons": 2, "Smelter": 2}), ("agriculture", 1, "workshops", {"Farmers": 1, "Loom": 1}))
+OF_TYPE = {"War-hold": "militarism", "Merchant city": "trade", "Hermit hold": "outsiders", "Deep mine": "mining", "Garden fort": "agriculture"}
 MORE_PILES = ["cloth", "leather", "gems"]
 WORDS = {"militarism": "a fort of soldiers drills from the start", "trade": "a trading fort makes goods to sell", "outsiders": "a closed fort lives off its stores",
          "piety": "a devout fort studies", "mining": "a mining fort works its stone and ore", "agriculture": "a farming fort milks, shears and spins"}
@@ -55,7 +56,14 @@ def own(traits: dict, cfg: dict) -> tuple | None:
     """The row of OWN whose slider leans the furthest, None under the line."""
     rows = [(sign * _slider(traits, k), k, kind, shops) for k, sign, kind, shops in OWN]
     best = max(rows, key=lambda r: r[0])
-    return best[1:] if best[0] >= cfg["type_first_slider"] else None
+    if best[0] >= cfg["type_first_slider"]:
+        return best[1:]
+    from design_rules import mix_of                         # (0.119 mix) between types: the larger one's that has a level of its own
+    for name, _share in mix_of(traits):
+        row = next((r for r in rows if r[1] == OF_TYPE.get(name) and r[0] > 0), None)
+        if row:
+            return row[1:]
+    return None
 
 
 def ready(s: dict, traits: dict, cfg: dict, memory, slider: str, sign: int = 1) -> bool:

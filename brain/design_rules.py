@@ -506,6 +506,74 @@ def _profile(traits: dict, history: dict) -> dict | None:
         return None
 
 
+# (0.119 mix) The owner, 29 Dec 16:59: "when the sliders mix and match between for styles the actual fort style follows the mix not
+# just one or the other". The nearest preset alone was the base: of 75 forts between two types all 75 took their motif, stone,
+# names, halls and favoured rooms whole from one of them. Now each type gives by its share (brain/blend.py); a fort of one type
+# is written as before.
+MIX_LEAST = 0.2              # a type under this share of the fort has no say
+_MIXES: dict = {}
+MIX_STRENGTH = 0.3           # sliders nearer the middle than this say too little to mix
+
+
+def mix_of(traits: dict | None) -> list:
+    """[(type, share)] of a fort between types, largest first; [] for one of a single type, or of none."""
+    import blend
+    t = {k: _num(v) for k, v in _d(traits).items() if isinstance(k, str)}
+    key = (tuple(sorted(t.items())), tuple(id(p) for p in PRESET_SLIDERS.values()))       # (asked many times a plan, the sliders the same)
+    if key not in _MIXES:
+        got = blend.parts(t, PRESET_SLIDERS, MIX_LEAST) if blend.strength(t, PRESET_SLIDERS) >= MIX_STRENGTH else []
+        if len(_MIXES) >= 64:
+            _MIXES.clear()
+        _MIXES[key] = got if len(got) > 1 else []
+    return list(_MIXES[key])
+
+
+def share_of(traits: dict | None, name: str) -> float:
+    return dict(mix_of(traits)).get(name, 0.0)
+
+
+def _mixed_base(mix: list) -> dict:
+    """The base of a fort between types: what can be measured is weighed, lists take turns, the rest is the larger one's. The shape
+    of its halls goes by the level (hall_voice)."""
+    import blend
+    of = {n: PRESET_BASE[n] for n, _ in mix}
+    base = copy.deepcopy(of[mix[0][0]])
+    base["scale"] = round(blend.weigh({n: b["scale"] for n, b in of.items()}, mix))
+    for k in ("smooth", "statues"):
+        base["finish"][k] = round(blend.weigh({n: b["finish"][k] for n, b in of.items()}, mix))
+    kinds = blend.interleave({n: [(k, v) for k, v in _d(b["materials"].get("by_kind")).items()] for n, b in of.items()}, mix, 12)
+    base["materials"]["by_kind"] = {}
+    for k, v in kinds:
+        base["materials"]["by_kind"].setdefault(k, v)
+    base["materials"]["blocks"] = blend.weigh({n: float(bool(b["materials"].get("blocks"))) for n, b in of.items()}, mix) >= 0.5
+    base["customs"] = blend.interleave({n: b["customs"] for n, b in of.items()}, mix, 3)
+    base["emphasis"] = blend.interleave({n: b["emphasis"] for n, b in of.items()}, mix, 3)
+    base["naming"]["words"] = blend.interleave({n: b["naming"]["words"] for n, b in of.items()}, mix, 10)
+    base["landmarks"] = blend.interleave({n: b["landmarks"] for n, b in of.items()}, mix, 2)
+    return base
+
+
+# the rooms a type is known by are always in its own manner, whatever its share
+OWN_ROOMS = {"War-hold": ["barracks", "archery", "jail"], "Monastery": ["temple", "library"], "Merchant city": ["tavern", "suites"],
+             "Hermit hold": ["storage"], "Deep mine": ["workshops"], "Garden fort": ["garden", "dining"]}
+ROOM_KINDS = ["bedrooms", "suites", "jail", "dining", "storage", "workshops", "temple", "memorial", "hospital", "barracks", "tombs",
+              "tavern", "library", "archery", "garden"]
+
+
+def hall_voice(lang: dict | None, kind: str, n: int = 0, seed: str = "") -> dict:
+    """{hall, arms, aspect} of the n-th level of `kind` in a fort between types; {} in one of a single type."""
+    import blend
+    mix = [(m[0], m[1]) for m in _l(_d(lang).get("mix")) if isinstance(m, (list, tuple)) and len(m) == 2 and m[0] in PRESET_BASE]
+    if len(mix) < 2:
+        return {}
+    if kind not in ROOM_KINDS:
+        return {}
+    # (all kinds shared out at once, so that the whole fort keeps the shares; the next level of a kind may be the other one's)
+    who = blend.assign(ROOM_KINDS, mix, OWN_ROOMS, _h(seed, "voice") % 11 + 5 * n)[kind]
+    b = PRESET_BASE[who]
+    return {"hall": b["hall"], "arms": b["arms"], "aspect": b["aspect"], "manner": who}
+
+
 def _base_for(traits: dict, history: dict, seed: str) -> tuple[str, float]:
     """(the base preset, how strongly it pulls: 0..1)."""
     name = nearest_preset(traits)
@@ -536,8 +604,16 @@ def rule_language(traits: dict | None, history: dict | None, state: dict | None,
     seed = str(seed if seed is not None else history.get("seed") or "fort")
     facts = world_facts(state, history, _d(state).get("survey"))
     base_name, pull = _base_for(traits, history, seed)
-    base = copy.deepcopy(PRESET_BASE[base_name])
-    why = [f"{base_name.lower()} in spirit"]
+    mix = mix_of(traits)
+    if mix:
+        base_name = mix[0][0]
+        pull = max(pull, 0.35)                             # (its halls are shared out by the level: no lot over them)
+        base = _mixed_base(mix)
+        tenths = ("", "one part", "two parts", "three parts", "four parts", "five parts", "six parts", "seven parts", "eight parts", "nine parts")
+        why = [", ".join(f"{tenths[max(1, min(9, round(10 * w)))]} {n.lower()}" for n, w in mix)]
+    else:
+        base = copy.deepcopy(PRESET_BASE[base_name])
+        why = [f"{base_name.lower()} in spirit"]
 
     # the motif: the base, the world and the past, each with its weight
     scores: dict = {}
@@ -545,7 +621,8 @@ def rule_language(traits: dict | None, history: dict | None, state: dict | None,
     def add(motif, w):
         if motif in MOTIFS and motif != "none":
             scores[motif] = scores.get(motif, 0.0) + w
-    add(base["motif"], W_BASE * pull)
+    for n, w in mix or [(base_name, 1.0)]:
+        add(PRESET_BASE[n]["motif"], W_BASE * pull * w)
     if facts["magma"]:
         add("flame", W_MAGMA)
     if facts["river"]:
@@ -672,7 +749,7 @@ def rule_language(traits: dict | None, history: dict | None, state: dict | None,
         wish(k, top_god if k == "god_hall" else None)
     for b in facts["beasts"][-2:]:
         wish("chronicle_hall", b, "the fall of the beast")
-    if top_god and (_num(traits.get("piety")) >= 50 or base_name == "Monastery"):
+    if top_god and (_num(traits.get("piety")) >= 50 or base_name == "Monastery" or "Monastery" in dict(mix)):
         wish("god_hall", top_god, "the hall of the most worshipped")
     if facts["deaths"] >= 5:
         wish("necropolis", None, "for the fort's dead")
@@ -688,7 +765,7 @@ def rule_language(traits: dict | None, history: dict | None, state: dict | None,
         mat.pop("by_kind", None)
     lang = {"name": name, "story": story, "motif": motif, "hall": hall, "scale": scale, "aspect": aspect,
             "arms": arms, "symmetry": symmetry, "finish": fin, "materials": mat, "customs": cust,
-            "emphasis": emph, "naming": nm, "landmarks": wishes, "era": max(1, eras)}
+            "emphasis": emph, "naming": nm, "landmarks": wishes, "era": max(1, eras), "mix": [[n, w] for n, w in mix]}
     # (an empty list or object is no field: design.check_language keeps none)
     return {k: v for k, v in lang.items() if v not in ([], {})}
 
