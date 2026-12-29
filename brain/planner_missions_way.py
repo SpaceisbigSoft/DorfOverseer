@@ -146,6 +146,9 @@ def gate_danger(s: dict, cfg: dict, memory=None) -> str:
     held = alarm_held(s, memory, cfg)
     if held:
         return f"the alarm ({held})"
+    from planner_core import great_present
+    if cfg.get("alarm_shutin_on", True) and great_present(s):       # (0.119 n5) the alarm may be down with one before the shut gates
+        return "a great danger outside"
     if _unread_danger(s):
         return f"danger unknown ({_unread_danger(s)} unread)"
     return ""

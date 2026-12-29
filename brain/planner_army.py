@@ -322,6 +322,10 @@ def hiding(s: dict, memory, cfg: dict) -> tuple[bool, list]:
     traits = _d(_d(s.get("settings")).get("traits"))
     threats = {t.get("id"): t for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)}
     reach = [i for i in reachable_threats(s, traits, cfg) if i in threats]
+    if reach and s.get("civ_alert") is False:            # (0.119 n5) shut in, life goes on: the squads don't hide from it alone
+        from planner_alarm_walled import walled_ids
+        shut = walled_ids(s, cfg)
+        reach = [i for i in reach if i not in shut]
     if not reach:
         return False, []
     # (r1g5) the long alarm's all-out attack (planner_war_hold.unfought): no hiding from it
