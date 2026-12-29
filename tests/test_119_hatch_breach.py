@@ -529,6 +529,15 @@ def _():
     assert not asked(fort(wells=2, thirst=dying))[0]
 
 
+@test("no door in store: the report itself says so, and the brain has one made before it asks for any well to be locked")
+def _():
+    s = fort(cavern_way={"doors_free": 0}, buildings={"workshops": {"Masons": 1}})
+    p, _n = C6.run(s)
+    assert not any(x.action.get("lock_wells") for x in p), [x.action for x in p]
+    assert [x.action["recipe"] for x in p if x.action["type"] == "work_order"] == ["stone_door"], [x.action for x in p]
+    assert asked(fort(cavern_way={"doors_free": 1}))[0][0]["lock_wells"] == [63]
+
+
 @test("the brain with the switch off, or with the check of the other ways off: no well is asked for")
 def _():
     off = dict(C6.CFG, caverns_breach_lids_on=False)
