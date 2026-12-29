@@ -716,14 +716,18 @@ end
 
 local ANSWERS = {D_NO_MIGRANT_ARRIVAL = 'nobody', D_MIGRANTS_ARRIVAL = 'came', D_MIGRANT_ARRIVAL = 'came',
                  MIGRANT_ARRIVAL = 'came', D_MIGRANT_ARRIVAL_DISCOURAGED = 'came'}
-LOOKED, ANSWER, OF_SITE = nil, nil, nil        -- the last message looked at, the last answer found (each message is looked at once)
+LOOKED, ANSWER, OF_SITE, WHEN = nil, nil, nil, nil        -- the last message looked at, the last answer found (each message is looked at once)
 
 local function last_answer()
     pcall(function()
-        local rs = df.global.world.status.reports
+        local rs = df.global.world.status.announcements          -- not .reports: a fight's blows push the rest out of that one
         local top = #rs > 0 and rs[#rs - 1].id or -1
         local site = df.global.plotinfo.site_id
-        if site ~= OF_SITE or (LOOKED and top < LOOKED) then LOOKED, ANSWER, OF_SITE = nil, nil, site end    -- another fort, an older save
+        local now = df.global.cur_year * 403200 + df.global.cur_year_tick
+        if site ~= OF_SITE or (LOOKED and top < LOOKED) or (WHEN and now < WHEN) then     -- another fort, an older save
+            LOOKED, ANSWER, OF_SITE = nil, nil, site
+        end
+        WHEN = now
         for i = #rs - 1, 0, -1 do
             local r = rs[i]
             if LOOKED and r.id <= LOOKED then break end
