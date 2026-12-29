@@ -511,6 +511,11 @@ function open_way(id, o)
     if e.kind == 'cavern' then
         return {ok = false, rejected = true, error = 'a cavern entrance is not a way off the map'}
     end
+    -- (0.119) held for a werebeast in hiding, which visible_dangers leaves out
+    local okw, wolf = pcall(function() return not o.leaving and reqscript('ai-gate-were').holds(G, e) end)
+    if okw and wolf then
+        return {ok = false, rejected = true, waiting = true, nearest = wolf.d, error = reqscript('ai-gate-were').why(wolf)}
+    end
     local okv, vis = pcall(G.visible_dangers)
     if F then
         local why

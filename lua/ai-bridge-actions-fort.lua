@@ -326,6 +326,7 @@ function act_arm_gates(a) return reqscript('ai-gates').arm() end
 function act_open_gates(a)
     local G = reqscript('ai-gates')
     G.GATES.out_now = a and a.at_once == true or nil
+    G.GATES.open_keep = not G.GATES.out_now      -- (0.119) a gate held for a werebeast in hiding stays shut (ai-gate-were)
     return G.open_all()
 end
 

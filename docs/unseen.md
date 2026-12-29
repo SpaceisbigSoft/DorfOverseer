@@ -187,6 +187,7 @@ No scene of tonight and no proof yet, the scene is in the next table: `gates_cal
 | What | Cheapest look |
 | --- | --- |
 | (0.119, 29 Dec) `defence_fire_on`: the bolt throwers fire at an army, all gates shut, nobody of ours outside; `lua/ai-thrower-fire.lua`, `-hand` | the scene `thrower_fire` |
+| (0.119, the owner 29 Dec) `gates_hidden_were_on`: a werebeast in beast form, hidden, within 12 tiles of a gate: that gate shuts and stays shut until it is 20 tiles off for half a day, gone, itself again, or the full moon is over (`lua/ai-gate-were.lua`) | a full moon with a wild were at the map's edge (they come in phase 27): `gates_watch.hidden_were` (`shut`, `held`), journal (gates) `hidden_were`. Good: shut before DF says "has come!", open again by phase 2 |
 | (0.119) `gates_first_on`: an army of 3 or more within 60 tiles, the gate shuts first (`lua/ai-gate-first.lua`) | `short_siege`, `armies`: `gates_watch.first` (shut_early, outside, came_in) |
 | (0.119) `gear_bolt_store_on`: the siege store of bolts (`brain/planner_bolt_store.py`, `lua/ai-bolt-store.lua`) | a year: `military.gear.bolt_store` |
 | (0.119 chooser) `warway_on`: what happened leaves a work behind, one a season (`brain/planner_war_works.py`) | `long-A`, the War-hold: journal lines `warway` (`way` once, `begun` with its reason after a siege), the work stands at the gate it names; two forts of one setting after three years: which works differ |

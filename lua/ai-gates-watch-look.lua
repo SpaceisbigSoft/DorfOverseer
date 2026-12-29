@@ -340,6 +340,17 @@ local function gate_first()
     return ok and type(F) == 'table' and type(F.threat) == 'function' and F or nil
 end
 
+-- (0.119) a werebeast in hiding within 12 tiles of a gate: the one hidden danger that shuts it (ai-gate-were)
+local function hidden_were()
+    local ok, W = pcall(reqscript, 'ai-gate-were')
+    return ok and type(W) == 'table' and type(W.look) == 'function' and W or nil
+end
+local function were_holds(e)
+    local W = hidden_were()
+    local ok, row = pcall(function() return W and W.holds(_ENV, e) end)
+    return ok and row and true or false
+end
+
 function first_bridge(b)
     local F = gate_first()
     local ok, yes = pcall(function() return F and F.bridge(_ENV, b) end)
@@ -402,6 +413,13 @@ function check()
     if halted then away = true end
     GATES.away = away or nil
     GATES.halted = halted or nil
+    local weres, were_over = {}, {}           -- (0.119) [entrance id]: held for one in hiding; that hold just over
+    local Were = hidden_were()
+    if Were then
+        local okw, rows, over = pcall(Were.look, _ENV)
+        if okw and rows then weres, were_over = rows, over end
+        for _, r in pairs(weres) do if r.smash then GATES.smasher = true end end      -- (its gates shut at once, as for one in sight)
+    end
     -- (item2) a gate bridge's queued pull looked at again (the lure's pieces left alone)
     pcall(hold_queued_bridge_pulls, lure)
     -- (0.116) who lies on a bridge a danger comes near to; one asleep there is woken
@@ -431,6 +449,8 @@ function check()
         local army = not halted and not away and First and First.threat(_ENV, e, vis, invaders)
         local rest = not halted and not away and First and GATES.closed[e.id]
             and (army or First.reopening(_ENV, e, clear_vis))
+        local wolf = weres[e.id]
+        rest = rest or wolf
         if not GATES.closed[e.id] then GATES.opening[e.id] = nil end
         if not GATES.closed[e.id] or GATES.opening[e.id] then       -- (0.109) the next close starts anew
             GATES.seen_up = GATES.seen_up or {}
@@ -449,6 +469,7 @@ function check()
             local close_now = close_for(lead, army)
             if okh0 and held0 == true then close_now = lead <= IMMINENT and not halted end
             if close_now and race_holds(e, vis) then close_now = false end       -- (0.111)
+            if wolf then close_now, nearest = true, math.min(nearest, wolf.d) end      -- (0.119: no race, as with any beast that breaks doors)
             if close_now then GATES.close_near[e.id] = nearest < math.huge and nearest or nil end
             if close_now then
                 GATES.opening[e.id] = nil
@@ -466,6 +487,7 @@ function check()
             if clear_look(nearest, invaders, great, away) then
                 GATES.clear_looks[e.id] = (GATES.clear_looks[e.id] or 0) + 1
                 local why = lift_reason(nearest, invaders, great, GATES.peak, GATES.clear_looks[e.id], away)
+                    or were_over[e.id] and 'were' or nil         -- (0.119) shut for it alone: not a look longer
                 -- (0.105.26 seal fix) not while the cavern seal holds any of
                 -- its gates (a hidden forgotten beast is out of sight, not
                 -- gone): kept shut, and opened at the first look after the seal
@@ -509,7 +531,7 @@ function check()
         -- entrance go: a lever's hatch reading open is shut again. Up is fully up, not on its way
         -- (rising, lowering or unread: not up yet)
         local closing = false
-        if (siege or army) and GATES.closed[e.id] and not GATES.opening[e.id] then
+        if (siege or army or wolf) and GATES.closed[e.id] and not GATES.opening[e.id] then
             for _, g in ipairs(watched) do
                 local b = g.kind == 'bridge' and g.lever_id and ai_piece(e, g) and df.building.find(g.id)
                 if b then
@@ -624,11 +646,12 @@ function check()
             -- "danger coming, nobody outside" look while its hold lasts
             -- (lua/ai-mission-way.lua); an enemy within IMMINENT still shuts it
             local okh, held = pcall(function() return reqscript('ai-mission-way').mission_held(e.id) end)
-            if okh and held == true and lead > IMMINENT then
+            if okh and held == true and lead > IMMINENT and not wolf then
                 GATES.mission_held_skips = (GATES.mission_held_skips or 0) + 1
-            elseif close_for(lead, army) and race_holds(e, vis) then
+            elseif not wolf and close_for(lead, army) and race_holds(e, vis) then
                 GATES.race_held = (GATES.race_held or 0) + 1         -- (0.111) one of ours is ahead of the enemy: ai-gate-race shuts it
-            elseif close_for(lead, army) then
+            elseif wolf or close_for(lead, army) then
+                if wolf then nearest = math.min(nearest, wolf.d) end
                 clear_lying(e, true)
                 shut_for(e, First, army)
                 if GATES.closed[e.id] then GATES.close_near[e.id] = nearest < math.huge and nearest or nil end
@@ -742,7 +765,7 @@ function lift_restored()
             for id in pairs(entrance_gate_ids(e)) do if lure[id] then lured = true end end
             local nearest = math.huge
             for _, d in ipairs(vis) do nearest = math.min(nearest, distance_to(e, d.pos)) end
-            if not lured and nearest > WIDE and not (First and First.reopening(_ENV, e, vis)) then
+            if not lured and nearest > WIDE and not (First and First.reopening(_ENV, e, vis)) and not were_holds(e) then
                 set_entrance(e, false)
                 GATES.lifted_now = GATES.lifted_now or {}
                 GATES.lifted_now[e.id] = true       -- (gates_restore doesn't book it again)
@@ -761,7 +784,7 @@ local function reopen_tick()
     GATES.reopen_timer = nil
     if GATES.armed or not GATES.closed or next(GATES.closed) == nil then return end
     for _, e in ipairs(GATES.entrances or {}) do
-        if GATES.closed[e.id] then (dfhack.ai_watched or pcall)(function() set_entrance(e, false) end, 'gates_reopen') end
+        if GATES.closed[e.id] and not (GATES.were_keep and were_holds(e)) then (dfhack.ai_watched or pcall)(function() set_entrance(e, false) end, 'gates_reopen') end
     end
     local First = gate_first()
     if First then pcall(First.observe, _ENV, true) end
@@ -770,13 +793,16 @@ local function reopen_tick()
     end
 end
 
+-- (0.119) GATES.open_keep, set by who asks (the planner's open_gates, a restore) for this one call: a gate held for a werebeast
+-- in hiding stays shut, and reopen_tick opens it when that is over. The AI stopping, or a sortie at once: every gate, as ever.
 function open_all()
+    GATES.were_keep, GATES.open_keep = GATES.open_keep == true, nil
     GATES.armed = false
     if GATES.timer then dfhack.timeout_active(GATES.timer, nil) end
     GATES.timer = nil
     local opened = 0
     for _, e in ipairs(GATES.entrances or {}) do
-        if GATES.closed and GATES.closed[e.id] then
+        if GATES.closed and GATES.closed[e.id] and not (GATES.were_keep and were_holds(e)) then
             set_entrance(e, false)
             if not GATES.closed[e.id] then opened = opened + 1 end
         end
