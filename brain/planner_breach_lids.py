@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 
-__all__ = ["DRINK_EACH", "lock_ids", "lock_waits", "locked", "short_now"]
+__all__ = ["DRINK_EACH", "dying", "lock_ids", "lock_waits", "locked", "short_now"]
 
 DRINK_EACH = 4                  # with no other water: drinks a head in store before the wells are locked (let go under 2)
 OPEN_WELL = ("open",)
@@ -30,14 +30,22 @@ def _gates(s: dict) -> list:
 
 
 def _other_well(s: dict, ids) -> bool:
-    """Another cavern well that draws now: finished (its project closed), its hatch open, water under it."""
+    """Another cavern well that draws now: finished (its project closed), its hatch open, water read under it."""
     from planner_wells_caverns import _frost_wells
     being_built = {p.get("id") for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)}
-    dry = {(r.get("x"), r.get("y")) for r in _frost_wells(s) if r.get("water") != "water"}
+    wet = {(r.get("x"), r.get("y")) for r in _frost_wells(s) if r.get("water") == "water"}      # (not read: no other water)
     column = lambda x: (_d(x.get("shaft_hatch")).get("x"), _d(x.get("shaft_hatch")).get("y"))  # noqa: E731
     return any(x.get("gate") in OPEN_WELL and x.get("project_id") not in ids and not x.get("cancelled")
-               and x.get("project_id") not in being_built and column(x) not in dry
+               and x.get("project_id") not in being_built and column(x) in wet
                and not x.get("digging") and not x.get("door_locked") for x in _gates(s))
+
+
+def _plain_well(s: dict) -> bool:
+    """A well over no cavern shaft with water read under it."""
+    from planner_wells_caverns import _frost_wells
+    shafts = {(_d(x.get("shaft_hatch")).get("x"), _d(x.get("shaft_hatch")).get("y")) for x in _gates(s)}
+    return all(None not in c for c in shafts) and any(
+        r.get("water") == "water" and (r.get("x"), r.get("y")) not in shafts for r in _frost_wells(s))
 
 
 def _thirsty(s: dict) -> str:
@@ -48,11 +56,13 @@ def _thirsty(s: dict) -> str:
 def lock_waits(s: dict, cfg: dict, w: dict) -> str:
     """Why those wells are not locked now ("" when the fort has other water, or drink enough and nobody who needs water)."""
     from planner_wells_caverns import shaft_water_short
-    dying = _thirsty(s)
-    if dying:
-        return dying
-    if _other_well(s, lock_ids(w)):
+    thirst = _thirsty(s)
+    if thirst:
+        return thirst
+    if _other_well(s, lock_ids(w)) or _plain_well(s):
         return ""
+    b = _d(s.get("buildings"))                     # (no well is known to give water: only a zone is left to be counted)
+    s = dict(s, buildings=dict(b, other=dict(_d(b.get("other")), Well=0)))
     n = max(1, int(_d(s.get("dwarves")).get("total") or 1))
     dry = shaft_water_short(_nobody_spared(s), _gates(s), cfg)
     if not dry:                                    # other water: even somebody hurt or a drink too few does not make it short
@@ -73,6 +83,11 @@ def _nobody_spared(s: dict) -> dict:
 
 def locked(gates: list) -> list:
     return [x for x in gates if isinstance(x, dict) and x.get("breach_lock")]
+
+
+def dying(s: dict) -> bool:
+    """Somebody dies of thirst with only well water to save them: the one release that waits for no miner."""
+    return bool(_thirsty(s))
 
 
 def short_now(s: dict, gates: list, short: str) -> str:

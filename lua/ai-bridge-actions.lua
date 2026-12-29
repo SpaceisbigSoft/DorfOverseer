@@ -825,7 +825,10 @@ function act_well_shaft(a)
     end
     if a.reach ~= nil and a.dry_run ~= true then pcall(function() reqscript('ai-shaft-reach').set(a.reach) end) end   -- (0.110 2.1)
     -- (0.119) let_go: the fort is short of water, the hatches locked for the cavern way's last tile are let go and opened
-    if a.let_go == true and a.dry_run ~= true then pcall(function() reqscript('ai-breach-lids').let_go('the fort is short of water', true) end) end
+    -- (a miner at that tile is called off first; 'now', somebody dying of thirst: not waited for)
+    if (a.let_go == true or a.let_go == 'now') and a.dry_run ~= true then
+        pcall(function() reqscript('ai-breach-lids').let_go('the fort is short of water', a.let_go == 'now') end)
+    end
     return reqscript('ai-builder').well_shaft_step(a.close == true, a.dry_run == true, dry, keep, hold)
 end
 

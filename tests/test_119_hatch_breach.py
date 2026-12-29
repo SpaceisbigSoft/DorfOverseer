@@ -32,7 +32,7 @@ W.B.shaft_gate_state = function(p)
     if not h.built then return {state = 'building', hatch = h} end
     return {state = h.state or (h.closed and 'closed' or 'open'), hatch = h, lever = {id = p.id}}
 end
-W.B.pull = function(id) local h = W.hatch[id]; if not W.stuck then h.closed = not h.closed end W.pulls = W.pulls + 1 return true end
+W.B.pull = function(id) if W.dead then return false end local h = W.hatch[id]; if not W.stuck then h.closed = not h.closed end W.pulls = W.pulls + 1 return true end
 W.B.cancel_lever_pulls = function(id) W.hatch[id].state = nil return 1 end
 W.stub['ai-util'].lock_door = function(b, on, why) if W.refuse then return false, false end b.forbidden = on; W.locks = W.locks + 1 return true, true end
 W.WS.BUILDER = W.B
@@ -316,6 +316,41 @@ def _():
     assert ask(L, w, True).ok is False and w.pulls == 1
 
 
+@test("a lever that does not answer is not somebody undoing it: said so, after a day of tries; a slow one uses none up")
+def _():
+    L, w = world()
+    w.dead = True
+    ask(L, w, True)
+    for _i in range(8):
+        BL(w).beat(False)
+    assert BL(w).holds(26) and w.pulls == 0
+    w.dead = None
+    BL(w).beat(False)
+    BL(w).beat(False)
+    assert w.hatch[26].forbidden is True and report(L, w).closed is True
+    L, w = world()
+    w.dead = True
+    ask(L, w, True)
+    for _i in range(12):
+        BL(w).beat(False)
+    assert not BL(w).holds(26) and "does not work" in report(L, w).words
+
+
+@test("the bridge's word: an ordinary shortage waits for the miner to be off, a dying dwarf does not")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    L = LuaRuntime(unpack_returned_tuples=True)
+    src = SRC("ai-bridge-actions")
+    a = src.index("function act_well_shaft(a)")
+    e = L.execute("local src = ... local e = setmetatable({GOT = {}}, {__index = _G}) e.reqscript = function(n) "
+                  "return {let_go = function(w, now) e.GOT[#e.GOT + 1] = now end, well_shaft_step = function() return {ok = true} end} end "
+                  "assert(load(src, 'a', 't', e))() return e", src[a:src.index("\nend\n", a) + 5])
+    for v, dry in ((True, False), ("now", False), ("now", True), (None, False)):
+        e.act_well_shaft(L.table_from({"let_go": v, "dry_run": dry}))
+    assert ll(e.GOT) == [False, True]
+
+
 @test("a danger seen under a held hatch keeps it shut its while after: the shut has its time")
 def _():
     L, w = world()
@@ -455,6 +490,10 @@ def ways(**k):
                  "lock": {"can": True, "ids": [63]}}, **k)
 
 
+def wet(*xs, **k):
+    return {"frost": {"wells": [dict({"id": x, "x": x, "y": 100, "z": 156, "water": "water", "depth": 7}, **k) for x in xs]}}
+
+
 def fort(w=None, gates=(SM.gate(63, 100, gate="open"),), wells=1, **k):
     s = C6.G1.state(dict(C6.BREACH, ways=w or ways(), doors_free=2))
     s.update({x: y for x, y in SM.state(*gates, wells=wells).items() if x in ("projects", "society", "stocks", "map")})
@@ -477,9 +516,15 @@ def _():
     for s in (fort(dwarves={"needs_medical_care": 2}), fort(stocks={"drink": 100}), fort(stocks={"drink": None}), fort(society={"parched": 1})):
         a, n = asked(s)
         assert not a and any("not locked for it now" in x for x in n), n
-    assert asked(fort(wells=2, dwarves={"needs_medical_care": 2}, stocks={"drink": 0}))[0], "an ordinary well gives water"
+    hurt = {"dwarves": {"needs_medical_care": 2}, "stocks": {"drink": 0}}
+    assert asked(fort(wells=2, env_hazards=wet(100, 300), **hurt))[0], "an ordinary well gives water"
+    for read in ({}, wet(100), wet(300, water="ice"), wet(300, depth=2)):
+        assert not asked(fort(wells=2, env_hazards=read, **hurt))[0], "no water read under another well"
     both = (SM.gate(63, 100, gate="open"), SM.gate(70, 200, z=110, gate="open"))
-    assert asked(fort(gates=both, wells=2, dwarves={"needs_medical_care": 2}))[0], "a well into the other cavern too"
+    assert asked(fort(gates=both, wells=2, env_hazards=wet(100, 200), dwarves={"needs_medical_care": 2}))[0], "a well into the other cavern too"
+    assert not asked(fort(gates=both, wells=2, dwarves={"needs_medical_care": 2}))[0]
+    lost = (SM.gate(63, 100, gate="open"), SM.gate(70, 200, z=110, gate="open", shaft_hatch=None))
+    assert not asked(fort(gates=lost, wells=2, env_hazards=wet(100, 200), dwarves={"needs_medical_care": 2}))[0], "its place not known"
     dying = {"list": [{"id": 5, "name": "Urist", "timer": 61000, "level": "dehydrated", "reason": "injured"}]}
     assert not asked(fort(wells=2, thirst=dying))[0]
 
@@ -517,7 +562,10 @@ def _():
     assert lid_rule(fort(gates=(held,), dwarves={"needs_medical_care": 1})) == go
     assert lid_rule(fort(gates=(held,), stocks={"drink": 20})) == go
     assert lid_rule(fort(gates=(held,), wells=2, dwarves={"needs_medical_care": 1})) == []
-    assert lid_rule(fort(gates=(held, SM.gate(70, 200, z=110, gate="open")), wells=2, dwarves={"needs_medical_care": 1})) == []
+    both = dict(gates=(held, SM.gate(70, 200, z=110, gate="open")), wells=2, dwarves={"needs_medical_care": 1})
+    assert lid_rule(fort(env_hazards=wet(100, 200), **both)) == [] and lid_rule(fort(**both)) == go
+    dying = {"list": [{"id": 5, "name": "Urist", "timer": 61000, "level": "dehydrated", "reason": "injured"}]}
+    assert lid_rule(fort(gates=(held,), dwarves={"needs_medical_care": 1}, thirst=dying))[0]["let_go"] == "now"
     # another well shut for a great beast in its own layer stays shut when the held one is let go
     beast = SM.urnut(x=400, layer="Cavern2")
     s = fort(gates=(held, SM.gate(70, 200, z=110)), wells=2, dwarves={"needs_medical_care": 1})
@@ -542,7 +590,7 @@ def _():
 @test("wired: the bridge knows the module, the action's word reaches the step, the files keep under the limit")
 def _():
     assert "'ai-breach-lids'" in SRC("ai-bridge") and "lock_wells = type(a.lock_wells)" in SRC("ai-bridge-catalog")
-    assert "let_go('the fort is short of water', true)" in SRC("ai-bridge-actions")
+    assert "let_go('the fort is short of water', a.let_go == 'now')" in SRC("ai-bridge-actions")
     assert "free_doors() >= 1 and a.lock_wells or nil" in SRC("ai-cavern-way-build")
     for n in ("ai-breach-lids", "ai-cavern-ways", "ai-cavern-way", "ai-builder-wells-watch", "ai-builder-wells-shaft", "ai-bridge-actions", "ai-bridge-catalog"):
         assert (ROOT / f"lua/{n}.lua").stat().st_size < 60_000, n

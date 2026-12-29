@@ -288,7 +288,7 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
     live = [x for x in gates if not x.get("cancelled")]
     # (0.119) a hatch locked for the cavern way's last tile is not opened by this rule, but let go when the fort needs it
     short = shaft_water_short(s, gates)
-    from planner_breach_lids import short_now
+    from planner_breach_lids import dying, short_now
     need = short_now(s, gates, short)
     shut_now = [x for x in live if x.get("gate") in ("closed", "pulling") and (need or not x.get("breach_lock"))]
     dry_on = any(x.get("watch_dry") for x in gates)
@@ -398,7 +398,7 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
     if keep:
         act["keep_shut"] = keep
     if need and any(x.get("breach_lock") for x in opens + far):      # (none that may open: they stay locked, as the guard has them)
-        act["let_go"] = True
+        act["let_go"] = "now" if dying(s) else True         # (a miner at the last tile is called off first, but for a dying dwarf)
     if reach_set is not None:
         act["reach"] = reach_set
     words = _shaft_build_words(build)
