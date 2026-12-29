@@ -286,8 +286,15 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
     zone rule gives open water meanwhile)."""
     where = lambda x: f"x{x.get('x')} y{x.get('y')} elevation {x.get('elevation')}"
     live = [x for x in gates if not x.get("cancelled")]
-    shut_now = [x for x in live if x.get("gate") in ("closed", "pulling")]
+    # (0.119) a hatch locked for the cavern way's last tile is not opened by this rule, but let go when the fort needs it
+    shut_now = [x for x in live if x.get("gate") in ("closed", "pulling") and not x.get("breach_lock")]
     short = shaft_water_short(s, gates)
+    from planner_breach_lids import short_now
+    need = short_now(s, gates, short)
+    if need:
+        proposals.append(Proposal("well_shaft", {"type": "well_shaft", "close": False, "let_go": True},
+                                  f"{need}: the wells locked for the cavern way's last tile are opened again", 2))
+        return
     dry_on = any(x.get("watch_dry") for x in gates)
     # (item2) a great beast in the cavern layer a shaft opens into (a flier
     # near any shaft into it, or one unseen there) keeps the shaft shut, short

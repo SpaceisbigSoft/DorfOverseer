@@ -80,6 +80,10 @@ def breach_waits(s: dict, cfg: dict, w: dict) -> str:
     v = _d(w).get("ways")
     if not isinstance(v, dict) or not v:
         return "the ways between the cavern and the fort are not surveyed yet"
+    from planner_breach_lids import lock_ids, lock_waits
+    if lock_ids(w) and v.get("closed") is not True:      # (0.119) the wells' hatches alone: locked for it, if the fort can spare them
+        dry = lock_waits(s, cfg, w)
+        return f"{str(v.get('words') or 'a well stands open to that cavern')[:160]}: not locked for it now ({dry})" if dry else ""
     if v.get("complete") is not True:
         return str(v.get("why") or v.get("words") or "the survey of the ways into the cavern is not whole")[:160]
     if v.get("closed") is not True:

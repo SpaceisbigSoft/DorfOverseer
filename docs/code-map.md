@@ -490,6 +490,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.113) `tools/first_years.py` | A fort of seven played for two years without a game (0.113) |
 | (0.113) `brain/scenario_hatch.py` | (0.113) Does a locked hatch hold against a beast that comes from below? (merged into scenario_defs, as scenario_scenes is |
 | (0.113) `lua/ai-cavern-lids.lua` | ai-cavern-lids (0.113): may a beast below break this hatch, door, grate or these bars? One answer for every file |
+| (0.119) `lua/ai-breach-lids.lua`, `brain/planner_breach_lids.py`; `tests/test_119_hatch_breach.py` | a cavern well's hatch, LOCKED, counts shut for the cavern way's last tile alone: locked for it when the fort has other water or drink, held at most 14 days, let go when the drawbridge is up, for a great beast, for thirst |
 | (0.113) `lua/ai-scenario-hatch.lua` | ai-scenario-hatch (0.113): does a locked hatch hold against a beast that comes from below? (brain/scenario_hatch.py |
 | (0.115) `brain/scenario_staging.py` | (0.115) The staging check: may these scenes be staged on the save that is loaded, asked before any is played |
 | (0.115) `lua/ai-scenario-reach.lua` | ai-scenario-reach (0.115): can a danger that stands on no walk area (deep water, the air) get into the fort? (the bench's own reading) |

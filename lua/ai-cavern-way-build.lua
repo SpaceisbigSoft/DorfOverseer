@@ -8,7 +8,7 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-cavern-way-build'] = '0.1
 
 local B, S, O, open_on, first, okey, load, save, now, offset, read, forbid, at, name_it, gates, sealed, layer_of, lever_spot, free_doors, mechanisms, place, set_pieces, wait, bridge_failed, open_for_bridge = CAVERN_WAY_LOCALS.B, CAVERN_WAY_LOCALS.S, CAVERN_WAY_LOCALS.O, CAVERN_WAY_LOCALS.open_on, CAVERN_WAY_LOCALS.first, CAVERN_WAY_LOCALS.okey, CAVERN_WAY_LOCALS.load, CAVERN_WAY_LOCALS.save, CAVERN_WAY_LOCALS.now, CAVERN_WAY_LOCALS.offset, CAVERN_WAY_LOCALS.read, CAVERN_WAY_LOCALS.forbid, CAVERN_WAY_LOCALS.at, CAVERN_WAY_LOCALS.name_it, CAVERN_WAY_LOCALS.gates, CAVERN_WAY_LOCALS.sealed, CAVERN_WAY_LOCALS.layer_of, CAVERN_WAY_LOCALS.lever_spot, CAVERN_WAY_LOCALS.free_doors, CAVERN_WAY_LOCALS.mechanisms, CAVERN_WAY_LOCALS.place, CAVERN_WAY_LOCALS.set_pieces, CAVERN_WAY_LOCALS.wait, CAVERN_WAY_LOCALS.bridge_failed, CAVERN_WAY_LOCALS.open_for_bridge   -- the hub's locals
 
--- The next step of the way. a = {caution, unfound_ok}
+-- The next step of the way. a = {caution, unfound_ok, lock_wells}
 function build_step(a, dry_run, layers)
     a = a or {}
     local d = load()
@@ -148,7 +148,8 @@ function build_step(a, dry_run, layers)
         local near = dangers_near(plan.out, BREACH_CLEAR)
         if #near > 0 then return wait(('%s is near the cavern side'):format(near[1].name)) end
         -- (0.106) every other way shut, the bridge raised
-        local okw, wg = pcall(function() return reqscript('ai-cavern-ways').breach_gate(d, st, set_pieces, dry_run) end)
+        local okw, wg = pcall(function() return reqscript('ai-cavern-ways').breach_gate(d, st, set_pieces, dry_run,
+            a.lock_wells == true and free_doors() >= 1) end)            -- (0.119: no well locked while its door is wanting)
         if not okw or wg then return okw and wg or wait('the ways into the cavern could not be checked') end
         if free_doors() < 1 then return wait('a door is needed in store before the cavern is opened (the brain has one made meanwhile)', {doors_free = 0}) end
         if st.hatch_closed or st.bridge_up then

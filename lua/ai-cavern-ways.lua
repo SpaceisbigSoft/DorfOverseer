@@ -24,6 +24,8 @@
 --     broken, and such a shaft or stair counts OPEN (caverns_lids_on; off: as
 --     before). A hatch once locked and then gone is reported (`hatch_lost`) and
 --     set again; a new rescue stair is dug clear of the drop, so walls alone shut it;
+--     (0.119, the owner's yes of 28 Dec) for the last tile alone a well's hatch that is LOCKED counts shut, no great beast
+--     known below: `locked`, said. None is locked by itself: the breach asks for it (`lock`, ai-breach-lids).
 --   * a survey not whole (cut, unread, too many ways) counts NOT closed;
 --   * the way's own drawbridge is built, linked and RAISED first.
 --   * (0.116) between two surveys ai-cavern-news watches for a way opened since: named at once, or a survey sooner.
@@ -31,8 +33,8 @@
 --   switch(name)              a job's switch (the brain's, kept in the save): true unless off (apart: off unless on)
 --   set_switches(t, dry_run)  the action: {name = bool}
 --   advance(d, max_s)         a slice of the survey for the way's record d
---   verdict(d)                {complete, closed, open = {...}, n_open, shafts, tick, why}
---   breach_gate(d, st, set_pieces, dry_run)  the breach step's answer, or nil to go on
+--   verdict(d)                {complete, closed, open = {...}, n_open, shafts, locked, lock, tick, why}
+--   breach_gate(d, st, set_pieces, dry_run, lock)  (lock: the wells' hatches may be locked for it) the breach step's answer, or nil to go on
 --   report(out, d, st)        out.ways for the cavern_way section
 --@ module = true
 
@@ -54,6 +56,7 @@ for _, l in ipairs({BREAKABLE, BREAKABLE_TOO}) do for _, k in pairs(l) do BREAKS
 local function U() return reqscript('ai-util') end
 local function CW() return reqscript('ai-cavern-way') end
 local function NEWS() local ok, m = pcall(reqscript, 'ai-cavern-news'); return ok and type(m) == 'table' and m.look and m or nil end
+local function BL() local ok, m = pcall(reqscript, 'ai-breach-lids'); return ok and type(m) == 'table' and m.shut and m or nil end
 local function J() return reqscript('ai-cavern-junctions') end
 local function B() return reqscript('ai-builder') end
 local function okey(x, y, z) return ('%d,%d,%d'):format(x, y, z) end
@@ -252,9 +255,11 @@ function well_shafts()
             local g = WS.geom(p)
             for z = g.hz, g.top do out.tiles[okey(g.x, g.y, z)] = true end
             if Bm.shaft_bottom_open(p) then
-                local st = Bm.shaft_gate_state(p).state
+                local gs = Bm.shaft_gate_state(p)
+                local st, h = gs.state, gs.hatch or {}
                 out.list[#out.list + 1] = {project_id = p.id, x = g.x, y = g.y, z = g.hz, state = st,
-                                           ok = st == 'closed' or (st == 'open' and watching)}
+                                           ok = st == 'closed' or (st == 'open' and watching),
+                                           built = h.built == true, locked = h.built == true and h.closed == true and h.forbidden == true}
             end
         end
     end
@@ -691,18 +696,27 @@ function verdict(d)
             end
         end
         S.held = nil
+        local L, clear, to_lock = BL(), nil, {}
         for _, s in ipairs(shafts.list) do
             -- (0.113) shut, but by a hatch alone; one that comes out in another cavern is no way into this one (as before)
-            local lid = s.ok and s.z - 1 >= (tonumber(d.z_bottom) or s.z) - 1 and s.z - 1 <= (tonumber(d.z_top) or s.z) + 1
-                and not reqscript('ai-cavern-lids').holds(s, read)
+            local here = s.z - 1 >= (tonumber(d.z_bottom) or s.z) - 1 and s.z - 1 <= (tonumber(d.z_top) or s.z) + 1
+            local lid = s.ok and here and not reqscript('ai-cavern-lids').holds(s, read)
+            -- (0.119) locked, and no great beast known below: shut, for the last tile (nobody else asks this verdict)
+            if lid and s.locked and L then
+                if clear == nil then clear = L.beasts_clear() end
+                if L.shut(s, clear) then lid, out.locked = false, (out.locked or 0) + 1 end
+            end
             if s.ok and not lid then out.shafts = out.shafts + 1
             else
                 out.n_open = out.n_open + 1
                 S.held = true
+                if here then to_lock[#to_lock + 1] = s end
                 table.insert(out.open, 1, {x = s.x, y = s.y, z = s.z, kind = 'shaft', project_id = s.project_id, state = s.state, lid = lid or nil})
                 out.open[6] = nil
             end
         end
+        -- (nothing else is open: their hatches are all the last tile waits for)
+        if L and #to_lock > 0 and #to_lock == out.n_open then out.lock = L.ask(to_lock) end
     end)
     if not ok then out.why = 'the ways could not be looked at again: ' .. tostring(err):sub(1, 100); return out end
     if S.done.unread then out.why = 'a tile of the map could not be read (' .. S.done.unread .. ')' end
@@ -726,6 +740,7 @@ function verdict(d)
         out.why = ('the fort\'s walk has joined the cavern\'s at x%d y%d elevation %d since the last survey: surveyed again soon')
             :format(sign.x, sign.y, sign.z + off_of())
     end
+    if out.lock and (S.done.cut or S.done.unread or unread or sign and sign.joined) then out.lock = nil end      -- (0.119) no well shut for an answer not known
     if S.done.watch then out.watch = NEWS().words(S) end
     out.closed = out.complete and out.n_open == 0
     return out
@@ -737,6 +752,7 @@ function words(v)
     if w then
         return ('%d way(s) between the cavern and the fort not shut by a wall or a raised bridge: a %s at x%d y%d elevation %d')
             :format(v.n_open, tostring(w.kind), w.x, w.y, w.z + off_of()) .. (w.lid and ' (' .. reqscript('ai-cavern-lids').WHY .. ')' or '')
+            .. (v.lock and v.lock.why and ('; ' .. v.lock.why) or '')
             .. (v.stale and (' (the rest last looked at %d days ago: more may have opened since)'):format(tonumber(v.age_days) or 0) or '')
     end
     return tostring(v.why)
@@ -775,7 +791,7 @@ function mark_lost(d, st, set_pieces, dry_run)
 end
 
 -- The breach step, asked: nil (go on: mark the last tile) or the step's answer.
-function breach_gate(d, st, set_pieces, dry_run)
+function breach_gate(d, st, set_pieces, dry_run, lock)
     if not switch('breach') then return nil end
     local function wait(why, v)
         return {ok = false, rejected = true, waiting = true, nothing_to_do = true, ways = v,
@@ -792,7 +808,10 @@ function breach_gate(d, st, set_pieces, dry_run)
         return wait(S and S.error and ('the survey failed: ' .. S.error) or 'the ways between the cavern and the fort could not be surveyed in one go')
     end
     local v = verdict(d)
-    if not v.closed then return wait(words(v), v) end
+    if not v.closed then
+        if lock == true and v.lock and v.lock.can then return BL().begin(v.lock.ids, dry_run) end       -- (0.119)
+        return wait(words(v), v)
+    end
     -- (0.110) seen raised once for this drawbridge, not again before every try (B: 39 rounds of it)
     local okn, once = pcall(function() return reqscript('ai-cavern-open').on() end)
     once = okn and once == true
@@ -851,7 +870,10 @@ end
 
 local WANTED = {breach = true, breaching = true, bridge_link = true, bridge_linking = true, bridge_lever = true,
                 bridge_lever_building = true}
-function report(out, d, st)
+function report(out, d, st, sealed)
+    if type(st) == 'table' and BL() then      -- (0.119) the wells' hatches locked for the last tile: still wanted?
+        pcall(function() BL().beat(reqscript('ai-status').is_halted()) BL().keep(st, sealed == true) end)
+    end
     if type(out) ~= 'table' or type(st) ~= 'table' or st.breached or not WANTED[st.state or ''] then return end
     if not switch('breach') then return end
     advance(d, SLICE_S)
