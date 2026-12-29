@@ -27,7 +27,7 @@ from __future__ import annotations
 from digest import _d, _l
 from util import conf_get as _c, is_int as _int, is_num as _num
 
-__all__ = ["walled_ids", "view", "raise_for_squads", "raise_for_way", "watch_for", "tag"]
+__all__ = ["arm_first", "watch_sig", "walled_ids", "view", "raise_for_squads", "raise_for_way", "watch_for", "tag"]
 KEY = "beast_held"
 WAY_WHY = "tiles from a way in it may break or burn"
 
@@ -149,24 +149,51 @@ def raise_for_way(s: dict, memory, cfg: dict) -> str:
     """(0.119 n5) The alarm up again: one of them is near a way in it may break (it need not be near a dwarf, nor able to walk to one)."""
     if not _down_for_them(s, memory, cfg) or s.get("civ_alert_ready") is not True:
         return ""
-    ways = _shut_ways(s)
+    ways, e = _shut_ways(s), _d(s.get("entrances"))
+    home, inside = _d(e.get("interior")).get("group"), _l(e.get("intruders_inside"))
     for t in _watched(s):
+        name = str(t.get("name") or "a beast")[:60]
+        if t["id"] in inside or t.get("in_fort") is True or _int(home) and home > 0 and t.get("walk_group") == home:
+            return f"1 threat(s) can reach the dwarves ({name}, on the fort's own ground, no more {WAY_WHY})"
         gap = _gap(t, _harmed(t, ways))
         if gap is not None and gap <= _c(cfg, "alarm_shutin_near_tiles"):
-            return f"1 threat(s) can reach the dwarves ({str(t.get('name') or 'a beast')[:60]}, {gap} {WAY_WHY})"
+            return f"1 threat(s) can reach the dwarves ({name}, {gap} {WAY_WHY})"
     return ""
 
 
-def watch_for(s: dict, memory, cfg: dict) -> dict:
-    """{ids, held: {ways, near, home}} for the game's own watch while the alarm is down with such a beast outside; {} else."""
-    if not _down_for_them(s, memory, cfg):
+def watch_for(s: dict, memory, cfg: dict, going_down: bool = False) -> dict:
+    """{ids, held: {ways, near, home}} for the game's own watch while the alarm is down with such a beast outside; {} else.
+    Each way with those it must fear: [x, y, z, id, ...]. going_down: the alarm is lowered in this very cycle, the watch goes before it."""
+    if not (going_down and _c(cfg, "alarm_shutin_on")) and not _down_for_them(s, memory, cfg):
         return {}
     ways, rows = _shut_ways(s), _watched(s)
     at = [e for e in ways if any(e in _harmed(t, ways) for t in rows)]
-    if not at or not all(_int(e.get(k)) for e in at for k in "xyz"):
-        return {}
-    held = {"ways": [[e[k] for k in "xyz"] for e in at], "near": _c(cfg, "alarm_shutin_near_tiles")}
     home = _d(_d(s.get("entrances")).get("interior"))
-    if all(_int(home.get(k)) for k in "xyz"):
-        held["home"] = [home[k] for k in "xyz"]
+    if not at or not all(_int(e.get(k)) for e in at + [home] for k in "xyz"):
+        return {}
+    held = {"ways": [[e[k] for k in "xyz"] + sorted(t["id"] for t in rows if e in _harmed(t, ways))[:40] for e in at], "near": _c(cfg, "alarm_shutin_near_tiles"),
+            "home": [home[k] for k in "xyz"]}
     return {"ids": sorted(t["id"] for t in rows if _harmed(t, ways))[:40], "held": held}
+
+
+def watch_sig(w: dict) -> str:
+    """The same words as lua/ai-held-watch.lua sig()."""
+    h = w["held"]
+    return ";".join([str(h["near"]), ",".join(map(str, h["home"]))] + [",".join(map(str, x)) for x in h["ways"]])
+
+
+def arm_first(s: dict, memory, cfg: dict, foes=()) -> tuple:
+    """(may the alarm come down now?, the watch to ask for first). With one outside that could harm a way in, only once the game's own
+    watch says that it stands and that it runs: between the word and the next report nobody else would look. foes: the alarm's own,
+    kept on the list, or its watch over them would be asked for again in this one's place."""
+    ids, ways = walled_ids(s, cfg), _shut_ways(s)
+    if not _c(cfg, "alarm_shutin_on") or not any(t["id"] in ids and _harmed(t, ways) for t in _watched(s)):
+        return True, {}
+    a, f, w = _d(s.get("arrivals")), _d(s.get("alarm_foes")), watch_for(s, memory, cfg, True)
+    if not w or a.get("on") is not True or a.get("watch") is not True or a.get("off") or "alarm_foes" in _d(s.get("_errors")):
+        return False, {}
+    have = _d(f.get("watch"))
+    w["ids"] = sorted(set(w["ids"]) | {i for i in foes if _int(i)})[:40]
+    if f.get("held") == watch_sig(w) and all(str(i) in have for i in w["ids"]):
+        return True, {}
+    return False, w

@@ -231,6 +231,25 @@ def _():
     assert HF.siege_gate(s, rows, None, {})["id"] == 3
 
 
+@test("a gate still open keeps its guard; a squad posted right behind the bridge is asked back once")
+def _():
+    import planner_holdfast as HF
+    import planner_siege_watch as SW
+    s, rows = siege()
+    s["entrances"]["entrances"][0]["closed"] = False
+    real, SW.gate_they_come_at = SW.gate_they_come_at, lambda s, *_a: (s["entrances"]["entrances"][0], {})
+    try:
+        assert HF.siege_gate(s, rows, None, {})["id"] == 1
+        s["entrances"]["entrances"][0]["closed"] = True
+        assert HF.siege_gate(s, rows, None, {})["id"] == 2
+    finally:
+        SW.gate_they_come_at = real
+    from types import SimpleNamespace
+    m, gate = SimpleNamespace(ext={}), s["entrances"]["entrances"][0]
+    assert HF._back_from(s, m, {}, 4, gate) and not HF._back_from(s, m, {}, 4, gate) and HF._back_from(s, m, {}, 5, gate)
+    assert not HF._back_from(s, m, {"gates_guard_back_on": False}, 6, gate)
+
+
 # --- the journal, the dead -------------------------------------------------------------------
 
 @test("what home was told goes to the journal: no line has a 'fort' of its own that is no fort's key")

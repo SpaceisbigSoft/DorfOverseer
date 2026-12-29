@@ -3,11 +3,11 @@
 -- gates (brain/planner_alarm_walled.py: "shut in, life goes on"). The brain looks a few times a day; this looks every
 -- 50 ticks (asked by ai-feat-arrivals), and the alarm goes up when one of them
 --   is within `near` tiles of a way in it may break or burn (a level counts 3), or
---   stands on the fort's own ground (`home`) within twice that of one: a hatch broken, a gate open.
+--   stands on the fort's own ground (`home`), however far: a hatch broken, a gate open.
 -- Told by the action alarm_watch, `held`; kept in memory only: the brain tells it again after a reload.
 --   read(h)        the brain's words checked: a table, or nil and why
 --   set(ids, h)    watch these; set() ends it
---   sig()          what is watched, for the report ("near;x,y,z;..."), or nil
+--   sig()          what is watched, for the report ("near;home;x,y,z,ids;..."), or nil
 --   look(now, sound)
 
 local HELD = nil
@@ -26,6 +26,13 @@ function read(h)
     for _, v in ipairs(h.ways) do
         local p = spot(v)
         if not p then return nil, 'a way in is not a place' end
+        for i = 4, #v do                        -- (whom this way must fear: a door-breaker does a raised bridge no harm; none named = all)
+            local id = math.tointeger(tonumber(v[i]))
+            if not id then return nil, 'a way in names no beast' end
+            p.ids = p.ids or {}
+            p.ids[id] = true
+        end
+        p.sig = table.concat(v, ',', 4)
         table.insert(out.ways, p)
     end
     return out
@@ -37,8 +44,9 @@ end
 
 function sig()
     if not HELD then return nil end
-    local t = {tostring(HELD.near)}
-    for _, w in ipairs(HELD.ways) do table.insert(t, ('%d,%d,%d'):format(w.x, w.y, w.z)) end
+    local h = HELD.home
+    local t = {tostring(HELD.near), h and ('%d,%d,%d'):format(h.x, h.y, h.z) or '-'}
+    for _, w in ipairs(HELD.ways) do table.insert(t, ('%d,%d,%d'):format(w.x, w.y, w.z) .. (w.sig ~= '' and ',' .. w.sig or '')) end
     return table.concat(t, ';')
 end
 
@@ -59,19 +67,23 @@ function look(now, sound)
         if u and not dfhack.units.isDead(u) and not u.flags1.inactive and not u.flags1.caged and not u.flags1.chained then
             local best
             for _, w in ipairs(HELD.ways) do
-                local d = math.max(math.abs(u.pos.x - w.x), math.abs(u.pos.y - w.y)) + 3 * math.abs(u.pos.z - w.z)
-                if not best or d < best then best = d end
+                if not w.ids or w.ids[id] then
+                    local d = math.max(math.abs(u.pos.x - w.x), math.abs(u.pos.y - w.y)) + 3 * math.abs(u.pos.z - w.z)
+                    if not best or d < best then best = d end
+                end
             end
-            if best <= HELD.near or best <= 2 * HELD.near and walks_in(u.pos, HELD.home) then
+            if best and (best <= HELD.near) or walks_in(u.pos, HELD.home) then
                 local ep = HELD.eps[id]
                 if not ep then
                     local okn, name = pcall(reqscript('ai-util').name_of, u)
                     ep = {id = id, kind = 'great beast', name = okn and tostring(name):sub(1, 60) or 'a beast', alarm_tries = 0}
                     HELD.eps[id] = ep
                 end
-                sound(ep)
-                if ep.alarm_tick then HELD = nil end         -- (up: the brain's from here; it tells again when it is down)
-                return
+                if now >= (ep.alarm_next or 0) then
+                    ep.alarm_tries = 0                       -- (asked as long as it is near: an arrival's tries run out)
+                    sound(ep)
+                    if ep.alarm_tick then HELD = nil return end      -- (up: the brain's from here; it tells again when it is down)
+                end
             end
         end
     end

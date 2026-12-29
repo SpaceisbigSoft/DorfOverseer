@@ -126,7 +126,7 @@ def _():
     t = s["others_on_map"]["threats"][0]
     t["pos"] = {"x": 108, "y": 152, "z": 170}
     s["entrances"]["entrances"][0].update(x=300)
-    assert W.walled_ids(s, CFG) == {T} and W.watch_for(s, _down(s), CFG)["held"]["ways"] == [[300, 127, 165]]
+    assert W.walled_ids(s, CFG) == {T} and W.watch_for(s, _down(s), CFG)["held"]["ways"] == [[300, 127, 165, T]]
     t.update(fire_breather=True)
     assert W.walled_ids(s, CFG) == set()
 
@@ -186,9 +186,9 @@ def _():
         props = []
         F.watch_rule(s, Ctx(mem, cfg), props, [])
         return [p.action for p in props]
-    want = {"type": "alarm_watch", "ids": [T], "held": {"ways": [[133, 127, 165], [108, 149, 170]], "near": 30, "home": [133, 127, 160]}}
+    want = {"type": "alarm_watch", "ids": [T], "held": {"ways": [[133, 127, 165, T], [108, 149, 170, T]], "near": 30, "home": [133, 127, 160]}}
     assert ask() == [want], ask()
-    s["alarm_foes"] = {"n": 1, "watch": {str(T): "here"}, "lurk": 0, "held": "30;133,127,165;108,149,170"}
+    s["alarm_foes"] = {"n": 1, "watch": {str(T): "here"}, "lurk": 0, "held": f"30;133,127,160;133,127,165,{T};108,149,170,{T}"}
     assert ask() == []
     s["alarm_foes"].pop("held")
     assert ask() == [want]
@@ -234,7 +234,7 @@ end
 """
 
 
-@test("lua ai-held-watch: quiet at 31 tiles, the alarm at 30; asked again till it went; on the fort's ground within 60; quiet when dead, up, or ended")
+@test("lua ai-held-watch: quiet at 31 tiles, the alarm at 30; asked again till it went; on the fort's ground however far; quiet when dead, up, or ended")
 def _():
     if LuaRuntime is None:
         skip("lupa isn't installed")
@@ -246,15 +246,17 @@ def _():
     def tell():
         E.set(L.table_from([T]), E.read(h))
     tell()
-    assert E.sig() == "30;133,127,165;108,149,170"
+    assert E.sig() == "30;133,127,160;133,127,165;108,149,170"
     G.unit.pos.x = 164
     assert G.beat(50) == 0
     G.unit.pos.x, G.answer = 163, False
-    assert G.beat(100) == 1 and G.beat(150) == 2 and G.last.id == T
+    assert G.beat(100) == 1 and G.beat(150) == 2 and all(G.beat(200 + i) for i in range(1, 30)) and G.beat(260) and G.last.id == T
     G.answer = True
-    assert G.beat(200) == 3 and E.sig() is None and G.beat(250) == 3
+    n = G.sounds
+    assert n > 20 and G.beat(300) == n + 1 and E.sig() is None and G.beat(350) == n + 1
+    G.sounds = 3
     tell()
-    G.unit.pos.x = 190
+    G.unit.pos.x = 290
     assert G.beat(300) == 3
     G.walk.u = 1
     assert G.beat(350) == 4
@@ -268,6 +270,50 @@ def _():
     assert E.sig() is None
     for bad in ("{near = 30}", "{ways = {}, near = 30}", "{ways = {{1, 2}}, near = 30}", "{ways = {{1, 2, 3}}}"):
         assert E.read(L.eval(bad))[0] is None, bad
+
+
+@test("lua ai-held-watch: each way fears its own beast only")
+def _():
+    if LuaRuntime is None:
+        skip("lupa isn't installed")
+    L = LuaRuntime(unpack_returned_tuples=True)
+    L.execute(LUA, module_src("ai-held-watch.lua"))
+    G, E = L.globals(), L.globals().E
+    E.set(L.table_from([T]), E.read(L.eval("{ways = {{133, 127, 165, 7}, {300, 127, 165, 16485}}, near = 30, home = {133, 127, 160}}")))
+    G.unit.pos.x = 133
+    assert G.beat(50) == 0
+    G.unit.pos.x = 280
+    assert G.beat(100) == 1
+
+
+@test("the alarm waits for the game's own watch: asked for first, down once it says it stands; never where no watch runs")
+def _():
+    from planner_alarm_walled import arm_first
+    s, m = state(gap=60), Memory()
+    ok, w = arm_first(s, m, CFG, [77])
+    assert (ok, w) == (False, {}), "no watch runs"
+    s["arrivals"] = {"on": True, "watch": True}
+    ok, w = arm_first(s, m, CFG, [77])
+    assert not ok and w["ids"] == [77, T], w
+    s["alarm_foes"] = {"n": 2, "watch": {str(T): "here", "77": "here"}, "held": W.watch_sig(w)}
+    assert arm_first(s, m, CFG, [77]) == (True, {})
+    m.ext = {"alarm": {"up": {"foes": {"77": {}, str(T): {}}}}}
+    assert A._foe_ids(m) == [77, T]
+    s["others_on_map"]["threats"] = []
+    s["alarm_foes"] = {}
+    assert arm_first(s, m, CFG) == (True, {}), "none out there: no watch needed"
+
+
+@test("on the fort's own ground, far from every way in: up again; and before any other word on the alarm")
+def _():
+    s = state(up=False, gap=90)
+    assert W.raise_for_way(s, _down(s), CFG) == ""
+    s["others_on_map"]["threats"][0]["walk_group"] = 1
+    assert "own ground" in W.raise_for_way(s, _down(s), CFG)
+    from planner_core import Proposal
+    props = [Proposal("x", dict(A.OFF), "quiet", 0)]
+    A._held_rules(s, _down(s), CFG, props)
+    assert [p.action for p in props] == [A.ON], props
 
 
 if __name__ == "__main__":

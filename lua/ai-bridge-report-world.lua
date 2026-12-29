@@ -1007,7 +1007,7 @@ function death_details(ev, id)
     elseif ev.cause == 'BLEED' and not ev.again then
         -- (0.119 n5) the men of two raids (10 and 6) bled to death on the way home, a titan about that hurls fire: no killer named
         pcall(function() ev.burning = reqscript('ai-hazards').unit_heat(u).on_fire or nil end)
-        for _, b in ipairs(df.global.world.units.active) do
+        for _, b in ipairs((df.global.world.units or {}).active or {}) do
             pcall(function()
                 if not dfhack.units.isGreatDanger(b) or dfhack.units.isDead(b) or b.flags1.caged then return end
                 local d = math.max(math.abs(b.pos.x - u.pos.x), math.abs(b.pos.y - u.pos.y), math.abs(b.pos.z - u.pos.z))

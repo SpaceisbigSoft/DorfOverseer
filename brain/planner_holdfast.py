@@ -941,10 +941,25 @@ def siege_gate(s: dict, rows: list, memory=None, cfg: dict | None = None) -> dic
     # (0.119 n5) 29 Dec, armies, battles 9 and 10: the old stair at x133 y127 had no gate any more; two squads held the shut drawbridge
     # at x137 y123, the enemy came in by the stair eight times, and the guards ran out by it one by one: some 15 dead on the slope over
     # the gate. The army comes by the way that stands open, so they stand there
-    if hole or not gate or _no_gate(gate) or not (cfg or {}).get("siege_open_way_on", True):
+    if hole or not gate or _no_gate(gate) or gate.get("closed") is not True or not (cfg or {}).get("siege_open_way_on", True):      # (a gate still open keeps its guard)
         return gate
     bare = [e for e in _l(_d(s.get("entrances")).get("entrances")) if isinstance(e, dict) and _no_gate(e)]
     return min(bare, key=lambda e: (-heading.get(e.get("id"), 0), _dist(e, gate) if _dist(e, gate) is not None else 999, e.get("id") or 0)) if bare else gate
+
+
+def _back_from(s: dict, memory, cfg: dict, squad: int, gate: dict) -> bool:
+    """(0.119 n5) Posted right behind a drawbridge by an older order: asked back once (where there is no room they stay by it:
+    lua/ai-society-animals.lua GUARD_LESS), and again after 28 days."""
+    if not cfg.get("gates_guard_back_on", True) or memory is None or not any(
+            _d(g).get("kind") == "bridge" for g in _l(gate.get("equipment")) + _l(gate.get("outer"))):
+        return False
+    if not isinstance(getattr(memory, "ext", None), dict):
+        memory.ext = {}
+    asked, now, key = memory.ext.setdefault("guard_moved", {}), abs_tick(s), f"{squad}:{gate.get('id')}"
+    if not isinstance(now, (int, float)) or 0 <= now - asked.get(key, -10 ** 9) < 28 * 1200:
+        return False
+    asked[key] = now
+    return True
 
 
 def _siege_hold(s: dict, cfg: dict, rows: list, pool: list, names: str, add: list, busy: set, notes: list,
@@ -966,7 +981,7 @@ def _siege_hold(s: dict, cfg: dict, rows: list, pool: list, names: str, add: lis
     taken = set(busy) - set(sent_ids)          # the kill orders dropped above free their squads
     qs = [q for q in pool if q["id"] not in taken and not _players(q) and can_post(q, cfg)
           and not (isinstance(q.get("stationed"), dict) and _dist(_d(q["stationed"]), gate) is not None
-                   and _dist(_d(q["stationed"]), gate) <= 6)]
+                   and _dist(_d(q["stationed"]), gate) <= 6 and not _back_from(s, memory, cfg, q["id"], gate))]
     if not qs:
         return
     kz = {k.get("id"): k for k in _l(_d(s.get("killzones")).get("entrances")) if isinstance(k, dict)}

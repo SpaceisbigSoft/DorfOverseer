@@ -177,17 +177,33 @@ def govern_alarm(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
     _alarm_switch(s, memory, cfg, proposals, notes, alert_on, facts)
 
 
+def _foe_ids(memory) -> list:
+    """Whom features/f_alarm watches for the alarm that is up."""
+    from digest import _d
+    up = _d(_d(_d(getattr(memory, "ext", None)).get("alarm")).get("up"))
+    return [int(k) for k in _d(up.get("foes")) if str(k).isdigit()]
+
+
 def _held_rules(s: dict, memory, cfg: dict, proposals: list) -> None:
     """(0.109.1) planner_alarm_held: down with every enemy held off; up before the squads' sortie."""
     from planner_core import Proposal
+    from planner_alarm_walled import raise_for_squads, raise_for_way, arm_first
+    way = raise_for_way(s, memory, cfg)              # (0.119 n5) first: no other word on the alarm may stand before this one
+    if way:
+        proposals[:] = [p for p in proposals if p.action != OFF]
+        proposals.append(Proposal("threat_alert", dict(ON), way, 0))
+        return
     if any(p.action in (ON, OFF) for p in proposals):
         return
     down = held_off.held_over(s, memory, cfg)
     from planner_siegecraft import alarm_up          # (0.112)
     from planner_lastout import alarm_why           # (0.119)
-    from planner_alarm_walled import raise_for_squads, raise_for_way
     from planner_beast_gate import alarm_why as beast_why
-    up = alarm_why(s, memory, cfg) or beast_why(s, memory, cfg) or raise_for_squads(s, memory, cfg) or raise_for_way(s, memory, cfg) or held_off.sortie_raise(s, memory, cfg) or held_off.out_raise(s, memory, cfg) or alarm_up(s, memory, cfg)
+    up = alarm_why(s, memory, cfg) or beast_why(s, memory, cfg) or raise_for_squads(s, memory, cfg) or held_off.sortie_raise(s, memory, cfg) or held_off.out_raise(s, memory, cfg) or alarm_up(s, memory, cfg)
+    may, w = arm_first(s, memory, cfg, _foe_ids(memory)) if down else (True, {})
+    down = down if may else ""
+    if w:                                            # (0.119 n5) the game's own watch stands, and says so, before the alarm goes down
+        proposals.append(Proposal("alarm_watch", {"type": "alarm_watch", **w}, "the game's own watch over the ways in, before the alarm comes down", 0))
     if down or up:
         proposals.append(Proposal("threat_alert", dict(OFF if down else ON), down or up, 0))
 
@@ -706,6 +722,7 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None, raiser=None
         if held_off.OUT_WHY in str(reason):
             g["out_raise"] = now
         g.pop("held_down", None)
+        g.pop("held", None)                          # (0.119 n5) held off anew from here: the days before it came near don't count
         soon = (cause == "reach" or held_off.OUT_WHY in str(reason)) and _int(off_t) and 0 <= now - off_t <= 28 * TICKS_PER_DAY
         g["on"]["back"] = min((g["last_off"].get("back") or 0) + 1, 9) if soon else 0
         if cause == "cavern":

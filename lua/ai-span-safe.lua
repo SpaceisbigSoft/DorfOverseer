@@ -215,7 +215,7 @@ end
 -- of holding at most, then not again before GRIPS_REST ticks without; counted in the save, so a load gives no more. In doubt it goes
 -- up. Never for a great beast, a flier or one that breaks doors (w.fierce), nor at a cell's, a refuge's or a cavern way's bridge.
 GRIPS_FOE, GRIPS_NEAR, GRIPS_MEN, GRIPS_FOR, GRIPS_REST = 5, 10, 3, 600, 1200
-GRIPS_GAP = 120          -- asked again within so many ticks: it was held all the while (the watcher's own look is every 100)
+GRIPS_GAP = 300          -- asked again within so many ticks: the same fight (the watcher's own look is every 100; one of ours on the bridge for a while is no new one)
 GRIPS_KEY = 'ai-overseer/span-grips'     -- site data: bridge id -> {last, used}
 
 -- the tiles within r steps of the bridge's footprint, on foot: {[x,y,z] = true}. A barracks behind the wall is far by its corridor
@@ -227,7 +227,9 @@ local function steps_round(b, r, way)
     end
     local function visit(x, y, z, n)
         local k = ('%d,%d,%d'):format(x, y, z)
-        if seen[k] or math.abs(z - b.z) > 1 or dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) ~= way then return end
+        if seen[k] or math.abs(z - b.z) > r or dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) ~= way then return end
+        local okd, held = pcall(function() return dfhack.buildings.findAtTile(xyz2pos(x, y, z)).door_flags.forbidden end)
+        if okd and held then return end                  -- (walk groups run through a locked door or hatch, soldiers don't)
         seen[k] = true
         table.insert(queue, {x, y, z, n})
     end
@@ -270,7 +272,7 @@ function at_grips(b, w)
     for _, u in ipairs(df.global.world.units.active) do
         pcall(function()
             local p = u.pos
-            if math.max(b.x1 - p.x, p.x - b.x2, b.y1 - p.y, p.y - b.y2) <= GRIPS_NEAR and math.abs(p.z - b.z) <= 1 and fights(u) then
+            if math.max(b.x1 - p.x, p.x - b.x2, b.y1 - p.y, p.y - b.y2) <= GRIPS_NEAR and math.abs(p.z - b.z) <= GRIPS_NEAR and fights(u) then
                 table.insert(men, ('%d,%d,%d'):format(p.x, p.y, p.z))
             end
         end)

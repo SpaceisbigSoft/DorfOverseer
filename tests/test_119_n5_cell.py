@@ -299,9 +299,10 @@ def floor(lua, env, w, tiles, stairs=()):
 @test("lua: a neighbour whose only way out is a door on the cell's rim, or one in the doorway, is not shut in; with a stair on his side it is locked")
 def _():
     side = {(x, y) for x in (24, 25) for y in (20, 21, 22)}
-    for at, stairs, shut in (((25, 21), (), False), ((25, 21), {(24, 20)}, True), ((23, 21), (), False), ((40, 40), (), True)):
+    for at, stairs, shut in (((25, 21), (), False), ((25, 21), {(24, 20)}, True), ((23, 21), (), False), ((40, 40), (), True),
+                             ((24, 22), {(24, 20), "two"}, False)):        # (two spaces at one door, the open fort the other)
         lua, env, w, u, d = fort()
-        floor(lua, env, w, side, stairs)
+        floor(lua, env, w, {(24, 20), (24, 22)} if "two" in stairs else side, {p for p in stairs if p != "two"} if stairs else stairs)
         mate(lua, w, {"x": at[0], "y": at[1], "z": 100})
         K.advance(env, DAY + 10)
         r = K.cell(lua, env, [3])

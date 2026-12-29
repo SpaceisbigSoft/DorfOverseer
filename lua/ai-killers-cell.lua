@@ -418,15 +418,16 @@ function cell(o, dry)
                 -- (0.105.97) the cell's pile made, and a locked cell opened for the haulers when it runs low
                 local why = (c and urgent_now(c, u, t)) or (urg[uid] and 'brain') or nil
                 if why then table.insert(out.urgent, {name = name_of(u), why = why}) end
-                local lk = z and c and larder_check(uid, c, z, t, dry, memo, u)
+                local to, to_kind                     -- (0.119 n5) the room he moves to: found before the old one may be opened for food
+                if z and c and not dry and leaks(uid, c, u, d, t) then to, to_kind = other_room(uid, u, d, t, taken) end
+                local lk = z and c and not to and larder_check(uid, c, z, t, dry, memo, u)
                 if lk == 'wait' or (lk == 'open' and dry) then table.insert(out.stocking, name_of(u)) end
                 -- (0.118) no door to lock: another room, if one with a door is free (0.118w: also once he counts as locked in)
                 if z and c and not vamp and c.kind ~= 'vault' and next(zone_doors(z)) == nil and cell_room(u.pos, SURE and not_for(uid, d, t, taken) or taken, true) then z = nil end
-                local to, to_kind                     -- (0.119 n5) the room he moves to
-                if z and c and not dry and leaks(uid, c, u, d, t) then
-                    to, to_kind = other_room(uid, u, d, t, taken)
+                if to and not z then to = nil end
+                if to then
                     -- he goes over first, and only then is the old one unlocked: what stops him now leaves him where he is
-                    local err = to and (beside(to, u) or take(c, u, to, t))
+                    local err = beside(to, u) or take(c, u, to, t)
                     if err then c.move_error, out.move_error, to = err, err, nil end
                 end
                 if to then
@@ -439,7 +440,7 @@ function cell(o, dry)
                     local kind
                     -- (0.118) its room gone, or no good: its doors, burrow and piles given back (the new room took the old one's pile for its own)
                     if c and c.kind ~= 'vault' and not dry then
-                        if free(uid, c, u, false) == false then goto next_one end
+                        if free(uid, c, u, false, to ~= nil) == false then goto next_one end      -- (he is over there already)
                         d.cells[uid] = nil
                     end
                     local not_these = SURE and not vamp and not_for(uid, d, t, taken) or taken
@@ -470,7 +471,7 @@ function cell(o, dry)
                                             urgent_brain = urg[uid] and t or nil}
                             if old then
                                 local n = d.cells[uid]
-                                n.was_in, n.slips, n.slip, n.since, n.wait, n.care_at = old.was_in, old.slips, old.slip, old.since or old.tick, old.wait or t, old.care_at
+                                n.was_in, n.slips, n.slip, n.since, n.wait, n.care_at = old.was_in or old.locked_at or (old.locked and t) or nil, old.slips, old.slip, old.since or old.tick, old.wait or t, old.care_at
                             end
                             taken[z.id] = true
                         else
@@ -484,7 +485,7 @@ function cell(o, dry)
                     why = c and urgent_now(c, u, t) or nil
                     if z and c and HOLD and (why or c.was_in) and not vamp and not dry then pcall(larder_check, uid, c, z, t, dry, memo, u) end      -- (0.119 n5) its pile, before he is locked in
                 end
-                if z and c and not c.locked and (not placed or SURE and (why or HOLD and c.was_in) and not vamp and not dry) then
+                if z and c and not c.locked and (not placed or to or SURE and (why or HOLD and c.was_in) and not vamp and not dry) then
                     local th, hu = need(u)
                     -- (0.105.94) back once under the levels that let them out:
                     -- the timers only fall by drinking and eating. Live 23 Nov,

@@ -112,8 +112,20 @@ local function beside(z, u)
             if b and (b:getType() == df.building_type.Door or b:getType() == df.building_type.Hatch) then shut[x .. ',' .. y] = {x, y} end
         end end
         for k in pairs(shut) do if people[k] then return 'somebody stands in its door' end end
-        for _, d in pairs(shut) do
-            local line, i, found, open = {d}, 1, false, false
+        -- each space beside a door by itself: a search begun on the door saw both its sides as one, the open fort beyond a closed workshop
+        local starts = {}
+        local function stairs(x, y)
+            local shape = tostring(df.tiletype_shape[df.tiletype.attrs[dfhack.maps.getTileType(x, y, z.z)].shape])
+            return (shape:find('^STAIR') or shape:find('^RAMP')) ~= nil
+        end
+        for _, d in pairs(shut) do for dy = -1, 1 do for dx = -1, 1 do
+            local x, y = d[1] + dx, d[2] + dy
+            if not shut[x .. ',' .. y] and not in_zone(z, x, y, z.z) and (dfhack.maps.getWalkableGroup(xyz2pos(x, y, z.z)) or 0) ~= 0 then table.insert(starts, {x, y}) end
+        end end end
+        for _, d in ipairs(starts) do
+            local line, i, found, open = {d}, 1, people[d[1] .. ',' .. d[2]] == true, stairs(d[1], d[2])
+            if seen[d[1] .. ',' .. d[2]] then line = {} end
+            seen[d[1] .. ',' .. d[2]] = true
             while line[i] and not open do
                 for dy = -1, 1 do for dx = -1, 1 do
                     local x, y = line[i][1] + dx, line[i][2] + dy
@@ -122,8 +134,7 @@ local function beside(z, u)
                         seen[k] = true
                         table.insert(line, {x, y})
                         found = found or people[k] == true
-                        local shape = tostring(df.tiletype_shape[df.tiletype.attrs[dfhack.maps.getTileType(x, y, z.z)].shape])
-                        if shape:find('^STAIR') or shape:find('^RAMP') then open = true end
+                        if stairs(x, y) then open = true end
                     end
                 end end
                 i = i + 1
@@ -293,7 +304,7 @@ function doors_look(t)
                 end)
             end
             if kept(c, u) and not inside then                  -- (out, and his doors read locked all the same)
-                if not seen then slip_read(c, u, df.building.find((c.doors or {})[1]), t, false) end
+                if not seen then slip_read(c, u, (c.doors or {})[1] and df.building.find(c.doors[1]) or nil, t, false) end
                 lost = true
             end
             if lost then
