@@ -137,10 +137,11 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # disposal_field_max, disposal_field_cooldown_ticks, industry_farmless_on, shops_early_on, magma_orders_on,
 # burial_lying_slab_on, farm_sky_last_on, farm_first_on, gather_wild_brew_on; changed: g9_all_closed_hold_s
 # (0.118y) re-pinned, new: dining_short_min, dining_first_tables
-DUMP_6298B4A = "ff29eeabc6c8a307979ff720422eb60b352caccb7822964d311b9cce5ee74e77"
-KEYS_6298B4A = "491f84880aaf8c2200bff81fb69976ce70894aa3f2f68fa8facec53cbcea63c1"
+DUMP_6298B4A = "ea6772a9bff2cb0be68b45742bb7db60b6c2c66b9af5a51b38faf0f766cbe82a"
+KEYS_6298B4A = "90c116223c10e6dc75a8497e03a51e23b307d6a99ad2013f52ef10b6fcb9ed71"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
-COUNT_6298B4A = 1494
+# (0.119) one deliberate key: all_out_any_odds_on (the owner, 28 Dec 19:33)
+COUNT_6298B4A = 1495
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 

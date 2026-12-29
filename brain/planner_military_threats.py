@@ -195,6 +195,14 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
                                        info, army=army, need=need, ratio=ratio)
     words = (f"squads {army:.0f} against {need:.0f} ({ratio:.1f}x; {bar_why})"
              + ("; " + "; ".join(j["reasons"]) if j["reasons"] else ""))
+    # (0.119, the owner) one that leads an army, and the fort can't hold on: every squad goes at the army whatever the odds, it stands
+    # among them, and no losses call them back (planner_siege_hold.any_odds). One alone: as below
+    from planner_lastout import army as an_army
+    from planner_siege_hold import any_odds
+    if not inside and an_army(s, cfg):
+        ao = all_out(s, memory, cfg, ratio, {t.get("id") for t in great})
+        if ao and any_odds(s, memory, cfg):
+            return True, words + f"; all-out: {ao}"
     off = called_off_ids(s, memory) & {t.get("id") for t in great}
     if off:
         # (0.105.26) A's titan was sent at three times: a fight called off for

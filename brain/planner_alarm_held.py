@@ -14,7 +14,7 @@ five that never came, nothing dug, nobody buried, no trade. Four rules, each its
     party (`reach_alarm_siege_days` at most) or a report that couldn't be read.
   * sortie: the squads sent at them were called off when the gate shut. With the odds clearly
     good (`alarm_sortie_ratio`; the owner's "fight back" is about even), or (0.109.5) the fort short
-    of drink or food (planner_siege_hold, from `all_out_min_ratio`), they go on: the alarm
+    of drink or food, or (0.119) thirst deaths or the mood fallen since the gate shut (at any odds), they go on: the alarm
     up, the gates opened for them (planner_gates_lockdown.sortie_out). `alarm_sortie_ticks` at
     most, and the same enemies not again for `alarm_sortie_rest_ticks`.
   * relief (0.110): the same with citizens shut out beside them. Those make the enemies "able to reach the dwarves", so
@@ -30,7 +30,7 @@ five that never came, nothing dug, nobody buried, no trade. Four rules, each its
     sealed in"). The alarm's cap did this only for enemies in reach.
 
 State: memory.alarm_gov: held {since}, sortie {since, ids}, sortie_tried {id: tick}, afar {since,
-on, ids}, clear {since}, lifts [ticks], raise_near, held_down (it came down by `held`), out_raise tick. Written only in note(), once a cycle (planner_cycle.note_cycle)."""
+on, ids}, clear {since}, shut {since, unhappy, last}, lifts [ticks], raise_near, held_down (it came down by `held`), out_raise tick. Written only in note(), once a cycle (planner_cycle.note_cycle)."""
 
 from __future__ import annotations
 
@@ -164,7 +164,27 @@ def note(s: dict, memory, cfg: dict) -> None:
         from planner_gates_lockdown import few_near
         near = {"few_at": few_near(s, cfg, ids), "near_at": bool(reach_near(s, cfg, ids) or reach_never_capped(s, cfg, ids))}
         g["raise_near"] = {k: now for k, v in near.items() if v}
+    # (0.119) shut in since when, and how unhappy they were then: planner_siege_hold's record ends half a day after the gate shut
+    if not _unread(s) and not shut_out(s, memory):
+        if _d(g.get("sortie")).get("short") is not True:     # (open for the squads sent for it: the reason is still judged from then on)
+            last = _d(g.get("shut")).get("last")             # (a migrant beside them, a gate open for a moment: no new siege)
+            if not _int(last) or not 0 <= now - last < TICKS_PER_DAY // 2:
+                g.pop("shut", None)
+    elif not _unread(s) and _int(_d(g.get("shut")).get("since")):
+        g["shut"] = dict(g["shut"], last=now)
+    elif not _unread(s):
+        try:
+            from planner_society import unhappy_share
+            share = round(unhappy_share(s), 3)
+        except Exception:  # noqa: BLE001
+            share = None
+        g["shut"] = {"since": now, "unhappy": share, "last": now}
+    memory.alarm_gov = {**_gov(memory), **{k: g[k] for k in ("shut",) if k in g}}
     _note_sortie(s, memory, cfg, g, now)
+    # the enemy can reach the fort through the opened gate: the siege's record begins anew, without the deaths and the mood they went for
+    sg = _d(_d(getattr(memory, "holdfast", None)).get("siege"))
+    if sg and _d(g.get("sortie")).get("short") is True and _short(s, memory, cfg):
+        sg["worn"] = {"t": now, "why": "the fort can't hold on"}
     memory.alarm_gov = {k: v for k, v in g.items() if v or k in _gov(memory)}
 
 
@@ -254,27 +274,35 @@ def lift(s: dict, memory, cfg: dict) -> str:
 # --- the squads --------------------------------------------------------------------------
 
 def _short(s: dict, memory, cfg: dict) -> bool:
-    """(0.109.5) Shut in and short of drink or food: the squads that held the gate go out at bad odds too."""
+    """(0.109.5) Shut in and short of drink or food: the squads that held the gate go out at bad odds too. (0.119) So they do when
+    dwarves died of thirst or the mood fell since the gate shut (planner_matchup._worn; `shut` in note)."""
+    from planner_matchup import _worn
     from planner_siege_hold import fort_short, on
-    return bool(on(cfg) and fort_short(s, memory, cfg))
+    if not on(cfg):
+        return False
+    rec = _d(_gov(memory).get("shut"))
+    if cfg.get("all_out_any_odds_on", True) and _int(rec.get("since")):
+        return bool(_worn(s, memory, cfg, rec))
+    return bool(fort_short(s, memory, cfg))
 
 
 def _floor(s: dict, cfg: dict) -> float:
-    from planner_holdfast import all_out_floor
-    return all_out_floor(s, cfg)
+    """(0.119, the owner) Short, they go at any odds."""
+    from planner_siege_hold import fort_dry
+    return 0.0 if cfg.get("all_out_any_odds_on", True) or fort_dry(s, cfg) else float(cfg.get("all_out_min_ratio", 0.25))
 
 
 def _party(s: dict, memory, cfg: dict, rows: list, bar: float, every: bool = False) -> tuple[list, float]:
     """(the strongest squads, as few as reach the bar; their odds), by the weapons they hold. every: all of them,
-    the thirsty too."""
+    the thirsty too, (0.119) and as in any all-out attack the militia with a weapon and those just called back."""
     from planner_core import can_fight
-    from planner_holdfast import regrouping
+    from planner_holdfast import armed_militia, regrouping
     from planner_military_threats import _players
     from planner_muster import held_view
     from planner_war_hold import _can_go, _ratio
-    rest = regrouping(s, memory, cfg)
+    rest = set() if every else regrouping(s, memory, cfg)
     qs = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") is not None
-          and can_fight(q, cfg) and not _players(q) and str(q["id"]) not in rest and (every or not int(q.get("parched") or 0))
+          and (can_fight(q, cfg) or every and armed_militia(q)) and not _players(q) and str(q["id"]) not in rest and (every or not int(q.get("parched") or 0))
           and all(_can_go(q, t) for t in rows)]
     from planner_recall_hold import together_view
     qs = sorted((held_view(together_view(s, q)) for q in qs), key=lambda q: -float(_d(q.get("power")).get("power") or 0))
@@ -283,6 +311,19 @@ def _party(s: dict, memory, cfg: dict, rows: list, bar: float, every: bool = Fal
         if r >= bar and not every:
             return qs[:n], r
     return qs, _ratio(s, memory, rows, qs)
+
+
+def _army_view(s: dict, memory, cfg: dict) -> dict:
+    """(0.119) An army with a troll, a flier or a great danger in it, outside the shut gate of a fort that can't hold on: the squads go at
+    all of it, so these count as any other. Else s itself (one alone, without an army: planner_lastout, planner_beast_gate)."""
+    from planner_lastout import army, hard
+    if not cfg.get("all_out_any_odds_on", True) or not army(s, cfg) or not _short(s, memory, cfg):
+        return s
+    o = s["others_on_map"]
+    rows = [dict({k: v for k, v in t.items() if k != "breath"}, destroyer=None, flier=None, great_danger=False, fire_breather=False)
+            if isinstance(t, dict) and hard(t) else t for t in _l(o.get("threats"))]
+    was = {t.get("id") for t in _l(o.get("threats")) if isinstance(t, dict) and hard(t)}
+    return dict(s, others_on_map=dict(o, threats=sorted(rows, key=lambda t: not (isinstance(t, dict) and t.get("id") in was))))
 
 
 def _talks(s: dict, memory, cfg: dict, rows: list) -> bool:
@@ -296,7 +337,7 @@ def _note_sortie(s: dict, memory, cfg: dict, g: dict, now: int) -> None:
     from planner_core import player_rules
     tried = {k: t for k, t in _d(g.get("sortie_tried")).items() if _int(t) and 0 <= now - t < _c(cfg, "alarm_sortie_rest_ticks")}
     rec, here = _d(g.get("sortie")), {t.get("id") for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)}
-    rows = held_rows(s, cfg, True)
+    rows = held_rows(_army_view(s, memory, cfg), cfg, True)
     want = [t for t in rows if _int(t.get("id"))]
     if _talks(s, memory, cfg, rows):
         g.pop("sortie", None)
@@ -307,10 +348,10 @@ def _note_sortie(s: dict, memory, cfg: dict, g: dict, now: int) -> None:
         since = _since(rec, now)
         if _unread(s) and now - since < _c(cfg, "alarm_sortie_ticks"):
             return
-        short = rec.get("short") is True
+        short = rec.get("short") is True or _short(s, memory, cfg)       # (0.119) also one begun at good odds
         keep = _floor(s, cfg) if short else _c(cfg, "alarm_sortie_keep_ratio")
-        over = not ids or now - since >= _c(cfg, "alarm_sortie_ticks") or bool(rows and _party(
-            s, memory, cfg, rows, keep, short)[1] < keep)
+        party, r = _party(s, memory, cfg, rows, keep, short) if rows else ([], keep)
+        over = not ids or now - since >= _c(cfg, "alarm_sortie_ticks") or bool(rows and (not party or r < keep))
         if over:
             tried.update({str(i): now for i in ids})
             g.pop("sortie", None)
@@ -321,10 +362,11 @@ def _note_sortie(s: dict, memory, cfg: dict, g: dict, now: int) -> None:
           and player_rules(s).get("attack_policy") != "never" and s.get("civ_alert_ready") is True
           and shut_out(s, memory) and any(str(t["id"]) not in tried for t in want)):
         bar = _c(cfg, "alarm_sortie_ratio")
-        short = _party(s, memory, cfg, rows, bar)[1] < bar and _short(s, memory, cfg)
+        short = _short(s, memory, cfg)            # (0.119) at good odds too: all of them go, not as few as reach the bar
         if short:
             bar = _floor(s, cfg)
-        if all(t.get("invader") for t in want) and _party(s, memory, cfg, rows, bar, short)[1] >= bar:
+        party, r = _party(s, memory, cfg, rows, bar, short)
+        if all(t.get("invader") for t in want) and party and r >= bar:
             g["sortie"] = dict({"since": now, "ids": [t["id"] for t in want][:50]}, **({"short": True} if short else {}))
     g["sortie_tried"] = tried
 
@@ -332,7 +374,7 @@ def _note_sortie(s: dict, memory, cfg: dict, g: dict, now: int) -> None:
 def sortie_raise(s: dict, memory, cfg: dict) -> str:
     """The alarm goes up before the gates open for the squads."""
     rec = _d(_gov(memory).get("sortie"))
-    rows = held_rows(s, cfg, True)
+    rows = held_rows(_army_view(s, memory, cfg), cfg, True)
     if not rec or s.get("civ_alert") is not False or not rows or _talks(s, memory, cfg, rows):
         return ""
     return f"the squads go out at the {len(rec['ids'])} enemies held off outside: the civilians in while the gates are open"
@@ -341,7 +383,7 @@ def sortie_raise(s: dict, memory, cfg: dict) -> str:
 def sortie_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> set:
     """The kill orders on the enemies the shut gates hold off; the squads that have or get one."""
     from planner_core import Proposal
-    rec, rows = _d(_gov(memory).get("sortie")), held_rows(s, cfg, True)
+    rec, rows = _d(_gov(memory).get("sortie")), held_rows(_army_view(s, memory, cfg), cfg, True)
     if not rec or not rows or s.get("civ_alert") is not True or _talks(s, memory, cfg, rows):
         return set()
     ids = [t["id"] for t in rows]
@@ -361,7 +403,7 @@ def sortie_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> set
         for q in (q for q in party if q["id"] not in out):
             proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids[:50]},
                                       f"{len(ids)} enemies held off outside ({names}): send {q.get('name') or 'the squad'} "
-                                      f"({r:.1f}x: " + ("the fort runs short of drink or food, so every squad goes)" if short
+                                      f"({r:.1f}x: " + ("the fort can't hold on, so every squad goes)" if short
                                                         else "clearly the stronger), so the fort needn't stay shut"), 0))
     notes.append(f"{names}: {len(out or party)} squad(s) go at the {len(ids)} held off outside ({r:.1f}x); the alarm "
                  "stays up meanwhile")
@@ -396,7 +438,9 @@ def relief(s: dict, memory, cfg: dict) -> list:
     sent = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("ai_orders")
             and can_fight(q, cfg) and not q.get("sheltering") and not q.get("guarding")
             and set(_l(q.get("kill_ids"))) & set(ids)]
-    if not sent or _ratio(s, memory, rows, [held_view(q) for q in sent]) < _c(cfg, "alarm_sortie_ratio"):
+    # (0.119) at any odds once the fort can't hold on: sent, and the gate stayed shut before them
+    if not sent or _ratio(s, memory, rows, [held_view(q) for q in sent]) < (
+            _floor(s, cfg) if _short(s, memory, cfg) else _c(cfg, "alarm_sortie_ratio")):
         return []
     return sorted({i for q in sent for i in _l(q.get("kill_ids"))} & {t.get("id") for t in rows})
 

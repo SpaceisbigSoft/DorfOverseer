@@ -258,11 +258,15 @@ def _free(s: dict, squads: dict, busy: set, cfg: dict, memory=None, militia: boo
             continue
         if str(q["id"]) in regroup:
             continue
-        armed = _d(q.get("power")).get("armed")
-        if can_fight(q, cfg) or (militia and int(q.get("members") or 0) > 0
-                                 and (not isinstance(armed, int) or armed > 0) and held_weapons(q) != 0):
+        if can_fight(q, cfg) or (militia and armed_militia(q)):
             out.append(q)
     return out
+
+
+def armed_militia(q: dict) -> bool:
+    """Too few to be sent as a squad, but one of them has a weapon: they go in an all-out attack."""
+    armed = _d(q.get("power")).get("armed")
+    return int(q.get("members") or 0) > 0 and (not isinstance(armed, int) or armed > 0) and held_weapons(q) != 0
 
 
 def regrouping(s: dict, memory, cfg: dict) -> set:
@@ -479,7 +483,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
             r_every = _ratio(rows, on + every, memory)
             ao = all_out(s, memory, cfg, r_every, key)
             if ao:
-                if r_every >= all_out_floor(s, cfg, memory):
+                if every and r_every >= all_out_floor(s, cfg, memory):
                     party, r_all = every, r_every
                     how = f"all-out, every squad: {ao}"
             if how is None:
@@ -568,14 +572,10 @@ def _standing_lost(s, memory, cfg, squads: dict, proposals: list, notes: list) -
 
 
 def all_out_floor(s: dict, cfg: dict, memory=None) -> float:
-    """The odds an all-out attack needs at least. (0.118y) None once the fort itself has no drink and no water, or no food:
-    behind the gate they die for certain (the owner: then all go). (0.118z) Nor in the day that reason stands on with squads
-    out for it (planner_siege_hold.worn_on): one meal cooked, and 0.25x called all of them back half way."""
-    from planner_siege_hold import DRY, fort_dry
-    w = _d(_d(_d(getattr(memory, "holdfast", None)).get("siege")).get("worn"))
-    stands = w.get("why") in DRY and _int(w.get("t")) is not None and 0 <= abs_tick(s) - w["t"] < TICKS_PER_DAY and any(
-        q.get("ai_orders") and _kill_set(q) for q in _squads(s))
-    return 0.01 if stands or fort_dry(s, cfg) else float(cfg.get("all_out_min_ratio", 0.25))
+    """The odds an all-out attack needs at least: none once the fort can't hold on (planner_siege_hold.any_odds: the
+    owner, 28 Dec), `all_out_min_ratio` for any other reason."""
+    from planner_siege_hold import any_odds
+    return 0.0 if any_odds(s, memory, cfg) else float(cfg.get("all_out_min_ratio", 0.25))
 
 
 def _asked(proposals: list) -> set:
@@ -598,7 +598,8 @@ def _losses_pass(s: dict, memory, cfg: dict, squads: dict, proposals: list, note
     if memory is None:
         return proposals
     from planner_lastout import mine as lastout
-    from planner_matchup import losses_turned
+    from planner_matchup import all_out, losses_turned
+    from planner_siege_hold import any_odds
     start = kill_start(memory)
     try:
         from planner_hunt import hunt_rows
@@ -615,6 +616,9 @@ def _losses_pass(s: dict, memory, cfg: dict, squads: dict, proposals: list, note
             continue
         rows = _target_rows(s, kill)
         if not rows or any(t.get("great_danger") for t in rows) or lastout(memory, kill):
+            continue
+        # (0.119) out at any odds: called back for losses they were sent again the next cycle (no regrouping in an all-out)
+        if not kill <= _inside_ids(s) and all_out(s, memory, cfg, None, kill) and any_odds(s, memory, cfg):
             continue
         turned = losses_turned([q], start, cfg)
         ins = inside_on(s, q) if turned else []
@@ -1110,8 +1114,10 @@ def _kill_hold_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) 
             # begun going on above three quarters of it, unless it turned bad
             from planner_matchup import losses_turned, strike_bar
             bar = strike_bar(rows, cfg, retreating_ids(memory, cfg))[0]
-            go = (_ratio(rows, on, memory) >= bar * 0.75
-                  and not losses_turned(on, kill_start(memory), cfg))
+            from planner_matchup import all_out
+            from planner_siege_hold import any_odds
+            go = (_ratio(rows, on, memory) >= bar * 0.75 and not losses_turned(on, kill_start(memory), cfg)
+                  or bool(all_out(s, memory, cfg, None, {t.get("id") for t in rows}) and any_odds(s, memory, cfg)))      # (0.119)
         if not go:
             out.append(p)                                 # the matchup says hide: back it comes
             continue

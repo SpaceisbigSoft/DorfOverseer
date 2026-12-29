@@ -242,7 +242,7 @@ def _():
 
 
 @test("all-out: the shelter dry (20 goblins, squads 0.6x): every squad goes, the militia too, said; days alone: "
-      "no sortie; under all_out_min_ratio: still none, said")
+      "no sortie; under all_out_min_ratio: they go too (0.119, the owner), none with the switch off, said")
 def _():
     gobs = [goblin(8000 + i, x=60 + i % 10, y=60 + i // 10) for i in range(20)]
     squads = [sq(10, 70), sq(11, 50), sq(12, 5, members=2)]                # 12: militia (2 of the 3 needed)
@@ -262,6 +262,12 @@ def _():
     weak["civ_alert"] = True
     siege_since(m, weak, 5)
     props, notes = plan(weak, m)
+    assert sent(props) == [10, 11], [n for n in notes if "enem" in n]
+    PLANNER_CONFIG["all_out_any_odds_on"] = False
+    try:
+        props, notes = plan(weak, m)
+    finally:
+        PLANNER_CONFIG["all_out_any_odds_on"] = True
     assert not attacks(props) and any("the wait is over" in n for n in notes), [n for n in notes if "enem" in n]
 
 

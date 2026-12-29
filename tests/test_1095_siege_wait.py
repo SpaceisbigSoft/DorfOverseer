@@ -246,7 +246,7 @@ def _():
         assert not PM.fight_judged(s, m, CFG, [dict(t, size=60000000)], [dict(sq, power={"power": 1.0, "melee_power": 1.0, "armed": 10})])[0]
     finally:
         PM.all_out = real
-    assert asked == [""] and m.holdfast == was, (asked, m.holdfast, was)
+    assert set(asked) == {""} and m.holdfast == was, (asked, m.holdfast, was)
 
 
 finish()

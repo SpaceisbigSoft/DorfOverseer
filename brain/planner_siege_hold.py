@@ -7,8 +7,8 @@ attack only because `siege_wait_max_days` (4) have passed. At good odds they att
          same measure (every squad together against all of them): on from `parley_go_ratio` (1.25), off under
          `parley_hold_ratio` (1.0: even odds, `fight_even_ratio`), and on again no sooner than `parley_turn_days`
          (1) after. A great danger outside the same.
-  worn   the other reasons (planner_matchup.all_out) end it from `all_out_min_ratio` (0.25), as before. With
-         squads out for one of them, it stands for a day after it was last seen: drink for 79 of 80 brewed the
+  worn   the other reasons (planner_matchup.all_out) end it at any odds (0.119, the owner, 28 Dec; `all_out_any_odds_on`
+         False: from `all_out_min_ratio`, 0.25), and nobody is called back for losses then. With squads out for one of them, it stands for a day after it was last seen: drink for 79 of 80 brewed the
          next morning called them back half way.
   short  the shelter's last fill, as before, and the fort itself: DF's store with no drink left (and no well or
          water zone to drink from) or no food at all. With the alarm down nothing looked: an alarm for fewer
@@ -16,7 +16,8 @@ attack only because `siege_wait_max_days` (4) have passed. At good odds they att
   gate   the squads that hold it go with the others when the wait is over. Before, they were waited for, and
          nothing ever let them all off.
   shut   the besiegers at a gate shut on them can't reach anybody, and to the rules that is no siege: short of
-         drink or food, the squads sortie (planner_alarm_held) at 0.25x too, not at 2x only.
+         drink or food, or (0.119) with thirst deaths or a mood gone bad since the gate shut, the squads sortie (planner_alarm_held)
+         at any odds, not at 2x only.
 
 `siege_hold_on` False: every rule as in 0.109.4. State: memory.holdfast.siege {go: [{ids, on, t}], worn: {t, why}}."""
 
@@ -96,6 +97,20 @@ def worn_on(s: dict, siege: dict, cfg: dict, why: str) -> str:
         return str(w.get("why") or "")
     siege.pop("worn", None)
     return ""
+
+
+def any_odds(s: dict, memory, cfg: dict) -> bool:
+    """Do all armed squads go whatever the odds? (0.119, the owner, 28 Dec 19:33: "yes" to "Should everyone go out at any odds when
+    the shelter runs short, dwarves die of thirst or the mood turns bad?"; before, from 0.25x only, but for a fort with nothing at
+    all left.) For the reason all_out found this cycle, and for the day it stands on with squads out for it (worn_on)."""
+    if fort_dry(s, cfg):
+        return True
+    w = _d(_d(_d(getattr(memory, "holdfast", None)).get("siege")).get("worn")) if memory is not None else {}
+    if not on(cfg) or not _int(w.get("t")) or not (cfg.get("all_out_any_odds_on", True) or w.get("why") in DRY):
+        return False
+    age = abs_tick(s) - w["t"]
+    return age == 0 or 0 < age < TICKS_PER_DAY and any(
+        isinstance(q, dict) and q.get("ai_orders") and _l(q.get("kill_ids")) for q in _l(_d(s.get("military")).get("squads")))
 
 
 def gate_goes(s: dict, memory, cfg: dict, able: list, targets: list, threats: dict, proposals: list) -> None:
