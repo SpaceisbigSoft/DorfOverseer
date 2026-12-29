@@ -252,7 +252,7 @@ BRIDGE_MODULES = {
     'ai-magma-orders',   -- (0.118e) an order that burns fuel, given to the magma shop of its kind
     'ai-thrower', 'ai-thrower-feed', 'ai-thrower-fire', 'ai-thrower-hand', 'ai-bolt-store', 'ai-gate-first', 'ai-scenario-thrower', 'ai-scenario-lane',
     'ai-scenario-waited', 'ai-scenario-brook', 'ai-scenario-prey',   -- (0.118) the bench's scenes for switches that waited for luck
-    'ai-scenario-fetch',   -- (0.118y) one lost in the caverns fetched through the lock
+    'ai-scenario-fetch',
     'ai-scenario-dry', 'ai-scenario-stair', 'ai-scenario-short',   -- (0.119)
     'ai-dig-stale', 'ai-minds-moves', 'ai-store-watch',   -- (0.114)
     'ai-refuge-alarm',   -- (0.116) the refuge's links and loads put away under the alarm
