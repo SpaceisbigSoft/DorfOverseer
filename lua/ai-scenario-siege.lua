@@ -23,7 +23,8 @@
 --   hold = 'inside': the variant that lets a breach happen (see "the hold" below); off unless asked
 -- facts(): what came, tick by tick (the bench asks with every look): state 'waiting' | 'army' | 'here' |
 --   'over' | 'no_army', tried, sieges, raids, invaders (ever, alive, at most), roles, races, plans (what
---   their paths go through, by DF's own record), digs, breach {tick, gates, race, role, cleared, ordered}.
+--   their paths go through, by DF's own record), digs, breach {tick, gates, race, role, cleared, ordered},
+--   breach_log (each breach on its own clock), unread (ticks up to now in which the inside was not known; `inside` is then the last known).
 --
 -- KNOWN since the first run (24 Dec 2026): for that event DF sent 50 goblins and dwarves of a civilisation
 -- whose nearest site by land is 36 tiles off, on the map on day 5.25. Not known: whether a led army arrives.
@@ -423,6 +424,38 @@ function note_cuts(run, v, t)
     run.caged = math.max(run.caged or 0, v.next_cage_spring_ind or 0)
 end
 
+-- (0.119) Each breach on a clock of its own. 28 Dec, army 13 of the groups: answered on day 7.47, all cleared, one man in again on
+-- day 13.8, and "not answered within 3 days" was reckoned from day 6.8.
+--   breach_log   the last LOG_MAX of them: {n, tick, id, last (somebody seen inside), most, ordered, cleared, unread}. A new one
+--                begins when nobody was inside for PART ticks: in and out of a doorway is the same breach, on the same clock
+--   unread       ticks of it, till it was answered, in which nobody could tell who was inside (known = false): neither
+--                cleared nor "not answered" is said of those
+PART, LOG_MAX = 600, 12
+local function breach_clock(run, t, within, known, first)
+    local log = run.breach_log
+    local c = log[#log]
+    if not known then
+        if c and not c.cleared and not c.ordered then c.unread = (c.unread or 0) + BEAT end
+        return
+    end
+    if #within == 0 then
+        if c and not c.cleared then c.cleared = t end
+        return
+    end
+    if not c or c.cleared and t - c.last > PART then
+        run.breaches = (run.breaches or 0) + 1
+        c = {n = run.breaches, tick = t, id = first.id, x = first.pos.x, y = first.pos.y, z = first.pos.z}
+        table.insert(log, c)
+        while #log > LOG_MAX do table.remove(log, 1) end
+    end
+    c.cleared, c.last, c.most = nil, t, math.max(c.most or 0, #within)
+    if not c.ordered and run.tools.ordered then
+        local on = run.tools.ordered(within)
+        if on == nil then c.unread = (c.unread or 0) + BEAT       -- (the squads' orders could not be read)
+        elseif #on > 0 then c.ordered = t end
+    end
+end
+
 local function look(run)
     local t = now()
     -- DF's own record of the attacks made since the staging, by a civilisation
@@ -445,7 +478,10 @@ local function look(run)
     -- (0.109.4) an army that asks for a parley stands at the map's edge and waits (24 Dec 2026: 14 days)
     run.parley = talk and (run.parley or t) or nil
     local G = reqscript('ai-gates')
-    local inside = G.GATES and G.GATES.scanned and G.GATES.inside or nil
+    -- (0.119) a gate found broken asks for a new map: till that is made the old one holds, as in ai-breach-watch. 28 Dec, army 13 of
+    -- the groups: 16 inside by a broken hatch with four squads on them, and read as nobody inside for a day
+    local GT = G.GATES
+    local inside = GT and (GT.scanned or next(GT.gone_ids or {}) ~= nil) and GT.inside or nil
     if not inside then run.inside_unread = true end
     local ids, within, first, shown = {}, {}, nil, false
     for _, u in ipairs(df.global.world.units.active) do
@@ -471,6 +507,12 @@ local function look(run)
         end
     end
     -- (0.110) how long together the inside was not known while they were here, at the longest
+    local known = inside ~= nil or #ids == 0            -- (none of them on the map: none inside)
+    if not known then                                    -- those last seen inside, as far as they live: no word on the others
+        local was = {}
+        for _, id in ipairs(run.within or {}) do was[id] = true end
+        for _, id in ipairs(ids) do if was[id] then table.insert(within, id) end end
+    end
     run.unread = #ids > 0 and not inside and (run.unread or 0) + BEAT or 0
     run.unread_for = math.max(run.unread_for or 0, run.unread)
     run.alive, run.most, run.within, run.ids = #ids, math.max(run.most or 0, #ids), within, ids
@@ -486,11 +528,7 @@ local function look(run)
         if not run.alarm_at and run.tools.alarm_on and run.tools.alarm_on() == true then run.alarm_at = t end
         run.state = 'here'
     end
-    -- (0.110) how often they came in anew: half a day with nobody inside parts two breaches
-    if first then
-        if not run.in_last or t - run.in_last > 600 then run.breaches = (run.breaches or 0) + 1 end
-        run.in_last = t
-    end
+    breach_clock(run, t, within, known, first)
     if first and not run.breach then
         run.breach = {tick = t, id = first.id, race = try(function() return df.creature_raw.find(first.race).creature_id end),
                       role = names(df.army_controller_section_role_type, first.invasion_role), shut = all_shut(run),
@@ -498,12 +536,15 @@ local function look(run)
     end
     local b = run.breach
     if b then
+        -- (ordered: the first order of all; cleared: nobody inside now. Each breach's own answer is in breach_log)
         b.most = math.max(b.most or 0, #within)
         -- (0.109.4) did the AI look while somebody was inside? brain_tick is the date of its last report
         -- (ai-gates' brain_seen): one built between two looks that both found an invader inside. The first
         -- real breach was over in 96 ticks, between two reports: that is no failing to see
         local seen = G.GATES.brain_tick
-        if #within > 0 then
+        if not known then                               -- (no part of the stretch, and no look of the AI's counts in it)
+            run.in_since, run.in_at = run.in_since and run.in_since + BEAT, nil
+        elseif #within > 0 then
             if run.in_at and type(seen) == 'number' and seen >= run.in_at and seen <= t then b.looked = b.looked or seen end
             run.in_since, run.in_at = run.in_since or t, t
             b.longest = math.max(b.longest or 0, t - run.in_since)
@@ -512,8 +553,10 @@ local function look(run)
         end
         -- (0.109.4) the game's own watch wrote it down (ai-breach-watch): seen, whatever the brain's looks
         b.watched = b.watched or try(function() return reqscript('ai-breach-watch').since(b.tick - 2 * BEAT).tick end)
-        if not b.ordered and run.tools.ordered and #(run.tools.ordered(within) or {}) > 0 then b.ordered = t end
-        if #within == 0 then b.cleared = b.cleared or t elseif b.cleared then b.cleared = nil end   -- (in again)
+        local c = run.breach_log[#run.breach_log]
+        b.ordered = b.ordered or c and c.ordered
+        if not known then b.cleared = nil
+        elseif #within == 0 then b.cleared = b.cleared or t elseif b.cleared then b.cleared = nil end   -- (in again)
     end
     if run.arrived then
         if #ids == 0 and t - run.last_seen >= OVER then run.state = 'over' end
@@ -562,7 +605,8 @@ function facts()
     return {state = r.state, way = r.way, since = r.tick, tried = r.tried, left = #r.left, sieges = r.sieges, raids = r.raids,
             army_at = r.army_at, arrived = r.arrived, shown_at = r.shown_at, shown_told = true, siege_at = r.siege_at, last_seen = r.last_seen, alarm_at = r.alarm_at,
             total = r.total, alive = r.alive, most = r.most, roles = r.roles, races = r.races, plans = r.plans, digs = r.digs, cuts = r.cuts, meets = r.meets, caged = r.caged,
-            inside = r.within and #r.within or 0, inside_unread = r.inside_unread, breach = r.breach, hold = r.hold, parley = r.parley,
+            inside = r.within and #r.within or 0, inside_unread = r.inside_unread, unread = r.unread, breach = r.breach,
+            breach_log = #r.breach_log > 0 and r.breach_log or nil, hold = r.hold, parley = r.parley,
             first_id = r.first_id, breaches = r.breaches, unread_for = r.unread_for, errors = r.errors, error = r.error}
 end
 
@@ -600,7 +644,7 @@ function resume(f, tools, counted)
     local run = {way = f.way, tools = tools or {}, tick = f.since or now(), first_id = f.first_id, tried = f.tried or {{}}, left = {}, state = 'here',
                  seen = {}, total = f.total or 0, alive = 0, most = f.most, roles = f.roles or {}, races = f.races or {}, plans = f.plans or {},
                  sieges = f.sieges or 0, raids = f.raids or 0, digs = f.digs, arrived = f.arrived, siege_at = f.siege_at, last_seen = now(), alarm_at = f.alarm_at,
-                 breach = f.breach, breaches = f.breaches, looked = now(), asked = f.since or now()}
+                 breach = f.breach, breaches = f.breaches, breach_log = f.breach_log or {}, looked = now(), asked = f.since or now()}
     local here = {}                     -- DF's own record of these attacks, as look() takes it
     for _, v in ipairs(df.global.plotinfo.invasions.list) do here[v.id] = v.id >= f.first_id and v.civ_id >= 0 or nil end
     for _, u in ipairs(df.global.world.units.active) do
@@ -662,7 +706,7 @@ function stage(a, dry, tools)
     local took, why = set_difficulty(was, dig_days)
     if not took then return {ok = false, error = why, was = was} end
     local run = {way = way, tools = tools or {}, tick = now(), first_id = df.global.plotinfo.invasions.next_id, tried = {}, left = list,
-                 state = 'waiting', seen = {}, total = 0, alive = 0, roles = {}, races = {}, plans = {}, sieges = 0, raids = 0,
+                 state = 'waiting', seen = {}, total = 0, alive = 0, roles = {}, races = {}, plans = {}, breach_log = {}, sieges = 0, raids = 0,
                  old = try(bound_now), looked = now(), mark = mark, hold = a.hold and {what = a.hold, refused = 0} or nil}
     local good
     if way == 'event' then good = send(run, table.remove(list, 1)) else good = lead(run, m, t) end

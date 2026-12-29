@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import scenario_long as SL
 from scenario_defs import DAY, as_list, missing_evidence, shut_ids
+from scenario_siegerun import breaches, not_known
 from util import as_dict as _d, is_int
 
 VARIANTS = ("plain", "inside", "plain", "reload")
@@ -245,7 +246,8 @@ class Ground(SL.Long):
             bad.append("the look at the siege broke")
         if not g.get("breach") and (g.get("unread_for") or 0) >= UNREAD_TICKS:
             bad.append(f"where the inside is was not read for {g['unread_for']} ticks with the army here")
-        return bad
+        dark = not_known(p.track, g) if g.get("unread") or any(b.get("unread") for b in breaches(g)) else None      # (0.119)
+        return bad + ([dark] if dark else [])
 
     def army(self, civ: dict, variant: str) -> dict:
         began, p, again, hid = self.clock(), None, False, []

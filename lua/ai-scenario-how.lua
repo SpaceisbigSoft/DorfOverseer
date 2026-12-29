@@ -80,7 +80,8 @@ end
 function credit(u, how, cause, killer, G)
     if how == 'trap' then return cause == 'DRAWBRIDGE' and 'bridge' or 'trap' end
     local GT = G and G.GATES
-    local inside = type(GT) == 'table' and GT.scanned and GT.inside or nil
+    -- (0.119) a gate broken, its new map not made yet: the old one holds (ai-breach-watch, ai-scenario-siege); 22 kills of one army were "not read"
+    local inside = type(GT) == 'table' and (GT.scanned or next(GT.gone_ids or {}) ~= nil) and GT.inside or nil
     if not inside then return 'not_read' end
     -- (an archer may strike one down beside him, too: no shot from a post, unless the other lay outside and out of his arm's
     -- reach: a bolt's wound bleeds)
