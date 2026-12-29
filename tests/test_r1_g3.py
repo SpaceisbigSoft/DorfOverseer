@@ -361,12 +361,12 @@ def _():
           if rq then return rq(n) end
           error('reqscript ' .. n)
         end""", env)
-    out, units, wells, food = env.shelter_supplies()
+    out, units, wells, food, *_ = env.shelter_supplies()
     xs = sorted(w.x for w in wells.values())
     assert xs == [5], xs
     # the game can't tell walk groups: every well that gives water counts
     lua.execute("local env = ...; env.dfhack.maps = nil", env)
-    out, units, wells, food = env.shelter_supplies()
+    out, units, wells, food, *_ = env.shelter_supplies()
     assert sorted(w.x for w in wells.values()) == [5, 40]
 
 

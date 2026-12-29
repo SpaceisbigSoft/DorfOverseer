@@ -99,3 +99,16 @@ local NO_TANTRUM = {animal = true, ['great beast'] = true, ['night creature'] = 
 function tantrum_ok(kind_)
     return not NO_TANTRUM[kind_]
 end
+
+-- (0.119 n5) The men of two raids (10 and 6) bled to death on the way home, a titan about that hurls fire: no killer named.
+-- Into the death's event: does he burn, and the great danger nearest him
+function bled_near(ev, u, txt)
+    pcall(function() ev.burning = reqscript('ai-hazards').unit_heat(u).on_fire or nil end)
+    for _, b in ipairs((df.global.world.units or {}).active or {}) do
+        pcall(function()
+            if not dfhack.units.isGreatDanger(b) or dfhack.units.isDead(b) or b.flags1.caged then return end
+            local d = math.max(math.abs(b.pos.x - u.pos.x), math.abs(b.pos.y - u.pos.y), math.abs(b.pos.z - u.pos.z))
+            if not ev.beast_off or d < ev.beast_off then ev.beast_off, ev.beast = d, txt(dfhack.units.getReadableName(b)) end
+        end)
+    end
+end

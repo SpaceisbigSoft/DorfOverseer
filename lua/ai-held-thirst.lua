@@ -38,7 +38,7 @@ local function read(fn)
     return nil
 end
 
-local function name_of(u)
+local function told_name(u)
     return U.name_of_conv(u, function(s) return read(function() return dfhack.df2utf(s) end) or s end)
 end
 
@@ -145,7 +145,7 @@ local function meeting_row(u, a, alert, age)
     end
     local o = read(function() return df.unit.find(a.unit_actor == u.id and a.unit_noble or a.unit_actor) end)
     if o then
-        m.with, m.with_id, m.with_at = name_of(o), o.id, spot(o.pos)
+        m.with, m.with_id, m.with_at = told_name(o), o.id, spot(o.pos)
         m.with_in_alarm = in_alarm(alert, o.pos)
         m.with_job = select(2, job_of(o))
         m.citizen = read(function() return dfhack.units.isCitizen(o) end)
@@ -263,7 +263,7 @@ function report()
         if (th and th >= WATCH or hu and hu >= WATCH_HUNGER) and fit(u) then
             here[u.id] = true
             local age = ages(u, now)
-            local row = {id = u.id, name = name_of(u), thirst = th, hunger = hu, tile_age = age.tile}
+            local row = {id = u.id, name = told_name(u), thirst = th, hunger = hu, tile_age = age.tile}
             local rec = st.who[tostring(u.id)]
             if type(rec) == 'table' then row.tried, row.set_at, row.n = rec.tried, rec.set_at, rec.n end
             local _, kind = job_of(u)
@@ -310,7 +310,7 @@ local function let_go(u, h, st, now, dry)
             local ok = a and pcall(function() a.flags.meeting_done = true end)
             if ok and read(function() return a.flags.meeting_done end) == true then
                 table.insert(did, 'meeting')
-                table.insert(st.ended, {tick = now, actor = a.unit_actor, noble = a.unit_noble, id = u.id, name = name_of(u),
+                table.insert(st.ended, {tick = now, actor = a.unit_actor, noble = a.unit_noble, id = u.id, name = told_name(u),
                                         with = h.meeting.with})
                 while #st.ended > 6 do table.remove(st.ended, 1) end
             else failed = 'the meeting could not be ended' end
@@ -364,7 +364,7 @@ function act(a)
             local okh, h = pcall(function() return reading(u, ages(u, now)) end)
             if not okh then h = {error = tostring(h):sub(1, 120), job = select(2, job_of(u))} end
             local bt, bh = bars(h.job)               -- (as he was found: his job may be gone in a moment)
-            local row = {id = id, name = name_of(u), thirst_before = th, hunger_before = hu, held = h}
+            local row = {id = id, name = told_name(u), thirst_before = th, hunger_before = hu, held = h}
             local okl, did, failed = pcall(let_go, u, h, st, now, dry)      -- (whatever fails here, the last resort goes on)
             row.ended, row.error = okl and did or {}, not okl and tostring(did):sub(1, 120) or failed
             local set_at = tonumber(rec.set_at)

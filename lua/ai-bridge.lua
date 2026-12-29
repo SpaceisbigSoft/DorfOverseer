@@ -319,7 +319,7 @@ BRIDGE_MODULES = {
     'ai-nobles-swap',   -- (r11 n1) the interim messenger swapped out, a vastly better office holder
     'ai-memorials',   -- (item7) memorial slab orders that never end taken off, the ghosts' first
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
-    'ai-watches',   -- (0.114) every timer of the game's side on one list: what a look costs, one reading for all in it, its errors told once
+    'ai-watches',   -- (0.114) every timer of the game's side on one list
     'ai-units-kept',   -- (0.116) the places of the living and of the great beasts in the list of units, for the watches
     'ai-cistern-swim',   -- (0.116) a cistern's floodgate shut while a danger swims in the water it is filled from
     'ai-wet-ways',   -- (0.116) ways into the fort that nobody walks and something can swim: measured
@@ -343,8 +343,7 @@ BRIDGE_MODULES = {
     'ai-mood-guard',   -- (0.109) a strange mood in its last day: soldiers near, the others away
     'ai-glass-draft',   -- (0.117) the glassmakers drafted first where no sand is
     'ai-patient-water',   -- (0.109.1) the thirst of an unconscious patient near death set back
-    'ai-held-watch',    -- (0.119 n5) the alarm down with a fire breather or door-breaker outside: up again when it nears a way in
-    'ai-held-thirst',   -- (0.119 n5) one held fast by a meeting or a job till he dies of thirst: let go, at the last set back
+    'ai-held-watch', 'ai-held-thirst', 'ai-cell-stock',   -- (0.119 n5)
     'ai-camera-taste',   -- (0.110) the camera's choice between the news: stories to their end, people before places
     'ai-pace-watch',   -- (0.107.2) the status poll's counts for the urgent pace
     'ai-beast-invite',   -- (0.105.142) the Rules' "Invite a forgotten beast (test)"

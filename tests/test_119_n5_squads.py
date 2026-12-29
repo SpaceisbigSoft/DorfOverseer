@@ -266,7 +266,8 @@ def _():
 def _():
     part = re.search(r"(?ms)^function death_details\(.*?^end$", text("ai-bridge-report-world.lua")).group(0)
     run = LUA.execute(r"""
-        local src, criminal = ...
+        local src, criminal, more = ...
+        local kind = {}
         local dead = {id = 5, pos = {x = 15, y = 258, z = 178}, counters = {death_id = 1}}
         local titan = {id = 9, pos = {x = 40, y = 250, z = 176}, flags1 = {}, great = true}
         local env = setmetatable({DEATHS_TOLD = {}, OLD_DEATH_TICKS = 1200, HEALTH_RQ = {}, abs_tick = function() return 0 end, txt = tostring,
@@ -274,9 +275,11 @@ def _():
                   incident = {find = function() return {death_cause = 1, criminal = criminal} end}, global = {world = {units = {active = {dead, titan}}}}},
             dfhack = {units = {isGhost = function() return false end, isDead = function(u) return u == dead end,
                       isGreatDanger = function(u) return u.great == true end, getReadableName = function() return 'Scalyvalley' end}},
-            reqscript = function(n) assert(n == 'ai-hazards') return {unit_heat = function() return {on_fire = true} end} end}, {__index = _G})
+            reqscript = function(n) if n == 'ai-killer-kind' then return kind end assert(n == 'ai-hazards') return {unit_heat = function() return {on_fire = true} end} end}, {__index = _G})
+        setmetatable(kind, {__index = env})
+        assert(load(more, 'kind', 't', kind))()
         assert(load(src, 'dead', 't', env))()
-        local ev = {} env.death_details(ev, 5) return ev""", part, -1)
+        local ev = {} env.death_details(ev, 5) return ev""", part, -1, text("ai-killer-kind.lua"))
     assert run.beast == "Scalyvalley" and run.beast_off == 25 and run.burning is True
     import overseer_words as W
     fn = next(getattr(W, n) for n in dir(W) if n.startswith("death") and callable(getattr(W, n)))
