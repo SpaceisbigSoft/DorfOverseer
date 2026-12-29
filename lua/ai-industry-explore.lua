@@ -70,16 +70,23 @@ local function explore_ends()
 end
 
 -- (r35b) a tunnel whose end is still marked for digging: so many (reach(x, y, z): dug and walked to already; two months on, a
--- tunnel nobody reaches gives its slot up)
+-- tunnel nobody reaches gives its slot up); and (review) their tiles still to dig, from the end back to the first without a mark
 local function open_now(reach)
-    local n, okn, nowt = 0, pcall(now_tick)
+    local n, tiles, okn, nowt = 0, 0, pcall(now_tick)
     nowt = okn and math.tointeger(nowt) or nil
     for _, e in ipairs(explore_ends()) do
         local fl = dfhack.maps.getTileFlags(e.x, e.y, e.z)
         local fresh = not (nowt and math.tointeger(e.tick) and nowt - e.tick > EXPLORE_PENDING_TICKS)
-        if fresh and fl and fl.dig ~= df.tile_dig_designation.No and not reach(e.x, e.y, e.z) then n = n + 1 end
+        if fresh and fl and fl.dig ~= df.tile_dig_designation.No and not reach(e.x, e.y, e.z) then
+            n = n + 1
+            for i = 0, EXPLORE_MAX - 1 do
+                fl = dfhack.maps.getTileFlags(e.x - e.dx * i, e.y - e.dy * i, e.z)
+                if not fl or fl.dig == df.tile_dig_designation.No then break end
+                tiles = tiles + 1
+            end
+        end
     end
-    return n
+    return n, tiles
 end
 
 -- (0.119) the same for the report (labor.explore_open): 180 of 567 calls of the night of 28 Dec only heard that they were still open.

@@ -149,6 +149,7 @@ B, W = LUA.execute(HARNESS, (ROOT / "lua" / "ai-layouts.lua").read_text(encoding
 T = LUA.table_from
 B.WAY_SECONDS = 60                              # (the search's own clock is not what is tested)
 B.now_tick = LUA.eval("function() return 1000 end")
+B.quarry_home = LUA.eval("function() return function() return true end end")      # (no gates here: tests/test_119_gworks_quarry.py)
 FOOT = 60
 
 

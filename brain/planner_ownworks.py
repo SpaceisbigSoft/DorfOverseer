@@ -69,6 +69,8 @@ def search_tiles(s: dict, cfg: dict) -> int:
     still = _n(lb.get("explore_open"))
     if still <= 0:
         return 0
+    if isinstance(lb.get("explore_tiles"), int):        # (review) as they are, not as a new one would be: a nearly dug one hid other digging
+        return _n(lb["explore_tiles"])
     tiles, tunnels = explore_size(_n(lb.get("miners")), _mf(s), cfg)
     return still * math.ceil(tiles / tunnels)
 

@@ -723,7 +723,7 @@ function survey()
     local c = centre()
     local out = {dig = dig, gather_marked = gather, jobs = {}, ms = ms}
     pcall(function() local g = gather_standing() out.gather_jobs, out.gather_twice, out.gather_own = g.n, #g.twice, #gather_own(g) end)      -- (0.118, ai-labor-trim)
-    pcall(function() out.explore_open = reqscript('ai-industry-explore').still_open() end)      -- (0.119)
+    pcall(function() out.explore_open, out.explore_tiles = reqscript('ai-industry-explore').still_open() end)      -- (0.119)
     local memo = {}
     for _, job in ipairs(JOB_ORDER) do out.jobs[job] = job_row(job, memo) end
     lap('jobs')

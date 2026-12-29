@@ -204,6 +204,27 @@ end
 local function inside(list, x, y, z) return list and B().inside_any(list, x, y, z) end
 
 -- The well room on zw (solid now), its gallery to a floor the citizens reach: {{x, y}...} from the fort's floor on.
+-- a tile the gallery may run through; and one it may come out on
+local function gallery_dry(x, y, zw, groups)
+    for _, d in ipairs(DIR8) do
+        local s = T(x + d[1], y + d[2], zw)
+        if not s or s.liquid or s.aquifer or s.warm or s.outside then return false end
+        -- beside an open tile only where it is the fort's own: a dry cavern's floor, or a hollow nobody has
+        -- seen, would be let into the fort long before any gate stands
+        if s.shape ~= 'WALL' and (s.feature or not groups[B().walk_group(x + d[1], y + d[2], zw)]) then return false end
+    end
+    return true
+end
+local function gallery_end(x, y, zw, groups)
+    local t = T(x, y, zw)
+    if not (t and t.shape == 'FLOOR' and not t.liquid and not t.outside and not t.building and not t.feature
+            and groups[B().walk_group(x, y, zw)]) then return false end
+    for _, z in ipairs(B().zone_types and B().zone_types(x, y, zw) or {}) do
+        if z ~= 'MeetingHall' then return true, false end
+    end
+    return true, true
+end
+
 local function gallery(cx, cy, zw, groups, taken, breath)
     for y = cy - 2, cy + 2 do
         for x = cx - 2, cx + 3 do
@@ -223,30 +244,27 @@ local function gallery(cx, cy, zw, groups, taken, breath)
         local c = q[h]; h = h + 1
         local x, y, n = c[1], c[2], c[3]
         local t = T(x, y, zw)
-        if t and t.shape == 'FLOOR' and not t.liquid and not t.outside and not t.building and not t.feature
-                and groups[B().walk_group(x, y, zw)] then
-            local quiet = true
-            for _, z in ipairs(B().zone_types and B().zone_types(x, y, zw) or {}) do
-                if z ~= 'MeetingHall' then quiet = false end
-            end
+        local floor, quiet = gallery_end(x, y, zw, groups)
+        if floor then
             if quiet then
                 local path, p = {}, prev[key(x, y)]
                 while p do table.insert(path, {x = p[1], y = p[2]}); p = prev[key(p[1], p[2])] end
                 return path, {x = x, y = y}
             end
         elseif rock(t) and n < GALLERY_MAX and not inside(taken, x, y, zw) then
-            local dry = true
-            for _, d in ipairs(DIR8) do
-                local s = T(x + d[1], y + d[2], zw)
-                if not s or s.liquid or s.aquifer or s.warm or s.outside then dry = false
-                -- beside an open tile only where it is the fort's own: a dry cavern's floor, or a hollow nobody has
-                -- seen, would be let into the fort long before any gate stands
-                elseif s.shape ~= 'WALL' and (s.feature or not groups[B().walk_group(x + d[1], y + d[2], zw)]) then dry = false end
-            end
-            if dry then for _, d in ipairs(DIR4) do add(x + d[1], y + d[2], {x, y}, n + 1) end end
+            if gallery_dry(x, y, zw, groups) then for _, d in ipairs(DIR4) do add(x + d[1], y + d[2], {x, y}, n + 1) end end
         end
     end
     return nil
+end
+
+local function taken_now()
+    local taken = {}
+    for _, p in ipairs((B().load_projects() or {}).list or {}) do
+        if type(p.area) == 'table' and p.phase ~= 'cancelled' then table.insert(taken, p.area) end
+    end
+    pcall(B().add_work_boxes, taken)
+    return taken
 end
 
 -- The whole search; breath() rests between slices. plan, or nil and why (every source's own reason).
@@ -256,11 +274,7 @@ function find_place(breath)
     if #srcs == 0 then return nil, 'the survey knows no fresh cavern lake', true end
     local area = B().fort_scan_area(GALLERY_MAX)
     if not area then return nil, 'no citizens' end
-    local taken = {}
-    for _, p in ipairs((B().load_projects() or {}).list or {}) do
-        if type(p.area) == 'table' and p.phase ~= 'cancelled' then table.insert(taken, p.area) end
-    end
-    pcall(B().add_work_boxes, taken)
+    local taken = taken_now()
     local levels = {}
     for _, l in ipairs(area.levels) do if #levels < 8 then table.insert(levels, l.z) end end
     table.sort(levels)
@@ -359,15 +373,31 @@ function find_place(breath)
     return nil, table.concat(whys, '; '), true
 end
 
--- A place found in the frames waits up to a day for the next call: is it all rock still, its gallery's end a floor?
+-- A place found in the frames waits up to a day for the next call: is it all rock still, its gallery's end a floor? (review) And what
+-- lies beside the way: a dig meanwhile may have let a cavern in there, or cut its end off from the citizens
 local function still_rock(p)
     if not p then return true end
     if not room_ok(p.x, p.y, p.zb or p.zr) or not column_ok(p.x, p.y, p.zr + 1, p.zw) then return false end
     if p.seal and not S().shape_ok(_ENV, p.x, p.y, p.gate.x, p.gate.y, p.zr) then return false end
     for _, c in ipairs(p.tunnel) do if not rock(T(c.x, c.y, p.zr)) then return false end end
-    for _, c in ipairs(p.gallery) do if not rock(T(c.x, c.y, p.zw)) then return false end end
-    local t = T(p.from.x, p.from.y, p.zw)
-    return t ~= nil and t.shape == 'FLOOR' and not t.building
+    local area = B().fort_scan_area(GALLERY_MAX)
+    if not area then return false end
+    local taken = taken_now()
+    for y = p.y - 2, p.y + 2 do
+        for x = p.x - 2, p.x + 3 do if not rock(T(x, y, p.zw)) or inside(taken, x, y, p.zw) then return false end end
+    end
+    for _, c in ipairs(p.gallery) do
+        if not rock(T(c.x, c.y, p.zw)) or inside(taken, c.x, c.y, p.zw) or not gallery_dry(c.x, c.y, p.zw, area.groups) then return false end
+    end
+    for i, c in ipairs(p.tunnel) do
+        if not capped(T(c.x, c.y, p.zr + 1)) or not capped(T(c.x, c.y, p.zr - 1)) then return false end
+        for _, d in ipairs(DIR8) do
+            local t = T(c.x + d[1], c.y + d[2], p.zr)
+            if not rock(t) and not (i == #p.tunnel and t and t.liquid and not t.magma) then return false end
+        end
+    end
+    local floor, quiet = gallery_end(p.from.x, p.from.y, p.zw, area.groups)
+    return floor and quiet
 end
 
 -- Is a place being looked for? (one nobody asks about any more: no)

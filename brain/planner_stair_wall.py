@@ -129,6 +129,9 @@ def stair_wall_rule(s, ctx, proposals, notes) -> None:
     if not isinstance(calm, int) or now < calm or any(e.get("closed") for e in _surface(s)):
         calm = book["calm"] = now
     closed = [w for w in _l(sec.get("walled")) if isinstance(w, dict) and not isinstance(w.get("opened"), int)]
+    if any(w.get("lid") == "open" for w in closed):
+        notes.append("an old stair is built up again: its hatch is still to be opened, the bridge sees to it")
+        return
     from planner_way_out import sealed
     lost = bool(closed) and (len(good) < 2 or sealed(s) is True)
     if not lost:

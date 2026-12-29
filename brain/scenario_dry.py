@@ -59,6 +59,8 @@ def _beat(tr, rule, final, s):
         return ("void", ["not long enough to tell"]) if final else None
     words = f"sent {_on(tr, sent)}, the gates open {_on(tr, s.get('opened_at'))}, out {_on(tr, out)}: {s.get('squads') or 0} squad(s), " \
             f"{s.get('out') or 0} soldier(s) at a time, {lost}" + (f"; the nearest {s['near']} tile(s) from it" if is_int(s.get("near")) else "")
+    if is_int(end) and not (is_int(out) and out <= end):
+        return "void", [f"the beast was {'dead' if is_int(s.get('dead_at')) else 'caught'} {_on(tr, end)} before any soldier was seen outside: not tested: {words}"]
     if is_int(end):
         return "pass", [f"they went out and the beast is {'dead' if is_int(s.get('dead_at')) else 'caught'} {_on(tr, end)}: {words}"]
     if is_int(s.get("gone_at")):

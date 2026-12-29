@@ -33,10 +33,34 @@ WAY_BLOCK_DEPTH = 3             -- the block lies within so many levels under th
 WAY_SECONDS = 0.5               -- for each of the two searches; `longer` times that after one was cut short
 
 local ORTHO = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
-local late, hard, soft, group, main     -- one search's own (quarry_way sets them)
+local late, hard, soft, group, main, home     -- one search's own (quarry_way sets them)
 
 -- the masons' stone in this wall (tests put their own here)
 function quarry_rock(x, y, z) return reqscript('ai-industry').ordinary_rock(x, y, z) end
+
+-- (review) What is the fort's own with every gate shut: from the main stair's foot, past no piece of a way in, standing or planned,
+-- and no drawbridge of a second line. With the bridges down a roofed way before a gate is one walk group with the fort, and a stair
+-- joined to it would be a way in round the gate. A function (x, y, z), or nil and why (tests put their own here)
+function quarry_home(at)
+    local G = reqscript('ai-gates')
+    if not G.GATES.scanned then return nil, 'the ways in are not mapped yet' end
+    local shut, ids = {}, {}
+    for _, e in ipairs(G.GATES.entrances or {}) do
+        for _, l in ipairs({e.equipment or {}, e.outer or {}}) do for _, g in ipairs(l) do ids[g.id] = true end end
+        for _, l in ipairs({e.bridges_unworked or {}, e.pending_ids or {}, e.way_unworked or {}}) do for _, id in ipairs(l) do ids[id] = true end end
+    end
+    pcall(function()
+        for _, b in ipairs(df.global.world.buildings.other.BRIDGE) do if tostring(b.name):find('^AI second line') then ids[b.id] = true end end
+    end)
+    for id in pairs(ids) do
+        local b = df.building.find(id)
+        for x = b and b.x1 or 0, b and b.x2 or -1 do for y = b.y1, b.y2 do shut[G.key(x, y, b.z)] = true end end
+    end
+    G.cache, G.edge_cache = {}, {}
+    local seen, n = G.explore({at}, shut)
+    if n == 0 then return nil, 'the main stair\'s foot is not inside the gates' end
+    return function(x, y, z) return seen[G.key(x, y, z)] == true end
+end
 
 local function in_box(list, x, y, z, m)
     for _, a in ipairs(list) do
@@ -82,7 +106,7 @@ end
 
 -- a passage's floor the citizens walk on: nothing built and no zone within two tiles
 local function passage(x, y, z)
-    if walk_group(x, y, z) ~= group then return false end
+    if walk_group(x, y, z) ~= group or not home(x, y, z) then return false end
     local t = info(x, y, z)
     if not t or t.shape ~= 'FLOOR' or t.outside or t.hidden or t.designated or bad_ground(t) then return false end
     for dx = -2, 2 do
@@ -322,32 +346,49 @@ end
 function quarry_way_status()
     local r = way_record()
     if not r then return nil end
-    local jobs = job_tiles()
+    if type(r.done) == 'table' then return r.done end       -- (nothing left to dig: told as it ended)
+    local jobs
     local out = {kind = r.kind, tick = r.tick, x = r.x, y = r.y, z = r.z, elevation = r.z and ez(r.z) or nil, tiles = #r.tiles,
                  pending = 0, dropped = 0, dug = 0}
     for _, t in ipairs(r.tiles) do
         local i = tile_info(t[1], t[2], t[3])
         local what = 'dug'
         if i and i.shape == 'WALL' then
+            jobs = jobs or not i.designated and job_tiles() or nil
             what = (i.designated or dig_job(jobs[t[1] .. ',' .. t[2] .. ',' .. t[3]])) and 'pending' or 'dropped'
         end
         out[what] = out[what] + 1
     end
+    if out.pending == 0 then r.done = out; pcall(site_put, QUARRY_WAY_KEY, r) end
     return out
 end
 
 local function drop_way(dry_run)
-    local r, n = way_record(), 0
+    local r, n, left = way_record(), 0, {}
     if not r then return {ok = false, rejected = true, error = 'no way to new rock is on the books'} end
     for _, t in ipairs(r.tiles) do
         local i = tile_info(t[1], t[2], t[3])
-        if i and i.shape == 'WALL' and i.designated then
-            n = n + 1
-            if not dry_run then pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = t[4] or 'd'}}, t[3], t[1], t[2], 'undo') end
+        if i and i.shape == 'WALL' then
+            local at = t[1] .. ',' .. t[2] .. ',' .. t[3]
+            local j = job_tiles()[at]                   -- (a miner's job has the mark no more: it would be dug all the same)
+            j = dig_job(j) and j or nil
+            if i.designated or j then n = n + 1 end
+            if not dry_run then
+                if j then pcall(dfhack.job.removeJob, j) end            -- (DF may put the mark back: undone next)
+                if i.designated or j then pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = t[4] or 'd'}}, t[3], t[1], t[2], 'undo') end
+                if j then job_tiles(true) end
+                local now_ = tile_info(t[1], t[2], t[3])
+                if now_ and now_.shape == 'WALL' and (now_.designated or dig_job(job_tiles()[at])) then table.insert(left, t) end
+            end
         end
     end
-    if not dry_run then site_put(QUARRY_WAY_KEY, {}) end
-    return {ok = true, dropped = n, kind = r.kind, dry_run = dry_run or nil}
+    -- what would not come off stays on the books, for one more try
+    local again = #left > 0 and not r.again
+    if not dry_run then
+        if again then r.tiles, r.again = left, true end
+        site_put(QUARRY_WAY_KEY, again and r or {})
+    end
+    return {ok = true, dropped = n - #left, left = again and #left or nil, kind = r.kind, dry_run = dry_run or nil}
 end
 
 local function search(a, dry_run)
@@ -364,6 +405,11 @@ local function search(a, dry_run)
     group = walk_group(main.x, main.y, main.z_bottom)
     if group == 0 then return no('nobody can stand on the main stair') end
     if not stair_reach(main)(main.z_bottom) then return no('the main stair\'s foot is out of the citizens\' reach') end
+    local okh, inner, whyh = pcall(quarry_home, {x = main.x, y = main.y, z = main.z_bottom})
+    if not okh or not inner then
+        return {ok = false, waiting = true, error = 'no way to new rock now: ' .. tostring(okh and whyh or inner):sub(1, 160)}
+    end
+    home = inner
     -- soft: every level's outline; hard: ground a tunnel may not cross either (open levels, big works, the fort's own plan)
     soft, hard = level_areas(), add_work_boxes({})
     for _, p in ipairs(open_projects(load_projects())) do for _, b in ipairs(project_areas(p)) do table.insert(hard, b) end end
@@ -410,7 +456,7 @@ function quarry_way(a, dry_run)
     CACHE = {}                                  -- (the tile cache only for this search, cleared on every way out)
     local ok, r = pcall(search, a, dry_run)
     CACHE = nil
-    late, hard, soft, group, main = nil, nil, nil, nil, nil
+    late, hard, soft, group, main, home = nil, nil, nil, nil, nil, nil
     if not ok then return {ok = false, error = 'the search for a way to new rock failed: ' .. tostring(r):sub(1, 160)} end
     return r
 end
