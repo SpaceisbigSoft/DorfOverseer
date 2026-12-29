@@ -30,7 +30,7 @@ five that never came, nothing dug, nobody buried, no trade. Four rules, each its
     sealed in"). The alarm's cap did this only for enemies in reach.
 
 State: memory.alarm_gov: held {since}, sortie {since, ids}, sortie_tried {id: tick}, afar {since,
-on, ids}, clear {since}, shut {since, unhappy}, lifts [ticks], raise_near, held_down (it came down by `held`), out_raise tick. Written only in note(), once a cycle (planner_cycle.note_cycle)."""
+on, ids}, clear {since}, shut {since, unhappy, last}, lifts [ticks], raise_near, held_down (it came down by `held`), out_raise tick. Written only in note(), once a cycle (planner_cycle.note_cycle)."""
 
 from __future__ import annotations
 
@@ -167,14 +167,18 @@ def note(s: dict, memory, cfg: dict) -> None:
     # (0.119) shut in since when, and how unhappy they were then: planner_siege_hold's record ends half a day after the gate shut
     if not _unread(s) and not shut_out(s, memory):
         if _d(g.get("sortie")).get("short") is not True:     # (open for the squads sent for it: the reason is still judged from then on)
-            g.pop("shut", None)
-    elif not _unread(s) and not _int(_d(g.get("shut")).get("since")):
+            last = _d(g.get("shut")).get("last")             # (a migrant beside them, a gate open for a moment: no new siege)
+            if not _int(last) or not 0 <= now - last < TICKS_PER_DAY // 2:
+                g.pop("shut", None)
+    elif not _unread(s) and _int(_d(g.get("shut")).get("since")):
+        g["shut"] = dict(g["shut"], last=now)
+    elif not _unread(s):
         try:
             from planner_society import unhappy_share
             share = round(unhappy_share(s), 3)
         except Exception:  # noqa: BLE001
             share = None
-        g["shut"] = {"since": now, "unhappy": share}
+        g["shut"] = {"since": now, "unhappy": share, "last": now}
     memory.alarm_gov = {**_gov(memory), **{k: g[k] for k in ("shut",) if k in g}}
     _note_sortie(s, memory, cfg, g, now)
     # the enemy can reach the fort through the opened gate: the siege's record begins anew, without the deaths and the mood they went for

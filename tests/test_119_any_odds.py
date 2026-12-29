@@ -148,4 +148,21 @@ def _():
     assert turned(False) and not turned(True)
 
 
+@test("the gate open for the squads sent for a death of thirst: the siege begins anew, the reason stands; and a moment's opening "
+      "wipes no baseline")
+def _():
+    s, m = W.siege()
+    now = abs_tick(s)
+    ids_ = [t["id"] for t in s["others_on_map"]["threats"]]
+    m.alarm_gov = {"shut": {"since": now - 3000, "unhappy": 0.1, "last": now - 100}, "sortie": {"since": now - 100, "ids": ids_, "short": True}}
+    m.holdfast["siege"] = {"since": now, "last": now, "unhappy": 0.1}
+    s["thirst"] = {"deaths": [{"id": 5, "tick": now - 200}]}
+    s["military"]["squads"][0].update(ai_orders=1, orders=1, kill_ids=ids_)
+    assert not PM.all_out(s, m, CFG)
+    m.holdfast["siege"] = {"since": now, "last": now, "unhappy": 0.1}
+    AH.note(s, m, CFG)
+    assert m.alarm_gov["shut"]["since"] == now - 3000, m.alarm_gov
+    assert PM.all_out(s, m, CFG, 0.1, ids_) and SH.any_odds(s, m, CFG), m.holdfast["siege"]
+
+
 finish()

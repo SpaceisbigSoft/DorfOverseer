@@ -1114,8 +1114,10 @@ def _kill_hold_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) 
             # begun going on above three quarters of it, unless it turned bad
             from planner_matchup import losses_turned, strike_bar
             bar = strike_bar(rows, cfg, retreating_ids(memory, cfg))[0]
-            go = (_ratio(rows, on, memory) >= bar * 0.75
-                  and not losses_turned(on, kill_start(memory), cfg))
+            from planner_matchup import all_out
+            from planner_siege_hold import any_odds
+            go = (_ratio(rows, on, memory) >= bar * 0.75 and not losses_turned(on, kill_start(memory), cfg)
+                  or bool(all_out(s, memory, cfg, None, {t.get("id") for t in rows}) and any_odds(s, memory, cfg)))      # (0.119)
         if not go:
             out.append(p)                                 # the matchup says hide: back it comes
             continue
