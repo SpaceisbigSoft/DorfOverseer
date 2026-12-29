@@ -41,10 +41,11 @@ local function reject(why) return {ok = false, rejected = true, error = why} end
 
 GAME = {}
 function GAME.now() return df.global.cur_year * 403200 + df.global.cur_year_tick end
--- every food item of ours and what else the shelter's fill calls good food: {it, n, pos, counted (by the report), busy, trader}
+-- every food item of ours, as the shelter's fill and the report count it (ai-society SHELTER_FOOD_LISTS): {it, n, pos, counted (by the
+-- report), busy, trader}. (0.119 n5: the seeds left alone: the fill counted the sown ones, which nothing here can take out of their plots)
 function GAME.food()
     local out, seen = {}, {}
-    local function add(list, counted)
+    local function add(list)
         for _, it in ipairs(list or {}) do
             local f = it.flags
             if not seen[it.id] and not (f.removed or f.garbage_collect or f.in_building or f.artifact) and it:getType() ~= df.item_type.DRINK then
@@ -52,13 +53,12 @@ function GAME.food()
                 local x, y, z = dfhack.items.getPosition(it)
                 local lost = f.forbid or f.rotten or f.dump or f.hostile or f.on_fire or f.encased or f.spider_web or f.owned or f.construction or f.trader
                 out[#out + 1] = {it = it, n = it:getStackSize(), pos = x and x >= 0 and {x = x, y = y, z = z} or nil, trader = f.trader or nil,
-                                 counted = counted and not lost or nil, busy = f.in_job or try(dfhack.items.getHolderUnit, it) ~= nil or nil}
+                                 counted = not lost or nil, busy = f.in_job or try(dfhack.items.getHolderUnit, it) ~= nil or nil}
             end
         end
     end
     local other = df.global.world.items.other
-    for _, name in ipairs(LISTS) do add(other[name], true) end
-    add(try(function() return other.ANY_GOOD_FOOD end), false)
+    for _, name in ipairs(LISTS) do add(other[name]) end
     return out
 end
 function GAME.remove(it) return try(dfhack.items.remove, it) == true end      -- (an error is no removal: `inside` would read none)
@@ -139,7 +139,12 @@ function GAME.spawn(p, n, civ)
     return reqscript('ai-spawn').spawn_units{race = 'GOBLIN', count = n, pos = p, spread = SPREAD, civ_id = civ,
                                              flags = {'marauder', 'active_invader', 'invader_origin'}, equip = reqscript('ai-feat-scenario').GOBLIN_GEAR}
 end
-function GAME.spot(T) return reqscript('ai-scenario-dry').spot(T) end
+-- under the open sky by DF's own mark: the only ground the shelter's fill never takes (ground under a tree it takes back when it is
+-- short of food, though T.outside calls that out too)
+function GAME.sky(p) local f = try(dfhack.maps.getTileFlags, p.x, p.y, p.z) return f ~= nil and f.outside == true end
+function GAME.spot(T)
+    return reqscript('ai-scenario-dry').spot(setmetatable({outside = function(p) return GAME.sky(p) end}, {__index = T}))
+end
 function GAME.begin(scene, fn, T) return reqscript('ai-scenario-scenes').begin_scene('short_siege', scene, BEAT, fn, T) end
 
 -- == What is seen ==
@@ -155,10 +160,10 @@ local function surface(T)
     if n > 0 then return open and 'open' or 'shut' end
 end
 
-local function sorted(rows, T)
+local function sorted(rows)
     local ins, out = {}, {}
     for _, r in ipairs(rows) do
-        if not r.trader then table.insert(r.pos and T.outside(r.pos) == true and out or ins, r) end
+        if not r.trader then table.insert(r.pos and GAME.sky(r.pos) and out or ins, r) end
     end
     return ins, out
 end
@@ -170,7 +175,7 @@ local function units_of(rows, counted)
 end
 
 local function larder(run, s, t)
-    local ins, out = sorted(GAME.food(), run.T)
+    local ins, out = sorted(GAME.food())
     local left, gone, kept, laid = {}, 0, 0, units_of(out, true) > 0 and #out or 0
     local want = run.laid and OUT_MIN or OUT_MAX          -- (what lies outside may be eaten, carried in or rot: made up again from what is inside)
     for _, r in ipairs(ins) do

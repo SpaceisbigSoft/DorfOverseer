@@ -106,13 +106,13 @@ def _():
         lua.execute(ITEMS + """local w = select(2, ...)
             for i = 1, 20 do env.dfhack.units.getCitizens()[i] = {pos = {z = 170}} end
             w.drinks[1] = {flags = {in_inventory = true}, pos = {x = 120, y = 150, z = 166}, stack_size = 60}
-            env.df.global.world.items.other.ANY_GOOD_FOOD = {{flags = {in_inventory = true},
+            env.df.global.world.items.other.FOOD = {{flags = {in_inventory = true},
                 pos = {x = 121, y = 150, z = 166}, stack_size = 60}}
             """ + extra, env, w)
         return env.refresh_shelter()
     r = run("")
     assert r.drink_units == 60 and r.food_units == 60 and not r.no_food, (r.drink_units, r.food_units, r.no_food)
-    r = run("w.drinks[1].holder = {id = 3}; env.df.global.world.items.other.ANY_GOOD_FOOD[1].container = "
+    r = run("w.drinks[1].holder = {id = 3}; env.df.global.world.items.other.FOOD[1].container = "
             "{flags = {forbid = true}}")
     assert not r.drink_units and not r.food_units, (r.drink_units, r.food_units)
 

@@ -94,7 +94,7 @@ What is still to be shown, game by game: `docs/unseen.md`.
 
 ## One lost in the caverns, fetched through the lock (0.118y)
 
-`caverns_far_rescue_on` for these copies alone; it stays off as shipped. No game has played them yet. A copy of fort B: it has two wells over Cavern1.
+`caverns_far_rescue_on` for these copies alone; it stays off as shipped. Not staged yet by any game (29 Dec: void three times on B).
 
 ```powershell
 python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\DF-Bench' --save $save --out "$out\fetch.json" --dangers cavern_fetch cavern_fetch_one cavern_fetch_both
@@ -106,6 +106,9 @@ python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\
 | `cavern_fetch_one` | the same; the lower hatch gone at stage `open`, once somebody is in the lock | all in the lock out within a day, the upper hatch shut | 14 |
 | `cavern_fetch_both` | the same; both hatches gone | the well's door stays locked, the lock told as `damaged`, another well's rescue begun within 3 days | 16 |
 
+- (0.119 n5) No finished well with cavern floor beside its stairs (B, 29 Dec): the scene leads an arm of the floor to one through whole rock and is asked
+  again (`an arm of N tiles led to well W`). A well that can hold no lock is left; the refusal says for each well why. `cavern_fetch_both` needs two
+  that can: play it on old fort A's save (three finished wells with doors), not on B's (two). The cavern way's last tile stays undug meanwhile.
 - Great beasts about are taken off the copy first. If the seal held the well's door for one, the staging is asked again for up to 14 days.
 - Void: he died where the scene had put him, he came home another way, a danger held the rescue up for a day or more, or (the last two) it never came to `open`.
 - `cavern_fetch_both` last: that well's door stays locked for good.
