@@ -610,4 +610,6 @@ def siege_journal(memory, s: dict | None = None, events: list | None = None) -> 
     if isinstance(getattr(memory, "ext", None), dict):
         from planner_trap_moves import told      # (0.114) who got away knows the traps
         told(out, memory)
+        from planner_war_works import told as war_told      # (0.119 chooser) what happened asks for an answer
+        war_told(out, memory)
     return out
