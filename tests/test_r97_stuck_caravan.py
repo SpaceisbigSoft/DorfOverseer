@@ -236,7 +236,7 @@ def _():
     assert re.search(r"free_caravan = function\(a\)[\s\S]{0,300}\.free_caravan\(id, a\.dry_run == true, a\.step\)", b)
     src = module_src("ai-recovery.lua")
     assert "fix/stuck-merchants" in src and "'caravan', 'leave'" in src and "dfhack.units.teleport" in src
-    assert "step is walk, edge or dismiss" in src
+    assert "step is walk, edge, dismiss" in src
     assert len((ROOT / "lua" / "ai-recovery.lua").read_bytes()) < 60 * 1024
     import overseer
     w = overseer.SHORT_WORDS["free_caravan"]

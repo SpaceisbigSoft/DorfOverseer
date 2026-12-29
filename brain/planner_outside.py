@@ -30,7 +30,8 @@ _drought_rule (every cycle, bookkeeping in memory.outside):
     and DF still holds it Leaving, DFHack's own fix/stuck-merchants and
     `caravan leave` (step "dismiss", `h9_caravan_dismiss_max` times); each
     step `h9_caravan_step_days` after the try before; only then a Needs you
-    saying what was tried and what DFHack answered; with no other
+    saying what was tried and what DFHack answered; (0.119 n4) one shut in
+    has steps of its own ("open", "dig", "lift": _shut_step); with no other
     cause a wave is called (`call_migrants`, Rules "call migrants") once a
     season, at most `h9_drought_max_calls` calls that brought nobody, then
     said plainly. A fallen or stalled fort's calls stay the recovery's
@@ -142,7 +143,8 @@ def note_outside(s: dict, memory, cfg: dict) -> dict:
 # tries ([tick, step, what the bridge said]) and since when its merchants are
 # gone from the map while DF still holds it Leaving ("gone").
 
-STEPS = ("walk", "edge", "dismiss")
+# (0.119 n4) open, dig, lift: for a merchant shut in (_shut_step)
+STEPS = ("walk", "edge", "dismiss", "open", "dig", "lift")
 
 
 def _book_stuck(o: dict, mig: dict, seen: dict, now: int, cfg: dict) -> None:
@@ -196,6 +198,8 @@ def _counts(e: dict) -> dict:
     for t in _live(e):
         st = t[1] if isinstance(t, list) and len(t) > 1 else "walk"
         n[st if st in n else "walk"] += 1
+        if st in ("open", "dig"):
+            n["walk"] = n["edge"] = 0             # (0.119 n4) a way made since: he is told to walk off again
     return n
 
 
@@ -244,6 +248,9 @@ def _said(step: str, r: dict) -> str:
         return "; ".join(bits)
     if r.get("ok") is False:
         return str(r.get("error") or "refused")[:160]
+    if step in ("open", "dig", "lift"):
+        return {"open": f"{r.get('opened')} gate(s) opened", "dig": f"{r.get('dug')} tile(s) of rock marked",
+                "lift": f"{r.get('moved')} moved"}[step]
     if step == "edge":
         extra = [f"{r[k]} {w}" for k, w in (("shut", "with no way out"), ("held", "fighting or held"),
                                             ("no_tile", "with no edge tile"), ("failed", "not moved"))
@@ -273,6 +280,10 @@ def note_caravan_try(p, r, memory, now: int) -> None:
     e = books.get(k)
     if not isinstance(e, dict):
         e = books[k] = {"since": now, "tries": []}
+    e.pop("held", None)
+    if _d(r).get("waiting") is True:              # (0.119 n4) an enemy near: no try spent, asked again in HELD_DAYS
+        e["held"] = now
+        return
     tries = [t for t in _l(e.get("tries")) if not (isinstance(t, list) and t and t[0] == now)]
     e["tries"] = (tries + [[now, step, _said(step, _d(r))]])[-12:]
 
@@ -478,11 +489,77 @@ def _tried(n: dict, e: dict) -> str:
         last = next((t[2] for t in reversed(_l(e.get("tries"))) if isinstance(t, list) and len(t) > 2
                      and t[1] == "edge" and t[2]), "")
         bits.append(f"took them to the map's edge {n['edge']} time(s)" + (f" ({last})" if last else ""))
+    if n["open"]:
+        bits.append("opened its own gate beside them")
+    if n["dig"]:
+        bits.append("had a way dug")
+    if n["lift"]:
+        last = next((t[2] for t in reversed(_l(e.get("tries"))) if isinstance(t, list) and len(t) > 2
+                     and t[1] == "lift" and t[2]), "")
+        bits.append(f"moved them to the map's edge without a way {n['lift']} time(s)" + (f" ({last})" if last else ""))
     if n["dismiss"]:
         last = next((t[2] for t in reversed(_l(e.get("tries"))) if isinstance(t, list) and len(t) > 2
                      and t[1] == "dismiss" and t[2]), "")
         bits.append("ran DFHack's fix/stuck-merchants and `caravan leave`" + (f" ({last})" if last else ""))
     return ", ".join(bits) if bits else "nothing yet"
+
+
+HELD_DAYS = 2
+
+
+def _shut(c: dict, cfg: dict) -> int:
+    """(0.119 n4) How many of its merchants are shut in where a step may move them (ai-recovery shut_in)."""
+    return int(c.get("shut") or 0) if _c(cfg, "caravan_shut_in_on") else 0
+
+
+def _shut_next(c: dict, n: dict, cfg: dict) -> str:
+    """The next step for those shut in, "" when all are spent: the AI's own gate beside them, a dig on their level, then the
+    move to the map's edge their fellows got."""
+    if c.get("shut_ours") and not n["open"]:
+        return "open"
+    if c.get("shut_dig") and not n["dig"]:
+        return "dig"
+    return "lift" if n["lift"] < int(_c(cfg, "caravan_lift_max")) else ""
+
+
+def _walks_left(c: dict, n: dict, cfg: dict) -> bool:
+    return c.get("can_leave") != 0 and (n["walk"] < int(_c(cfg, "h9_caravan_free_max"))
+                                        or n["edge"] < int(_c(cfg, "h9_caravan_edge_max")))
+
+
+def _spent(c: dict, books: dict, cfg: dict) -> bool:
+    n = _counts(_d(books.get(str(c.get("entity")))))
+    return not _walks_left(c, n, cfg) and not (_shut(c, cfg) and _shut_next(c, n, cfg))
+
+
+def _where(c: dict) -> str:
+    r = _d((_l(c.get("shut_in")) or [None])[0])
+    if not r:
+        return ""
+    return (f" ({str(r.get('race') or 'one').lower()} at x{r.get('x')} y{r.get('y')} z{r.get('z')}"
+            + (f", {r['ground']}" if r.get("ground") else "") + (", its wagon gone" if r.get("wagon") == "gone" else "") + ")")
+
+
+def _shut_step(c: dict, e: dict, n: dict, cfg: dict, now: int, rested: bool, proposals: list, notes: list) -> None:
+    """(0.119 n4) The Monastery, y251-254: a yak left behind by its wagon one tile from the map's edge, and for 886 days only a
+    Needs you. The AI ends it itself, a step each h9_caravan_step_days; an enemy near waits without spending one."""
+    step, days, k = _shut_next(c, n, cfg), int(c.get("days") or 0), _shut(c, cfg)
+    if not step:
+        ask_player(notes, f"a caravan has been leaving {days} days and {k} of its {c.get('merchants')} merchant(s) is shut in"
+                          f"{_where(c)}; the AI {_tried(n, e)}, and it stayed: that people send no caravan while it lasts")
+        return
+    held = isinstance(e.get("held"), int) and 0 <= now - e["held"] < HELD_DAYS * TICKS_PER_DAY
+    if held or not rested or step == "lift" and days < int(_c(cfg, "caravan_lift_days")):
+        notes.append(f"{k} merchant(s) of a caravan leaving {days} days shut in{_where(c)}: the AI's next step is "
+                     + {"open": "its own gate opened", "dig": "a way dug", "lift": "a move to the map's edge"}[step]
+                     + (" once no danger is near" if held else " in a few days"))
+        return
+    do = {"open": "open the AI's own gate beside them, so they walk off",
+          "dig": "dig a way through the rock on their level",
+          "lift": "take them to the map's edge as their fellows were, with no walkable way"}[step]
+    proposals.append(Proposal("stuck_caravan", {"type": "free_caravan", "entity": c.get("entity"), "step": step},
+                              f"a caravan has been leaving {days} days and {k} of its {c.get('merchants')} merchant(s) "
+                              f"has no way to the map's edge{_where(c)}: {do}", 5))
 
 
 def _caravan_step(s: dict, memory, cfg: dict, stuck: list, gone: list, proposals: list, notes: list) -> None:
@@ -494,7 +571,8 @@ def _caravan_step(s: dict, memory, cfg: dict, stuck: list, gone: list, proposals
     now = abs_tick(s)
     books = _d(_mem(memory).get("stuck"))
     on_map = bool(stuck)
-    c = stuck[0] if on_map else gone[0]
+    # (0.119 n4) one the AI has no step left for does not hold up the next
+    c = next((x for x in stuck if not _spent(x, books, cfg)), stuck[0]) if on_map else gone[0]
     ent = c.get("entity")
     e = _d(books.get(str(ent)))
     n = _counts(e)
@@ -503,6 +581,9 @@ def _caravan_step(s: dict, memory, cfg: dict, stuck: list, gone: list, proposals
     rested = not ticks or now - max(ticks) >= gap
     tried = _tried(n, e)
     if on_map:
+        if _shut(c, cfg) and not _walks_left(c, n, cfg):
+            _shut_step(c, e, n, cfg, now, rested, proposals, notes)
+            return
         if c.get("can_leave") == 0:
             ask_player(notes, f"a caravan has been leaving {c.get('days')} days and none of its "
                               f"{c.get('merchants')} merchant(s) has a way to the map's edge: open the way out "
