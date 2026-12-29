@@ -497,7 +497,7 @@ local function let_out(uid, c, u, t, dry, memo)
     if not dry then
         -- (0.118) one who rages or has changed is fed where he is (fed_held's rule: the report came first and opened to him);
         -- and a door that will not be unlocked keeps him on record, and fed, till it is
-        local wild = urgent_of(u)
+        local wild = SURE and urgent_now(c, u, t) or urgent_of(u)      -- (0.119) nor one who killed within the day
         local errs = not wild and set_doors(c, false) or nil
         c.unlock_error = errs
         if wild or errs then
@@ -1088,7 +1088,8 @@ local function larder_check(uid, c, z, t, dry, memo, u)
     if not dry then c.pile_error = (not sp) and why or nil end
     pcall(larder_keep_right, c, sp, dry)       -- (0.105.98) drink and meals only, each cycle
     if sp and not dry then pcall(larder_barrels, sp); pcall(larder_meal_track, c, t, memo) end   -- (item 5)
-    if sp and not dry then pcall(larder_meals_right, c); pcall(larder_feed, c, t, memo) end      -- (0.109.2) in ai-killers-cell
+    if sp and not dry then pcall(larder_meals_right, c) end      -- (0.109.2) in ai-killers-cell
+    if sp and not dry and not (SURE and urgent_now(c, u, t)) then pcall(larder_feed, c, t, memo) end     -- (0.119: no load to one not calm)
     if not sp or not c.locked or c.out then return nil end
     if not larder_low(c, memo) then return nil end
     -- (0.105.97, merge) never opened while the killer rages (B's killings were tantrums)

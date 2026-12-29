@@ -237,7 +237,7 @@ def _():
     assert d.door_flags.forbidden is True
 
 
-@test("lua: not calm, the pile empty: let out only at the last-resort thirst (45000), not at 20000")
+@test("lua: not calm, the pile empty: not let out at 20000, and (0.119) at the last-resort thirst (45000) it is set back, the doors shut")
 def _():
     need_lua()
     lua, env, w = world()
@@ -248,7 +248,7 @@ def _():
     assert not r.get("out") and d.door_flags.forbidden is True, r
     u.counters2.thirst_timer = 46000
     r = cell(lua, env, [3], urgent=[3])
-    assert r["out"] == ["Dent"], r
+    assert not r.get("out") and u.counters2.thirst_timer == 0 and d.door_flags.forbidden is True, r
 
 
 if __name__ == "__main__":
