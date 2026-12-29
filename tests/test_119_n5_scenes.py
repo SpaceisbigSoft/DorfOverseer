@@ -100,7 +100,8 @@ class Rock(CF.Scene):
         self.L.execute("""local X, w, src = ...
             local e = X.env
             e.GAME.side = function(b, g, d) return w.F.reqscript('ai-stair-plug').side(b, g, d) end
-            e.GAME.open_tile = function(c) X.arms[#X.arms + 1] = c; w.set(c.x, c.y, c.z, 'FLOOR', false, {}); return true end""", self.X, self.w)
+            e.GAME.open_tile = function(c) X.arms[#X.arms + 1] = c; w.set(c.x, c.y, c.z, 'FLOOR', false, {}); return true end
+            e.GAME.stair = function(c, n) X.arms[#X.arms + 1] = c; w.set(c.x, c.y, c.z, ({D = 'STAIR_DOWN', U = 'STAIR_UP', UD = 'STAIR_UPDOWN'})[n:sub(11)], false, {}); return true end""", self.X, self.w)
         if wells == 2:                                       # (his floor lies between the two)
             self.L.execute("local X = ...; X.env.GAME.seen = function() return {Cavern1 = {{x = 152, y = 131, z = 137}, {x = 155, y = 131, z = 137}}} end", self.X)
 
@@ -149,8 +150,8 @@ def _():
     for y in range(126, 137):
         f.tile(142, y, 137, "FLOOR", 0, liquid=True)
     f.stage()
-    arm = [(c.x, c.y) for c in f.X.arms.values()]
-    assert arm and all(max(abs(x - 142), 0) > 1 or y < 125 or y > 137 for x, y in arm), arm
+    arm = [(c.x, c.y, c.z) for c in f.X.arms.values()]          # (0.119 fetch: over it, with a level of rock between, is no way beside it)
+    assert arm and all(max(abs(x - 142), 0) > 1 or y < 125 or y > 137 or z > 138 for x, y, z in arm), arm
     f = Rock()
     f.tile(133, 131, 150, "FLOOR", 1)                        # (a room dug to the well's stairs since)
     r = f.stage()
@@ -271,11 +272,11 @@ def _():
     f.stage()
     c = f.X.arms[1]
     f = Rock()                                               # (a hollow beside the foot of the stair the first arm went to)
-    col = min(((c.x + a, c.y + b) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))), key=lambda p: abs(p[0] - 134) + abs(p[1] - 131))
-    f.tile(col[0] - (1 if c.x > col[0] else -1), col[1] - 1, 137, "FLOOR", 9)
+    col = next(q for q in ((132, 131), (134, 133), (134, 129)) if abs(c.x - q[0]) + abs(c.y - q[1]) == 1)
+    f.tile(2 * col[0] - c.x, 2 * col[1] - c.y, c.z, "FLOOR", 9)
     r = f.stage()
     arm = [(q.x, q.y) for q in f.X.arms.values()]
-    assert arm and arm[0] != (c.x, c.y), (arm[:2], (c.x, c.y), col, r.error)
+    assert arm and (arm[0] != (c.x, c.y) or f.X.arms[1].z > c.z), (arm[:2], (c.x, c.y), col, r.error)
 
 
 @test("a wider ground no well can reach is passed over for the narrower one; nothing is opened when too few wells can be served")

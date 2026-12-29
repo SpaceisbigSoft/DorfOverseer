@@ -55,6 +55,8 @@ class Check:
         r = self.slot.ask(op, args={**args, **(self.args.get(name) or self.args.get(scene(name)) or {})}, dry=True)
         if r.get("ok") is True:
             return "can", ""
+        if r.get("never"):                       # (0.119: the ground itself refuses)
+            return "never", words(r)
         return ("refused" if r.get("rejected") and not r.get("unmarked") else "unknown"), words(r)
 
     def ask_sites(self, kind: str) -> tuple[str, str]:

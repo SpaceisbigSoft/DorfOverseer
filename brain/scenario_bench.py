@@ -854,7 +854,7 @@ class Play:
         # a danger half made is no scenario, and trying again would add to it
         self.wait_days = r.get("wait_days")      # (0.118y) refused for the season: over by then
         self.half = as_list(r.get("units"))      # (0.111: what stands of it, for a long game to take off)
-        return None, r.get("error") or r.get("refused") or "no unit was named", bool(r.get("rejected") and not r.get("unmarked"))
+        return None, r.get("error") or r.get("refused") or "no unit was named", bool(r.get("rejected") and not r.get("unmarked") and not r.get("never"))      # (0.119: never: the ground itself refuses)
 
     def then(self, f: dict) -> None:
         """(0.107.1) The entry's second staging, in its phase, while the first runs."""
