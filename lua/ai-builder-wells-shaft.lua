@@ -436,7 +436,8 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
                         if not ok then r.error = 'lever pull failed: ' .. tostring(out):sub(1, 120) end
                     end
                     if want_closed and not r.error then
-                        gate_mem(p.id).shut_at, gate_mem(p.id).seen = now, hit and now or gate_mem(p.id).seen
+                        gate_mem(p.id).shut_at = now
+                        if hit then shaft_seen(p.id, hit, now) end
                         if sg then sg.shut_at, changed = now, true end
                     end
                     if sg and not r.error then
@@ -462,7 +463,8 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
                         if ok then r.stage = want_closed and 'closed' or 'opened'
                         else r.error = 'lever pull failed: ' .. tostring(out):sub(1, 120) end
                         if ok and want_closed then
-                            gate_mem(p.id).shut_at, gate_mem(p.id).seen = now, hit and now or gate_mem(p.id).seen
+                            gate_mem(p.id).shut_at = now
+                            if hit then shaft_seen(p.id, hit, now) end
                             sg.shut_at, changed = now, true
                         end
                         if ok then
@@ -501,7 +503,7 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
         if linked and not dry_run and shaft_watch_start() then watch_started = true end
     end
     if not dry_run then      -- (0.119 n4) a hatch just opened over a great beast: looked at every 10 ticks from now on
-        pcall(function() local R = reach_module(); if R and R.close_start then R.close_start() end end)
+        pcall(function() local R = reach_module(); if R and R.close_guard then R.close_guard() end end)
     end
     local acted = watch_started or dry_changed
     for _, r in ipairs(wells) do

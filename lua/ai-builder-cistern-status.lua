@@ -101,6 +101,11 @@ function lever_in_step(lever_id)
         if #lever.linked_mechanisms ~= 1 then return end
         local ref = dfhack.items.getGeneralRef(lever.linked_mechanisms[0], df.general_ref_type.BUILDING_HOLDER)
         local gate = ref:getBuilding()
+        if gate:getType() == df.building_type.Hatch then      -- (0.119 n4) a well's shaft: the pull that shuts it may not be a lost one
+            local want = gate.door_flags.closed and 0 or 1
+            if lever.state ~= want then lever.state = want end
+            return
+        end
         local f = gate.gate_flags
         if gate:getType() ~= df.building_type.Floodgate or f.closing or f.opening then return end
         local want = f.closed and 0 or 1
