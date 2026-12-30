@@ -576,7 +576,7 @@ def _habit(memory, kind, action, traits, cfg, dirs, base) -> dict | None:
 BESIDE_LEVELS = 3            # (a guess) farther up or down is no "beside": a deep fort's dining hall went 11 levels under its beds
 
 
-def _beside(memory, kind, action, traits, cfg, elevs, zone, floors) -> tuple[list, str]:
+def _beside(memory, kind, action, traits, cfg, elevs, zone, s) -> tuple[list, str]:
     """(0.120 p3) Which rooms sit together (planner_habits.place): the floor of another role first, and the zone. A floor
     already offered is only moved to the front; one from outside is offered when it isn't known full or without a hall."""
     try:
@@ -591,10 +591,12 @@ def _beside(memory, kind, action, traits, cfg, elevs, zone, floors) -> tuple[lis
         if _whole(first) and (ceil is None or first <= ceil) and elevs and abs(first - elevs[0]) <= BESIDE_LEVELS:
             td = _tag_district(memory, kind, action)
             spine = _spine(memory, action, td[1] if td else None)
-            shut = _no_hall(floors, spine) | _refused(floors, spine) | (_full(floors, td[0], spine) if td else set())
+            floors = _d(s).get("floors")
+            shut = _soil_recent(memory, s, cfg) | _no_hall(floors, spine) | _refused(floors, spine) | (_full(floors, td[0], spine) if td else set())
             if first in elevs and first not in shut:
                 elevs = [first] + [e for e in elevs if e != first]
-            elif first not in elevs and first not in shut and _plan_band(memory, kind, action, traits) is None:
+            elif first not in elevs and first not in shut and _plan_band(memory, kind, action, traits) is None \
+                    and _soil_filter(memory, kind, action, [first], s, traits, cfg):
                 elevs = ([first] + elevs)[:ELEVS_CAP]
                 planner_habits.beside(first)
         return elevs, z if z in ZONES else zone
@@ -638,7 +640,7 @@ def hint(memory, action: dict, s: dict, traits: dict, cfg: dict) -> dict | bool 
         habit = _habit(memory, kind, action, traits, cfg, _dirs(action, district), out)      # (0.120 p3) the fort's character
         if habit:
             out["habit"] = habit
-        elevs, zone = _beside(memory, kind, action, traits, cfg, elevs, zone, _d(s).get("floors"))
+        elevs, zone = _beside(memory, kind, action, traits, cfg, elevs, zone, s)
         out.update({"elevs": elevs, "tag": tag, "zone": zone if zone in ZONES else "any"})
         if kind == "workshops":
             g = _group(action)

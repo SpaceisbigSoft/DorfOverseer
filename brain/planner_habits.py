@@ -108,7 +108,9 @@ def manner(memory, action, traits, cfg, dirs, base) -> dict | None:
             if event is not None:
                 hint = habit_events.bend(hint, event["hall"])
             SENT.update(kind=kind, who=who, event=event["id"] if event is not None else None)
-            TOLD.append(SENT)
+            SENT["act"] = action
+            if action.get("dry_run") is not True:
+                TOLD.append(SENT)
             del TOLD[:-20]
             if use_wonder:
                 import wonder
@@ -167,9 +169,18 @@ def beside(elevation=None) -> None:
         return None
 
 
+def _told(action) -> dict | None:
+    """The hint this action went out with; one sent as a copy (planner_shopslots): the first of its kind without an answer."""
+    kind = action["kind"]
+    mine = [t for t in TOLD if t["act"] is action]
+    if mine:
+        return next((t for t in mine if not t.get("done")), mine[-1])
+    return next((t for t in TOLD if t["kind"] == kind and not t.get("done")), None)
+
+
 def went_beside(action, elevation) -> bool:
     try:
-        return type(elevation) is int and any(t["kind"] == action["kind"] and t.get("beside") == elevation for t in TOLD)
+        return type(elevation) is int and (_told(action) or {}).get("beside") == elevation
     except Exception:
         return False
 
@@ -179,8 +190,8 @@ def answered(action, reply, memory) -> None:
         if action.get("type") != "start_project":
             return
         kind = action["kind"]
-        told = next((t for t in TOLD if t["kind"] == kind and not t.get("done")), None)
-        if told is None:
+        told = _told(action)
+        if told is None or told.get("done"):
             return
         reply = _d(reply)
         if action.get("dry_run") is True or reply.get("dry_run") is True:

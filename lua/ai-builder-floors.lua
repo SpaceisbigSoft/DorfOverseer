@@ -1025,9 +1025,8 @@ function floor_site(params, stairs, reserved, data, ceil_z)
     -- (0.110 6.4) too big for a run of this grammar: at once again with the run it needs. Each new size was dug the
     -- old way once before the brain knew its need (24 Dec: 19 of 118 levels off the floors), and took up a floor's ground
     if ok and not site and type(big) == 'table' and math.tointeger(big.need) and type(params.floor) == 'table'
-            and params.floor.lasting == true and (math.tointeger(params.floor.run_max) or 0) < big.need
-                or ok and not site and type(big) == 'table' and math.tointeger(big.need) and type(params.floor) == 'table'
-                    and params.floor.habit and (math.tointeger(params.floor.run_need) or 0) < big.need then
+            and (params.floor.lasting == true or params.floor.habit)
+            and (math.tointeger(big.run_max) or 0) < big.need then
         local again, floor = {}, {}
         for k, v in pairs(params) do again[k] = v end
         for k, v in pairs(params.floor) do floor[k] = v end

@@ -358,7 +358,7 @@ def probe(brain: Path, design_: str) -> str:
         p = Path(tmp) / "probe.py"
         p.write_text(PROBE, encoding="utf-8")
         r = subprocess.run([sys.executable, "-I", str(p), str(brain), str(FIXTURES), design_,
-                            json.dumps(design_rules.PRESET_SLIDERS)],
+                            json.dumps({n: {k: v for k, v in t.items() if k != "wonder"} for n, t in design_rules.PRESET_SLIDERS.items()})],
                            capture_output=True, text=True, env=dict(os.environ, DFAI_LOG_DIR=tmp), cwd=tmp)
     assert r.returncode == 0, r.stderr[-1500:]
     return r.stdout.strip().splitlines()[-1]

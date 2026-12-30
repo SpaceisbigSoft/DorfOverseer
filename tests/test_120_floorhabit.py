@@ -198,7 +198,7 @@ def begun_signals():
         {},
         {"runs": "bad", "slots": 2, "hub": True},
         {
-            "runs": [False, {"len": {}}, {"len": "2"}, {"len": 0}, {"len": 4, "closed": "released"}],
+            "runs": [False, {"len": {}}, {"len": "2"}, {"len": 0}, {"len": 0, "closed": "released"}],
             "slots": ["bad", {"dead": True}],
         },
     ):
@@ -228,10 +228,10 @@ def of_old():
         assert from_lua(MOD.merge(hint, habit)) == {"run_max": 12, "turns": "square"}
 
 
-@test("a released floor takes a new habit when the hint has one")
+@test("a floor let go before anything of it was dug takes a new habit when the hint has one")
 def of_new_or_none():
     floor = to_lua({
-        "runs": [{"len": 4, "closed": "released"}],
+        "runs": [{"len": 0, "closed": "released"}],
         "slots": [{"dead": True}],
         "habit": {"run_max": 8, "who": "stone"},
     })

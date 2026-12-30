@@ -191,7 +191,7 @@ function begun(floor)
         for index, run in next, runs do
             if list_index(index) and type(run) == 'table' then
                 local len = rawget(run, 'len')
-                if type(len) == 'number' and len > 0 and len < math.huge and rawget(run, 'closed') ~= 'released' then
+                if type(len) == 'number' and len > 0 and len < math.huge then      -- (a run let go keeps what was dug of it)
                     return true
                 end
             end

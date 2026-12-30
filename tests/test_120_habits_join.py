@@ -284,5 +284,30 @@ def _junk():
         assert join.line(memory) == ""
 
 
+@test("Adding the slider Wonder, or moving it, never changes a fort's type, its shares, its language or its workers")
+def _never_the_type():
+    import blend
+    import design_rules as D
+    import planner_fort_type
+
+    types = {n: {k: v for k, v in t.items() if k != "wonder"} for n, t in D.PRESET_SLIDERS.items()}
+    names = list(types)
+    forts = [{}, {"piety": 20}, *types.values()]
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            forts += [{k: types[a].get(k, 0) * t + types[b].get(k, 0) * (1 - t) for k in {*types[a], *types[b]}} for t in (0.3, 0.5, 0.7)]
+    history = {"seed": "one#1"}
+
+    def told(t):
+        report = {"settings": {"traits": t}}
+        return (D.nearest_preset(t), D.mix_of(t), D._base_for(t, history, "one#1"), D.rules_key(t, history, report),
+                planner_fort_type.workers_share(report, {}), planner_fort_type.ease(report))
+    for fort in forts:
+        was = told(fort)
+        assert was[1] == ([] if blend.strength(fort, types) < D.MIX_STRENGTH else was[1])
+        for wonder in (-200, -40, 0, 30, 100, 200):
+            assert told({**fort, "wonder": wonder}) == was, (fort, wonder)
+
+
 if __name__ == "__main__":
     sys.exit(finish())
