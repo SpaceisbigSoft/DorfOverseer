@@ -26,7 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tests"))
-from harness import test, finish, skip  # noqa: E402
+from harness import finish, need_win32_process, skip, test  # noqa: E402
 
 import keeper  # noqa: E402
 
@@ -320,6 +320,7 @@ for _ in range(900):
 def _():
     if not SHELL or os.name != "nt":
         skip("needs PowerShell on Windows")
+    need_win32_process(SHELL)
     docs = Path(tempfile.mkdtemp()).resolve()
     procs = {}
 
@@ -336,18 +337,6 @@ def _():
         time.sleep(3)
         return [p.exists() for p in files]
     try:
-        probe = _powershell(docs, r"""
-try {
-    $null = Get-CimInstance Win32_Process -Filter "ProcessId = $PID" -ErrorAction Stop
-    'ready'
-} catch {
-    if ($_.CategoryInfo.Category -ne 'PermissionDenied') { throw }
-    'denied'
-}
-""")
-        if probe == ["denied"]:
-            skip("Windows denied Win32_Process access needed for the live process test")
-        assert probe == ["ready"], probe
         shutil.copy(LAUNCH / "keepers-common.ps1", docs)
         for d in ("DF-AI-B", "DF-AI-C"):
             brain = docs / d / "brain"

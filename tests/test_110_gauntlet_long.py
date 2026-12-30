@@ -18,7 +18,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from harness import ROOT, finish, test
+from harness import ROOT, finish, need_win32_process, test
 
 sys.path.insert(0, str(ROOT / "brain"))
 import dfhack  # noqa: E402
@@ -584,6 +584,7 @@ def _():
 @test("processes for real: one is ended and seen gone; the command line tells whose it is")
 def _():
     import subprocess
+    need_win32_process()
     p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "scenario_bench.py", "_overseer"])
     try:
         for _ in range(50):

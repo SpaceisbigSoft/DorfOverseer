@@ -10,8 +10,9 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
-from harness import ROOT, finish, test  # noqa: E402
+from harness import ROOT, finish, need_win32_process, test  # noqa: E402
 
 sys.path[:0] = [str(ROOT / "brain")]
 import night_guard as NG  # noqa: E402
@@ -127,6 +128,7 @@ def _():
 
 @test("a keeper that died leaves no overseer: the one it wrote down is ended, another program is not")
 def _():
+    need_win32_process()
     s = slot("orphan")
     os.environ["DFAI_LOG_DIR"] = str(s.rundir)
     here = TMP / "scenario_bench.py"
@@ -156,10 +158,25 @@ def _():
     s = slot("full")
     os.environ["DFAI_LOG_DIR"] = str(s.rundir)
     (s.rundir / "keeper-stop").mkdir()                 # (writing it raises OSError)
-    s.keeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+    keeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=os.name != "nt")
+    s.keeper = keeper
     s.console = (s.rundir / "c.txt").open("a")
-    s.stop_ai()
-    assert s.keeper.poll() is not None and s.info["keeper_killed"] is True
+
+    def stop_owned_child(args, **kwargs):
+        assert args == ["taskkill", "/F", "/T", "/PID", str(keeper.pid)]
+        keeper.kill()
+
+    try:
+        if os.name == "nt":
+            with patch.object(B.subprocess, "run", stop_owned_child):
+                s.stop_ai()
+        else:
+            s.stop_ai()
+        assert keeper.poll() is not None and s.info["keeper_killed"] is True
+    finally:
+        keeper.kill()
+        keeper.wait()
+        s.console.close()
 
 
 finish()

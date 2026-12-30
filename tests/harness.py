@@ -25,6 +25,7 @@ import atexit
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -65,6 +66,24 @@ class Skip(Exception):
 def skip(why: str):
     """Stop this test here and count it as skipped, with the reason."""
     raise Skip(why)
+
+
+def need_win32_process(shell="powershell") -> None:
+    """Skip a live process test when Windows denies CIM process reads."""
+    if os.name != "nt":
+        return
+    probe = """
+try {
+    $null = Get-CimInstance Win32_Process -Filter "ProcessId = $PID" -ErrorAction Stop
+} catch {
+    if ($_.CategoryInfo.Category -eq 'PermissionDenied') { exit 5 }
+    throw
+}
+"""
+    result = subprocess.run([shell, "-NoProfile", "-Command", probe], capture_output=True, timeout=30)
+    if result.returncode == 5:
+        skip("Windows denied access to Win32_Process")
+    result.check_returncode()
 
 
 def have_lua() -> bool:

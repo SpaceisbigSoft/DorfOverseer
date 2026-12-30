@@ -98,7 +98,13 @@ def _():
         started = []
         code, why = keeper.run_once(False, popen=lambda *a, **k: started.append(a))
         assert not started and code is None and "no second one" in why, (started, why)
-        G.kill = kill
+        def stop_child(pid):
+            assert pid == p.pid
+            p.kill()
+            p.wait(10)
+            return True
+
+        G.kill = stop_child
         p2 = p.pid
         assert G.end_orphan(SAID.append) and p.wait(10) is not None and any("ended first" in x and str(p2) in x for x in SAID), SAID
         assert G.orphan_left(SAID.append) is None
