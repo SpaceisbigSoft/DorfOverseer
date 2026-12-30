@@ -195,7 +195,7 @@ def _():
         "runs": [hall(1)],
         "slots": [
             room(1, 4, dead=True),
-            room(1, 10, side=0, axial=True, rect=(10, -3, 11, -2)),
+            room(1, 10, side=0, axial=True, rect={"x1": 10, "y1": -3, "x2": 11, "y2": -2}),
             room(1, 11, side=0, w=3, d=2),
         ],
     }

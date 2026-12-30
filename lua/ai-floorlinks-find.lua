@@ -70,8 +70,8 @@ local function geometry(floor, stairs)
         local u, w, d = integer(s.u), integer(s.w), integer(s.d)
         if axial and run and s.dead ~= true then run.blind = false end
         if axial and type(s.rect) == 'table' then
-            point(s.rect[1], s.rect[2])
-            point(s.rect[3], s.rect[4])
+            point(s.rect[1] or s.rect.x1, s.rect[2] or s.rect.y1)
+            point(s.rect[3] or s.rect.x2, s.rect[4] or s.rect.y2)
         elseif run and u and w and w > 0 and d and d >= 0 then
             if axial then
                 local v = -(w // 2)

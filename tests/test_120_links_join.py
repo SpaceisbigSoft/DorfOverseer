@@ -210,5 +210,28 @@ def _():
     check_world(E)
 
 
+@test("a link given up half dug stays when one lane of it goes through, and one whose project is gone holds nothing back")
+def _():
+    E, B = founded()
+    floor = level(E, B)
+    project, link = marked_link(E, B, floor, start(E, "hall_link", kinds=["short", "ring"]))
+    x, y, wide = floor["stair"]["x"], floor["stair"]["y"], link["wide"]
+    lane = [t for i, t in enumerate(link["tiles"]) if i % wide == 0 or i == wide - 1]
+    for dx, dy in map(xy, lane):
+        E.W.set(x + dx, y + dy, floor["z"], "FLOOR", E.table({"hidden": False}))
+    assert call(E, B.cancel_project, project["id"])["ok"]
+    kept, = saved_floor(E, B, floor)["links"]
+    assert kept["state"] == "open" and kept["tiles"] == lane, kept
+
+    E, B = founded()
+    floor = level(E, B)
+    project, _ = marked_link(E, B, floor, start(E, "hall_link"))
+    assert call(E, B.hall_links_report)["marked"] == 1
+    data = B.load_projects()
+    data.list[len(data.list)] = None
+    assert B.save_projects(data)
+    assert call(E, B.hall_links_report)["marked"] == 0
+
+
 if __name__ == "__main__":
     sys.exit(finish())

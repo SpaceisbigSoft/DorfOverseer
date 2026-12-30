@@ -78,32 +78,31 @@ local function tile_on_floor(floor, point)
     return tile_info(floor.stair.x + x, floor.stair.y + y, floor.z)
 end
 
+-- What became of a link's tiles: 'open' and the dug ones when they lead from its first row to its last, else 'gone'.
 local function end_state(floor, link)
     if not link.tiles or #link.tiles == 0 then return nil end
-    local dug, remaining = {}, {}
-    local first, last = false, false
+    local dug, remaining, queue, goals = {}, {}, {}, {}
     local wide = link.wide or 1
     for i, point in ipairs(link.tiles) do
         local tile = tile_on_floor(floor, point)
         if not tile or not tile.shape then return nil end
         if tile.shape ~= 'WALL' then
             dug[#dug + 1] = point
-            local x, y = xy(point)
-            remaining[x] = remaining[x] or {}
-            remaining[x][y] = point
-            if i <= wide then first = true end
-            if i > #link.tiles - wide then last = true end
+            if i > #link.tiles - wide then goals[point] = true end
+            if i <= wide then
+                queue[#queue + 1] = point
+            else
+                local x, y = xy(point)
+                remaining[x] = remaining[x] or {}
+                remaining[x][y] = point
+            end
         end
     end
     if #dug == #link.tiles then return 'open', dug end
-    if not first or not last then return 'gone' end
-
-    local x, y = xy(dug[1])
-    local queue = {dug[1]}
-    remaining[x][y] = nil
     local i = 1
     while i <= #queue do
-        x, y = xy(queue[i])
+        if goals[queue[i]] then return 'open', dug end
+        local x, y = xy(queue[i])
         for _, edge in ipairs(EDGES) do
             local column, ny = remaining[x + edge[1]], y + edge[2]
             if column and column[ny] then
@@ -113,7 +112,6 @@ local function end_state(floor, link)
         end
         i = i + 1
     end
-    if #queue == #dug then return 'open', dug end
     return 'gone'
 end
 
@@ -411,6 +409,9 @@ local function commit_link(links, data, params, choice, answer)
     local cand = choice.cand
     local env, claims, stair = context(floor, data)
     if not can_dig(env, claims, cand.tiles) then return ground_changed() end
+    -- (the place may have been judged up to three days ago)
+    local refusal = stage_refusal('hall link', map_cells(cand.tiles, stair, floor.z, 'dig'), {more_stairs = {stair.shaft}})
+    if refusal then return refusal end
     if writable == false then return {ok = false, error = 'the floor record is not writable'} end
 
     local id, gallery = data.next_id, map_cells(cand.tiles, stair, floor.z)
@@ -542,7 +543,8 @@ end
 local function report_links()
     local report = {list = {}, open = 0, marked = 0, weak = {}, last = LAST}
     for i = 1, math.min(20, #WEAK) do report.weak[i] = WEAK[i] end
-    local store = load_floors()
+    local store, digging = load_floors(), {}
+    for _, p in ipairs(load_projects().list) do if p.phase == 'dig' then digging[p.id] = true end end
     for _, floor in ipairs(store.floors or {}) do
         for _, link in ipairs(floor.links or {}) do
             local state, tiles = link.state, link.tiles or {}
@@ -555,7 +557,8 @@ local function report_links()
                         break
                     end
                 end
-                if all_dug then state = 'open' end
+                -- (its project ended without a word: counted no more, the next order clears it)
+                if all_dug then state = 'open' elseif not digging[link.pid] then state = 'ended' end
             end
             if state == 'open' or state == 'marked' then report[state] = report[state] + 1 end
             if #report.list < 40 then

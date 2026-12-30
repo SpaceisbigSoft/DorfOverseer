@@ -109,7 +109,8 @@ local function read_run(value, hub)
 end
 
 local function read_rect(value)
-    local x1, y1, x2, y2 = field(value, 1), field(value, 2), field(value, 3), field(value, 4)
+    local x1, y1, x2, y2 = field(value, 1) or field(value, 'x1'), field(value, 2) or field(value, 'y1'),
+        field(value, 3) or field(value, 'x2'), field(value, 4) or field(value, 'y2')
     if whole(x1) and whole(y1) and whole(x2) and whole(y2) then
         return {math.min(x1, x2), math.min(y1, y2), math.max(x1, x2), math.max(y1, y2)}
     end
