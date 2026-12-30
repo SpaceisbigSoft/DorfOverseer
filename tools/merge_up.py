@@ -40,7 +40,7 @@ NAMED = ("overseer", "planner", "planner_core", "planner_industry", "planner_bui
          "planner_military", "planner_gates")
 FAMILY = {"planner_military": ["planner_military_squads", "planner_military_threats"],
           "planner_gates": ["planner_gates_stuck", "planner_gates_stranded", "planner_gates_lockdown"]}
-MARK = re.compile(r"(^\s*(?:PART_VERSION|BRIDGE_VERSION)\s*=\s*|^PART_VERSIONS = \{\['[\w/-]+'\]\s*=\s*"
+MARK = re.compile(r"(^\s*(?:PART_VERSION|BRIDGE_VERSION|VERSION_MARK)\s*=\s*|^PART_VERSIONS = \{\['[\w/-]+'\]\s*=\s*"
                   r"|PART_VERSIONS\['[\w/-]+'\]\s*=\s*)(['\"])(\d+(?:\.\d+)+)\2", re.M)
 
 # What the pin tests look at, read from a brain folder in an interpreter of its own (settings first: a later
@@ -318,10 +318,12 @@ def way_back(text: str) -> str:
 
     def row(names):
         return ", ".join(f"`{n}`" for n in names)
-    text = re.sub(r"^- `brain`: .*$", lambda m: f"- `brain`: {row(by['brain'])}", text, count=1, flags=re.M)
-    text = re.sub(r"^- `lua`: .*$", lambda m: f"- `lua`: {row(by['lua'])}", text, count=1, flags=re.M)
     tests = row(other) + (" and" if other and rounds else "") + (f" the new {row(r + '_*.py' for r in rounds)}" if rounds else "")
-    return re.sub(r"^- `docs`: .*$", lambda m: f"- `docs`: {row(by['docs'])}; `tests`: {tests}", text, count=1, flags=re.M)
+    rows = [f"- `brain`: {row(by['brain'])}", f"- `lua`: {row(by['lua'])}", f"- `docs`: {row(by['docs'])}; `tests`: {tests}"]
+    block = "\n".join(textwrap.fill(line, width=150, subsequent_indent="  ", break_long_words=False, break_on_hyphens=False)
+                      for line in rows)
+    lists = r"(?m)(?:^- `(?:brain|lua|docs)`: [^\n]*\n(?:^  [^\n]*\n)*)+"
+    return re.sub(lists, lambda m: block + "\n", text, count=1)
 
 
 def first_line(p: Path) -> str:

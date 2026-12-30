@@ -58,7 +58,7 @@ if not HAVE_GIT:                       # a fort's folder: no git, nothing merged
     finish()
     sys.exit(0)
 
-c, out = run("git", "clone", "-q", "--shared", ROOT, COPY, cwd=TMP)
+c, out = run("git", "clone", "-q", "--shared", "--config", "core.autocrlf=false", "--config", "core.eol=lf", ROOT, COPY, cwd=TMP)
 assert c == 0, out
 run("git", "config", "user.name", "t")
 run("git", "config", "user.email", "t@t")
@@ -151,12 +151,15 @@ def _():
     assert not M.join_file("brain/planner_gates.py")
     c, out = run(sys.executable, "tools/merge_up.py", "--check", "--merge", "zone")
     assert c == 2, out
-    keep = text("brain/util.py")
-    put("brain/util.py", keep + "\n# unfinished\n")
-    head = run("git", "rev-parse", "HEAD")[1]
-    c, out = run(sys.executable, "tools/merge_up.py", "--no-tests", "--merge", "zbad")
-    assert c != 0 and "nothing was merged" in out and head == run("git", "rev-parse", "HEAD")[1], out
-    put("brain/util.py", keep)
+    util = COPY / "brain/util.py"
+    keep = util.read_bytes()
+    try:
+        util.write_bytes(keep + b"\n# unfinished\n")
+        head = run("git", "rev-parse", "HEAD")[1]
+        c, out = run(sys.executable, "tools/merge_up.py", "--no-tests", "--merge", "zbad")
+        assert c != 0 and "nothing was merged" in out and head == run("git", "rev-parse", "HEAD")[1], out
+    finally:
+        util.write_bytes(keep)
     hub = text("lua/ai-bridge.lua").replace("\n", "\r\n")
     assert M.module_list(hub, "x")[0].startswith(hub[:200]), "a hub with Windows line ends is read"
 
