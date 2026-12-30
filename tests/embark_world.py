@@ -770,6 +770,8 @@ function W.dig(x, y, z, key)
   if key == 'h' then
     local u = peek(x, y, z - 1)
     if u and u.shape == 'WALL' then W.set(x, y, z - 1, 'RAMP', {hidden = false, outside = t.outside, sub = t.sub}) end
+    u = peek(x, y, z - 1)
+    if u and u.shape == 'RAMP' then W.set(x, y, z, 'RAMP_TOP', {mat = 'AIR'}) end      -- (as the game: open space over a ramp is its top)
     if t.outside then t.light = true end
   end
   for _, d in real_ipairs(STEP) do local n = peek(x + d[1], y + d[2], z) if n and n.hidden then own(x + d[1], y + d[2], z, true).hidden = false end end
