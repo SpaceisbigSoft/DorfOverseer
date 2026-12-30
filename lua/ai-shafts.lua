@@ -55,7 +55,10 @@ local function clean_shaft(s)
     if top < bottom then top, bottom = bottom, top end
 
     local state, role, from = field(s, 'state'), field(s, 'role'), field(s, 'from')
-    local why = field(s, 'why')
+    local why, wide_why = field(s, 'why'), field(s, 'wide_why')
+    -- (package 2b) `plan`: the steps a new fort's stair is to have, from `wide_top` down; dug later, in rock kept for them
+    local plan, wide_top = steps_of({steps = field(s, 'plan')}), integer(field(s, 'wide_top'))
+    if #plan < 2 or not wide_top then plan, wide_top = nil, nil end
     return {
         id = integer(field(s, 'id')),
         x = x, y = y, z_top = top, z_bottom = bottom,
@@ -66,6 +69,7 @@ local function clean_shaft(s)
         made = integer(field(s, 'made')),
         of = integer(field(s, 'of')),
         why = type(why) == 'string' and why or nil,
+        plan = plan, wide_top = wide_top, wide_why = type(wide_why) == 'string' and wide_why or nil,
     }
 end
 
@@ -233,6 +237,9 @@ function put(rec, s)
             target.z_bottom = math.min(target.z_bottom, from.z_bottom)
             if from == incoming and field(s, 'state') == 'open' or from ~= incoming and from.state == 'open' then target.state = 'open' end
             if from.role == 'main' then target.role = 'main' end
+            if not target.plan and from.plan and from.x == target.x and from.y == target.y then
+                target.plan, target.wide_top = from.plan, from.wide_top
+            end
         end
         i = i + 1
     end
@@ -329,10 +336,13 @@ function group(columns, rec)
         end
     end
 
-    local recorded = {}
+    local recorded, whose = {}, {}          -- whose: the shaft a tile was dug or planned for (its steps are one stair, however short yet)
     local out = current_record(rec)
     for i, s in ipairs(out and out.list or {}) do
         if active(s) then
+            for _, list in ipairs({s.steps, s.plan or {}}) do
+                for _, step in ipairs(list) do whose[(s.x + step[1]) .. ',' .. (s.y + step[2])] = i end
+            end
             recorded[s.x] = recorded[s.x] or {}
             recorded[s.x][s.y] = recorded[s.x][s.y] or i
         end
@@ -353,8 +363,10 @@ function group(columns, rec)
                             for _, neighbour in ipairs(bucket or {}) do
                                 local top = math.min(node.top, neighbour.top)
                                 local bottom = math.max(node.bottom, neighbour.bottom)
+                                local mine = whose[node.x .. ',' .. node.y]
                                 if not seen[neighbour] and top > bottom
-                                        and 2 * (top - bottom + 1) >= math.max(node.top - node.bottom, neighbour.top - neighbour.bottom) + 1 then
+                                        and (mine and mine == whose[neighbour.x .. ',' .. neighbour.y]
+                                            or 2 * (top - bottom + 1) >= math.max(node.top - node.bottom, neighbour.top - neighbour.bottom) + 1) then
                                     seen[neighbour] = true
                                     members[#members + 1] = neighbour
                                 end
@@ -383,6 +395,26 @@ function kept_boxes(rec, why)
                 boxes[#boxes + 1] = {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = z, why = why, shaft_kept = s.id}
                 if z == s.z_bottom then break end
             end
+        end
+    end
+    return boxes
+end
+
+-- (package 2b) Rock no other work may take: beside a planned step of the main stair (stair_x, stair_y: a level hung on that stair
+-- may), and round a second staircase that is being dug or stands. By tile (by_tile): a level's box may reach over it.
+function work_boxes(rec)
+    local boxes, out = {}, current_record(rec)
+    for _, s in ipairs(out and out.list or {}) do
+        local b, top, main, why
+        if active(s) and s.plan then
+            b, top, main = box({x = s.x, y = s.y, steps = s.plan}, 1), math.min(s.wide_top, s.z_top), true
+            why = 'kept for the side steps of the main staircase'
+        elseif active(s) and s.role == 'second' and #s.steps > 1 then
+            b, top, why = box(s, 1), s.z_top, 'the second staircase is there'
+        end
+        for z = top or 0, b and s.z_bottom or 1, -1 do
+            boxes[#boxes + 1] = {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = z, why = why, by_tile = true,
+                                 stair_x = main and s.x or nil, stair_y = main and s.y or nil}
         end
     end
     return boxes
