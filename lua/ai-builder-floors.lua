@@ -920,7 +920,8 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
                stairs = stairs, reserved = reserved, data = data, band = plan_band(plan),
                deadline = os.clock() + (hint.lasting and FLOOR_LAST_SECONDS or FLOOR_SECONDS), marks = {}, looked = 0, tried = 0}
     if type(c.data) ~= 'table' then c.data = load_projects() end
-    c.quiet = quiet_context(params, c.data)      -- (0.120)
+    c.quiet = quiet_context(params, c.data)      -- (0.120) not out of the search's own time
+    c.deadline = os.clock() + (hint.lasting and FLOOR_LAST_SECONDS or FLOOR_SECONDS)
 
     local notes, late = {}, false
     local retry = (tonumber(G.full_retry_days) or 28) * 1200

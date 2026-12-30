@@ -182,6 +182,7 @@ function project_beds(list)
         local p = as_table(v)
         local z = integer(p.z)
         if z and bed_kinds[p.kind] and bed_phases[p.phase] then
+            local w = p.phase == 'furnish' and EMPTY_BED or 1        -- a finished level is lived in
             local before = #out
             local anchor = as_table(p.anchor)
             local ax, ay = integer(anchor.x), integer(anchor.y)
@@ -190,7 +191,7 @@ function project_beds(list)
                     local cell = as_table(item)
                     local x, y = integer(cell.x), integer(cell.y)
                     if x and y and tostring(cell.text):match('^%a+') == 'b' then
-                        out[#out + 1] = {x = ax + x, y = ay + y, z = z, w = EMPTY_BED}
+                        out[#out + 1] = {x = ax + x, y = ay + y, z = z, w = w}
                     end
                 end
             end
@@ -199,7 +200,7 @@ function project_beds(list)
                 if area then
                     for y = area.y1, area.y2 - 3, 4 do
                         for x = area.x1, area.x2 - 3, 4 do
-                            out[#out + 1] = {x = x + 2, y = y + 2, z = z, w = EMPTY_BED}
+                            out[#out + 1] = {x = x + 2, y = y + 2, z = z, w = w}
                         end
                     end
                 end
@@ -463,6 +464,30 @@ local function xy(pos)
     return integer(pos.x), integer(pos.y)
 end
 
+-- the noisy ground as boxes to keep clear of, one a level and a square of 16 tiles: for the search that places a level the old way
+function noisy_boxes(ctx)
+    local out, seen = {}, {}
+    local function add(x1, y1, x2, y2, z1, z2)
+        for z = z1 - REACH, z2 + REACH do
+            local k = tile_key(x1 // 16, y1 // 16, z)
+            local b = seen[k]
+            if not b or x2 - x1 > 16 or y2 - y1 > 16 then
+                b = {x1 = x1 - REACH, y1 = y1 - REACH, x2 = x2 + REACH, y2 = y2 + REACH, z = z, why = 'beds in use'}
+                seen[k] = seen[k] or b
+                out[#out + 1] = b
+            else
+                b.x1, b.y1 = math.min(b.x1, x1 - REACH), math.min(b.y1, y1 - REACH)
+                b.x2, b.y2 = math.max(b.x2, x2 + REACH), math.max(b.y2, y2 + REACH)
+            end
+        end
+    end
+    for _, b in ipairs(as_table(as_table(ctx).beds)) do add(b.x, b.y, b.x, b.y, b.z, b.z) end
+    for _, c in ipairs(as_table(as_table(ctx).cuts)) do
+        if (number(c.w) or 0) > TOLERATE then add(c.x1, c.y1, c.x2, c.y2, c.z or c.z1, c.z or c.z2) end
+    end
+    return out
+end
+
 function site_boxes(site)
     site = as_table(site)
     local out = {}
@@ -533,7 +558,10 @@ function gave_way(kind, points_, why, tick)
         local list = tail(rec.list, LOG_MAX - 1)
         list[#list + 1] = {kind = kind, points = points_, why = why, tick = tick}
         U.site_put(KEY, {v = 1, n = (integer(rec.n) or 0) + 1, list = list})
-        pcall(function() reqscript('ai-stages').refused('noise', kind) end)
+        pcall(function()       -- (package 1's count of refusals, where it stands)
+            if dfhack and dfhack.findScript and not dfhack.findScript('ai-stages') then return end
+            reqscript('ai-stages').refused('noise', kind)
+        end)
     end)
 end
 
@@ -556,6 +584,8 @@ function miner(q_, B, data, extra)
     function m.away(x, y, z)
         return math.min(POINTS_TOP, m.noise(x, y, z))
     end
+
+    function m.quiet(x, y, z) return m.noise(x, y, z) <= TOLERATE end
 
     function m.take(x, y, z)
         if m.noise(x, y, z) <= TOLERATE then return true end

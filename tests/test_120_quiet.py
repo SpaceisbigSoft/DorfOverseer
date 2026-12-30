@@ -117,7 +117,7 @@ def _() -> None:
         assert(#drawn == 3)
         assert(drawn[1].x == 12 and drawn[1].y == 19 and drawn[1].z == 7 and drawn[1].w == EMPTY_BED)
         assert(drawn[2].x == 12 and drawn[2].y == 22 and drawn[2].z == 8)
-        assert(drawn[3].x == 16 and drawn[3].y == 22 and drawn[3].w == EMPTY_BED)
+        assert(drawn[3].x == 16 and drawn[3].y == 22 and drawn[3].w == 1)
         local merged = merge_beds({{x = '12', y = 19, z = 7, w = 1}}, drawn)
         assert(#merged == 3 and merged[1].x == 12 and merged[1].w == 1)
         assert(merged[2].z == 8 and merged[3].x == 16)
@@ -305,13 +305,13 @@ def _() -> None:
         local m = miner({on = true, piece = 5}, {}, {list = {
             {kind = 'bedrooms', phase = 'done', z = 4, area = {x1 = 0, y1 = 0, x2 = 11, y2 = 7, z = 4}},
         }})
-        assert(m.noise(4, 4, 4) == 3 and m.away(4, 4, 4) == 3)
+        assert(m.noise(4, 4, 4) == 6 and m.away(4, 4, 4) == 6)
         for x = 2, 6 do assert(m.take(x, 4, 4)) end
         assert(not m.take(7, 4, 4) and m.noisy == 5)
         for x = 30, 100 do assert(m.take(x, 4, 4)) end
         assert(m.noisy == 5 and m.noise('junk') == 0)
         m.beds = {{x = 4, y = 4, z = 4, w = 90}}
-        assert(m.noise('4', 4, 4) == 3 and m.away(4, 5, 4) == POINTS_TOP)
+        assert(m.noise("4", 4, 4) == 6 and m.away(4, 5, 4) == POINTS_TOP)
         m.close('mining', 12)
         local row = section().last[1]
         assert(row.points == 5 and row.kind == 'mining' and row.tick == 12)

@@ -419,7 +419,8 @@ def rule(s, memory, cfg, traits, proposals, notes):
             kept.append(p)
             continue
 
-        if action.get("urgent") is not True:
+        # the first migrants come in waves nobody can foresee: no bay in the first year
+        if action.get("urgent") is not True and not (now is not None and _first_year(s, own, now)):
             reduced = bay(action, s, memory, cfg, traits)
             if reduced is not None:
                 p.action = reduced
