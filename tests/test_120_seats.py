@@ -186,9 +186,9 @@ def _():
     assert SEATS.fit(LUA.table()) == (0, None)
     plan = drawing("@.ct")
     original = plan.build[1]
-    plan.furniture.Chair = None
+    plan.furniture.Chair = "junk"
     assert SEATS.fit(plan) == (0, None)
-    assert plan.furniture.Chair is None and SAME(plan.build[1], original)
+    assert plan.furniture.Chair == "junk" and SAME(plan.build[1], original)
     assert len(plan.build) == 2 and len(plan.dig) == 0
     assert SEATS.audit(None, False, None, 12).seats == 0
     added, remaining = SEATS.mend(None, False, None, 12)
