@@ -306,6 +306,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `lua/ai-feat-court.lua` | ai-feat-court (0.110 6.5, brain/features/f_court.py) |
 | (0.110.0) `lua/ai-feat-mansions.lua` | ai-feat-mansions (0.110 9.2, brain/features/f_mansions.py) |
 | (0.110.0) `brain/features/f_floors_last.py` | (0.110 6.4) Floors that last (brain/masterplan_floors.py, lua/ai-builder-floors.lua `lasting`) |
+| `lua/ai-builder-floors-levels.lua` | (0.120 w2) the stairs a floor may hang on and the order its levels are tried in |
 | (0.110.0) `brain/features/f_idle.py` | Feature `idle` (0.110 3.10): the pairs of rules that undo each other wait out a gap (planner_flips.py), and a rule that stays silent while its occasion is there is named (planner_waits.py |
 | (0.110.0) `brain/features/f_works_finish.py` | (0.110 3.5) Works that finish (lua/ai-feat-works_finish.lua) |
 | (0.110.0) `brain/planner_flips.py` | (0.110 3.10) The pairs of rules that undo each other |

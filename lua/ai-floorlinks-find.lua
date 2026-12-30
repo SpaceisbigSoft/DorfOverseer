@@ -172,7 +172,9 @@ local function face(st, x, y, d, r, served)
     if served and tile ~= 'hall' then return end
     for i = 0, st.k - 1 do
         local tx, ty = rx + i*dx, ry + i*dy
+        local r1 = tile == 'hall' and st.runs[st.g.run_at(tx, ty)]
         if st.g.at(tx, ty) ~= tile or (served and not cell(served, tx, ty)) then return end
+        if r1 and (r1.run or r1).half == 0 then return end        -- never onto a one-wide spur of private doors (his word, #28498)
     end
     return tile
 end

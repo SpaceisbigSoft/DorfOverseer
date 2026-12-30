@@ -81,9 +81,16 @@ local function add_tile(tiles, run, u, v)
     if whole(x) and whole(y) then tiles[#tiles + 1] = {x, y} end
 end
 
+-- (0.120 w2, joined with ai-hallforms) a hall's true dug half width at column u: a neck 0, an undug shoulder still 1
+local function dug_half(run, u)
+    if run.neck and u == run.n + 1 then return 0 end
+    if run.h == 2 and run.shoulder and (not run.wide_to or u > run.wide_to) then return 1 end
+    return run.h
+end
+
 local function column(run, u)
     local tiles = {}
-    local h = run.neck and u == run.n + 1 and 0 or run.h
+    local h = dug_half(run, u)
     for v = -h, h do add_tile(tiles, run, u, v) end
     return tiles
 end
@@ -97,12 +104,14 @@ local function read_run(value, hub)
         return
     end
     parent = whole(parent) and parent or 0
-    local h, len = field(value, 'half'), field(value, 'len')
+    local h, len, wide_to = field(value, 'half'), field(value, 'len'), field(value, 'wide_to')
     local n = parent == 0 and hub or (field(value, 'node') == 5 and 2 or 1)
     dx, dy = dx + 0.0, dy + 0.0
     return {
         id = id, parent = parent, ox = ox + 0.0, oy = oy + 0.0, dx = dx, dy = dy, norm = dx * dx + dy * dy,
         n = n, h = (h == 0 or h == 1 or h == 2) and h or 1,
+        court = n == 2 and field(value, 'court') == 7 and 3 or n, court_dug = field(value, 'court_dug') == true,
+        shoulder = field(value, 'shoulder') == true, wide_to = whole(wide_to) and wide_to + 0.0 or nil,
         last = n + (whole(len) and len > 0 and len + 0.0 or 0),
         neck = field(value, 'neck') == true, released = field(value, 'closed') == 'released',
     }
@@ -141,8 +150,8 @@ local function room_tile(slot, x, y)
         return u - slot.u <= slot.d and v >= low and v - low < slot.w
     end
     if not slot.side then return false end
-    local row = v * slot.side
-    return u - slot.u < slot.w and row >= 2 and row - 2 <= slot.d
+    local row, wall = v * slot.side, slot.run.h + 1
+    return u - slot.u < slot.w and row >= wall and row - wall <= slot.d
 end
 
 local function build_grid(floor, look)
@@ -193,9 +202,27 @@ local function build_grid(floor, look)
                     break
                 end
             end
+            -- a hall's own ground that is no way: undug shoulders and the notches in them, a court's undug ring, pillars
+            local claimed = math.abs(x) <= hub and math.abs(y) <= hub
+            if not kind then
+                for _, run in ipairs(runs) do
+                    local u, v = local_point(run, x, y)
+                    if whole(u) and whole(v) then
+                        local au, av = math.abs(u), math.abs(v)
+                        local in_node = au <= run.court and av <= run.court
+                        local in_hall = u > run.n and u <= run.last and av <= run.h
+                        if (in_hall and av > dug_half(run, u))
+                            or (in_node and run.court == 3 and not run.court_dug and (au == 3 or av == 3) and not (in_hall and av <= dug_half(run, u))) then
+                            kind = 'bad'
+                            break
+                        end
+                        if in_node or in_hall then claimed = true end
+                    end
+                end
+            end
             if not kind then
                 local seen = call(look, x, y)
-                kind = seen == 'open' and 'hall' or (seen == 'rock' and 'rock' or 'bad')
+                kind = seen == 'open' and 'hall' or (seen == 'rock' and not claimed and 'rock' or 'bad')
             end
         end
         put(memo, x, y, kind)
@@ -208,13 +235,12 @@ local function build_grid(floor, look)
         for _, run in ipairs(runs) do
             local u, v = local_point(run, x, y)
             if whole(u) and whole(v) then
-                if math.abs(u) <= run.n and math.abs(v) <= run.n and (run.parent ~= 0 or not in_hub) then
+                local nr = run.court_dug and run.court or run.n
+                if math.abs(u) <= nr and math.abs(v) <= nr and not (nr == 3 and math.abs(u) == 3 and math.abs(v) == 3)
+                    and (run.parent ~= 0 or not in_hub) then
                     return run.id
                 end
-                if u > run.n and u <= run.last and math.abs(v) <= run.h
-                    and (not run.neck or u ~= run.n + 1 or v == 0) then
-                    return run.id
-                end
+                if u > run.n and u <= run.last and math.abs(v) <= dug_half(run, u) then return run.id end
             end
         end
         return 0
@@ -281,18 +307,18 @@ local function front(slot)
     if slot.axial then return column(run, run.last) end
     if not (slot.side and slot.u and slot.w) then return tiles end
 
-    local v = slot.side * run.h
-    local first = math.max(slot.u, run.n + (run.neck and v ~= 0 and 2 or 1))
+    local first = math.max(slot.u, run.n + (run.neck and run.h ~= 0 and 2 or 1))
     local last = math.min(slot.u + (slot.w - 1), run.last)
     -- Clip to a world axis that changes along the hall.
-    local origin_x, origin_y = world_point(run, 0, v)
+    local origin_x, origin_y = world_point(run, 0, slot.side * run.h)
     local origin, delta = origin_x, run.dx
     if delta == 0 then origin, delta = origin_y, run.dy end
     local edge1, edge2 = (-200 - origin) / delta, (200 - origin) / delta
     first = math.max(first, math.ceil(math.min(edge1, edge2)))
     last = math.min(last, math.floor(math.max(edge1, edge2)))
     for offset = 0, math.min(400, last - first) do
-        local x, y = world_point(run, first + offset, v)
+        local u = first + offset
+        local x, y = world_point(run, u, slot.side * dug_half(run, u))
         if in_bounds(x, y) then tiles[#tiles + 1] = {x, y} end
     end
     return tiles

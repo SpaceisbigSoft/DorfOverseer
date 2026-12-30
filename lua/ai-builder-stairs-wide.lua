@@ -318,7 +318,7 @@ end
 local function open_stair_project(data)
     if type(data) ~= 'table' or type(data.list) ~= 'table' then return nil end
     for _, project in ipairs(data.list) do
-        if type(project) == 'table' and project.stair_work and project.phase == 'dig' then return project end
+        if type(project) == 'table' and (project.stair_work or project.hall_link) and project.phase == 'dig' then return project end
     end
     return nil
 end

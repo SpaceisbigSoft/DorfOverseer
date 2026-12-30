@@ -464,8 +464,8 @@ local function order_link(params, dry_run)
 
     local data = load_projects()
     for _, p in ipairs(open_projects(data)) do
-        if p.phase == 'dig' and p.hall_link then
-            local answer = rejected('a link between halls is being dug already')
+        if p.phase == 'dig' and (p.hall_link or p.stair_work) then      -- (a stair or a hall at work changes the ground this is judged on)
+            local answer = rejected(p.hall_link and 'a link between halls is being dug already' or 'a stair or a hall is being worked on already')
             answer.waiting = true
             return answer
         end
@@ -478,10 +478,10 @@ local function order_link(params, dry_run)
     end
 
     local key = table.concat({
-        data.next_id, table.concat(params.kinds, ','), params.first or '', tostring(params.guard), params.reason,
+        table.concat(params.kinds, ','), params.first or '', tostring(params.guard), params.reason,
     }, '|')
     local now = now_tick()
-    if not JOB or key ~= JOB.key or now < JOB.at or now - JOB.at > 3600 then
+    if not JOB or key ~= JOB.key or now < JOB.at or now - JOB.at > 28 * 1200 then      -- (new projects don't end a search: see ai-builder-stairs-second)
         JOB = {key = key, at = now, floors = eligible_floors(store, data), i = 1, best = {}, weak = {}, refused = {}}
         WEAK = JOB.weak
     end

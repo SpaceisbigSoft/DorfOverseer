@@ -134,7 +134,7 @@ def _():
     data, look = to_lua(floor), draw(floor)
     g = MODULE.grid(data, look)
     assert g.at(2, 0) == g.at(3, 2) == "hall"
-    assert g.at(2, 1) == g.at(2, -2) == "rock"
+    assert g.at(2, 1) == g.at(2, -2) == "bad", (g.at(2, 1), g.at(2, -2))      # (the neck's own flanks are no place for a link)
     assert g.run_at(2, 1) == 0
     assert g.run_at(2, 0) == g.run_at(3, 2) == 1
     assert piece(to_py(MODULE.loss(data, look)), "crossing", 1)["tiles"] == [[2, 0]]

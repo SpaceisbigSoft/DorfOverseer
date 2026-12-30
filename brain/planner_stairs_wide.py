@@ -151,7 +151,7 @@ def note(s: dict, memory, cfg: dict) -> None:
 
 
 def quiet(s: dict, memory, cfg: dict, proposals=()) -> tuple[bool, str]:
-    from planner_core import food_per_dwarf, has_farms
+    from planner_core import food_per_dwarf, has_farms, shop_count
 
     if s.get("civ_alert") is True:
         return False, "the alarm"
@@ -163,6 +163,10 @@ def quiet(s: dict, memory, cfg: dict, proposals=()) -> tuple[bool, str]:
     pop = max(1, _population(s))
     if not has_farms(s) or food_per_dwarf(s) < FOOD_EACH or drink < DRINK_EACH * pop:
         return False, "hunger"
+    buildings = _d(s.get("buildings"))              # (0.120 w2) before any work that is not needed yet: links, wide halls, stairs
+    if (shop_count(buildings, "Still") < 1 or shop_count(buildings, "Kitchen") < 1
+            or (_int(_d(buildings.get("other")).get("Bed")) or 0) < 5):
+        return False, "still, kitchen and beds first"
     if (_int(_d(s.get("labor")).get("miners")) or 0) < 1:
         return False, "no miner"
     if any(_d(project).get("urgent") is True for project in _open_projects(s)):
