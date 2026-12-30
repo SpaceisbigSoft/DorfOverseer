@@ -17,7 +17,7 @@ DISTRICT = {"id": "d1", "name": "the Halls", "lo": 40, "hi": 45, "dirs": ["west"
 
 def asked(state, have, want=2):
     memory = SimpleNamespace(ext={}, last_fired={}, culture={}, crisis=None, atlas={"survey": {"site": {"stairwells": have}}, "plan": {}})
-    s = {"dwarves": {"total": 60}, "stairs": {"second": {"state": state}}, "others_on_map": {}}
+    s = {"date": {"year": 252, "tick": 1000}, "dwarves": {"total": 60}, "stairs": {"second": {"state": state}}, "others_on_map": {}}
     old = R.young_fort, R.masterplan.stairwell_district, R.profile_from
     R.young_fort, R.masterplan.stairwell_district = lambda *a, **k: False, lambda *a, **k: dict(DISTRICT)
     R.profile_from = lambda *a, **k: {"stairwells": want}
