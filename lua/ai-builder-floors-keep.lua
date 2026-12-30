@@ -69,6 +69,9 @@ function floor_keep_boxes(params, stairs)
                     dead = okf and isd == true
                 end
                 if dead then live = false end
+                -- (0.120 p3) a floor begun with a habit grows by that one's runs, not by this level's
+                local habit = type(f.habit) == 'table' and math.tointeger(f.habit.run_max) or nil
+                local run_max = habit and math.max(12, math.min(80, habit)) or run_max
                 if live then
                     local why = ('kept for the main hall of floor %s (elevation %d)'):format(tostring(f.id), ez(z))
                     done[sx .. ',' .. sy .. ',' .. z] = true
@@ -310,4 +313,20 @@ function quiet_context(params, data)
             ore = function() return reqscript('ai-industry').ore_rows() end})
     end)
     return ok and ctx or nil
+end
+
+-- (0.120 p3) The grammar of this level on this floor: grammar, hint, habit, how (lua/ai-floorhabit.lua). A floor begun
+-- with a habit keeps that one whatever the sliders say now; a new floor takes the hint's; any other the plain hint, as before.
+function floor_habit(c, floor, room_of)
+    local okm, H = pcall(reqscript, 'ai-floorhabit')
+    if not okm or type(H) ~= 'table' or type(H.of) ~= 'function' then return c.G, c.hint end
+    local habit, how = H.of(floor, c.hint)
+    if not habit then return c.G, c.hint end
+    local hint = H.merge(c.hint, habit)
+    local G = c.M.plan.grammar(hint)
+    while c.wide and room_of(G) < c.wide and (G.lead > 0 or G.ahead > 0) do      -- (as floor_search does)
+        if G.lead > 0 then G.lead = G.lead - 1 else G.ahead = G.ahead - 1 end
+    end
+    G.spill = c.G.spill
+    return G, hint, habit, how
 end

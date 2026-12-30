@@ -30,7 +30,7 @@ from weights import TRAIT_NAMES
 OWN_MAX = 15            # an own leaning is at most this, either way
 SITE_MAX = 20           # the site's leanings on one trait, summed, at most this
 # Your targets, not character: never leaned (the planner reads them directly)
-NOT_LEANED = ("militarism", "growth")
+NOT_LEANED = ("militarism", "growth", "wonder")     # (0.120) wonder: no lot is drawn on it, no type told by it
 CHARTER_MAX = 15        # (dev109) the ruler's charter leans a trait at most this
 
 PRECIOUS = ("GOLD", "SILVER", "PLATINUM", "ALUMINUM")

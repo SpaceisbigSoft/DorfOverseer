@@ -794,6 +794,12 @@ def _note_district(memory, action: dict, result: dict, state: dict) -> str | Non
     inside = result.get("in_district")
     if inside is None and isinstance(el, int):
         inside = d["lo"] <= el <= d["hi"]
+    if not inside and isinstance(el, int):
+        try:                           # (0.120 p3) offered beside another kind's rooms: no miss of its district
+            import planner_habits
+            inside = planner_habits.went_beside(action, el)
+        except Exception:  # noqa: BLE001
+            pass
     first = not d.get("levels")
     n = len(d.get("levels") or []) + 1
     d.setdefault("levels", []).append({"id": result.get("project_id"), "kind": action.get("kind"),

@@ -564,6 +564,46 @@ def _soil_recent(memory, s, cfg) -> set:
         return set()
 
 
+def _habit(memory, kind, action, traits, cfg, dirs, base) -> dict | None:
+    """(0.120 p3) A new floor's grammar in the fort's character (planner_habits.manner); None: as before."""
+    try:
+        import planner_habits
+        return planner_habits.manner(memory, action, traits, cfg, dirs, base)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+BESIDE_LEVELS = 3            # (a guess) farther up or down is no "beside": a deep fort's dining hall went 11 levels under its beds
+
+
+def _beside(memory, kind, action, traits, cfg, elevs, zone, s) -> tuple[list, str]:
+    """(0.120 p3) Which rooms sit together (planner_habits.place): the floor of another role first, and the zone. A floor
+    already offered is only moved to the front; one from outside is offered when it isn't known full or without a hall."""
+    try:
+        import planner_habits
+        role, z = planner_habits.place(memory, action, traits, cfg)
+        r = _roles(_peek(memory)).get(role) if role else None
+        first = r["elevs"][0] if isinstance(r, dict) and _l(r.get("elevs")) else None
+        stands = [p.get("elevation") for p in _d(_d(_peek(memory).get("floors")).get("placed")).values()
+                  if isinstance(p, dict) and role and p.get("role") == role and _whole(p.get("elevation"))]
+        first = stands[-1] if stands else first          # where the other rooms really went
+        ceil = masterplan.ceiling(memory, traits)
+        if _whole(first) and (ceil is None or first <= ceil) and elevs and abs(first - elevs[0]) <= BESIDE_LEVELS:
+            td = _tag_district(memory, kind, action)
+            spine = _spine(memory, action, td[1] if td else None)
+            floors = _d(s).get("floors")
+            shut = _soil_recent(memory, s, cfg) | _no_hall(floors, spine) | _refused(floors, spine) | (_full(floors, td[0], spine) if td else set())
+            if first in elevs and first not in shut:
+                elevs = [first] + [e for e in elevs if e != first]
+            elif first not in elevs and first not in shut and _plan_band(memory, kind, action, traits) is None \
+                    and _soil_filter(memory, kind, action, [first], s, traits, cfg):
+                elevs = ([first] + elevs)[:ELEVS_CAP]
+                planner_habits.beside(first)
+        return elevs, z if z in ZONES else zone
+    except Exception:  # noqa: BLE001
+        return elevs, zone
+
+
 def hint(memory, action: dict, s: dict, traits: dict, cfg: dict) -> dict | bool | None:
     """A start_project's "floor" value: a dict (the floors offered, the tag,
     the zone, the stair, the ways, and floor_grammar's numbers); False for a
@@ -597,6 +637,10 @@ def hint(memory, action: dict, s: dict, traits: dict, cfg: dict) -> dict | bool 
         out = _grammar_keys(memory, action, traits, cfg)
         for k in ("elevs", "tag", "group", "zone", "spine", "dirs"):
             out.pop(k, None)
+        habit = _habit(memory, kind, action, traits, cfg, _dirs(action, district), out)      # (0.120 p3) the fort's character
+        if habit:
+            out["habit"] = habit
+        elevs, zone = _beside(memory, kind, action, traits, cfg, elevs, zone, s)
         out.update({"elevs": elevs, "tag": tag, "zone": zone if zone in ZONES else "any"})
         if kind == "workshops":
             g = _group(action)
@@ -727,6 +771,8 @@ def _fit_big(memory, action: dict, out: dict, cfg: dict):
         need = big[key].get("need")
         if not _whole(need):
             return False
+        if out.get("habit"):
+            out["run_need"] = max(12, min(RUN_TOP, need))    # (0.120 p3) its shorter runs give way too
         if need > (out.get("run_max") if _whole(out.get("run_max")) else 0):
             out["run_max"] = min(RUN_TOP, need)
         return out

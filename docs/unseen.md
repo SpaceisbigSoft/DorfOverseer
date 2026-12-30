@@ -339,6 +339,15 @@ No scene of tonight and no proof yet, the scene is in the next table: `gates_cal
 
 Six rows that merges had written twice are written once.
 
+## Built and on, never seen (0.120, package 3)
+
+- **Habits** (`habits_on`): in the journal a level's `floor_hint` has `habit` with `who`, the answer's `floor` the same `habit`; on the map a War-hold's bedroom level
+  is short wings on several arms, a Monastery's one row of doors on the outer side of a walk that turns one way, a Merchant city's a long street, a Hermit hold's a
+  zigzag, a Deep mine's a long crosscut, a Garden fort's short halls with 5x5 squares. Move a slider far in year 2: the old floor goes on as it was begun, the next floor
+  is in the new manner. A note "habits: ..." when something happened (newcomers, fallen, wounded, a siege), and the next level of that kind stands where it says.
+- **Wonder** (`wonder_on`): the slider in the window under Construction, with its "Now:" line. At +60: every second dining hall or temple another outline, every
+  second bedroom level (20 dwarves on) in clusters. At -40: no landmark of the fort's own is begun; one under way goes on. No fort's type or look changes when it is moved.
+
 ## One fault as a scene: `shut_out`
 
 The first game's fault (25 Dec): two soldiers shut out beside five goblins, a squad with orders behind the shut gates. The scene makes just that and

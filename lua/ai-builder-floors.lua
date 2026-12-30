@@ -60,7 +60,7 @@ FLOOR_STAIRS_MORE = 4        -- stairs tried at most when the hint names other s
 FLOOR_STAIRS_APART = true    -- a stair within STAIRWELL_APART of one already taken (a 2x2 stair, the
                              -- shaft's side stair) is the same stairwell: not tried again
 FLOOR_HUB_MARK = true        -- (why: ai-builder-floors-keep) "refused: the stair's hub" marks the level '*', as "no hall"
--- (0.105.119 item38: ai-builder-floors-keep) an old level's box keeps no floor out whole. False: as before.
+-- (0.105.119 item38: ai-builder-floors-keep) an old level's box keeps no floor out whole. False: as before
 FLOOR_OLD_OPEN = true
 
 local has, add = has, add
@@ -467,7 +467,8 @@ end
 -- The level on one floor: site, L2; or nil, why, mark ('*', the tag, or nil), free.
 -- c.looked / c.tried count what it cost.
 local function on_floor(c, stair, z, extend, floor, is_new)
-    local M, params, G, hint = c.M, c.params, c.G, c.hint
+    local M, params = c.M, c.params
+    local G, hint, habit, habit_how = floor_habit(c, floor, shop_room)     -- (0.120 p3) begun with
     local sx, sy = stair.x, stair.y
     c.looked = c.looked + 1
     if extend then
@@ -800,8 +801,8 @@ local function on_floor(c, stair, z, extend, floor, is_new)
         floor_result = {id = floor.id, elevation = ez(z), stair = {x = sx, y = sy}, arm = arm, side = side,
                         u = first.u, hall_new = hall_new, new_floor = is_new and true or false,
                         piles = #pile_flags > 0 and pile_flags or nil, units = #puts,
-                        gap = G.gap, lead = G.lead, run_max = G.run_max},
-        _commit = {store = c.store, floor = floor, placement = placement, free = free, marks = marks},
+                        gap = G.gap, lead = G.lead, run_max = G.run_max, habit = habit and habit.who or nil},
+        _commit = {habit = habit_how == 'new' and habit or nil, store = c.store, floor = floor, placement = placement, free = free, marks = marks},
     }
     if band then site.in_district = z >= band.lo and z <= band.hi end
     if type(placement.neck) == 'table' and placement.neck.x and placement.neck.y then
@@ -831,8 +832,9 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
     local G = M.plan.grammar(hint)
     if type(G) ~= 'table' then return nil, 'no floor grammar' end
     -- (dev109) a cluster of rooms wider than what a run leaves: the lead gives way, then what is kept ahead
+    local wide
     if type(uinfo.style) == 'table' and uinfo.style.rooms then
-        local wide = 0
+        wide = 0
         for _, u in ipairs(units) do wide = math.max(wide, u.w) end
         while shop_room(G) < wide and (G.lead > 0 or G.ahead > 0) do
             if G.lead > 0 then G.lead = G.lead - 1 else G.ahead = G.ahead - 1 end
@@ -865,7 +867,7 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
         size.w = math.max(size.w, math.tointeger(u.w) or 0)
         size.d = math.max(size.d, math.tointeger(u.d) or 0)
     end
-    local c = {M = M, params = params, kind = kind, hint = hint, G = G, store = store, size = size,
+    local c = {M = M, params = params, kind = kind, hint = hint, G = G, wide = wide, store = store, size = size,
                units = units, uinfo = uinfo, req_units = req_units, own_piles = own_piles, pile_cache = {},
                axial = type(uinfo.style) == 'table' and uinfo.style.grand == true
                    and #units == 1 and units[1].mode == 'hall',
@@ -909,7 +911,7 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
                 seen[key] = true
                 local floor = M.plan.find_floor(store, z, stair.x, stair.y)
                 local is_new = floor == nil
-                if is_new then floor = M.plan.new_floor(store, z, stair.x, stair.y, now, steps_on(stair, z)) end      -- (p2b) dug or planned, on this level
+                if is_new then floor = M.plan.new_floor(store, z, stair.x, stair.y, now, steps_on(stair, z)) end      -- (p2b)
                 local label = is_new and ('z%d'):format(ez(z)) or ('floor %s'):format(tostring(floor.id))
                 -- a floor found full lately is left alone for a while
                 local full = type(floor.full) == 'table' and floor.full or {}
@@ -1003,11 +1005,13 @@ function floor_site(params, stairs, reserved, data, ceil_z)
     -- (0.110 6.4) too big for a run of this grammar: at once again with the run it needs. Each new size was dug the
     -- old way once before the brain knew its need (24 Dec: 19 of 118 levels off the floors), and took up a floor's ground
     if ok and not site and type(big) == 'table' and math.tointeger(big.need) and type(params.floor) == 'table'
-            and params.floor.lasting == true and (math.tointeger(params.floor.run_max) or 0) < big.need then
+            and (params.floor.lasting == true or params.floor.habit)
+            and (math.tointeger(big.run_max) or 0) < big.need then
         local again, floor = {}, {}
         for k, v in pairs(params) do again[k] = v end
         for k, v in pairs(params.floor) do floor[k] = v end
-        floor.run_max, again.floor = big.need, floor
+        floor.run_max, again.floor = math.max(big.need, math.tointeger(floor.run_max) or 0), floor
+        floor.run_need = big.need                -- (0.120 p3) a habit's shorter run gives way to it
         local ok2, s2, w2, m2 = pcall(floor_search, again, stairs, reserved, data, ceil_z)
         if ok2 and s2 then site, L2 = s2, w2
         elseif ok2 then L2, marks = (tostring(L2) .. '; with a longer run: ' .. tostring(w2)):sub(1, FLOOR_WHY_MAX), m2 end

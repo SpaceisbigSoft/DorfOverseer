@@ -151,6 +151,8 @@ def effects(state: dict, cfg: dict | None = None) -> dict:
     out["verticality"] = (("the stair goes past the first cavern; the deep levels under it as the fort grows; "
                            if masterplan.crosses_caverns(t) else "")
                           + f"style: {style_leanings('verticality') or 'none'} (the plan's bands when it is drawn)")
+    import wonder
+    out["wonder"] = wonder.words(t)
     jp = jail_plan(t, cfg, 100)
     out["justice"] = ((f"a jail from {jp['min_dwarves']} dwarves, {jp['cells']} cells per 100"
                        + ("; a prison as it grows" if v("justice") >= cfg["prison_justice_at"] else "")) if jp

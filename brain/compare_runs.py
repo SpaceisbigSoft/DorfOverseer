@@ -32,7 +32,7 @@ RUNS_DIR = LOG_DIR / "runs"
 
 # what the presets lean on, in the order the report shows them
 TRAITS = ("militarism", "fortification", "caution", "justice", "piety", "welfare", "outsiders", "trade",
-          "greed", "grandeur", "craftsmanship", "growth", "mining", "agriculture", "surface", "engineering",
+          "greed", "grandeur", "wonder", "craftsmanship", "growth", "mining", "agriculture", "surface", "engineering",
           "industriousness", "deference", "spacing", "verticality", "husbandry", "stockpile")
 ZONES = ("Barracks", "ArcheryRange", "Dungeon", "DiningHall", "MeetingHall", "Office", "Bedroom", "Tomb", "Pen")
 LOCATIONS = ("TEMPLE", "GUILDHALL", "INN_TAVERN", "LIBRARY", "HOSPITAL")

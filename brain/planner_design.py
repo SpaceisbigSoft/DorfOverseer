@@ -34,6 +34,7 @@ import re
 
 from digest import _d, _l, game_text
 import nature
+import wonder
 from planner_core import (PLANNER_CONFIG, TICKS_PER_DAY, TICKS_PER_YEAR, Proposal, _idle_share, abs_tick,  # noqa: F401
                           food_per_dwarf, idle_line, young_fort)
 
@@ -340,6 +341,10 @@ def open_slots(s: dict) -> int:
         lid = _d(p.get("params")).get("landmark_id") or lm_of.get(p.get("id"))
         groups.add(("lm", lid) if lid is not None else ("p", p.get("id")))
     return (pr.get("max_open") or 2) - len(groups)
+
+
+def _wonder(traits: dict, cfg: dict) -> bool:
+    return cfg.get("wonder_on") is not True or wonder.landmark_wanted(wonder.wonder_level(traits))
 
 
 def _wish(lang: dict | None, memory, traits: dict, guided: bool = False) -> dict | None:
@@ -715,6 +720,8 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         why = landmark_times(s, memory, traits, cfg)
         if why:
             return
+        if not _wonder(traits, cfg):
+            return                    # (0.120 p3) a plain fort: no landmark of its own (a ruler's is another matter)
         wish = _wish(lang, memory, traits, guided=mode == "guided")
         if wish is None:
             return
@@ -849,7 +856,8 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
     site = None
     if design_rules is not None:
         try:
-            site = design_rules.pick_site(left, e["kind"], lang, _d(e.get("nature")).get("kind"))
+            site = design_rules.pick_site(left, e["kind"], lang, _d(e.get("nature")).get("kind"),
+                                          level=wonder.wonder_level(traits) if cfg.get("wonder_on") is True else None)
         except Exception:  # noqa: BLE001
             site = None
     if site not in {x["id"] for x in left}:

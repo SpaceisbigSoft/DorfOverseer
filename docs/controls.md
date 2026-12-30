@@ -479,6 +479,7 @@ window's "Now:" line shows them for your fort):
 | Deference | -100: no rooms, mandates ignored; -50: a bedroom only | all four rooms | +50: suites dug early, even in a young fort |
 | Greed | -100: gives 1.35x in trade | 1.2x | +100: 1.05x; from +50 gems and precious metal stay home |
 | Engineering | -100: the cistern from 60 dwarves; -150: none | from 30 | +100: from 15; from +50, 2 spare mechanisms per 50 |
+| Wonder | -40: straight halls, plain rooms, no landmark of its own | one landmark beside a daily way, once the essentials stand | +40: squares and bays in the streets, bold homes and big halls; past +100 every hall and home a shape of its own. Size, height and finish stay with their own sliders; it never changes which type a fort is |
 | Outsiders | -30: guests asked about; -50: no residents, hunters, mercenaries or new citizens; tavern x0.71 at -100 | guests accepted | tavern x1.41 at +100 |
 
 Outsiders also answers residency petitions (0.105.9: declined in batches when

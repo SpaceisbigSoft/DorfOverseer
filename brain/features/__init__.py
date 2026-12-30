@@ -64,7 +64,7 @@ NAMES = ("upkeep", "squadown", "alarm", "beastgate", "beastbelow", "weres", "gat
          "artifacts", "drop", "fps", "scenario", "firstyear", "siege", "years", "buildtime", "bait", "stairsite",
          "renewal", "depot", "ambush", "grandplan", "orders", "tree", "marks", "smooth", "decor", "showhalls", "showpieces", "mansions", "fightrec", "health", "defence", "water", "stores", "crafts", "bees", "potash", "cartline", "zoo", "mandates", "tradewide", "court", "dig_crew", "finished", "idle", "works_finish", "floors_last", "taverns", "reuse", "asdug",
          "peoples", "agreements", "trademore", "tradefeel", "heirs", "homeland", "lurkers", "dryland", "barren", "friends", "freetime", "repairs", "lone_builder", "ownworks", "warway", "quarryway", "stages", "stairs",
-         "quiet_beds", "dig_budget",
+         "quiet_beds", "dig_budget", "habits", "wonder",
          "ruler", "charter")       # the ruler's steps first: the charter's taboos filter them too
 STAGES = ("safety", "needs", "works", "late", "filter")
 KEYS = {"name": str, "config": dict, "rules": (list, tuple), "classes": dict, "sections": dict, "words": dict,
