@@ -89,11 +89,12 @@ local function search_level(F, stair, lv, want, boxes, till)
         end
     end
 
+    local steps = steps_here(stair.x, stair.y, z) or {}      -- (a wide stair's side steps are no floor of the hall's: one not dug yet cuts it off)
     local function rim(x, y)
         return natural_wall(info(x, y, z)) and not dig_forbidden(x, y, z)
     end
     local function dig(x, y)
-        if not rim(x, y) then return false end
+        if has(steps, x - stair.x, y - stair.y) or not rim(x, y) then return false end
         for _, box in ipairs(on_level) do
             if holds(box, x, y) then return false end
         end
