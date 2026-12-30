@@ -120,8 +120,7 @@ def _plan_shape(drawing):
 
 
 def _ground_shape(level):
-    land = level.get("land")
-    return land is None or isinstance(land, list) and all(_ints(span, 3) for span in land)
+    return all(runs is None or isinstance(runs, list) and all(_ints(span, 3) for span in runs) for runs in (level.get("land"), level.get("planned")))
 
 
 def _measure_drawing(row, drawing):
