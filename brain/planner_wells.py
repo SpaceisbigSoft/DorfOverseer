@@ -684,7 +684,8 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
                                       f"the cistern is {st.get('depth')}/7 deep: "
                                       + ("open the floodgate to refill it" if st.get("gate") == "shut" else "shut the floodgate")
                                       + (" at once (no dwarf pulled its lever)" if how == "instant" else ""), 4))
-        elif st.get("drain_pending") and st.get("gate") == "shut" and cfg.get("water_drain_on") is not False:
+        elif (st.get("drain_pending") and st.get("gate") == "shut" and not st.get("pull_pending")
+              and cfg.get("water_drain_on") is not False):
             proposals.append(Proposal("cistern", dict(step), "the filled cistern's overflow can be dug with its gate shut", 5))
         return
     plan = _d(w.get("cistern"))

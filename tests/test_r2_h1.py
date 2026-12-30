@@ -369,7 +369,7 @@ WW_SRC = module_src("ai-waterworks.lua")   # (r8) the hub and its parts
 WW_FAKE = lua_const("test_waterworks.py", "FAKE")
 
 
-def irrigation_cistern_world(stage="done", river=True, depth=7):
+def irrigation_cistern_world(stage="done", river=True, depth=7, drain=None):
     env = LUA.execute(WW_FAKE, WW_SRC)
     W = env.W
     for zf in (95, 90):                                                  # fort floors at 95 and 90
@@ -381,14 +381,14 @@ def irrigation_cistern_world(stage="done", river=True, depth=7):
     for x in range(60, 65):
         for y in range(60, 65):
             W.set(x, y, 89, F(shape="FLOOR", liquid=True, depth=depth))
-    LUA.execute("""local env, stage, river = ...
-      local plan = {river = river, cistern = {x1 = 60, y1 = 60, x2 = 64, y2 = 64, z = 89},
+    LUA.execute("""local env, stage, river, drain = ...
+      local plan = {river = river, drain = drain, cistern = {x1 = 60, y1 = 60, x2 = 64, y2 = 64, z = 89},
                     well = {x = 62, y = 62, z = 90}, intake_z = 91, shaft = {x = 59, y = 59},
                     tunnel_path = {{x = 59, y = 58}, {x = 59, y = 57}}, plug = {x = 59, y = 57}}
       env.reqscript = function(n)
         if n == 'ai-builder' then return {cistern_data = function() return {stage = stage, plan = plan} end} end
         error('no reqscript ' .. n)
-      end""", env, stage, river)
+      end""", env, stage, river, drain)
     return env, W
 
 
@@ -411,6 +411,19 @@ def _():
         if q.z == 89 and not (q.x == p.plug.x and q.y == p.plug.y):
             assert not (c["x1"] - 1 <= q.x <= c["x2"] + 1 and c["y1"] - 1 <= q.y <= c["y2"] + 1), (q.x, q.y)
     assert p.gate.z == 89 and p.lever.z == 90
+
+
+@test("irrigation keeps the cistern overflow and its basin's roof and floor clear")
+def _():
+    drain = LUA.table_from({
+        "overflow": LUA.table_from([F(x=65, y=63, z=89)]),
+        "drain": LUA.table_from([F(x=66, y=64, z=89)]),
+        "basin": LUA.table_from([F(x=66, y=64, z=88)]),
+    })
+    env, _ = irrigation_cistern_world(drain=drain)
+    owned = env.cistern_feed().own
+    assert all(owned[f"66,64,{z}"] for z in range(87, 91))
+    assert owned["65,63,89"] and not owned["66,64,91"]
 
 
 @test("irrigation: a cistern not river-fed, not done, or empty is no source (the old refusal stands)")

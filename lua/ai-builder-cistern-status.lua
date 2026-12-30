@@ -347,6 +347,31 @@ function cistern_stalled(d, depth, gate)
     return math.max(0, (game_tick() - math.max(seen, woken)) // 1200)
 end
 
+function cistern_drain_ready(d)
+    local state = d.drain and d.drain.state
+    if state ~= 'planned' and state ~= 'deferred' and state ~= 'pending' then return false end
+    local p = d.plan
+    local src = tile_info(p.water.x, p.water.y, p.intake_z or p.cistern.z)
+    if not (src and src.liquid and not src.magma and src.material ~= 'FROZEN_LIQUID' and (src.depth or 0) >= 4) then
+        return false
+    end
+    local ok, urgent = pcall(function() return reqscript('ai-cistern-drain').urgent(_ENV) end)
+    return ok and urgent == false
+end
+
+function cistern_drain_levels(drain)
+    local levels = {}
+    if drain then
+        for _, part in ipairs({drain.overflow, drain.drain, drain.basin}) do
+            for _, cell in ipairs(part) do
+                levels[cell.z] = levels[cell.z] or {}
+                table.insert(levels[cell.z], cell)
+            end
+        end
+    end
+    return levels
+end
+
 -- How it stands: stage, depth in the cistern's middle, the floodgate's state.
 function cistern_status()
     local d = cistern_data()
@@ -378,7 +403,6 @@ function cistern_status()
     if d.second then reqscript('ai-water-second-gate').report(_ENV, d, out) end
     if d.drain then
         out.drain, out.drain_why = d.drain.state, d.drain.why
-        out.drain_pending = out.drain == 'deferred' or out.drain == 'planned' or nil
     end
     pcall(function() out.swim = reqscript('ai-cistern-swim').status(d) end)      -- (0.116) what swims where it is filled from
     if d.unsealed and type(d.sealing) == 'table' then
@@ -392,6 +416,9 @@ function cistern_status()
     -- (r33b) either way (the open when low too: the brain paces both)
     if d.stage == 'done' and d.lever_id and gate and gate.built then
         out.pull_pending = lever_pull_pending(d.lever_id) or nil
+        if out.gate == 'shut' and not out.pull_pending and out.depth >= CISTERN_LOW then
+            out.drain_pending = cistern_drain_ready(d) or nil
+        end
     end
     if d.stage == 'filling' or d.stage == 'plug' then
         local okp, path = pcall(cistern_path, p)
@@ -607,7 +634,7 @@ function cistern_retire(dry_run, why)
     -- (0.118y) shut, and a dwarf on his way to open it: nobody watches it from now on
     if gate and gate.closed and d.lever_id and lever_pull_pending(d.lever_id) then cancel_lever_pulls(d.lever_id) end
     table.insert(old, {cistern = p.cistern, source = p.source, tunnel_path = p.tunnel_path, intake_z = p.intake_z,
-                       shaft = p.shaft, why = type(why) == 'string' and why:sub(1, 120) or 'retired by the AI',
+                       shaft = p.shaft, drain = p.drain, why = type(why) == 'string' and why:sub(1, 120) or 'retired by the AI',
                        by_ai = true, at = game_tick()})
     site_put(CISTERN_KEY .. '/retired', old)
     site_put(CISTERN_KEY, {})

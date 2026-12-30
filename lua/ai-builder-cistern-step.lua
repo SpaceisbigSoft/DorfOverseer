@@ -240,7 +240,10 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
     local function drain_step()
         if drain_on == false or not d.drain or d.drain.state == 'built' or d.drain.state == 'unavailable' then return end
         local why = reqscript('ai-cistern-drain').step(_ENV, p, d.drain, dry_run)
-        if not dry_run then save_cistern(d) end
+        if not dry_run then
+            for level, cells in pairs(cistern_drain_levels(p.drain)) do forbid_items_on(cells, level) end
+            save_cistern(d)
+        end
         if why then return wait(why) end
     end
 
@@ -523,11 +526,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
         if p.shaft then
             for zz = z, zi do n = n + units_on_tiles({{x = p.shaft.x, y = p.shaft.y}}, zz) end
         end
-        if p.drain then
-            for _, part in ipairs({p.drain.overflow, p.drain.drain, p.drain.basin}) do
-                for _, cell in ipairs(part) do n = n + units_on_tiles({cell}, cell.z) end
-            end
-        end
+        for level, cells in pairs(cistern_drain_levels(p.drain)) do n = n + units_on_tiles(cells, level) end
         if n > 0 then
             return wait(('%d creature(s) in the cistern or its tunnel: the plug waits until it is empty'):format(n))
         end
@@ -551,6 +550,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
             forbid_items_on(room_tiles(p.cistern), z)
             forbid_items_on(cistern_way(p), zi)
         end
+        for level, cells in pairs(cistern_drain_levels(p.drain)) do forbid_items_on(cells, level) end
         -- dig-now: the plug gone at once, the gate still shut; then the gate opened
         -- (0.105.40b) the dig guard: a plug by raw adamantine, the spire or the underworld is never dug
         -- (0.105.40b fix) held with the guard's reason (kept: d.guard_held), the
@@ -750,7 +750,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
                     end
                     local old = site_get(CISTERN_KEY .. '/retired')
                     table.insert(old, {cistern = p.cistern, source = p.source, tunnel_path = p.tunnel_path, intake_z = p.intake_z,
-                                       shaft = p.shaft, why = 'the source dried up', at = now_t})
+                                       shaft = p.shaft, drain = p.drain, why = 'the source dried up', at = now_t})
                     site_put(CISTERN_KEY .. '/retired', old)
                     site_put(CISTERN_KEY, {})
                     return {ok = true, stage = 'retired', retired = true,
@@ -849,9 +849,11 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
     end
     local lever_ok = cistern_lever_link(d, gate).linked      -- (0.109.2) the link itself, not the saved id
     if gate and gate.built and lever_ok then
-        if gate.closed and st.depth >= CISTERN_LOW and d.drain and not lever_pull_pending(d.lever_id) then
+        if drain_on ~= false and gate.closed and st.drain_pending then
+            local previous = d.drain.state
             local draining = drain_step()
             if draining then return draining end
+            if d.drain.state ~= previous then return {ok = true, stage = 'done', drain = d.drain.state} end
         end
         if gate.closed and st.depth < CISTERN_LOW and not CISTERN_HOLD then
             local swims = swim_ask('held', d)

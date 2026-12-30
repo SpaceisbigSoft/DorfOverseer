@@ -361,7 +361,7 @@ end
 -- records), so no builder load is needed. {} with no cistern.
 CISTERN_KEY = 'ai-overseer/cistern'
 
-local function add_cistern(set, p)
+local function add_cistern(set, p, planned_drain)
     if type(p) ~= 'table' or type(p.cistern) ~= 'table' then return end
     local c = p.cistern
     local z = c.z
@@ -378,13 +378,22 @@ local function add_cistern(set, p)
     if type(p.shaft) == 'table' and p.shaft.x and p.shaft.y then
         for zz = math.min(z, zi), math.max(z, zi) do set[p.shaft.x .. ',' .. p.shaft.y .. ',' .. zz] = true end
     end
+    local drain = p.drain or planned_drain
+    if type(drain) == 'table' then
+        for _, key in ipairs({'overflow', 'drain', 'basin'}) do
+            for _, cell in ipairs(drain[key] or {}) do set[cell.x .. ',' .. cell.y .. ',' .. cell.z] = true end
+        end
+    end
 end
 
 function cistern_tiles()
     local set = {}
     pcall(function()
         local d = site_get(CISTERN_KEY, {})
-        add_cistern(set, type(d) == 'table' and d.plan)
+        if type(d) == 'table' then
+            local pending = d.drain and d.drain.state ~= 'unavailable' and d.drain.design
+            add_cistern(set, d.plan, pending)
+        end
     end)
     pcall(function()
         for _, r in ipairs(site_get(CISTERN_KEY .. '/retired', {})) do

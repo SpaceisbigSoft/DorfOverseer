@@ -139,11 +139,32 @@ def _():
         gate.gate_flags.closed = True
         W.set(plan.well.x, plan.well.y, plan.cistern.z,
               LUA.table_from({"shape": "FLOOR", "liquid": True, "depth": 6}))
+        tools.urgent = LUA.eval("function() return true end")
+        assert not B.cistern_status().drain_pending
+        tools.urgent = LUA.eval("function() return false end")
+        assert B.cistern_status().drain_pending
         for _ in range(4):
-            B.cistern_step(False)
+            result = B.cistern_step(False)
             if plan.drain:
                 break
         assert plan.drain and len(digs) == 3 and gate.gate_flags.closed
+        assert result.ok and result.drain == "built"
+
+
+@test("the deferred drain stays plugged while the source is frozen")
+def _():
+    plan = TB._shaft_plan()[0]
+    with opening(plan) as safe:
+        _, digs, _ = setup(plan, safe)
+        state = W.persist[KEY]
+        state.stage, state.drain.state = "done", "deferred"
+        W.set(plan.well.x, plan.well.y, plan.cistern.z,
+              LUA.table_from({"shape": "FLOOR", "liquid": True, "depth": 6}))
+        W.set(plan.water.x, plan.water.y, plan.intake_z,
+              LUA.table_from({"shape": "WALL", "material": "FROZEN_LIQUID", "liquid": False}))
+        assert not B.cistern_status().drain_pending
+        B.cistern_step(False)
+        assert len(digs) == 0 and plan.drain is None
 
 
 @test("the real planner and water check agree on a cistern in the works_dry rock")

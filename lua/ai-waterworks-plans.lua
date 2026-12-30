@@ -311,6 +311,14 @@ function cistern_feed()
     if type(p.shaft) == 'table' then
         for zz = z, zi do out.own[key(p.shaft.x, p.shaft.y, zz)] = true end
     end
+    local drain = p.drain or (d.drain and d.drain.state ~= 'unavailable' and d.drain.design)
+    if drain then
+        for _, part in ipairs({drain.overflow, drain.drain, drain.basin}) do
+            for _, cell in ipairs(part) do
+                for h = cell.z - 1, cell.z + 1 do out.own[key(cell.x, cell.y, h)] = true end
+            end
+        end
+    end
     if #out.edge == 0 then return nil end
     return out
 end

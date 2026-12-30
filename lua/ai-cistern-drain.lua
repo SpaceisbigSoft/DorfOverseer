@@ -98,7 +98,10 @@ function cut(B, cell)
     local ok = pcall(function()
         if B.designate({{x = x, y = y, text = text}}, z, 'dig') then W.dig_now(x, y, z) end
     end)
-    if ok and dug(B.tile_info(x, y, z), cell) then return true end
+    if ok and dug(B.tile_info(x, y, z), cell) then
+        if B.forbid_items_on then B.forbid_items_on({cell}, z) end
+        return true
+    end
     pcall(W.undesignate, {cell})
     pcall(W.cancel_dig_jobs, {cell})
     return false

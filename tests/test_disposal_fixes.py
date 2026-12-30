@@ -193,12 +193,16 @@ def _():
     retired = [{"cistern": {"x1": 30, "y1": 30, "x2": 30, "y2": 31, "z": 40}},
                {"cistern": {"x1": 60, "y1": 60, "x2": 60, "y2": 60, "z": 45}, "intake_z": 45,
                 "tunnel_path": [{"x": 61, "y": 60}, {"x": 62, "y": 60}]}]
+    plan["drain"] = {"overflow": [{"x": 9, "y": 10, "z": 50}], "drain": [{"x": 8, "y": 9, "z": 50}],
+                     "basin": [{"x": 8, "y": 9, "z": 49}]}
+    retired[0]["drain"] = {"basin": [{"x": 26, "y": 30, "z": 39}]}
     _, env = util_world(site={"ai-overseer/cistern": {"plan": plan}, "ai-overseer/cistern/retired": retired})
     t = set(dict(env.cistern_tiles()).keys())
     want = {"10,10,50", "11,10,50", "10,11,50", "11,11,50",             # the room
             "20,20,53", "21,20,53",                                      # the tunnel; 22,20 is the plug
             "12,12,50", "12,12,51", "12,12,52", "12,12,53",              # the shaft
-            "30,30,40", "30,31,40", "60,60,45", "61,60,45"}              # retired: rooms, a tunnel
+            "30,30,40", "30,31,40", "60,60,45", "61,60,45",              # retired: rooms, a tunnel
+            "9,10,50", "8,9,50", "8,9,49", "26,30,39"}                   # overflow, drain and basins
     assert t == want, (t - want, want - t)
 
 
