@@ -162,5 +162,57 @@ def _():
     assert result["ok"] and result["dry_run"] and result["joins"] >= 2, (askings, result)
 
 
+def crosscut():
+    E, B = founded()
+    main = {"x": 30, "y": 30, "z_bottom": 95, "z_top": 100}
+    E.lua.execute("""
+        local B, main = ...
+        function B.load_floors()
+            local floors = {}
+            for _, z in ipairs({96, 98}) do
+                floors[#floors + 1] = {
+                    id = #floors + 1, z = z, stair = {x = main.x, y = main.y},
+                    habit = {who = 'dig', form = {name = 'crosscuts'}},
+                    runs = {{id = 1, parent = 0, dx = 1, dy = 0, ox = 0, oy = 0, node = 3, len = 34}},
+                    slots = {{run = 1, kind = 'bedrooms'}},
+                }
+            end
+            return {floors = floors}
+        end
+        B.df.global.world.buildings.other.BED = {}
+        function B.info(x, y, z)
+            local hall = x >= 30 and x <= 65 and y >= 29 and y <= 31 and z >= 95 and z < 100
+            return {shape = hall and 'FLOOR' or 'WALL',
+                    aquifer = B.test_deep_wet and z == 98 and x >= 53 and not hall}
+        end
+        function B.natural_wall(t) return t.shape == 'WALL' and not t.aquifer end
+        function B.walk_group() return 1 end
+        function B.room_tiles() return {} end
+        function B.tile_taken() return false end
+        function B.dig_forbidden() return false end
+        function B.find_stairs() return {main} end
+        function B.map_size() return 81, 81, 110 end
+    """, B, E.table(main))
+    return E, B, main
+
+
+@test("a dry crosscut offers a second staircase in the arm's far third on every bed level")
+def _():
+    E, B, main = crosscut()
+    before = E.mod("ai-shafts").peek()
+    place = first(call(E, B.second_place, main, "row"))
+    assert place and place["source"] == "far arm", place
+    assert place["x"] >= 54 and place["joins"][96] and place["joins"][98], place
+    assert EW.plain(E.mod("ai-shafts").peek()) == EW.plain(before)
+
+
+@test("the old search still serves a crosscut when its far end misses a bed level")
+def _():
+    E, B, main = crosscut()
+    B.test_deep_wet = True
+    place = first(call(E, B.second_place, main, "row"))
+    assert place and place["source"] in ("kept", "spot", "search"), place
+
+
 if __name__ == "__main__":
     sys.exit(finish())

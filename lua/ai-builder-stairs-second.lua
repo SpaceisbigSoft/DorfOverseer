@@ -268,14 +268,16 @@ local function holds(x, y, layout, level)
     return true
 end
 
-local function look_layout(x, y, layout, search, late)
+local function look_layout(x, y, layout, search, late, beds)
     local start, hi, lo, longest = nil, nil, nil, 0
     for z = search.hi, search.lo, -1 do
         if late and late() then return nil end
         if holds(x, y, layout, search_level(search, z)) then
             start = start or z
             local length = start - z + 1
-            if length > longest then hi, lo, longest = start, z, length end
+            if length > longest and (not beds or start >= beds.hi and z <= beds.lo) then
+                hi, lo, longest = start, z, length
+            end
         else
             start = nil
         end
@@ -295,6 +297,9 @@ local function look_layout(x, y, layout, search, late)
             end
         end
     end
+    if beds then
+        for z in pairs(beds.levels) do if not joins[z] then return nil end end
+    end
     if count < SECOND_JOINS then return nil end
     -- Two distinct joins permit a two-level run only when both levels are joined.
     return {x = x, y = y, steps = layout.steps, z_top = top, z_bottom = bottom, joins = joins,
@@ -305,11 +310,11 @@ local function better_place(a, b)
     return not b or a.n_joins > b.n_joins or (a.n_joins == b.n_joins and a.tiles < b.tiles)
 end
 
-local function look_place(x, y, search, layouts, late)
+local function look_place(x, y, search, layouts, late, beds)
     local best
     for _, layout in ipairs(layouts) do
         if late and late() then break end
-        local place = look_layout(x, y, layout, search, late)
+        local place = look_layout(x, y, layout, search, late, beds)
         if place and better_place(place, best) then best = place end
     end
     if best then return best end
@@ -357,6 +362,80 @@ end
 -- JOB_CUTS: so often cut short, the best place found so far is taken (a guess).
 local JOB, JOB_TICKS, JOB_CUTS = nil, 28 * 1200, 6
 
+-- The first dug long arm of a crosscut floor, and every level the new stair must reach.
+local function far_arm(main, search, late)
+    local store = guarded(load_floors)
+    if type(store) ~= 'table' then return nil end
+    local arm, beds = nil, {levels = {}, lo = math.huge, hi = -math.huge}
+    local function bed_at(z)
+        beds.levels[z], beds.lo, beds.hi = true, math.min(beds.lo, z), math.max(beds.hi, z)
+    end
+    for _, floor in ipairs(store.floors or {}) do
+        if late() then return nil end
+        for _, slot in ipairs(floor.slots or {}) do
+            if not slot.dead and (slot.kind == 'bedrooms' or slot.kind == 'suites') then bed_at(floor.z) end
+        end
+        local habit, stair = floor.habit or {}, floor.stair or {}
+        if not arm and habit.who == 'dig' and stair.x == main.x and stair.y == main.y
+                and floor.z >= search.lo and floor.z <= search.hi then
+            for _, run in ipairs(floor.runs or {}) do
+                if run.parent == 0 and run.len > 24 then
+                    local x, y = stair.x + run.ox, stair.y + run.oy
+                    local first = run.node == 5 and 3 or 2
+                    local last, level = first - 1, search_level(search, floor.z)
+                    for u = first, first + run.len - 1 do
+                        if late() or not hall_at(level, x + u * run.dx, y + u * run.dy) then break end
+                        last = u
+                    end
+                    local length = last - first + 1
+                    if length > 24 then
+                        arm = {x = x, y = y, dx = run.dx, dy = run.dy, last = last, first = first + 2 * length // 3}
+                        break
+                    end
+                end
+            end
+        end
+    end
+    if not arm then return nil end
+    for _, b in ipairs(df.global.world.buildings.other.BED or {}) do
+        if late() then return nil end
+        if b:getBuildStage() >= b:getMaxBuildStage() and walk_group(b.x1, b.y1, b.z) == search.group then bed_at(b.z) end
+    end
+    if not next(beds.levels) or beds.lo < search.lo or beds.hi > search.hi then return nil end
+    return arm, beds
+end
+
+local function clear_of_stairs(x, y, stairs)
+    for _, stair in ipairs(stairs) do
+        if math.max(math.abs(x - stair.x), math.abs(y - stair.y)) < 10 then return false end
+    end
+    return true
+end
+
+local function far_place(job, layouts, late)
+    local arm, seen = job.arm, job.far_seen
+    local width, height = map_size()
+    local stairs = find_stairs(10) or {}
+    for u = arm.last, arm.first, -1 do
+        for side = 4, 10 do                -- a guess for rock beyond a hall's shoulder
+            for sign = -1, 1, 2 do
+                if late() then return nil end
+                local x = arm.x + u * arm.dx - side * sign * arm.dy
+                local y = arm.y + u * arm.dy + side * sign * arm.dx
+                local at = xy_key(x, y)
+                if not seen[at] and x > 1 and y > 1 and x < width - 1 and y < height - 1 then
+                    seen[at] = true
+                    if clear_of_stairs(x, y, stairs) then
+                        local place = look_place(x, y, job.search, layouts, late, job.beds)
+                        if late() then seen[at] = nil return nil end
+                        if place then return place end
+                    end
+                end
+            end
+        end
+    end
+end
+
 local function place_search(main, form)
     local deadline = os.clock() + SECOND_SECONDS
     local function late() return os.clock() >= deadline end
@@ -382,6 +461,21 @@ local function place_search(main, form)
         if next(search_level(search, z).field) then halls = halls + 1 end
     end
     if halls < SECOND_JOINS then JOB = nil return nil, ('only %d level(s) have a hall a second staircase could join'):format(halls) end
+    if not job.far_seen then
+        job.arm, job.beds = far_arm(main, search, late)
+        if late() and job.cuts < JOB_CUTS then return nil, 'the second staircase search was cut short', true end
+        job.far_seen = {}
+    end
+    if job.arm then
+        local place = far_place(job, layouts, late)
+        if place then
+            place.source = 'far arm'
+            JOB = nil
+            return place
+        end
+        if late() and job.cuts < JOB_CUTS then return nil, 'the second staircase search was cut short', true end
+        job.arm = nil
+    end
     if kept and not seen[xy_key(kept.x, kept.y)] then
         local place = look_place(kept.x, kept.y, search, layouts, late)
         if place then
@@ -400,9 +494,7 @@ local function place_search(main, form)
         local key = xy_key(x, y)
         if seen[key] then return end
         seen[key] = true
-        for _, stair in ipairs(stairs) do
-            if math.max(math.abs(x - stair.x), math.abs(y - stair.y)) < 10 then return end
-        end
+        if not clear_of_stairs(x, y, stairs) then return end
         local rock = 0
         for z = search.hi, search.lo, -1 do
             if late() then return end
@@ -564,14 +656,15 @@ local function build_second(params, dry_run)
                                       {joins = joins, kept = saved_kept, reason = params.reason})
         if not project or not project.id or not save_projects(data) then return nil, 'could not save the stair project' end
         project_saved = true
-        if kept and not S.drop(rec, kept.id) then return nil, 'could not release the kept shaft' end
         local shaft = S.put(rec, {x = x, y = y, z_top = top, z_bottom = bottom, steps = place.steps,
                                   state = 'marked', role = 'second', from = 'stairwell',
                                   of = main_shaft and main_shaft.id, made = now_tick()})
         if not shaft or shaft.role ~= 'second' or shaft.x ~= x or shaft.y ~= y
-                or shaft.state ~= 'marked' or not S.save(rec) then
-            return nil, 'could not save the second shaft'
+                or shaft.state ~= 'marked' then
+            return nil, 'could not record the second shaft'
         end
+        if kept and not S.drop(rec, kept.id) then return nil, 'could not release the kept shaft' end
+        if not S.save(rec) then return nil, 'could not save the second shaft' end
         return project.id
     end)
     if not ok or not project_id then
