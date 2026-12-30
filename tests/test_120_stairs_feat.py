@@ -83,7 +83,7 @@ function(src)
             pos = {x = x, y = y, z = z},
             flags1 = {on_ground = down},
             counters = {unconscious = unconscious},
-            job = {current_job = job and {type = job}},
+            job = {current_job = job and {job_type = job}},
         }
     end
 
@@ -228,12 +228,12 @@ def _():
     lua, env, state = load_feature()
     section = env.FEATURE.sections.stairs
     state.plan = lua.eval("{steps = {{0, 0}, {1, 0}, {2, 0}}, top = 3}")
-    state.sides = lua.eval("{cells = {{x = 5}, {x = 6}}, under_way = true, stopped = 'blocked'}")
+    state.sides = lua.eval("{cells = {{x = 5}, {x = 6}}, under_way = true, stopped = {z = 3, why = 'blocked'}}")
     state.second = lua.table(state="planned", x=8, y=5, elev_top=3, elev_bottom=2, wide=3)
 
     main = section().main
     assert (main.x, main.y, main.top, main.bottom, main.wide) == (4, 5, 3, 2, 1)
-    assert len(main.planned) == 3 and main.planned[3][1] == 2
+    assert main.planned == 3
     assert (main.due, main.under_way, main.stopped) == (2, True, "blocked")
 
     state.fail_main = True

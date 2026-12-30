@@ -153,7 +153,7 @@ local function look()
     for i = 1, math.min(#citizens, FOLK_MAX) do
         local unit = citizens[i]
         local job = unit.job.current_job
-        if unit.counters.unconscious <= 0 and (not job or job.type ~= df.job_type.Sleep) then
+        if unit.counters.unconscious <= 0 and (not job or job.job_type ~= df.job_type.Sleep) then
             local pos = unit.pos
             folk[#folk + 1] = {x = pos.x, y = pos.y, z = pos.z, down = unit.flags1.on_ground}
         end
@@ -165,8 +165,7 @@ end
 -- Two timeout call sites start and renew the watch. Tick timers wait while paused.
 local function beat(gen)
     if gen ~= S.gen then return end
-    local watched = dfhack.ai_watched or pcall
-    watched(function() return look() end, 'stairs')
+    ;(dfhack.ai_watched or pcall)(function() return look() end, 'stairs')
     if gen == S.gen then
         S.timer = dfhack.timeout(LOOK_EVERY, 'ticks', function() beat(gen) end)
     end
@@ -211,12 +210,14 @@ local function main_status()
     }
     part(main, 'planned', function()
         local plan = B().stair_plan(stair.x, stair.y)
-        return plan and plan.steps
+        return plan and #plan.steps or nil
     end)
+    -- a statue or a door beside its steps: that neck first, a wider stair does nothing for it
+    part(main, 'blocked', function() return (B().landing_blocks(stair)) end)
     local ok, due, under_way, stopped = pcall(function()
         local sides = B().sides_due()
         if not sides then return end
-        return sides.cells and #sides.cells, sides.under_way, sides.stopped or nil
+        return sides.cells and #sides.cells, sides.under_way, sides.stopped and sides.stopped.why or nil
     end)
     if ok then main.due, main.under_way, main.stopped = due, under_way, stopped end
     return main
