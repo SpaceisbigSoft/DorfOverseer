@@ -44,11 +44,11 @@ def corridor(loop=False, length=30):
     return fort(rows, [at("Door", length + 7, 4), at("Bed", length + 9, 4)])
 
 
-@test("A three-wide hall thirty tiles long has one blind end")
+@test("A three-wide hall thirty tiles long that ends at a room's door has no blind end")
 def straight_blind_end():
     row = level_row(corridor())
     assert row["hall"] == 90
-    assert row["blind"] == 1
+    assert row["blind"] == 0
     assert row["beds"] == 1
     assert row["far"] == 38
 
@@ -148,8 +148,8 @@ def command_line():
     assert [line.split()[0] for line in table([current_row, measure(empty)]).splitlines()] == ["name", "empty", "mine", "all"]
 
     diff = comparison([current_row, measure(empty)], [older_row])
-    assert diff.splitlines()[1].split() == ["mine", "-1", "-84", "+0", "+1.000", "+1"]
-    assert diff.splitlines()[2].split() == ["all", "-1.000", "-84.000", "+0.000", "+1.000", "+1.000"]
+    assert diff.splitlines()[1].split() == ["mine", "+0", "-84", "+0", "+1.000", "+1"]
+    assert diff.splitlines()[2].split() == ["all", "+0.000", "-84.000", "+0.000", "+1.000", "+1.000"]
 
     with TemporaryDirectory() as directory:
         root = Path(directory)
@@ -180,6 +180,41 @@ def large_level():
     row = level_row(drawing)
     assert row["hall"] == 3000
     assert row["behind"] == 2994
+
+
+@test("A three-wide hall opening into a seven-by-seven court with cut corners has no blind end")
+def _():
+    landing = ["...X..."] + ["......."] * 6
+    court = ["##...##", "#.....#", ".......", ".......", ".......", "#.....#", "##...##"]
+    rows = landing + ["##...##"] * 10 + court
+    assert level_row(fort(rows))["blind"] == 0
+
+
+def hall_with_side_room(back):
+    landing = ["...X..."] + ["......."] * 6
+    hall = ["##...##"] * 20
+    door_row = len(hall) - 1 - back
+    hall[door_row - 1:door_row + 2] = ["##...#...", "##.......", "##...#..."]
+    return fort(landing + hall, [at("Door", 5, len(landing) + door_row)])
+
+
+@test("A side door two tiles before the end of a three-wide hall gives no blind end")
+def _():
+    assert level_row(hall_with_side_room(2))["blind"] == 0
+
+
+@test("A side door eight tiles before the end of a three-wide hall leaves one blind end")
+def _():
+    assert level_row(hall_with_side_room(8))["blind"] == 1
+
+
+@test("A door in the end wall of a three-wide hall gives no blind end")
+def _():
+    landing = ["...X..."] + ["......."] * 6
+    hall = ["##...##"] * 20
+    door = at("Door", 3, len(landing) + len(hall))
+    rows = landing + hall + ["###.###"] + ["##...##"] * 3
+    assert level_row(fort(rows, [door]))["blind"] == 0
 
 
 if __name__ == "__main__":

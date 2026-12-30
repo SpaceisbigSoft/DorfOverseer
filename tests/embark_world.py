@@ -477,6 +477,10 @@ function B.getName(b) return b.name end
 function B.getStockpileContents() return {} end
 function B.deconstruct(b) for i, v in real_ipairs(W.buildings) do if v == b then table.remove(W.buildings, i) break end end
   for x = b.x1, b.x2 do for y = b.y1, b.y2 do own(x, y, b.z).bocc = nil end end return true end
+local PILE_KEYS = {a = 'animals', f = 'food', u = 'furniture', y = 'corpses', r = 'refuse', s = 'stone', z = 'ammo', n = 'coins',
+  b = 'bars_blocks', e = 'gems', g = 'finished_goods', l = 'leather', h = 'cloth', w = 'wood', p = 'weapons_trapcomps', d = 'armor', S = 'sheet'}
+local PILE_FLAGS = {}
+for _, flag in pairs(PILE_KEYS) do PILE_FLAGS[flag] = true end
 function W.building(kind, x1, y1, x2, y2, z, f)
   W.ids = W.ids + 1
   local b = {id = W.ids, x1 = x1, y1 = y1, x2 = x2, y2 = y2, z = z, centerx = (x1 + x2) // 2, centery = (y1 + y2) // 2, name = '', kind_ = kind, built_ = true,
@@ -484,6 +488,19 @@ function W.building(kind, x1, y1, x2, y2, z, f)
              parents = vec{}, children = vec{}, activities = vec{}, assigned_units = vec{}, mat_type = 0, mat_index = 1, type = 0, race = -1, door_flags = {forbidden = false, closed = false, internal = false, pet_passable = false, taken_by_invaders = false, used_by_intruder = false, operated_by_mechanisms = false}, owner_id = -1,
              specific_refs = vec{}, linked_mechanisms = vec{}, room = {extents = nil, x = x1, y = y1, width = 0, height = 0}, spec_sub_flag = {active = true}, location_id = -1, stockpile_number = W.ids}
   for k, v in pairs(f or {}) do b[k] = v end
+  if kind == 'Stockpile' then
+    if b.settings == nil then b.settings = {} end
+    local settings = b.settings
+    if type(settings) == 'table' then
+      if settings.flags == nil then settings.flags = {} end
+      if settings.food == nil then settings.food = {} end
+      if type(settings.flags) == 'table' then
+        for flag in pairs(PILE_FLAGS) do if settings.flags[flag] == nil then settings.flags[flag] = false end end
+      end
+    end
+    if b.storage == nil then b.storage = {max_barrels = 0, max_bins = 0, max_wheelbarrows = 0} end
+    if b.stockpile_flag == nil then b.stockpile_flag = {use_links_only = false} end
+  end
   function b.getType() return df.building_type[kind] end
   function b.getSubtype() return b.type end
   function b.getCustomType() return -1 end
@@ -591,6 +608,12 @@ function quickfort.apply_blueprint(p)
         if not p.dry_run then
           table.insert(W.placed, {mode = p.mode, kind = kind, text = text, x = x0, y = y0, z = z, w = w, h = h})
           local b = W.building(kind, x0, y0, x0 + w - 1, y0 + h - 1, z, {text_ = text, built_ = p.mode ~= 'build'})
+          if p.mode == 'place' and key then
+            for letter in key:gmatch('.') do
+              local flag = PILE_KEYS[letter]
+              if flag then b.settings.flags[flag] = true end
+            end
+          end
           if kind == 'Trap' then b.trap_type = key == 'Tl' and 0 or 5 end
           local nm = text:match('name="?([^"}]*)"?')
           if nm then b.name = nm end
@@ -754,6 +777,22 @@ dfhack.script_environment = reqscript
 W.loaded = loaded
 local PLUG = {['plugins.buildingplan'] = {isPlannedBuilding = function(b) return not b.built_ end, isEnabled = yes, isPlannableBuilding = yes, addPlannedBuilding = function() return true end, scheduleCycle = function() end, doCycle = function() end, getGlobalSettings = function() return {} end, setSetting = function() end, isPlanModeEnabled = yes},
   json = {encode = function() return '{}' end, decode = function() return {} end}, utils = {insert_sorted = function(v, x) v:insert('#', x) end, invert = function(t) local o = {} for k, v in pairs(t) do o[v] = k end return o end, getval = function(v) return v end, clone = function(t) return copyall(t) end},
+  ['plugins.stockpiles'] = {import_settings = function(name, opts)
+    real_pcall(function()
+      if type(name) ~= 'string' or type(opts) ~= 'table' then return end
+      local cat = name:match('^cat_([%w_]+)$') or name:match('/cat_([%w_]+)$')
+      local flag = cat == 'weapons' and 'weapons_trapcomps' or cat
+      if not flag or not PILE_FLAGS[flag] then return end
+      local b, mode = df.building.find(opts.id), opts.mode
+      if not b or b.kind_ ~= 'Stockpile' then return end
+      if mode ~= nil and mode ~= 'set' and mode ~= 'enable' and mode ~= 'disable' then return end
+      local flags = b.settings.flags
+      if mode == nil or mode == 'set' then for k in pairs(PILE_FLAGS) do flags[k] = false end end
+      flags[flag] = mode ~= 'disable'
+    end)
+  end, export_settings = function() end},
+  -- nil means the plugin cannot tell, so the overseer checks the map. True would hide a blocked road.
+  ['plugins.pathable'] = {getDepotAccessibleByWagons = function() return nil end},
   gui = {}, ['dfhack.buildings'] = {getFiltersByType = function() return {{}} end}, ['repeat-util'] = loaded['repeat-util']}
 function require(n) if PLUG[n] then return PLUG[n] end error('EMBARK: no module ' .. n, 2) end
 dfhack.with_temp_object = function(o, f) return f(o) end

@@ -189,5 +189,151 @@ def _():
     assert all(type(value) is float for field, value in empty.items() if field.endswith("_share"))
 
 
+def cutout(*rows, x=0, y=0):
+    return {(x + dx, y + dy) for dy, row in enumerate(rows) for dx, char in enumerate(row) if char == "."}
+
+
+def court_9_by_8():
+    return cutout(
+        "##.....##",
+        "#.......#",
+        ".........",
+        ".........",
+        ".........",
+        ".........",
+        "#.......#",
+        "##.....##",
+        x=-14, y=-4,
+    )
+
+
+def lopsided_cave():
+    return cutout(
+        "........#######",
+        ".........######",
+        "..........#####",
+        ".........######",
+        "##.........####",
+        "###..........##",
+        "####..........#",
+        "######.........",
+        "######........#",
+        "#######.......#",
+        "#########.....#",
+    )
+
+
+@test("Rounded courts have no ore on older drawings, including a court with a hall")
+def _():
+    from plan_noise import built_forms
+
+    court = court_9_by_8()
+    court_7_by_7 = cutout(
+        "##...##",
+        "#.....#",
+        ".......",
+        ".......",
+        ".......",
+        "#.....#",
+        "##...##",
+    )
+    court_with_pillar = cutout(
+        "#...#",
+        "..#..",
+        ".#.#.",
+        "..#..",
+        "#...#",
+    )
+    for rounded, hall in (
+        (court, rectangle(-5, -2, 2, 0)),
+        (court_7_by_7, set()),
+        (court_with_pillar, set()),
+    ):
+        floor = rounded | hall
+        assert rounded <= built_forms(floor)
+        row = measure(fort({0: floor}))
+        assert row["dug"] == len(floor)
+        assert row["ore"] == row["bodies"] == row["largest"] == 0
+
+
+@test("A pillared hall at the end of a hall has no ore in either direction")
+def _():
+    from plan_noise import built_forms
+
+    pillared = cutout(
+        ".#.#.#.#.#.#.#.#.",
+        ".................",
+        ".................",
+        ".................",
+        "..#..#..#..#..#..",
+    )
+    floor = pillared | rectangle(-11, 1, -1, 3)
+    for dug, expected in ((floor, pillared), ({(y, x) for x, y in floor}, {(y, x) for x, y in pillared})):
+        assert expected <= built_forms(dug)
+        row = measure(fort({0: dug}))
+        assert row["dug"] == len(dug)
+        assert row["ore"] == row["bodies"] == row["largest"] == 0
+
+
+@test("A lopsided cave beside a rounded court remains one ore body")
+def _():
+    cave = lopsided_cave()
+    floor = cave | court_9_by_8()
+    row = measure(fort({0: floor}))
+    assert row["dug"] == len(floor)
+    assert row["bodies"] == 1
+    assert len(cave) - 5 <= row["ore"] == row["largest"] <= len(cave)
+
+
+@test("Planned runs claim a court in map coordinates")
+def _():
+    court = court_9_by_8()
+    drawing = fort({0: court})
+    drawing["levels"][0]["planned"] = [
+        [y, -14 + notch, -6 - notch]
+        for y, notch in enumerate((2, 1, 0, 0, 0, 0, 1, 2), -4)
+    ]
+    row = measure(drawing)
+    assert row["dug"] == len(court)
+    assert row["ore"] == row["bodies"] == row["largest"] == 0
+
+
+@test("A ragged cave joined to a planned hall is counted without the hall")
+def _():
+    cave = lopsided_cave()
+    hall = rectangle(-12, 0, -1, 3)
+    drawing = fort({0: cave | hall})
+    drawing["levels"][0]["planned"] = []
+    unclaimed = measure(drawing)
+    drawing["levels"][0]["planned"] = [[y, -12, -1] for y in range(4)]
+    row = measure(drawing)
+    assert row["dug"] == unclaimed["dug"] == len(cave) + len(hall)
+    assert row["bodies"] == unclaimed["bodies"] == 1
+    assert len(cave) - 5 <= row["ore"] == row["largest"] <= len(cave)
+    assert unclaimed["ore"] == row["ore"] + len(hall)
+
+
+@test("An empty plan leaves a rounded court counted as ore")
+def _():
+    court = court_9_by_8()
+    drawing = fort({0: court})
+    drawing["levels"][0]["planned"] = None
+    assert measure(drawing)["ore"] == 0
+    drawing["levels"][0]["planned"] = []
+    row = measure(drawing)
+    assert row["bodies"] == 1
+    assert row["ore"] == row["largest"] == row["dug"] == len(court)
+
+
+@test("A bed near a rounded court only is outside ore noise")
+def _():
+    drawing = fort({0: court_9_by_8() | {(0, 0)}}, [mark("Bed", 0, 0)])
+    row = measure(drawing)
+    assert row["beds"] == 1
+    assert row["near_ore"] == row["near_ore_share"] == 0
+    drawing["levels"][0]["planned"] = []
+    assert measure(drawing)["near_ore"] == 1
+
+
 if __name__ == "__main__":
     sys.exit(finish())
