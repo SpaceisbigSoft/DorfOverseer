@@ -375,12 +375,18 @@ end
 -- cancelled it each time ("Link a building to trigger: Item inaccessible"),
 -- 25 times in 2 hours; the cistern's lever lost its link 3 times the same
 -- way on 31 Oct. Returns the list and how many usable ones were out of reach.
-function free_mechanisms(n, near)
+-- (0.120, package 6) ok(item): only those it takes (mechanism_lies: not one still in the workshop that made it).
+function mechanism_lies(it)
+    local okb, b = pcall(dfhack.items.getHolderBuilding, it)
+    return okb and b == nil
+end
+
+function free_mechanisms(n, near, ok)
     local out, cands, unreachable, far_at = {}, {}, 0, {}
     local want = near and group_at(near) or nil
     if want == 0 then want = nil end            -- the lever's own tile unread: no filter
     for _, it in ipairs(df.global.world.items.other.TRAPPARTS) do
-        if not mechanism_unusable(it) then
+        if not mechanism_unusable(it) and (not ok or ok(it)) then
             if want then
                 local okb, hb = pcall(dfhack.items.getHolderBuilding, it)
                 local g, p = reach_group(it, okb and hb ~= nil)
@@ -437,7 +443,8 @@ function link_roles()
 end
 
 -- (0.109 u3) target_ok(item): only a mechanism it takes goes into the target (a magma gate's: magma-safe)
-function link_lever(lever_id, target_id, dry_run, target_ok)
+-- (0.120) item_ok(item): both of them only of those it takes
+function link_lever(lever_id, target_id, dry_run, target_ok, item_ok)
     local lever = df.building.find(lever_id)
     if not lever or lever:getType() ~= df.building_type.Trap or lever.trap_type ~= df.trap_type.Lever then
         return {ok = false, rejected = true, error = 'no lever with id ' .. tostring(lever_id)}
@@ -477,7 +484,7 @@ function link_lever(lever_id, target_id, dry_run, target_ok)
             and dfhack.job.addGeneralRef and dfhack.job.attachJobItem and dfhack.job.linkIntoWorld) then
         return {ok = false, rejected = true, error = 'this DF version has no lever-link job'}
     end
-    local mechs, unreachable = free_mechanisms(target_ok and #df.global.world.items.other.TRAPPARTS or 2, {x = lever.centerx, y = lever.centery, z = lever.z})
+    local mechs, unreachable = free_mechanisms(target_ok and #df.global.world.items.other.TRAPPARTS or 2, {x = lever.centerx, y = lever.centery, z = lever.z}, item_ok)
     if target_ok then
         local first
         for i, m in ipairs(mechs) do if target_ok(m) then first = table.remove(mechs, i) break end end

@@ -39,6 +39,7 @@ LIST = {
     {file = 'ai-cavern-way', timers = 2, name = {'cavern_way'}, every = 100, reads = 'units', acts = 'its hatch and bridge', away = 'on', ends = 'the way shut'},
     {file = 'ai-choke', timers = 2, name = {'cavern_gallery'}, every = 100, reads = 'units near the way', acts = 'its hatch', away = 'on', ends = 'its hatch shut'},
     {file = 'ai-defence-works', timers = 1, name = {'refuge_bridges'}, every = '25, 200 when calm', reads = 'units', acts = 'the refuge\'s and the line\'s bridge', away = 'on', ends = 'no such work'},
+    {file = 'ai-inner-bridge', timers = 1, name = {'inner_bridges'}, every = '25, 50 when calm', reads = 'the dangers in sight; units and a walk map while one is about', acts = 'the bridges inside the fort', away = 'on', ends = 'no such bridge stands'},
     {file = 'ai-defence-breach', timers = 2, name = {'breach'}, every = '100, 600 when calm', reads = 'units', acts = 'a map of the ways in; one wall', away = 'on', ends = 'never'},
     {file = 'ai-bolt-store', timers = 1, name = {'bolt_store'}, every = '100, its stacks every 1200 (100 in a siege)', reads = 'the dangers in sight; free ammo, squads', acts = 'which stacks no squad may claim', away = 'on', ends = 'no store wanted'},
     {file = 'ai-thrower-fire', timers = 1, name = {'thrower_fire'}, every = 50, reads = 'surface gates, units, engine jobs and the shelter', acts = 'engine actions and temporary shelter tiles', away = 'on', ends = 'no seen invader or switched off'},
