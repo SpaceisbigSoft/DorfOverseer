@@ -140,7 +140,7 @@ local function count_buildings(side, kind, only_built)
     return try(function()
         local n = 0
         for _, b in ipairs(df.global.world.buildings.other[kind]) do
-            if side.has(b.x1, b.y1, b.z) and (not only_built or built(b)) then n = n + 1 end
+            if side.has((b.x1 + b.x2) // 2, (b.y1 + b.y2) // 2, b.z) and (not only_built or built(b)) then n = n + 1 end
         end
         return n
     end) or 0
@@ -150,7 +150,7 @@ local function count_zones(side, kind)
     return try(function()
         local n, sites = 0, {}
         for _, zone in ipairs(df.global.world.buildings.other.ANY_ZONE) do
-            if zone.site_id >= 0 and zone.location_id >= 0 and side.has(zone.x1, zone.y1, zone.z) then
+            if zone.site_id >= 0 and zone.location_id >= 0 and side.has((zone.x1 + zone.x2) // 2, (zone.y1 + zone.y2) // 2, zone.z) then
                 local by_id = sites[zone.site_id]
                 if not by_id then
                     by_id = {}
@@ -171,9 +171,14 @@ function GAME.count(side)
     local base = try(function() return I().GAME.count(side) end)
     if not base then return nil end
     local all_wells = count_buildings(side, 'WELL', false)
+    -- (a well stands over its shaft, where nobody walks: one beside it will do)
+    local beside = {has = function(x, y, z)
+        for dx = -1, 1 do for dy = -1, 1 do if side.has(x + dx, y + dy, z) then return true end end end
+        return false
+    end}
     return {beds = base.beds, food = base.food, drink = math.max(0, base.drink - 20 * all_wells),
         seats = count_buildings(side, 'CHAIR', true), field = count_buildings(side, 'FARM_PLOT', true),
-        wells = count_buildings(side, 'WELL', true), prayer = count_zones(side, 'TEMPLE'),
+        wells = count_buildings(beside, 'WELL', true), prayer = count_zones(side, 'TEMPLE'),
         hospital = count_zones(side, 'HOSPITAL')}
 end
 
@@ -217,9 +222,17 @@ function GAME.starts()
     end)
 end
 
-function GAME.water_safe(side)
-    local safe = try(function() return reqscript('ai-water-safe').water_safe(side.has) end)
-    if type(safe) == 'boolean' then return safe end
+function GAME.water_safe()
+    -- (package 7's checks of each water work: one standing work that fails is water that could flood the core)
+    return try(function()
+        local r, safe = reqscript('ai-water-safe-works').report(), nil
+        if not r.on then return nil end
+        for _, w in pairs(r.works or {}) do
+            if w.standing and (w.ok == false or w.broken) then return false end
+            if w.standing and w.ok == true then safe = true end
+        end
+        return safe
+    end)
 end
 
 function GAME.steps(starts, most, blocked)
@@ -496,6 +509,9 @@ local function alarm_report(s, gates, inner)
         end
         for _, b in ipairs(gates) do if b.kind == 'bridge' then add(b) end end
         for _, b in ipairs(inner) do add(b) end
+        for _, o in pairs(s.core.openings or {}) do          -- (a way in no gate closes: one gets in there too)
+            if o.x and o.kind ~= 'cavern' then starts[#starts + 1], from[#from + 1] = {x = o.x, y = o.y, z = o.z}, 'gate' end
+        end
         local steps, folk = GAME.steps(starts, MOST, s.blocked), GAME.folk()
         if not steps or not folk then return nil end
         local key = G().key

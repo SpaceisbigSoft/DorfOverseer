@@ -44,11 +44,11 @@ def fort_with(*missing):
     return SimpleNamespace(E=Embark(missing), furniture=[], w={"stocks": {}})
 
 
-@test("goods counts furniture by its anchor and room tags only on rooms")
+@test("goods counts furniture by its middle and room tags only on rooms")
 def _():
     marks = [
         mark("Bed", 1), mark("Bed", 1, z=2), mark("Chair", 2), mark("Table", 2, room="temple"),
-        mark("Well", 3), mark("FarmPlot", 4, w=3, h=2),
+        mark("Well", 3), mark("FarmPlot", 3, w=3, h=2),
         mark("Room", 0, y=1, room="temple"), mark("Room", 1, y=1, room="hospital"),
         mark("Room", 2, y=1), mark("Room", 5, y=1, room="hospital"),
     ]

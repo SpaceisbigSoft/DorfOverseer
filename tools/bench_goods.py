@@ -8,13 +8,13 @@ _GOODS = ("beds", "seats", "wells", "field", "prayer", "hospital", "food", "drin
 
 
 def goods(marks, stocks, has, at=None):
-    """Count marks by their anchor and divide supplies by stockpile area."""
+    """Count marks by their middle and divide supplies by stockpile area."""
     result = dict.fromkeys(_GOODS, 0)
     total_area = side_area = 0
     for mark in marks:
         kind = mark["kind"]
         x, y, z = mark["x1"], mark["y1"], mark["z"]
-        on_side = has(x, y, z)
+        on_side = has((x + mark["x2"]) // 2, (y + mark["y2"]) // 2, z)       # (its middle: a room's corners may be rock)
         if kind == "Stockpile":
             area = (mark["x2"] - x + 1) * (mark["y2"] - y + 1)
             total_area += area
