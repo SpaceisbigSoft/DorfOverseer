@@ -171,9 +171,11 @@ end
 function work_things(data)
     if data == nil then data = work_read(load_projects) end
     local things, keys = work_standing(), work_cell_keys()
+    -- no pile and no shop to be read in the game: what the finished levels were drawn with
+    local blind = #things.shops == 0 and next(things.stores) == nil
     for _, value in ipairs(work_table(work_table(data).list)) do
         local p = work_table(value)
-        if PLANNED[p.phase] then work_project_cells(things, p, keys, true) end
+        if PLANNED[p.phase] or blind and p.phase == 'done' then work_project_cells(things, p, keys, true) end
         if p.phase ~= 'cancelled' and (p.kind == 'dining' or p.kind == 'tavern') then
             local b = work_area(p.area, p.z)
             if b then things.eat[#things.eat + 1] = b end
