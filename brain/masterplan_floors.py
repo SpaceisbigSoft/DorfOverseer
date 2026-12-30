@@ -625,8 +625,8 @@ def _near_work(memory, kind, action, traits, cfg, elevs, s) -> list:
         td, ceil = _tag_district(memory, kind, action), masterplan.ceiling(memory, traits)
         spine, floors = _spine(memory, action, td[1] if td else None), _d(s).get("floors")
         shut = _soil_recent(memory, s, cfg) | _no_hall(floors, spine) | _refused(floors, spine) | (_full(floors, td[0], spine) if td else set())
-        return planner_work_places.levels(action, elevs, stand, traits, lambda e: e not in shut and (ceil is None or e <= ceil) and _plan_band(
-            memory, kind, action, traits) is None and bool(_soil_filter(memory, kind, action, [e], s, traits, cfg)), ELEVS_CAP)
+        return planner_work_places.levels(action, elevs, stand, traits, lambda e: e not in shut and (ceil is None or e <= ceil) and (e in elevs or _plan_band(
+            memory, kind, action, traits) is None and bool(_soil_filter(memory, kind, action, [e], s, traits, cfg))), ELEVS_CAP)
     except Exception:  # noqa: BLE001
         return elevs
 

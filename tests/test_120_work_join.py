@@ -226,5 +226,38 @@ def _():
     assert not E.errors, E.errors
 
 
+@test("forts of different types still place their shops and stores differently with the walks weighed")
+def _():
+    orders = (
+        ("workshops", {"shops": ["Masons", "Still", "Kitchen"]}),
+        ("storage", {"piles": ["food", "stone"], "room_size": 7}),
+        ("workshops", {"shops": ["Carpenters", "Craftsdwarfs"]}),
+        ("storage", {"piles": ["wood", "furniture"], "room_size": 7}),
+    )
+    placements = []
+    for elevs, dirs, run_max, arms_max, pull in (
+        ([58, 57, 59], ["north"], 20, 2, 1.4),
+        ([59, 58, 57], ["east", "west"], 48, 4, 2),
+    ):
+        E = ready_fort()
+        hint = E.lua.table_from({
+            "elevs": E.lua.table_from(elevs),
+            "dirs": E.lua.table_from(dirs),
+            "run_max": run_max,
+            "arms_max": arms_max,
+        })
+        settings = work(E, pull=pull)
+        answers = []
+        for kind, args in orders:
+            r = place(E, kind, **args, floor=hint, work=settings)
+            answers.append(placement(r))
+            settle(E)
+        assert not E.errors, E.errors
+        placements.append(answers)
+
+    war_hold, merchant_city = placements
+    assert sum(a != b for a, b in zip(war_hold, merchant_city)) >= 2, (war_hold, merchant_city)
+
+
 if __name__ == "__main__":
     sys.exit(finish())

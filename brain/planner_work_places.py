@@ -138,6 +138,8 @@ def _sample(s, book: dict, now: int) -> None:
         state, changed = states.get(shop), _whole(since.get(shop))
         if state not in ("usual", "busy", "idle"):
             state, changed = "usual", None
+        if changed is not None and changed > now:       # the clock went back: the hold begins again
+            changed = since[shop] = now
         if changed is None or now - changed >= SEASON * TICKS_PER_DAY:
             next_state = _next_state(state, avg[shop])
             if changed is None or next_state != state:
@@ -272,10 +274,10 @@ def record(action, reply, memory, now) -> None:
         return
     now = _whole(now)
     ok = reply.get("ok")
-    if now is None or (ok is not True and ok is not False):
+    if now is None:
         return
     book = _book(memory, create=True)
-    if ok is False:
+    if ok is not True:       # refused, or no word at all: again in three days
         book["looked"] = now - (CONFIG["work_places_look_days"] - 3) * TICKS_PER_DAY
         return
 
@@ -309,6 +311,7 @@ def record(action, reply, memory, now) -> None:
             if key in starts:
                 pairs.setdefault(key, pair)
 
+    starts = {key: tick for key, tick in starts.items() if key in pairs}      # never more than are told of
     told = list(dict.fromkeys(key for key in _l(book.get("told")) if isinstance(key, str) and key in starts))
     lines = _lines(book.get("say"))
     for key, pair in _long_bad(pairs, starts, now):
@@ -386,7 +389,7 @@ def levels(action, elevs, partner, traits, ok, cap=8) -> list:
     front = [first]
     try:
         for e in candidates:
-            if e != first and (e in offered or ok(e)):
+            if e != first and ok(e):
                 front.append(e)
                 if len(front) == room + 1:
                     break
