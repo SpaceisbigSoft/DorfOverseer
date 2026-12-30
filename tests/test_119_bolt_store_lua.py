@@ -113,4 +113,4 @@ def test_bolt_store_watch_and_release():
 
 if __name__ == "__main__":
     test_bolt_store_watch_and_release()
-    print("ok")
+    print("1 passed, 0 failed")
