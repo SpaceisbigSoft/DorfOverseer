@@ -135,7 +135,17 @@ function save(rec)
     local out, changed = clean(rec)
     if changed == 'newer' then return false end
     local U = reqscript('ai-util')
+    PEEK = nil
     return U.site_put(KEY, out)
+end
+
+-- The record only to be read, one reading a game moment: the site checks ask for it at every place they look at.
+PEEK = nil
+function peek()
+    local ok, now = pcall(function() return df.global.cur_year * 403200 + df.global.cur_year_tick end)
+    if not ok then return (load()) end
+    if not PEEK or PEEK.at ~= now then PEEK = {at = now, rec = (load())} end
+    return PEEK.rec
 end
 
 local function current_record(rec)

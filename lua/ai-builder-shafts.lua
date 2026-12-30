@@ -103,13 +103,11 @@ function stair_holds(st, x, y)
 end
 
 -- (package 2b) The steps beside the middle of a staircase that a level on z hung on it leaves alone: set[dx][dy], or nil for
--- one tile. From the record, dug or only planned. Asked for every place a search looks at: kept while its tile cache lives.
+-- one tile. From the record, dug or only planned.
 function steps_here(x, y, z)
-    local key = ('steps %s,%s,%s'):format(tostring(x), tostring(y), tostring(z))
-    if CACHE and CACHE[key] ~= nil then return CACHE[key] or nil end
     local ok, out = pcall(function()
         local set, S = {}, shafts()
-        for _, s in ipairs(S.load().list) do
+        for _, s in ipairs(S.peek().list) do
             if s.x == x and s.y == y and (s.state == 'open' or s.state == 'marked') and (s.plan or #s.steps > 1) then
                 local zt, zb = z, z
                 for zz = s.z_top, s.z_bottom, -1 do if stair_shape(x, y, zz) then zt, zb = stair_run(x, y, zz) break end end
@@ -120,7 +118,6 @@ function steps_here(x, y, z)
         end
         return next(set) and set or false
     end)
-    if CACHE then CACHE[key] = ok and out or false end
     return ok and out or nil
 end
 
