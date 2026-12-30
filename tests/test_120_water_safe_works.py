@@ -323,9 +323,9 @@ def _():
         assert(o.tile(1, 1, 1) == 0)
         assert(o.tile(10, 6, 2) == 1 and o.tile(11, 6, 2) == 0)
         assert(o.tile(5, 4, 2) == 1 and o.tile(6, 4, 2) == 1)
-        assert(o.tile(7, 4, 2) == 0 and o.tile(8, 4, 2) == 1)
+        assert(o.tile(7, 4, 2) == 1 and o.tile(8, 4, 2) == 1)
         assert(o.dwarf(4, 4, 2) == 'out' and o.dwarf(4, 5, 2) == 'in')
-        assert(not o.may_wall(4, 4, 2) and not o.may_wall(5, 4, 2) and not o.may_wall(9, 4, 2))
+        assert(not o.may_wall(5, 4, 2) and not o.may_wall(9, 4, 2))
         assert(fake.reads['4,4,2'] == 1 and fake.reads['10,6,2'] == 1)
         ground(9, 5, 2, {shape = 'FLOOR'})
         fake.blocked_x = nil

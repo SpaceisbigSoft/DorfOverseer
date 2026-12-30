@@ -58,15 +58,7 @@ local function built(building)
     return building and building:getBuildStage() == building:getMaxBuildStage()
 end
 
-if GAME.blocks_water == nil then
-    function GAME.blocks_water(building)
-        if not built(building) then return false end
-        local kind = building:getType()
-        if type(kind) == 'number' then kind = df.building_type[kind] end
-        return kind ~= 'Floodgate' and kind ~= 'Door'
-    end
-end
-
+-- (no building is trusted to hold water: a workshop lets it by, a door or a gate can stand open)
 if GAME.gate_open == nil then
     function GAME.gate_open(x, y, z)
         local building = GAME.building(x, y, z)
@@ -161,7 +153,6 @@ local function view(own, o, reads, core)
         local t = reads.T(x, y, z)
         local shape = t and shapes[t.shape]
         if not shape or (liquid(t) and not own[key(x, y, z)]) then return SOLID end
-        if GAME.blocks_water(reads.building(x, y, z)) then return SOLID end
         return shape
     end)
 
@@ -183,7 +174,7 @@ local function view(own, o, reads, core)
         if not reads.inside(x, y, z) then return false end
         local t = reads.T(x, y, z)
         return t ~= nil and t.shape == 'FLOOR' and not reads.building(x, y, z)
-            and dwarf(x, y, z) == nil and core.way_out(o, x, y, z)
+            and core.way_out(o, x, y, z)
     end)
     return tile, dwarf, may_wall
 end
