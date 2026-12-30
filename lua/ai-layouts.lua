@@ -86,7 +86,8 @@ local function style_of(p)
             grand = st.grand == true,
             -- (dev109) a ruler's charter only (ai-layouts-rooms): how rooms stand, the motif in the floors
             rooms = type(ROOM_PLANS) == 'table' and ROOM_PLANS[st.rooms] and st.rooms or nil,
-            inlay = st.inlay == true or nil}
+            inlay = st.inlay == true or nil,
+            bays = math.tointeger(tonumber(st.bays))}            -- (0.120, mends) a big hall in bays (hall_bays)
 end
 
 local function new_layout(kind, p)
@@ -480,6 +481,24 @@ local function restore(H, x, y)
     end
 end
 
+-- (0.120, mends, rule N9) Rock left standing across a big hall, so that not all who sit there see all: ai-bays says where. The
+-- furniture, the doorway from the hub and one tile before them stay floor.
+function hall_bays(L, H)
+    pcall(function()
+        local floor, used = {}, {}
+        for x = H.x, H.x + H.w - 1 do
+            for y = H.y, H.y + H.h - 1 do if not has_tile(H.skip, x, y) then mark(floor, x, y) end end
+        end
+        for _, phase in ipairs({'build', 'place'}) do
+            for _, c in ipairs(L[phase]) do if in_rect(H, c.x, c.y) then mark(used, c.x, c.y) end end
+        end
+        for dx = 0, 1 do for dy = -1, 1 do mark(used, H.x + dx, dy) end end
+        local walls = reqscript('ai-bays').walls({x = H.x, y = H.y, w = H.w, h = H.h}, floor, used, L.style.bays)
+        for _, p in ipairs(walls) do mark(H.skip, p[1], p[2]) end
+        L.bays = #walls > 0 and #walls or nil
+    end)
+end
+
 local function hall_close(L, H)
     if not H.legacy then
         local keep, blocked = {}, {}
@@ -575,6 +594,7 @@ local function hall_close(L, H)
             if free(p.x, p.y) and ok_block(p.x, p.y) then mark(H.skip, p.x, p.y) end
         end
     end
+    if L.style.bays then hall_bays(L, H) end
     dig_rect_except(L, H.x, H.y, H.w, H.h, H.skip)
     table.insert(L.halls, {x = H.x, y = H.y, w = H.w, h = H.h})
 end

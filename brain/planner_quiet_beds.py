@@ -84,6 +84,12 @@ def facts(s, memory, cfg, traits) -> dict:
 
 
 def quiet_action(action, s, memory, cfg=PLANNER_CONFIG):
+    """The order as it is sent: `_quiet`'s, and before it what the halls' bays and the giving way say (0.120, mends)."""
+    from planner_bays import sent
+    return _quiet(sent(action, s, cfg), s, memory, cfg)
+
+
+def _quiet(action, s, memory, cfg):
     """The order as it is sent (as planner_floors.floor_action: the proposal, the journal and the record keep their own):
     a copy with `quiet`, or the same object when it is none of ours, the switch is off or anything fails."""
     try:

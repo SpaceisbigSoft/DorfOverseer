@@ -98,6 +98,13 @@ stairwell_search = function(params, dry_run)
         if pa ~= pb then return pa < pb end
         return math.abs(a - hi_z) < math.abs(b - hi_z)
     end)
+    -- (0.120, mends) the district lies farther down than one shaft goes: as deep as it does (goblins1: water-bearing rock under
+    -- the main stair at 170, the district from 157, and "reaches no level" for three years)
+    if #tops == 0 and spine.z_bottom - lo_z > 10 then
+        lo_z = spine.z_bottom - 8
+        hi_z = math.max(hi_z, lo_z)
+        for z = spine.z_bottom, math.min(spine.z_top, lo_z + 10) do table.insert(tops, z) end
+    end
     if #tops == 0 then
         return {ok = false, rejected = true, error = ('the main stair reaches no level 2-10 above elevation %d')
             :format(params.elev_lo)}

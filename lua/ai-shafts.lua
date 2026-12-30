@@ -424,7 +424,7 @@ function work_boxes(rec)
             b, top, why = box(s, 1), s.z_top, 'the second staircase is there'
         end
         for z = top or 0, b and s.z_bottom or 1, -1 do
-            boxes[#boxes + 1] = {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = z, why = why, by_tile = true,
+            boxes[#boxes + 1] = {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = z, why = why, by_tile = true, plan_of = main and #s.steps <= 1 and s.id or nil,
                                  stair_x = main and s.x or nil, stair_y = main and s.y or nil}
         end
     end
@@ -536,6 +536,22 @@ function give_way(rec, id, why)
         if s.id == id and s.state == 'kept' then
             s.state = 'given'
             s.why = type(why) == 'string' and why or nil
+            commit(rec, out)
+            return true
+        end
+    end
+    return false
+end
+
+-- (0.120, mends) The side steps planned for a staircase of one tile are given up (none of them is dug): it stays as it is.
+function plan_gives_way(rec, id, why)
+    id = integer(id)
+    local out = id and writable_record(rec)
+    if not out then return false end
+    for _, s in ipairs(out.list) do
+        if s.id == id and s.plan and #s.steps <= 1 then
+            s.plan, s.wide_top = nil, nil
+            s.wide_why = type(why) == 'string' and why or nil
             commit(rec, out)
             return true
         end

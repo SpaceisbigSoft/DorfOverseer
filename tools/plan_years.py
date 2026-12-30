@@ -6,6 +6,7 @@
 tools/ground_years.py asks whether a young fort lives; this asks what it LOOKS like when it is grown, so
   * migrants come every season until PEOPLE stand there (DF's cap by the Growth slider is not modelled)
   * food, drink, wood and stone never run out from the second spring on (STORES): no layout is held up by the stock model's hunger
+  * (0.120, mends) ore comes in and is smelted (Fort._ore): without it no bar was ever made and the vein rule dug all five years
   * sliders, rules and the site's seed are given, and every land is played with each of them
 Written per fort: <out>/<land>-<type or mix>-<seed>.json = what ground_years tells, and "drawing" (tools/paint_plans.py paints it).
 What it can't show: walking, digging time, enemies, whether a room is ever used.
@@ -64,6 +65,7 @@ def cell_marks(cells, x: int, y: int, z: int, pile: bool = False) -> list:
 class Fort(GY.Fort):
     def __init__(self, *a, **k):
         self.drawn, self.furniture = set(), []
+        self.ore, self.bars = 0.0, 0.0
         super().__init__(*a, **k)
 
     def _finish(self) -> None:
@@ -129,7 +131,10 @@ class Fort(GY.Fort):
             with self.at_the_stair():
                 return super().answer(a, p)
         if a.get("type") != "start_project" or self.memory is None:
-            return super().answer(a, p)
+            r = super().answer(a, p)
+            if a.get("type") == "mine_ore" and a.get("metal") != "GEM" and (r or {}).get("ok"):
+                self.ore += _n(r.get("tiles")) / 3                # (a vein tile leaves a boulder about every third time: a guess)
+            return r
         import masterplan
         from planner_floors import floor_action
         self.laid_out()
@@ -140,9 +145,23 @@ class Fort(GY.Fort):
             print("LEVEL", self.day, a.get("kind"), sent.get("floor"), (r or {}).get("elevation"), (r or {}).get("floor") or (r or {}).get("floor_why") or (r or {}).get("error"), flush=True)
         return r
 
+    def _ore(self) -> None:
+        """Ore dug, smelted a boulder a day once a smelter stands (four bars each) and used up, about two bars a head and year."""
+        n, stands = _n(self.w["dwarves"].get("total")), (self.w.get("buildings") or {}).get("furnaces")
+        if isinstance(stands, dict) and (stands.get("Smelter") or stands.get("MagmaSmelter")):
+            melt = min(self.ore, FY.STEP)
+            self.ore, self.bars = self.ore - melt, self.bars + 4 * melt
+        self.bars = max(0.0, self.bars - 2 * n * FY.STEP / YEAR)
+        if isinstance(self.w.get("industry"), dict):
+            self.w["industry"]["ore_stock"] = int(self.ore)
+        gear = (self.w.get("military") or {}).get("gear")
+        if isinstance(gear, dict):
+            gear["bars"] = {"IRON": int(self.bars)} if self.bars >= 1 else {}
+
     def on(self) -> None:
         self.laid_out()
         super().on()
+        self._ore()
         if self.day > YEAR + 80:
             st, n = self.w["stocks"], _n(self.w["dwarves"].get("total"))
             for k, v in STORES.items():
@@ -187,6 +206,20 @@ def drawing(E, name: str, people: int = 0, year: int = 0, more=()) -> dict:
     off = _n(E.mod("ai-builder").OFFSET)
     levels = [{"z": z, "elev": z + off, "x": x1, "y": y1, "rows": E.look(z, x1, y1, x2, y2).split("\n"), "outside": z >= top}
               for z in sorted({*dug, top}, reverse=True)]
+    for lv in levels:                                          # (open ground nobody dug, [y, x1, x2]: plan_noise took a hillside's for ore)
+        mine, land = set(dug.get(lv["z"], ())), []
+        for y, row in enumerate(lv["rows"], lv["y"]):
+            for run in re.finditer(r"[^#a]+", row):
+                x = run.start()
+                while x < run.end():
+                    if (lv["x"] + x, y) in mine:
+                        x += 1
+                        continue
+                    at = x
+                    while x < run.end() and (lv["x"] + x, y) not in mine:
+                        x += 1
+                    land.append([y, lv["x"] + at, lv["x"] + x - 1])
+        lv["land"] = land
     marks = [{"kind": b.kind_, "x1": b.x1, "y1": b.y1, "x2": b.x2, "y2": b.y2, "z": b.z} for b in W.buildings.values() if b.kind_ != "Wagon"]
     marks = [*more, *marks]
     return {"name": name, "people": people, "year": year, "stair": [sx, sy], "levels": levels, "marks": marks, "links": hall_links(E)}
