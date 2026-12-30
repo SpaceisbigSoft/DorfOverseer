@@ -1,0 +1,212 @@
+"""(0.120, package 0) A fort drawn on for five years to a hundred dwarves, without a game: the planner and the bridge's own Lua on one land.
+
+    python tools/plan_years.py <land> [<land> ...] [--type NAME ...] [--slider Name=60 ...] [--seed 1 2 ...] [--years 5] [--jobs 2] [--out folder]
+
+<land>: a made-up embark of tests/embark_world.py, or a real save's (tools/pack_ground.py: x.embark.json.gz).
+tools/ground_years.py asks whether a young fort lives; this asks what it LOOKS like when it is grown, so
+  * migrants come every season until PEOPLE stand there (DF's cap by the Growth slider is not modelled)
+  * food, drink, wood and stone never run out from the second spring on (STORES): no layout is held up by the stock model's hunger
+  * sliders, rules and the site's seed are given, and every land is played with each of them
+Written per fort: <out>/<land>-<type or mix>-<seed>.json = what ground_years tells, and "drawing" (tools/paint_plans.py paints it).
+What it can't show: walking, digging time, enemies, whether a room is ever used.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+for _p in (ROOT / "tests", ROOT / "tools"):
+    if str(_p) not in sys.path:
+        sys.path.append(str(_p))
+import first_years as FY  # noqa: E402
+import ground_years as GY  # noqa: E402
+import preset_replay as PR  # noqa: E402
+
+YEAR = FY.YEAR
+PEOPLE = ((15, 7), (110, 11), (195, 16), (360, 24), (450, 32), (540, 40), (700, 50), (870, 60), (1050, 70), (1220, 80), (1400, 90), (1560, 100))
+STORES = {"drink": 10, "prepared_meals": 6, "plants": 3, "meat": 2, "wood": 1, "boulders": 1}      # (a head)
+FAR = 60                       # tiles round the stair that are drawn
+_n = FY._n
+
+
+class Fort(GY.Fort):
+    def on(self) -> None:
+        super().on()
+        if self.day > YEAR + 80:
+            st, n = self.w["stocks"], _n(self.w["dwarves"].get("total"))
+            for k, v in STORES.items():
+                st[k] = max(_n(st.get(k)), v * n)
+
+    def told(self) -> dict:
+        return {**super().told(), "drawing": drawing(self.E, self.name, _n(self.w["dwarves"].get("total")), (self.day - 1) // YEAR + 1)}
+
+
+def drawing(E, name: str, people: int = 0, year: int = 0) -> dict:
+    """The fort as it stands on the bench's map: every level the dwarves dug on, one box, and the buildings."""
+    W = E.W
+    f = E.mod("ai-util").site_get("ai-overseer/founded", E.lua.table_from({}))
+    first = [f.x, f.y] if f and f.x else None
+    dug: dict = {}
+    for t in W.idx.values():
+        if t.sub is not False and not t.fg and t.shape not in ("WALL", "BRANCH") and not (t.water or 0) and t.x is not None:
+            dug.setdefault(t.z, []).append((t.x, t.y))
+    if not dug:
+        return {"name": name, "people": people, "year": year, "stair": first or [0, 0], "levels": [], "marks": []}
+    if not first:
+        xs, ys = zip(*(p for v in dug.values() for p in v))
+        first = [sorted(xs)[len(xs) // 2], sorted(ys)[len(ys) // 2]]
+    sx, sy = first
+    near = [(x, y) for v in dug.values() for x, y in v if abs(x - sx) <= FAR and abs(y - sy) <= FAR]
+    x1, x2 = max(0, min(x for x, _ in near) - 3), min(W.X - 1, max(x for x, _ in near) + 3)
+    y1, y2 = max(0, min(y for _, y in near) - 3), min(W.Y - 1, max(y for _, y in near) + 3)
+    top = max([*dug, f.z or 0] if f else dug)
+    off = _n(E.mod("ai-builder").OFFSET)
+    levels = [{"z": z, "elev": z + off, "x": x1, "y": y1, "rows": E.look(z, x1, y1, x2, y2).split("\n"), "outside": z >= top}
+              for z in sorted({*dug, top}, reverse=True)]
+    marks = [{"kind": b.kind_, "x1": b.x1, "y1": b.y1, "x2": b.x2, "y2": b.y2, "z": b.z} for b in W.buildings.values() if b.kind_ != "Wagon"]
+    return {"name": name, "people": people, "year": year, "stair": [sx, sy], "levels": levels, "marks": marks}
+
+
+def mixed(sliders: list) -> dict:
+    """{"Name": value} of --slider Name=60."""
+    out = {}
+    for s in sliders or []:
+        k, eq, v = s.partition("=")
+        if not eq:
+            raise SystemExit(f"--slider wants Name=number, not {s!r}")
+        out[k.strip()] = int(v)
+    return out
+
+
+def dressed(report: dict, kind: str | None, sliders: dict) -> dict:
+    cast = PR.presets()
+    if kind:
+        if kind not in cast:
+            raise SystemExit(f"no type called {kind!r}; there are: {', '.join(cast)}")
+        PR.dressed(report, cast[kind])
+        report["settings"]["preset"] = kind
+    if sliders:
+        have = report.setdefault("settings", {}).setdefault("traits", {})
+        known = {k for p in cast.values() for k in p["traits"]} | set(have)
+        wrong = sorted(set(sliders) - known)
+        if wrong:
+            raise SystemExit(f"no slider called {', '.join(wrong)}; there are: {', '.join(sorted(known))}")
+        have.update(sliders)
+        report["settings"]["extreme"] = sorted(k for k, v in have.items() if abs(v) > 100)
+    return report
+
+
+def _play(job: dict) -> int:
+    """One fort, in a process of its own."""
+    sys.path.insert(0, str(ROOT / "brain"))
+    import planner_core
+    FY.WAVES = tuple(tuple(w) for w in job["people"])
+    GY.SEED = job["seed"]
+
+    def make(report):
+        make.fort = Fort(dressed(report, job["type"], job["sliders"]), job["land"])
+        return make.fort
+    real = planner_core.Memory.__init__
+
+    def init(self, *a, **k):                                 # (as ground_years: the deal reads the planner's memory)
+        real(self, *a, **k)
+        if getattr(make, "fort", None) and make.fort.memory is None:
+            make.fort.memory = self
+    planner_core.Memory.__init__ = init
+    return FY.play(str(ROOT), str(GY.FIRST), job["days"], job["out"], False, make)
+
+
+def job_of(land: str, kind: str | None = None, sliders: dict | None = None, seed: int = 1, days: int = 5 * YEAR, people=PEOPLE) -> dict:
+    p = Path(land)
+    short = p.name.split(".")[0] if p.suffix else land
+    name = "-".join([short, (kind or ("mix" if sliders else "plain")).replace(" ", "_"), str(seed)])
+    return {"name": name, "land": str(p.resolve()) if p.suffix else land, "type": kind, "sliders": sliders or {}, "seed": seed, "days": days,
+            "people": [list(x) for x in people]}
+
+
+def run(jobs: list, at_once: int = 2, say=None) -> dict:
+    """{name: what the play told}, or {"failed": words}."""
+    got, going, todo = {}, [], list(jobs)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DFAI_") and k not in ("APPDATA", "PYTHONPATH")}
+    env.update(PYTHONHASHSEED="0", PYTHONUTF8="1", DFAI_STRATEGIST_SHADOW="0", DFAI_PLAY_OFF=os.environ.get("DFAI_PLAY_OFF", ""))
+    with tempfile.TemporaryDirectory(prefix="dfai-plan-") as tmp:
+        try:
+            while todo or going:
+                while todo and len(going) < max(1, at_once):
+                    j = todo.pop(0)
+                    work = Path(tmp) / f"{len(got) + len(going)}-{len(todo)}"
+                    work.mkdir()
+                    (work / "job.json").write_text(json.dumps({**j, "out": str(work / "out.json")}), encoding="utf-8")
+                    log = open(work / "log.txt", "w", encoding="utf-8")
+                    going.append((j["name"], work, log, subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--play", str(work / "job.json")],
+                                                                          cwd=work, env={**env, "DFAI_LOG_DIR": str(work)}, stdout=log, stderr=subprocess.STDOUT)))
+                name, work, log, proc = going.pop(0)
+                try:
+                    proc.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    going.append((name, work, log, proc))
+                    continue
+                log.close()
+                out = work / "out.json"
+                if proc.returncode or not out.is_file():
+                    got[name] = {"failed": (work / "log.txt").read_text(encoding="utf-8", errors="replace")[-3000:]}
+                else:
+                    got[name] = json.loads(out.read_text(encoding="utf-8"))
+                if say:
+                    say(name, got[name])
+        finally:
+            for *_, log, proc in going:
+                proc.kill()
+                log.close()
+    return got
+
+
+def show(name: str, got: dict) -> str:
+    if "failed" in got:
+        return f"== {name}: FAILED\n{got['failed'][-800:]}"
+    d, end = got["drawing"], got["days"][-1]
+    out = [f"== {name}: year {d['year']}, {d['people']} dwarves, {end['beds']} beds, {len(got['levels'])} levels built, {len(d['levels'])} drawn"]
+    out += [f"   CRASH day {x[0]}: {x[1]}" for x in got["crashes"][:5]] + [f"   LUA {k} x{v}" for k, v in list(got["lua"].items())[:8]]
+    no = [(q[1], k) for k, q in got["land"].items() if k.startswith("start_project") and not k.endswith(": yes")]
+    out += [f"   refused x{n}: {k}" for n, k in sorted(no, reverse=True)[:6]]
+    out += [f"   {q[2][:200]}" for q in got["land"].values() if "DANGER" in str(q[2])][:5]
+    return "\n".join(out)
+
+
+def main(argv: list[str]) -> int:
+    if argv[:1] == ["--play"]:
+        return _play(json.loads(Path(argv[1]).read_text(encoding="utf-8")))
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("land", nargs="+")
+    ap.add_argument("--type", action="append", help="a preset's name (again for more)")
+    ap.add_argument("--slider", action="append", help="Name=number, on top of the type")
+    ap.add_argument("--seed", type=int, nargs="+", default=[1])
+    ap.add_argument("--years", type=float, default=5)
+    ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--out")
+    a = ap.parse_args(argv)
+    jobs = [job_of(land, t, mixed(a.slider), s, round(a.years * YEAR)) for land in a.land for t in (a.type or [None]) for s in a.seed]
+    out = Path(a.out) if a.out else None
+    if out:
+        out.mkdir(parents=True, exist_ok=True)
+
+    def say(name, got):
+        print(show(name, got), flush=True)
+        if out:
+            (out / f"{name}.json").write_text(json.dumps(got, ensure_ascii=False), encoding="utf-8")
+    got = run(jobs, a.jobs, say)
+    if out:
+        good = [{**g["drawing"], "name": n} for n, g in got.items() if "drawing" in g]
+        (out / "drawings.json").write_text(json.dumps(good), encoding="utf-8")
+    return 1 if any("failed" in g or g["crashes"] for g in got.values()) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
