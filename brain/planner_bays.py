@@ -6,8 +6,7 @@ import math
 from decimal import Decimal
 from fractions import Fraction
 
-CONFIG = {"bays_on": True, "bays_from": 30, "bays_wide": 11,
-          "giveway_on": True}       # a level without a place: smaller, plainer, and so on (lua/ai-giveway.lua)
+CONFIG = {"bays_on": True, "bays_from": 30, "bays_wide": 11}
 KINDS = ("dining", "tavern", "temple")
 _PETITION_FIELDS = ("deity_hf", "religion", "profession", "ruler", "royal")
 

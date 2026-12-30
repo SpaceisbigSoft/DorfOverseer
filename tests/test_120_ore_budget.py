@@ -33,7 +33,7 @@ def _vein(count=30, rule="ore", metal="IRON", **extra):
 def _():
     s = _state()
     assert b.cap(s, {}) == 360
-    assert b.cap(s, dict(CFG, ore_open_base=20, ore_open_per_dwarf=2)) == 220
+    assert b.cap(s, dict(CFG, ore_budget_base=20, ore_budget_per_dwarf=2)) == 220
     s["settings"] = {"traits": {"mining": 150}}
     assert b.cap(s, CFG) == 1018
     s["settings"] = {"traits": {"mining": []}}

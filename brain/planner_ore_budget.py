@@ -10,10 +10,10 @@ from planner_core import Proposal, TICKS_PER_DAY, _traits, abs_tick, factor, min
 
 CONFIG = {
     "ore_budget_on": True,
-    "ore_open_base": 60,
-    "ore_open_per_dwarf": 3,
-    "ore_least": 10,
-    "ore_need_days": 28,
+    "ore_budget_base": 60,
+    "ore_budget_per_dwarf": 3,
+    "ore_budget_least": 10,
+    "ore_budget_need_days": 28,
 }
 
 
@@ -37,8 +37,8 @@ def _mining_traits(s: dict) -> dict:
 
 def cap(s: dict, cfg: dict) -> int:
     """Return the open vein allowance for the population and Mining slider."""
-    base = cfg.get("ore_open_base", CONFIG["ore_open_base"])
-    per_dwarf = cfg.get("ore_open_per_dwarf", CONFIG["ore_open_per_dwarf"])
+    base = cfg.get("ore_budget_base", CONFIG["ore_budget_base"])
+    per_dwarf = cfg.get("ore_budget_per_dwarf", CONFIG["ore_budget_per_dwarf"])
     return int((base + per_dwarf * _dwarf_count(s, "total")) * factor(_mining_traits(s), "mining"))
 
 
@@ -115,7 +115,7 @@ def _need_due(s: dict, memory, cfg: dict) -> bool:
         now = abs_tick(s)
     except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
         return False
-    days = cfg.get("ore_need_days", CONFIG["ore_need_days"])
+    days = cfg.get("ore_budget_need_days", CONFIG["ore_budget_need_days"])
     return now - last >= days * TICKS_PER_DAY
 
 
@@ -126,7 +126,7 @@ def rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
 
     limit, used = cap(s, cfg), opened(memory)
     room = limit - used
-    least = cfg.get("ore_least", CONFIG["ore_least"])
+    least = cfg.get("ore_budget_least", CONFIG["ore_budget_least"])
     kept, changes = [], []
     note = None
     for p in proposals:
