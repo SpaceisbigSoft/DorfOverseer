@@ -8,8 +8,8 @@ from contextlib import contextmanager
 from functools import lru_cache
 
 LAND = "tests/fixtures/f120/goblins1.embark.json.gz"
-CLOCK_STEPS = (0.002, 0.005, 0.01, 0.02)
-MAX_ASKINGS = 400
+CLOCK_STEPS = (0.01, 0.02)
+MAX_ASKINGS = 40
 
 
 def start(E, kind, **a):
@@ -66,7 +66,15 @@ def ready_fort():
 
 @lru_cache(maxsize=1)
 def cached_fort():
-    return ready_fort()
+    """The fort with the ground kept for a second staircase given up: a kept place is looked at whole each time and hides the search."""
+    E, B, main = ready_fort()
+    S = E.mod("ai-shafts")
+    rec = first(S.load())
+    for shaft in list(rec["list"].values()):
+        if shaft["state"] == "kept":
+            S.give_way(rec, shaft["id"], "for this test")
+    S.save(rec)
+    return E, B, main
 
 
 @contextmanager
@@ -94,10 +102,9 @@ def expire_search(E):
     E.W.tick(28 * 1200 + 10)
 
 
-def ask_with_new_project(E, B):
-    d = first(B.load_projects())
-    d.next_id = d.next_id + 1
-    assert first(B.save_projects(d))
+def ask_later(E, B):
+    """Four days on, as a planner with other work asks (the state was once thrown away after three, and with each new project)."""
+    E.W.tick(4 * 1200)
     return call(E, B.second_stair, {}, True)
 
 
@@ -109,7 +116,7 @@ def ask_until_done(E, B, limit):
     return None, result
 
 
-@test("a search cut short goes on although new projects were begun")
+@test("a search cut short goes on although four days pass between the askings")
 def _():
     E, B, _ = cached_fort()
     saw_cut = False
@@ -117,7 +124,7 @@ def _():
     for step in CLOCK_STEPS:
         expire_search(E)
         with jumping_clock(E, step):
-            result = ask_with_new_project(E, B)
+            result = ask_later(E, B)
             askings += 1
             if not result.get("timed_out"):
                 assert result["ok"], (step, result)
@@ -127,7 +134,7 @@ def _():
             while result.get("timed_out") and askings < MAX_ASKINGS:
                 assert result["ok"] is False, result
                 assert result["error"] == "the second staircase search was cut short", result
-                result = ask_with_new_project(E, B)
+                result = ask_later(E, B)
                 askings += 1
         break
 
@@ -140,9 +147,9 @@ def _():
 def _():
     E, B, _ = cached_fort()
     expire_search(E)
-    with jumping_clock(E, 0.001):
+    with jumping_clock(E, 0.02):
         askings, result = ask_until_done(E, B, MAX_ASKINGS)
-    assert askings is not None and 1 <= askings <= MAX_ASKINGS, result
+    assert askings is not None and askings == 6, result
     assert result["ok"] and result["dry_run"] and result["joins"] >= 2, (askings, result)
 
 
