@@ -168,6 +168,7 @@ function floor_commit(site, project_id)
         end
         apply_marks(FP, store, marks, tick)
         if type(c.free) == 'table' then f.free = c.free end
+        if type(c.habit) == 'table' then f.habit = reqscript('ai-floorhabit').keep(c.habit) end   -- (0.120 p3) kept as begun
         local kind, elevation
         pcall(function()
             for _, p in ipairs(load_projects().list) do

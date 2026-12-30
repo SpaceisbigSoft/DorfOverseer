@@ -107,6 +107,9 @@ def apply_customs(action: dict, memory, traits: dict, profile: dict, citizens: i
         where["doors"] = ("fortified" if traits.get("fortification", 0) >= 70
                           else "doored" if profile.get("entry_doors") else "open")
         action["plan"] = where                 # the master plan's district for it, tried first
+    if not urgent:
+        import planner_habits                  # (0.120 p3) Wonder: the rooms' outlines among the shapes there are
+        planner_habits.shapes(action, memory, traits, citizens)
     return where
 
 

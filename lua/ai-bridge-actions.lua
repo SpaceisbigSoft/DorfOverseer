@@ -434,6 +434,16 @@ function parse_floor(v)
             out[k] = v[k]
         end
     end
+    if v.habit ~= nil then         -- (0.120 p3) a new floor's grammar in the fort's character (ai-floorhabit)
+        local h, herr = reqscript('ai-floorhabit').parse(v.habit, parse_floor)
+        if herr then return nil, herr end
+        out.habit = h
+    end
+    if v.run_need ~= nil then      -- the shortest run a level found too big for one needs
+        local n = type(v.run_need) == 'number' and int_in(v.run_need, 12, 80) or nil
+        if not n then return nil, 'floor.run_need must be a whole number, 12-80' end
+        out.run_need = n
+    end
     -- (r3 g1) the floors tried on each stair after the first, and the other stairs a floor may hang on
     if v.stair_tries ~= nil then
         local n = type(v.stair_tries) == 'number' and int_in(v.stair_tries, 0, 3) or nil

@@ -69,6 +69,9 @@ function floor_keep_boxes(params, stairs)
                     dead = okf and isd == true
                 end
                 if dead then live = false end
+                -- (0.120 p3) a floor begun with a habit grows by that one's runs, not by this level's
+                local habit = type(f.habit) == 'table' and math.tointeger(f.habit.run_max) or nil
+                local run_max = habit and math.max(12, math.min(80, habit)) or run_max
                 if live then
                     local why = ('kept for the main hall of floor %s (elevation %d)'):format(tostring(f.id), ez(z))
                     done[sx .. ',' .. sy .. ',' .. z] = true

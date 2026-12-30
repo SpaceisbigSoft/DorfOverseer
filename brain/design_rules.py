@@ -973,17 +973,20 @@ def _site_score(site: dict, kind: str, lang: dict) -> float:
     return score
 
 
-def pick_site(sites: list | None, kind: str, lang: dict | None, by: str | None = None) -> str | None:
+def pick_site(sites: list | None, kind: str, lang: dict | None, by: str | None = None,
+              level: int | None = None) -> str | None:
     """The script's pick among the bridge's candidate sites: the district by
     kind, the near features by motif, depth for a descent, the surface for a
-    ziggurat or a tower, and before all that the feature (`by`, brain/nature.py) it is to lie by. Ties go to the first offered. None when none."""
+    ziggurat or a tower, and before all that the feature (`by`, brain/nature.py) it is to lie by. Ties go to the first offered. None when none.
+    level (0.120 p3): the fort's Wonder band, which leans the place (wonder.site_score); None: as before."""
+    import wonder
     best, best_s = None, None
     for s in _l(sites):
         s = _d(s)
         sid = s.get("id")
         if not isinstance(sid, str):
             continue
-        sc = (bool(by) and lies_by(s, by), _site_score(s, kind, _d(lang)))
+        sc = (bool(by) and lies_by(s, by), _site_score(s, kind, _d(lang)) + (wonder.site_score(s, level) if level is not None else 0.0))
         if best_s is None or sc > best_s:
             best, best_s = sid, sc
     return best
