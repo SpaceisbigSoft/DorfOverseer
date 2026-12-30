@@ -728,6 +728,7 @@ function commit(store, floor, placement, pid, tick)
             if type(placement.landing) == 'string' then rec.landing = placement.landing end
         end
     end
+    if placement.forms == true then rec.forms = true end      -- (0.120 p6) begun by the form's widths: it goes on by them
     if rec.hub ~= 'dug' then rec.hub = 'found' end
     if req.tag ~= nil then rec.full[req.tag] = nil end
     if type(rec.full_size) == 'table' then             -- (r3 g2) the size goes with its mark

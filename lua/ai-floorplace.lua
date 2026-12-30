@@ -1148,7 +1148,7 @@ end
 
 local function build(C, S)
     local req, env = C.req, C.env
-    local P = {floor_id = C.floor.id, new_floor = C.new_floor,
+    local P = {forms = C.F and true or nil, floor_id = C.floor.id, new_floor = C.new_floor,
                req = {kind = req.kind, tag = req.tag, group = req.group},
                puts = {}, hall = {}, hall_rects = {}, runs = {}, statues = {}}
     local seen = {}
