@@ -573,6 +573,9 @@ def _habit(memory, kind, action, traits, cfg, dirs, base) -> dict | None:
         return None
 
 
+BESIDE_LEVELS = 3            # (a guess) farther up or down is no "beside": a deep fort's dining hall went 11 levels under its beds
+
+
 def _beside(memory, kind, action, traits, cfg, elevs, zone, floors) -> tuple[list, str]:
     """(0.120 p3) Which rooms sit together (planner_habits.place): the floor of another role first, and the zone. A floor
     already offered is only moved to the front; one from outside is offered when it isn't known full or without a hall."""
@@ -582,7 +585,7 @@ def _beside(memory, kind, action, traits, cfg, elevs, zone, floors) -> tuple[lis
         r = _roles(_peek(memory)).get(role) if role else None
         first = r["elevs"][0] if isinstance(r, dict) and _l(r.get("elevs")) else None
         ceil = masterplan.ceiling(memory, traits)
-        if _whole(first) and (ceil is None or first <= ceil):
+        if _whole(first) and (ceil is None or first <= ceil) and elevs and abs(first - elevs[0]) <= BESIDE_LEVELS:
             td = _tag_district(memory, kind, action)
             spine = _spine(memory, action, td[1] if td else None)
             shut = _no_hall(floors, spine) | _refused(floors, spine) | (_full(floors, td[0], spine) if td else set())

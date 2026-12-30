@@ -76,7 +76,42 @@ class Fort(GY.Fort):
                 self.furniture += cell_marks(plain(q.cells[name] or {}) or [], q.anchor.x, q.anchor.y, q.z, name == "place")
         super()._finish()
 
+    def laid_out(self) -> None:
+        """(0.120 p3) What the overseer does round the planner each day and first_years leaves out: the fort's seed, the survey, the
+        master plan. Without them no level had a floor hint: every fort was laid out by the builder's own default."""
+        m = self.memory
+        if m is None:
+            return
+        import atlas
+        import masterplan
+        from culture import new_history, profile_from
+        if not m.culture:
+            m.culture = new_history()
+        m.culture.setdefault("seed", f"{Path(self.name).name.split('.')[0]}#{GY.SEED}")
+        self.w["floors"] = self.E.call(self.E.mod("ai-bridge").SECTIONS.floors)
+        atlas.survey(self.w, m)
+        if not masterplan.has_plan(m):
+            site, sv = self.E.call(self.E.mod("ai-builder").survey), m.atlas.setdefault("survey", {})
+            if isinstance(site, dict) and site.get("ok"):
+                sv["site"] = {**site, "tick": sv.get("tick")}
+                traits = (self.w.get("settings") or {}).get("traits") or {}
+                masterplan.ensure(self.w, m, sv["site"], traits, profile_from(traits, m.culture))
+
+    def answer(self, a: dict, p) -> dict | None:
+        """A level as the overseer sends it: with its floor hint, and its answer noted in the master plan."""
+        if a.get("type") != "start_project" or self.memory is None:
+            return super().answer(a, p)
+        import masterplan
+        from planner_floors import floor_action
+        self.laid_out()
+        r = super().answer(floor_action(a, self.w, self.memory), p)
+        masterplan.note_result(self.memory, a, r, self.w)
+        if os.environ.get("DFAI_PLAN_SAY"):
+            print("LEVEL", self.day, a.get("kind"), (r or {}).get("elevation"), (r or {}).get("floor") or (r or {}).get("floor_why") or (r or {}).get("error"), flush=True)
+        return r
+
     def on(self) -> None:
+        self.laid_out()
         super().on()
         if self.day > YEAR + 80:
             st, n = self.w["stocks"], _n(self.w["dwarves"].get("total"))
