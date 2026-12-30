@@ -66,6 +66,9 @@ def send(action: object, s: object, cfg: object, traits: object) -> object:
 def sent(action, s, cfg):
     """A new level as it is sent (planner_quiet_beds.quiet_action): a big hall in bays; `giveway` False with that switch off."""
     try:
+        if isinstance(action, dict) and action.get("type") == "farm_plots":
+            from planner_nofarm import sent as field_sent         # (wave 3)
+            return field_sent(action, cfg)
         if not isinstance(action, dict) or action.get("type") != "start_project":
             return action
         from planner_core import _traits

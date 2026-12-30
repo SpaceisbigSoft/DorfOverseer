@@ -23,7 +23,7 @@ STYLE = {"hall": "cruciform", "arms": "cross", "motif": "ring", "orient": 0, "sp
 WANT = {"near": 1.68, "water": 1.48, "soil": 0.8, "trees": 0.5, "rock": 0.7, "deep": 1.32, "ore": 0.66, "room": 0.7, "hill": 1.28, "hold": 2.16,
         "road": 0.0, "hide": 1.0, "fire": 0.6}
 SHOPS = {"type": "start_project", "kind": "workshops", "shops": ["Still", "Kitchen", "Carpenters", "Masons", "Craftsdwarfs", "Butchers"], "urgent": True, "style": STYLE}
-FARM = {"type": "farm_plots", "tiles": 41, "dig": True, "underground": True, "style": STYLE}
+FARM = {"type": "farm_plots", "tiles": 41, "dig": True, "underground": True, "last": False, "style": STYLE}      # (0.120: no field down a hall)
 
 
 def hill(rise):
