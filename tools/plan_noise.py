@@ -348,13 +348,17 @@ def mark_halls(rows: dict[int, int], nearby: dict[int, int], forms: dict[int, in
             if length < 9 or not within:
                 continue
 
-            spine = 0
+            found = []
             for side, outer in ((y - 1, y - 2), (y + 3, y + 4)):
                 bays = bay_spans(rows.get(side, 0) >> x, rows.get(outer, 0) >> x, within, length) << x
-                if bays:
-                    forms[side] |= bays
-                    spine |= bays
+                found.append((side, bays))
+            spine = found[0][1] | found[1][1]
+            # With bays on one side only the other must be mostly rock: a strip inside a wide cave is no hall.
+            if any(not bays and 5 * (rows.get(side, 0) & spine).bit_count() > 2 * spine.bit_count() for side, bays in found):
+                continue
             if spine:
+                for side, bays in found:
+                    forms[side] |= bays
                 for yy in range(y, y + 3):
                     forms[yy] |= spine
 

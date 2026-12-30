@@ -60,13 +60,13 @@ def _int_at(obj, key):
 
 
 def refusals(land):
-    counts = Counter()
+    counts = Counter()                    # ("section ...": a report the older code lacks, no action)
     if isinstance(land, dict):
         for key, answer in land.items():
             if not isinstance(key, str) or key.endswith(": yes"):
                 continue
             words = key.partition(":")[0].split(maxsplit=1)
-            if words and isinstance(answer, list) and len(answer) >= 2 and type(answer[1]) is int:
+            if words and words[0] != "section" and isinstance(answer, list) and len(answer) >= 2 and type(answer[1]) is int:
                 counts[words[0]] += answer[1]
     return counts
 
