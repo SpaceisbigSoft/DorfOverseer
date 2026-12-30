@@ -42,7 +42,7 @@ def founded():
     return E, E.mod("ai-builder")
 
 
-def level(E, B):
+def level(E, B, alone=False):
     stairs = first(call(E, B.find_stairs, 5))
     assert stairs, E.errors
     stair = stairs[0]
@@ -73,7 +73,7 @@ def level(E, B):
 
     slots = [
         {"run": run, "kind": "bedrooms", "dead": dead, "side": side, "u": u, "w": 3, "d": 3}
-        for run, side, u, dead in ((1, -1, 12, False), (1, -1, 16, False), (3, 1, 2, False), (3, 1, 6, False), (1, 1, 9, True))
+        for run, side, u, dead in ((1, -1, 12, False), (1, -1, 16, False), (3, 1, 2, alone), (3, 1, 6, alone), (1, 1, 9, True))
     ]
     floor = {
         "id": 1, "z": z, "stair": {"x": x, "y": y}, "hub": "dug", "made": 0, "full": {}, "runs": runs, "slots": slots,
@@ -113,7 +113,8 @@ def saved_floor(E, B, floor):
 
 
 def check_world(E):
-    assert not E.danger()
+    assert not E.danger() and not E.errors
+    assert not E.mod("ai-builder").STAGE_ERROR
     assert "link" not in str(E.errors).lower(), E.errors
 
 
@@ -184,7 +185,7 @@ def _():
 @test("a second-only search and junk orders leave the level alone, and cancellation removes the marks and link")
 def _():
     E, B = founded()
-    floor = level(E, B)
+    floor = level(E, B, alone=True)          # (two rooms: under the four from which a crossing is weak)
     before = snapshot(E, B)
     second = start(E, "hall_link", kinds=["second"])
     assert not second["ok"] and second["rejected"] and second["none"], (second, E.errors)

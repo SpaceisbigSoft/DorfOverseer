@@ -180,6 +180,10 @@ local function context(floor, data)
     reserved = add_work_boxes(reserved)
     local stair = {x = floor.stair.x, y = floor.stair.y, steps = floor.steps}
     local claims = reqscript('ai-floorplan').claims(floor)
+    -- the staircase as it stands, for the check of safe stages (without its two ends that check fails, and a failed check refuses nothing)
+    for _, st in ipairs(find_stairs(10)) do
+        if stair_holds(st, stair.x, stair.y) then stair.shaft = st break end
+    end
     local env = floor_env(floor, stair, floor.z, data, reserved, claims, nil)
     return env, claims, stair
 end
@@ -307,7 +311,7 @@ local function try_candidate(work, floor, cand)
     local ok, why = can_dig(work.env, work.claims, cand.tiles)
     if not ok then return false, why or 'the link cannot be dug' end
     local cells = map_cells(cand.tiles, work.stair, floor.z, 'dig')
-    local refusal = stage_refusal('hall link', cells, {dry_run = true, more_stairs = {work.stair}})
+    local refusal = stage_refusal('hall link', cells, {dry_run = true, more_stairs = {work.stair.shaft}})
     if refusal then return false, refusal.error or 'the link cannot be staged', refusal.searching end
     return true
 end
