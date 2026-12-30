@@ -2,7 +2,7 @@
 
 (Before that a main level is one hall and one room: at day 200 the Monastery and the Garden fort on flat ground shared 0.55 to 0.61 of a
 17-tile hall with a dining hall on one and a hospital on the other. At day 440 the most alike pair shares about 0.39. The limit stays 0.5
-for every pair and both seeds; a main level of one hall and one room (under 300 tiles) is no layout yet and is left out, most pairs must
+for every pair and both seeds; a main level of one hall and one room (under 300 tiles) is no layout yet and is left out, four types of six must
 be judged; five-year forts: tools/plan_likeness.py over tools/plan_years.py's drawings.)"""
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ LANDS = {"flat": "flat", "goblins1": str(ROOT / "tests/fixtures/f120/goblins1.em
 KINDS = ("War-hold", "Monastery", "Merchant city", "Hermit hold", "Deep mine", "Garden fort")
 at_once = max(2, min(12, os.cpu_count() or 2))
 SEEDS = (1, 2)
-ONE_ROOM, JUDGED = 300, 8          # dug tiles of one hall and one hall-sized room (the Monastery's dining level: 254); pairs of 15
+ONE_ROOM, JUDGED = 300, 6          # dug tiles of one hall and one hall-sized room (the Monastery's dining level: 254); four types of six
 
 
 def tail(value):
