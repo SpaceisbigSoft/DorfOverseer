@@ -456,6 +456,7 @@ function fit(L)
         if not p then return end
 
         local previous = get(cells, p[1], p[2])
+        if previous then return end      -- (a door)
         local item = {x = p[1], y = p[2], text = 'c'}
         put(cells, p, {p[1], p[2], text = 'c', source = item})
         local after = inspect()

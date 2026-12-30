@@ -109,7 +109,7 @@ def hold(book, n, now) -> bool:
         return False
     if since is None and elsewhere >= high:
         since = book["since"] = now
-    return since is not None and now - since >= days * TICKS_PER_DAY
+    return since is not None and elsewhere >= high and now - since >= days * TICKS_PER_DAY
 
 
 def _slider(traits, name):

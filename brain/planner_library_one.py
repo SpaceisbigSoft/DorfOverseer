@@ -172,7 +172,7 @@ def record(action, reply, memory, now) -> None:
         return
 
     error = reply.get("error")
-    if isinstance(error, str) and "no free floor" in error.casefold() and type(now) is int:
+    if isinstance(error, str) and any(w in error.casefold() for w in ("no free floor", "quickfort refused")) and type(now) is int:
         data = state(memory)
         data["shut"][zone] = now
         data["step"][zone] = 0

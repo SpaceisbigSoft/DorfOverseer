@@ -240,10 +240,12 @@ local function section()
                 report.tables = report.tables + hall.tables
                 report.seats = report.seats + hall.seats
                 report.built = report.built + hall.built
+                report.dining_mend = (report.dining_mend or 0) + hall.mend
             end
         end
     end
     report.coming = report.seats - report.built
+    for _, zone in ipairs(zones) do if not cache[zone.id] then report.seats = nil end end      -- (not all looked at yet: no count)
     return report
 end
 
@@ -273,7 +275,7 @@ local function seats_mend(a)
             for _, spot in ipairs(spots) do
                 local x, y = spot[1], spot[2]
                 local ok, tile = pcall(GAME.tile, x, y, zone.z)
-                if ok and type(tile) == 'table' and not tile.items and place(x, y, zone.z, true)
+                if ok and type(tile) == 'table' and not tile.items and GAME.has(zone, x, y) and place(x, y, zone.z, true)
                     and (dry or place(x, y, zone.z, false)) then
                     placed[#placed + 1] = {x, y}
                 end

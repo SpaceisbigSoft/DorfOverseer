@@ -21,8 +21,8 @@ def counted(s: dict, cfg: dict) -> int | None:
     seats = section.get("seats")
     if _d(cfg).get("seats_on") is True and section.get("mode") is True and type(seats) is int:
         # (a table whose chair is only to be placed is a seat soon: no reason for another hall)
-        return seats + sum(h["mend"] for h in _l(section.get("halls"))
-                           if isinstance(h, dict) and h.get("kind") == "dining" and type(h.get("mend")) is int)
+        soon = section.get("dining_mend")
+        return seats + (soon if type(soon) is int else 0)
     return None
 
 

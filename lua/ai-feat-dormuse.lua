@@ -322,7 +322,7 @@ local function empty(r, tick)
     local beds, boxes = standing(n.beds), standing(n.boxes)
     if not beds or not boxes then return end
     local age = tick - n.since
-    if #beds > 0 and age >= 84 * DAY then
+    if (#beds > 0 or #boxes > 0) and age >= 84 * DAY then
         finish(r, tick, 'the beds would not come free')
         return
     end
@@ -436,14 +436,15 @@ function work()
         empty(r, tick)
     elseif n.step == 'close' then
         -- With kept beds, the open dormitory still covers the whole room. This is harmless.
-        if (integer(n.keep) and n.keep > 0) or change(GAME.close, n.zone) then
+        if not read(GAME.stands, n.zone) then finish(r, tick, 'the dormitory is gone')
+        elseif (integer(n.keep) and n.keep > 0) or change(GAME.close, n.zone) then
             n.step, n.since = 'lay', tick
         end
     elseif n.step == 'lay' then
         local age = tick - n.since
         if age <= 14 * DAY and lay(n) then
             finish(r, tick)
-        elseif age >= 14 * DAY and change(GAME.open, n.zone) then
+        elseif age >= 14 * DAY and (not read(GAME.stands, n.zone) or change(GAME.open, n.zone)) then
             finish(r, tick, 'the new use could not be laid')
         end
     end
