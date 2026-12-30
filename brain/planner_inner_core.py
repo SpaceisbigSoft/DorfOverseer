@@ -42,6 +42,7 @@ BUILDINGS = {
 }
 
 
+# (r6 c2) kept local: text and floats may come from the config
 def _int(value) -> int | None:
     if type(value) not in (int, float, str):
         return None
