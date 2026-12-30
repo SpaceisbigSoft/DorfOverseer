@@ -197,8 +197,14 @@ function start_project(params, now, dry_run)
     -- (0.111) what the fort can't wait for finds no other place: the plan's ground gives way (ai-builder-grandplan)
     local give = not site and type(grand_gives_way) == 'function' and grand_gives_way(params, reserved)
     if give then site, why2 = choose_site(L, stairs, give, plan, ceil and (ceil - OFFSET) or nil) end
+    -- (0.120, mends) nor so: size, form, the second staircase's ground, last the planned side steps (ai-builder-giveway)
+    if not site and params.giveway ~= false and type(give_way_site) == 'function' then
+        local okw, s3, L3 = pcall(give_way_site, params, {stairs = stairs, reserved = give or reserved, open = reserved_open, data = data, plan = plan,
+                                                          ceil_z = ceil and (ceil - OFFSET) or nil, floors_on = floors_on})
+        if okw and s3 then site, L = s3, L3 end
+    end
     -- (0.120) nor anywhere clear of the second staircase's ground: that gives way, and the record says so
-    if not site then
+    if not site and params.giveway == false then
         local rest, held = {}, nil
         for _, r in ipairs(give or reserved) do if r.shaft_kept then held = r.shaft_kept else table.insert(rest, r) end end
         if held then
@@ -397,7 +403,9 @@ end
 -- floor), so the mark is put on once the project exists.
 start_project_level = start_project
 function start_project(params, now, dry_run)
+    GAVE = nil
     local r = start_project_level(params, now, dry_run)
+    if GAVE and type(r) == 'table' and r.ok then give_way_done(r, dry_run) end      -- (0.120, mends)
     if type(params) == 'table' and params.ruler == true and not dry_run then mark_ruler(r) end   -- (0.109)
     note_level(params, r, dry_run)                                                               -- (0.120) the works' book
     local need = type(params) == 'table' and project_need(params, params.kind) or nil

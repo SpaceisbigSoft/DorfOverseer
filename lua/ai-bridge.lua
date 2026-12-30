@@ -288,7 +288,7 @@ BRIDGE_MODULES = {
     'ai-thirst',   -- (0.105.46, I2) the thirst watch
     'ai-secrets',   -- (0.105.95) the secrets of life and death
     'ai-recovery',   -- (0.105.46, I4)
-    'ai-shafts', 'ai-stages', 'ai-stages-ways', 'ai-stages-book',
+    'ai-shafts', 'ai-giveway', 'ai-bays', 'ai-stages', 'ai-stages-ways', 'ai-stages-book',
     'ai-floorplan',   -- (layout B)
     'ai-slices', 'ai-cavern-scan',   -- (0.105.46, I6) walks spread over several reports; the caverns' seen samples
     'ai-cavern-feet', 'ai-cavern-ways', 'ai-cavern-lids', 'ai-breach-lids', 'ai-cavern-news', 'ai-cavern-garden',   -- (0.106) the caverns' ways

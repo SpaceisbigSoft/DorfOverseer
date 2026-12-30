@@ -235,6 +235,8 @@ local function parse_style(st)
         if okr and type(plans) == 'table' and type(st.rooms) == 'string' and plans[st.rooms] then rooms = st.rooms end
     end
     if st.inlay == true then inlay = true end
+    local bays           -- (0.120, mends) the widest open stretch of a big hall (ai-bays); a wrong number is dropped
+    if st.bays ~= nil then bays = int_in(st.bays, 7, 20) or nil end
     local customs        -- (0.105.29) fort customs the layouts read; unknown names dropped
     for _, c in ipairs(type(st.customs) == 'table' and st.customs or {}) do
         -- (0.105.33) the layouts' own list (ai-layouts.LAYOUT_CUSTOMS), so a new custom isn't dropped here
@@ -247,7 +249,7 @@ local function parse_style(st)
     return {hall = hall, smooth = smooth, statues = statues, entry_door = st.entry_door == true,
             spacing = spacing, orient = orient, rhythm = rhythm, customs = customs,
             scale = scale, aspect = aspect, arms = arms, motif = motif, grand = grand,
-            rooms = rooms, inlay = inlay}
+            rooms = rooms, inlay = inlay, bays = bays}
 end
 
 -- The overseer's master plan for a new level: a hint where to put it (the
@@ -609,6 +611,7 @@ function act_start_project(a)
     end
     p.why = type(a.why) == 'string' and a.why:sub(1, 140) or nil      -- (0.120) for the works' book
     p.grand = a.grand == true or nil       -- (0.109 u1) the fort's own plan is offered it first
+    if a.giveway == false then p.giveway = false end           -- (0.120, mends) off: a level without a place is refused as before
     p.quiet = type(a.quiet) == 'table' and a.quiet or nil      -- (0.120) beds in use weigh in the choice of its place (ai-quiet)
     if a.ruler == true then      -- (0.109) the ruler's own place, and no other: not a need's nor an urgent level's
         p.ruler, p.urgent, p.mood, p.crossbows, p.need = true, nil, nil, nil, nil
