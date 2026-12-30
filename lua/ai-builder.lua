@@ -740,8 +740,17 @@ function zone_types(x, y, z)
     return out
 end
 
-function tile_taken(x, y, z)
-    return building_at(x, y, z) or #zone_types(x, y, z) > 0 or work_at(x, y, z) ~= nil
+function tile_taken(x, y, z, wagon)      -- (0.120) wagon: asked for the depot or its road, which may stand on the wagons' way
+    return building_at(x, y, z) or #zone_types(x, y, z) > 0 or work_at(x, y, z) ~= nil or not wagon and wagon_way_at(x, y, z)
+end
+
+local WAGON_WAY                        -- (0.120, 8a) the 3 clear tiles from the map's edge to the depot: nothing is put there
+function wagon_way_at(x, y, z)
+    local ok, on = pcall(function()
+        WAGON_WAY = WAGON_WAY or reqscript('ai-wagon-way')
+        return WAGON_WAY.claimed(x, y, z)
+    end)
+    return ok and on == true
 end
 
 -- (0.110 3.5) the big work (moat, cistern, cavern way ...) whose plan holds this tile, or nil
@@ -759,6 +768,8 @@ function add_work_boxes(list)
     pcall(function() for _, b in ipairs(reqscript('ai-feat-works_finish').boxes()) do table.insert(list, b) end end)
     pcall(function() for _, b in ipairs(reqscript('ai-feat-taverns').boxes()) do table.insert(list, b) end end)   -- (0.110) no room beside the visitors'
     pcall(depot_way, list)
+    pcall(function() for _, b in ipairs(reqscript('ai-wagon-way').boxes()) do table.insert(list, b) end end)         -- (0.120, 8a)
+    pcall(function() for _, b in ipairs(reqscript('ai-receiving').boxes()) do table.insert(list, b) end end)
     pcall(function() for _, b in ipairs(shafts().kept_boxes(shafts().load())) do table.insert(list, b) end end)   -- (0.120) the second staircase's
     pcall(function() for _, b in ipairs(shafts().work_boxes(shafts().load())) do table.insert(list, b) end end)   -- (p2b) planned side steps, a second stair that stands
     pcall(function() for _, b in ipairs(court_rects()) do b.why = 'the garden court\'s ground'; table.insert(list, b) end end)   -- (0.119)

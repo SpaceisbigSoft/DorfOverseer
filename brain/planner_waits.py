@@ -409,6 +409,9 @@ WAITS = {
     "hall_link": ("occasion", "a quiet fort of 20 with halls that nearly meet, a long way round or rooms that hang on one crossing; never played", "120_links_brain"),
     "inner_bridge": ("occasion", "a War-hold or Hermit hold of 50, or high Fortification, with a hall whose neck closes something; never played", "120_inner_brain"),
     "inner_bridge_switch": ("occasion", "a danger inside, beyond a ready inner bridge; never played", "120_inner_brain"),
+    "wagon_way": ("occasion", "every fort from its first days on; made from drawn lands, never played", "120_receiving_brain"),
+    "receiving": ("occasion", "a fort whose depot inside is joined, with Outsiders, Surface and Trade over -40; never played", "120_receiving_brain"),
+    "receiving_switch": ("occasion", "a switch of the depot's court that differs from the fort's; never played", "120_receiving_brain"),
     "zoo_trained": ("gated", "an animal trained by an order of zoo_training's: told when the order is tidied away", "118_crafts_shown"),
 }
 UNTESTED: set = set()       # (0.111) each has a test that makes it act

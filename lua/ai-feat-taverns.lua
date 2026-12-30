@@ -76,6 +76,14 @@ function levels()
     return out
 end
 
+-- (0.120, 8a) The visitors' tavern dug beside the depot's court (ai-receiving) is one of these too, with no project of the builder's.
+function adopt(box)
+    local d = book()
+    for _, r in ipairs(d.levels) do if r.project == 'court' then return true end end
+    table.insert(d.levels, {project = 'court', x1 = box.x1, y1 = box.y1, x2 = box.x2, y2 = box.y2, z = box.z})
+    return U.site_put(SITE_KEY, d) ~= false
+end
+
 -- (0.118) The book kept true (once a report). A level given up leaves it at once: its project leaves the builder's list
 -- 20 closed ones later, was read as done from then on, and no other public tavern was ever dug; or another tavern dug on
 -- that spot was taken for the visitors'. So does one that is off the list and has had no tavern for LOST_DAYS. And a level

@@ -601,6 +601,8 @@ FEATURE_ARGS: dict[str, Builder] = {
     "seal_walls_down": lambda f: {},
     "cavern_choke": lambda f: [{"step": "build"}, {"step": "open"}, {"step": "shut", "why": "dry"}],
     "inner_bridge": lambda f: [{"op": "step", "gates": 2}, {"op": "links"}],
+    "receiving": lambda f: [{"want": True, "guests": True, "street": True}],
+    "receiving_switch": lambda f: {"way": True, "court": True, "guest": True},
     "inner_bridge_switch": lambda f: {"switches": {"raise": True}},
     "defence_work": lambda f: [{"kind": "refuge", "n": 40}],
     "defence_switch": lambda f: {"switches": {"audit": True}},

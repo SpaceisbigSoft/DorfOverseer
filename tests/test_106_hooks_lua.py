@@ -31,7 +31,7 @@ NAMES = ("upkeep, squadown, alarm, weres, gates, caverns, arrivals, gear, muster
          "years, bait, naming, renewal, depot, ambush, grandplan, donow, tree, marks, smooth, decor, parley, health, "
          "seal, defence, water, stores, crafts, bees, potash, cartline, zoo, ruler-stance, showhalls, showpieces, "
          "mansions, dig_crew, finished, bench_crew, idle, works_finish, court, way_back, taverns, reuse, asdug, world, "
-         "friends, freetime, repairs, lone_builder, beastgate, stages, stairs, halls_forms, links, inner_bridge").split(", ")
+         "friends, freetime, repairs, lone_builder, beastgate, stages, stairs, halls_forms, links, inner_bridge, receiving").split(", ")
 
 GAME = r"""
 local dir = ...
