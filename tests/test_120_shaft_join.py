@@ -97,6 +97,17 @@ def _():
             assert E.W.peek(x + a, y + b, r["z"]).shape != "WALL", ("hub", a, b)
 
 
+@test("a short stair that only touches the main one's foot is no part of it, and nothing new appears in the list")
+def _():
+    E, r = fort()
+    E.work(); E.inside(4)
+    B = E.mod("ai-builder")
+    one = EW.plain(E.call(B.find_stairs, 5))
+    x, y, zb = r["x"], r["y"], one[0]["z_bottom"]
+    cut(E, x + 1, y, zb + 1, zb - 9)
+    assert EW.plain(E.call(B.find_stairs, 5)) == one
+
+
 @test("an old save: no record, one-tile stairs, a floor's hub of 3x3; the first level that goes deeper writes the record")
 def _():
     E, r = fort()

@@ -913,6 +913,8 @@ class Embark:
         if isinstance(name, dict):
             packed = name
         elif isinstance(name, (str, Path)) and str(name).endswith(".embark.json.gz"):
+            if str(ROOT / "tools") not in sys.path:             # (tools/first_years.py takes it off the path)
+                sys.path.append(str(ROOT / "tools"))
             from pack_ground import load
 
             packed = load(name)

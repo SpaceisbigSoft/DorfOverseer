@@ -201,7 +201,7 @@ end
 -- Stairs side by side read as one; the column its levels already hang on stays the anchor of an old one.
 function one_stair_each(list)
     -- a column nobody stands beside is not in the list: the 8 round each stair are looked at
-    local touch, all, have = false, {}, {}
+    local touch, all, have, given = false, {}, {}, list
     for _, st in ipairs(list) do table.insert(all, st); have[st.x * 100000 + st.y] = true end
     for i = 1, math.min(#list, STAIR_SAMPLE_LEVELS) do
         local st = list[i]
@@ -214,7 +214,7 @@ function one_stair_each(list)
                             local zt, zb = stair_run(x, y, z)
                             if zt - zb >= 1 then
                                 have[x * 100000 + y] = true
-                                table.insert(all, {x = x, y = y, z_top = zt, z_bottom = zb, count = 0, len = zt - zb, k = x * 100000 + y,
+                                table.insert(all, {x = x, y = y, z_top = zt, z_bottom = zb, count = 0, len = zt - zb, k = x * 100000 + y, beside = true,
                                                    citizen_z = st.citizen_z, bottom_shape = stair_shape(x, y, zb)})
                                 break
                             end
@@ -230,11 +230,11 @@ function one_stair_each(list)
             if math.max(math.abs(a.x - list[j].x), math.abs(a.y - list[j].y)) <= 1 then touch = true break end
         end
     end
-    if not touch then return list end
+    if not touch then return given end
     local ok, out = pcall(function()
         local S = shafts()
         local rec = S.load()
-        if type(rec.list) ~= 'table' then return list end
+        if type(rec.list) ~= 'table' then return given end
         local known = {list = {}}
         for _, s in ipairs(rec.list) do table.insert(known.list, s) end
         local okf, store = pcall(load_floors)
@@ -244,9 +244,12 @@ function one_stair_each(list)
                 table.insert(known.list, {id = -1, x = st.x, y = st.y, steps = {{0, 0}}, z_top = f.z, z_bottom = f.z, state = 'open'})
             end
         end
-        return S.group(list, known)
+        local got = {}
+        for _, st in ipairs(S.group(list, known)) do if not st.beside or st.steps then st.beside = nil; table.insert(got, st) end end
+        return got
     end)
-    return ok and type(out) == 'table' and out or list
+    if ok and type(out) == 'table' then return out end
+    return given
 end
 
 -- does the stair hold a column at (x, y)?

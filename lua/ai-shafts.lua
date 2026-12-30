@@ -210,30 +210,37 @@ function put(rec, s)
     local out = writable_record(rec)
     if not out then return nil end
 
-    for _, existing in ipairs(out.list) do
+    -- (every shaft that shares a tile becomes the first of them: none stays behind as a double)
+    local target, steps
+    local i = 1
+    while i <= #out.list do
+        local existing, shared = out.list[i], false
         if active(existing) then
-            local shared = false
             for _, step in ipairs(incoming.steps) do
-                if has_tile(existing, incoming.x + step[1], incoming.y + step[2]) then
-                    shared = true
-                    break
-                end
-            end
-            if shared then
-                local steps = {}
-                for _, step in ipairs(existing.steps) do steps[#steps + 1] = step end
-                for _, step in ipairs(incoming.steps) do
-                    steps[#steps + 1] = {incoming.x + step[1] - existing.x, incoming.y + step[2] - existing.y}
-                end
-                existing.steps = steps_of({steps = steps})
-                existing.z_top = math.max(existing.z_top, incoming.z_top)
-                existing.z_bottom = math.min(existing.z_bottom, incoming.z_bottom)
-                if field(s, 'state') == 'open' then existing.state = 'open' end
-                if incoming.role == 'main' then existing.role = 'main' end
-                commit(rec, out)
-                return existing
+                if has_tile(existing, incoming.x + step[1], incoming.y + step[2]) then shared = true break end
             end
         end
+        local from = target and existing or incoming
+        if shared then
+            if not target then
+                target, steps = existing, {}
+                for _, step in ipairs(existing.steps) do steps[#steps + 1] = step end
+            else
+                table.remove(out.list, i)
+                i = i - 1
+            end
+            for _, step in ipairs(from.steps) do steps[#steps + 1] = {from.x + step[1] - target.x, from.y + step[2] - target.y} end
+            target.z_top = math.max(target.z_top, from.z_top)
+            target.z_bottom = math.min(target.z_bottom, from.z_bottom)
+            if from == incoming and field(s, 'state') == 'open' or from ~= incoming and from.state == 'open' then target.state = 'open' end
+            if from.role == 'main' then target.role = 'main' end
+        end
+        i = i + 1
+    end
+    if target then
+        target.steps = steps_of({steps = steps})
+        commit(rec, out)
+        return target
     end
 
     local shaft = append(out, incoming)
@@ -262,7 +269,7 @@ end
 
 local function group_column(members, recorded)
     local best = members[1]
-    if #members == 1 then return best.column end
+    if #members == 1 then return best.column, {} end
 
     local anchor, rank
     local x1, y1, x2, y2 = best.x, best.y, best.x, best.y
@@ -279,24 +286,29 @@ local function group_column(members, recorded)
 
     local width, height = x2 - x1, y2 - y1
     if not anchor and width <= 2 and height <= 2 then
-        local distance = math.huge
-        for _, node in ipairs(members) do
+        -- only a column that goes as deep as any: beside a deeper one the way down would be shut
+        local distance, low = math.huge, math.huge
+        for _, node in ipairs(members) do low = math.min(low, node.bottom) end
+        for _, node in ipairs(members) do if node.bottom == low then
             local dx, dy = 2 * (node.x - x1) - width, 2 * (node.y - y1) - height
             local d = dx * dx + dy * dy
             if d < distance or (d == distance and (node.len > anchor.len or
                 (node.len == anchor.len and (node.k < anchor.k or (node.k == anchor.k and node.index < anchor.index))))) then
                 anchor, distance = node, d
             end
-        end
+        end end
     end
     anchor = anchor or best
 
-    local steps, out = {}, {}
-    for _, node in ipairs(members) do steps[#steps + 1] = {node.x - anchor.x, node.y - anchor.y} end
+    local steps, rest, out = {}, {}, {}
+    for _, node in ipairs(members) do
+        local dx, dy = node.x - anchor.x, node.y - anchor.y
+        if math.max(math.abs(dx), math.abs(dy)) <= 1 then steps[#steps + 1] = {dx, dy} else rest[#rest + 1] = node end
+    end
     for key, value in next, anchor.column do out[key] = value end
     out.steps = steps_of({steps = steps})
     out.count = count
-    return out
+    return out, rest
 end
 
 function group(columns, rec)
@@ -344,7 +356,8 @@ function group(columns, rec)
                             for _, neighbour in ipairs(bucket or {}) do
                                 local top = math.min(node.top, neighbour.top)
                                 local bottom = math.max(node.bottom, neighbour.bottom)
-                                if not seen[neighbour] and top > bottom then
+                                if not seen[neighbour] and top > bottom
+                                        and 2 * (top - bottom + 1) >= math.max(node.top - node.bottom, neighbour.top - neighbour.bottom) + 1 then
                                     seen[neighbour] = true
                                     members[#members + 1] = neighbour
                                 end
@@ -353,7 +366,11 @@ function group(columns, rec)
                     end
                 end
             end
-            result[#result + 1] = group_column(members, recorded)
+            while #members > 0 do                -- (what lies farther than a step off is a stair of its own)
+                local one
+                one, members = group_column(members, recorded)
+                result[#result + 1] = one
+            end
         end
     end
     return result

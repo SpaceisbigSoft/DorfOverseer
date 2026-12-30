@@ -199,7 +199,7 @@ function start_project(params, now, dry_run)
     -- (0.120) nor anywhere clear of the second staircase's ground: that gives way, and the record says so
     if not site then
         local rest, held = {}, nil
-        for _, r in ipairs(reserved) do if r.shaft_kept then held = r.shaft_kept else table.insert(rest, r) end end
+        for _, r in ipairs(give or reserved) do if r.shaft_kept then held = r.shaft_kept else table.insert(rest, r) end end
         if held then
             site = choose_site(L, stairs, rest, plan, ceil and (ceil - OFFSET) or nil)
             if site and not dry_run then

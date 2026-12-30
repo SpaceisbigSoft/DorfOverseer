@@ -198,7 +198,18 @@ def pack(fort: SF.Fort, name) -> dict:
     if sum(beds.values()) >= 7:                  # an old fort: its dwarves are where most of them sleep
         z_home = max(beds, key=lambda k: (beds[k], k))
         on = sorted((b["x1"], b["y1"]) for b in buildings if b["kind"] == "Bed" and b["z"] == z_home)
-        home = [*on[len(on) // 2], z_home]
+        hx, hy = on[len(on) // 2]
+        steps = {CODE[k] for k in ("dugup", "dugdown", "dugupdown", "cstairs")}      # (the builder looks for stairs near the dwarves)
+
+        def run(i):                              # (levels in one piece through this tile: the main stair, not a cellar's)
+            up, down = z_home, z_home
+            while up + 1 < z and planes[up + 1][i] in steps:
+                up += 1
+            while down > 0 and planes[down - 1][i] in steps:
+                down -= 1
+            return up - down
+        near = [(-run(i), abs(i % x - hx) + abs(i // x - hy), i % x, i // x) for i, c in enumerate(planes[z_home]) if c in steps]
+        home = [*(min(near)[2:] if near else (hx, hy)), z_home]
     return {
         "format": 1, "name": name, "x": x, "y": y, "z": z, "codes": list(CODES),
         "planes": "xz:" + base64.b64encode(lzma.compress(b"".join(planes), preset=6)).decode("ascii"), "deep": _deep(fort), "sand": sandy, "biome": None,

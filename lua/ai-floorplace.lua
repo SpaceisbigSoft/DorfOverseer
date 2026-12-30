@@ -152,7 +152,7 @@ local function add_run(S, r)
     r.kids = {}
     r.nkids = 0
     r.core = {}
-    r.core.x1, r.core.y1, r.core.x2, r.core.y2 = r.ox - h, r.oy - h, r.ox + h, r.oy + h
+    r.core.x1, r.core.y1, r.core.x2, r.core.y2 = r.ox - 1, r.oy - 1, r.ox + 1, r.oy + 1
     r.hall = {t = 'hall', run = r.id}
     set_hall(r)
     table.insert(S.fixed, r.hall)
