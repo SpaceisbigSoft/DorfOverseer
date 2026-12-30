@@ -8,13 +8,19 @@ from harness import finish, test  # noqa: E402
 from lupa.lua53 import LuaRuntime  # noqa: E402
 
 
-MODULE = ROOT / "brain" / "ai-stages.lua"
+MODULE = ROOT / "lua" / "ai-stages.lua"
 
 LOAD_CASE = """
-local src, name, case = ...
+local src, name, case, ways_src = ...
 local env = setmetatable({
     dfhack_flags = {module = true},
-    reqscript = function() error("no connected scripts") end,
+    reqscript = function(name)
+        if name == 'ai-stages-ways' then
+            if not WAYS then WAYS = setmetatable({}, {__index = _G}); assert(load(ways_src, name, 't', WAYS))() end
+            return WAYS
+        end
+        error("no connected scripts")
+    end,
 }, {__index = _G})
 local api = assert(load(src, name, 't', env))()
 assert(load(case, '@test_120_stages.lua', 't', _G))(type(api) == "table" and api or env)
@@ -123,7 +129,8 @@ end
 
 def run(case: str) -> None:
     lua = LuaRuntime()
-    lua.execute(LOAD_CASE, MODULE.read_text(encoding="utf-8"), f"@{MODULE}", FIXTURES + case)
+    lua.execute(LOAD_CASE, MODULE.read_text(encoding="utf-8"), f"@{MODULE}", FIXTURES + case,
+                (ROOT / "lua" / "ai-stages-ways.lua").read_text(encoding="utf-8"))
 
 
 @test("op_of reads Quickfort keys and designation suffixes")
