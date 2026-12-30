@@ -83,6 +83,7 @@ ELSEWHERE = {
     ("entrances", "pending_ids"): "ai-gates-scan",
     ("floors", "no_hall"): "ai-floorplace",
     ("muster", "standing came_in"): "ai-muster-call",
+    ("stages", "conflict_n"): "ai-builder-stages-reload",
 }
 # read as one kind on purpose though the report holds another
 KINDS = {("settings", "open_caverns"): "an old save's true", ("trade", "terms", "*"): "one of several keys in a loop",
