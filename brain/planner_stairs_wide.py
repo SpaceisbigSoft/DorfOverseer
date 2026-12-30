@@ -11,6 +11,7 @@ from util import int_or_none as _int
 
 BOOK = "stairs"
 YEAR = 336
+GAP_DAYS = 14
 FOOD_EACH, DRINK_EACH = 10, 5       # under this a dwarf no stair work is begun (guesses)
 CONFIG = {
     "stairs_on": True,
@@ -122,8 +123,16 @@ def note(s: dict, memory, cfg: dict) -> None:
     if (not use or "stairs" in _d(s.get("_errors")) or looks < c["stairs_least_looks"]
             or type(pct) not in (int, float) or not 0 <= pct <= 100):
         book["measured"] = False
+        # a report without looks now and then is nothing; two weeks of it, and the days counted so far prove no lasting crowd
+        gap = _int(book.get("gap"))
+        if gap is None or gap > now:
+            book["gap"] = now
+        elif now - gap > GAP_DAYS * TICKS_PER_DAY:
+            book["crowded"] = False
+            book.pop("since", None)
         return
 
+    book.pop("gap", None)
     book["measured"], book["pct"] = True, pct
     was_crowded = book.get("crowded") is True
     if pct >= c["stairs_crowd_pct"]:
@@ -208,7 +217,10 @@ def stair_action(s: dict, memory, cfg: dict, want: int, have: int, proposals) ->
     if not ready:
         return None, why
 
-    pop, book = _population(s), _book(memory)
+    pop, book, now = _population(s), _book(memory), abs_tick(s)
+    rest = _int(book.get("rest_until"))
+    if rest is not None and 0 < rest - now <= YEAR * TICKS_PER_DAY:
+        return None, ""
     by_style = have < want and pop >= 30 and state == "kept" and not book.get("style_no")
     if by_style:
         reason = "style"
@@ -281,6 +293,7 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
         book["nos"] = 0
         if second:
             book[until] = now + book.get("rest_days", CONFIG["stairs_rest_days"]) * TICKS_PER_DAY
+            book["crowded"] = False
             book.pop("since", None)
             _say(book, "digging begun on a second staircase")
         else:

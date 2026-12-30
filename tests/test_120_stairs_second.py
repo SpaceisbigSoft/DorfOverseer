@@ -202,6 +202,21 @@ def _():
     assert not E.danger()
 
 
+@test("given up with one column dug: the record knows one step, no mark stays, and another may be dug")
+def _():
+    E, B, _ = ready_fort()
+    _, p = mark_second(E, B)
+    x, y = p["anchor"]["x"], p["anchor"]["y"]
+    for c in p["shaft_stairs"]:
+        if (c["x"], c["y"]) == (x, y):
+            E.W.set(x, y, c["z"], {"j": "STAIR_DOWN", "i": "STAIR_UPDOWN", "u": "STAIR_UP"}[c["key"]], E.table({"hidden": False, "dig": 0}))
+    assert call(E, B.cancel_project, p["id"])["ok"]
+    assert not marks(E), marks(E)
+    s = next(s for s in rows(E) if s["role"] == "second" and s["state"] == "open")
+    assert s["steps"] == [[0, 0]], s
+    assert not call(E, B.second_stair, {}, True).get("done")
+
+
 @test("a hall three tiles from the shaft gets a three-tile landing and a three-wide way")
 def _():
     E, B, x, y, z = hand_ground()

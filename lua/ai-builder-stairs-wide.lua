@@ -1,7 +1,7 @@
--- ai-builder-stairs-wide: plan the main stair's side columns, keep their rock,
--- and cut them later from the one-tile stair dug at founding.
+-- ai-builder-stairs-wide: (0.120, package 2b) a new fort's main stair planned three wide: the rock of its side steps kept, and
+-- cut later from the one-tile stair dug at founding.
 --
--- ai-builder.lua loads this part into its own environment.
+-- A part of ai-builder, not a script of its own: ai-builder.lua loads it into its own environment.
 
 if not PART_VERSIONS then qerror('ai-builder-stairs-wide is a part of ai-builder; run ai-builder') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-stairs-wide'] = '0.110.0'   -- bumped with BRIDGE_VERSION
@@ -164,9 +164,9 @@ local function side_neighbour_hazard(t)
     return nil
 end
 
-local function side_cell(x, y, z, hi, lo, columns)
+local function side_cell(x, y, z, hi, lo, columns, jobs)
     local t = info(x, y, z)
-    if t and t.designated then return 'waiting' end
+    if t and t.designated or dig_job(jobs[x .. ',' .. y .. ',' .. z]) then return 'waiting' end      -- (DF takes the mark off as a dwarf digs)
 
     local shape = stair_shape(x, y, z)
     local key = z == hi and 'j' or z == lo and 'u' or 'i'
@@ -211,6 +211,8 @@ local function side_work_due()
     if type(cross) == 'table' and cross.x == s.x and cross.y == s.y and integer(cross.z_start) then lo = math.max(lo, cross.z_start) end
     local out = {id = s.id, x = s.x, y = s.y, plan = s.plan, top = hi, bottom = lo, cells = {}, under_way = 0, done = 0}
 
+    local okj, jobs = pcall(job_tiles)
+    if not okj or type(jobs) ~= 'table' then jobs = {} end
     local columns = {[s.x] = {[s.y] = true}}
     for _, step in ipairs(s.plan) do
         local x, y = s.x + step[1], s.y + step[2]
@@ -223,7 +225,7 @@ local function side_work_due()
             local x, y = s.x + step[1], s.y + step[2]
             local cells, levels, waiting = {}, 0, 0
             for z = hi, lo, -1 do
-                local status, key = side_cell(x, y, z, hi, lo, columns)
+                local status, key = side_cell(x, y, z, hi, lo, columns, jobs)
                 if not status then
                     if not out.stopped or z > out.stopped.z then out.stopped = {z = z, why = key} end
                     local last = cells[#cells]

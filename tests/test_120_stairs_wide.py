@@ -197,5 +197,16 @@ def _():
     assert left[0] == (top, "j") and left[-1] == (bottom, "u"), left
 
 
+@test("a corridor may leave a stair planned wide: only the steps themselves are kept, not their rim")
+def _():
+    E, main = fort()
+    save_plan(E)
+    S = E.mod("ai-shafts")
+    boxes = EW.plain(S.work_boxes(S.peek()))
+    x, y = main["x"], main["y"]
+    assert boxes and all((b["x1"], b["y1"], b["x2"], b["y2"]) == (x - 1, y, x + 1, y) for b in boxes), boxes
+    assert {b["z"] for b in boxes} == set(range(main["z_bottom"], main["z_top"] - 1)), boxes
+
+
 if __name__ == "__main__":
     sys.exit(finish())

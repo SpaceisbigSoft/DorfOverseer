@@ -273,5 +273,47 @@ def _():
     assert W.journal(s, m) == []
 
 
+@test("weeks without looks prove no crowd: the clock starts anew; a single empty report changes nothing; a rest is kept for the style too")
+def _():
+    s, m = _report(), _memory()
+    W.note(s, m, C)
+    since = m.ext["stairs"]["since"]
+    blind = _after(s, 1)
+    blind["stairs"].pop("use")
+    W.note(blind, m, C)
+    W.note(_after(s, 2), m, C)
+    assert m.ext["stairs"]["since"] == since
+    for days in (3, 20):
+        blind = _after(s, days)
+        blind["stairs"].pop("use")
+        W.note(blind, m, C)
+    W.note(_after(s, 90), m, C)
+    assert m.ext["stairs"]["since"] == abs_tick(_after(s, 90))
+
+    s, m = _report(state="kept"), _memory()
+    W.record({"type": "second_stair", "reason": "style"}, {"ok": False, "rejected": True, "timed_out": True}, m, abs_tick(s))
+    assert W.stair_action(s, m, C, 2, 1, [])[0] is None
+    assert W.stair_action(_after(s, 1), m, C, 2, 1, [])[0]["reason"] == "style"
+
+
+@test("the fort's own stairwell rule asks for the kept ground first; with the switch off for the district's stairwell as before")
+def _():
+    from planner_building_rooms import _stairwell_rule
+
+    def asked(cfg, m):
+        m.atlas = {"survey": {"site": {"stairwells": 1}}, "plan": {"spine": {"x": 50, "y": 50, "top": 170}, "districts": [
+            {"id": "d1", "kind": "work", "name": "works", "lo": 160, "hi": 164, "dirs": ["north"]}]}}
+        s, out = _report(state="kept"), []
+        _stairwell_rule(s, m, cfg, PRESET_SLIDERS["War-hold"], out)
+        return [p.action["type"] for p in out]
+
+    on = dict(C, stairs_second_on=True)
+    assert asked(on, _memory()) == ["second_stair"]
+    assert asked(dict(C, stairs_second_on=False), _memory()) == ["dig_stairwell"]
+    m = _memory()
+    m.ext["stairs"]["style_no"] = True
+    assert asked(on, m) == ["dig_stairwell"]
+
+
 if __name__ == "__main__":
     sys.exit(finish())

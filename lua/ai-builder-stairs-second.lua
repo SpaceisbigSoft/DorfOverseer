@@ -1,5 +1,7 @@
--- ai-builder-stairs-second: finds an interior shaft, joins it to dug halls,
--- and records the stair work and the shaft that remains after it ends.
+-- ai-builder-stairs-second: (0.120, package 2b) a second staircase inside the fort: its place, the landings that join it to the
+-- halls of the levels it passes, and its record.
+--
+-- A part of ai-builder, not a script of its own: ai-builder.lua loads it into its own environment.
 
 if not PART_VERSIONS then qerror('ai-builder-stairs-second is a part of ai-builder; run ai-builder') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-stairs-second'] = '0.110.0'   -- bumped with BRIDGE_VERSION
@@ -644,12 +646,22 @@ local function finish_second(p)
             local zt, zb = stair_run(x, y, z)
             if zt and zb and zt > zb then
                 if not shaft then return nil, 'the second shaft is missing' end
+                local steps = {{0, 0}}               -- given up half dug: only the columns that stand
+                for _, step in ipairs(S.steps_of(shaft)) do
+                    if step[1] ~= 0 or step[2] ~= 0 then
+                        for zz = zt, zb, -1 do
+                            if stair_shape(x + step[1], y + step[2], zz) then
+                                local hi, lo = stair_run(x + step[1], y + step[2], zz)
+                                if hi > lo then steps[#steps + 1] = step break end
+                            end
+                        end
+                    end
+                end
                 -- S.put merges active ranges, so set the measured range on the existing shaft first.
-                shaft.z_top, shaft.z_bottom, shaft.state = zt, zb, 'open'
+                shaft.z_top, shaft.z_bottom, shaft.steps, shaft.state = zt, zb, steps, 'open'
                 if S.put(rec, shaft) and S.save(rec) then return 'open' end
                 return nil, 'could not save the open second shaft'
             end
-            break
         end
     end
     if not dug and type(p.shaft_stairs) == 'table' then
@@ -661,7 +673,7 @@ local function finish_second(p)
 
     if shaft and not S.drop(rec, shaft.id) then return nil, 'could not drop the second shaft' end
     local kept = p.kept
-    if not dug and type(kept) == 'table' then
+    if type(kept) == 'table' and (not dug or x ~= kept.x or y ~= kept.y) then      -- (its own ground untouched)
         for _, s in ipairs(rec.list) do
             if s.state == 'kept' and s.role == 'second' and s.x == kept.x and s.y == kept.y
                     and s.z_top == kept.z_top and s.z_bottom == kept.z_bottom then

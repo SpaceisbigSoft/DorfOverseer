@@ -410,14 +410,15 @@ function kept_boxes(rec, why)
     return boxes
 end
 
--- (package 2b) Rock no other work may take: beside a planned step of the main stair (stair_x, stair_y: a level hung on that stair
+-- (package 2b) Rock no other work may take: a planned step of the main stair (stair_x, stair_y: a level hung on that stair
 -- may), and round a second staircase that is being dug or stands. By tile (by_tile): a level's box may reach over it.
 function work_boxes(rec)
     local boxes, out = {}, current_record(rec)
     for _, s in ipairs(out and out.list or {}) do
         local b, top, main, why
         if active(s) and s.plan then
-            b, top, main = box({x = s.x, y = s.y, steps = s.plan}, 1), math.min(s.wide_top, s.z_top), true
+            -- (the steps alone: with their rim no corridor could leave the stair, and a hospital hangs off one)
+            b, top, main = box({x = s.x, y = s.y, steps = s.plan}, 0), math.min(s.wide_top, s.z_top), true
             why = 'kept for the side steps of the main staircase'
         elseif active(s) and s.role == 'second' and #s.steps > 1 then
             b, top, why = box(s, 1), s.z_top, 'the second staircase is there'
