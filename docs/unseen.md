@@ -362,3 +362,13 @@ With `--switches-off alarm_relief_on` it must fail: that is its own proof, worth
 - `stairs_second_on`: a War-hold (its style asks for two stairwells) from 30 dwarves on: `second_stair` with `source: kept`, two or more `joins`; dwarves going by both.
   A fort of one great stair: only after 84 days of `stairs.use.pct` 12 or more. The share itself is a guess: read `use_12` of a grown fort first.
 - `stairs.use.crawl_1000`: whether dwarves crawl on a one-tile stair at all, and whether they stop on a wide one.
+
+## (0.120, package 6, halls) The hall forms: built and on, never seen
+
+- `halls_forms_on`: a new floor of a Merchant city: `floor.form` "street" in the level's answer, its hall dug 3 wide, one tile of notch before each door.
+  From 50 dwarves (30 with high Trade) `widen_hall` ok every 28 days: 16 to 24 tiles dug, pillars left standing, the journal (halls) "a hall is widened on
+  elevation N". To be watched: whether the short project ends by itself, and that haulers don't choke at the notches before then.
+- A Hermit hold: from the second turning on a spur 1 wide with four bedrooms, never more; do dwarves crawl in it?
+- A Garden fort: a court's 5x5 at a turning, its outer ring dug later (`what` "court"), rounded corners.
+- A level that says `gave` (journal: "the ground gave no more"): 3 wide where 5 found no place, a longer line of sight in a War-hold that was full.
+- A wide stair's landing in a Merchant city: its four corners stay rock, and `hall_lost` does not mark them.
