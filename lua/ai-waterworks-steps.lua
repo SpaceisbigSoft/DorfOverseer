@@ -635,7 +635,10 @@ function step(kind, opts)
                 save()
                 return wait('the gate is opened')
             end
-            if (not wk.opened_at or now() - wk.opened_at > 2 * DAY) and not dry then pull(wk.lever_id, false) wk.opened_at = now() save() end
+            local again = not wk.opened_at or now() - wk.opened_at > 2 * DAY
+            local floods = again and works_flood(p, dry)
+            if floods then return wait('the gate waits: ' .. floods) end
+            if again and not dry then pull(wk.lever_id, false) wk.opened_at = now() save() end
             return wait('a dwarf is on the way to open the floodgate', wk.lever_id)
         end
         if not dry and not wk.opened_once then wk.opened_once = true; wk.test_from = now(); save() end
@@ -879,6 +882,8 @@ function step(kind, opts)
                 return wait('the emergency gate test: waiting for the floodgate to shut')
             end
             if wk.gate_test and wk.gate_proven and g.closed then
+                local floods = works_flood(p, dry)
+                if floods then return wait('the gate waits: ' .. floods) end
                 wk.gate_test = nil
                 pull(wk.lever_id, false)
                 save()

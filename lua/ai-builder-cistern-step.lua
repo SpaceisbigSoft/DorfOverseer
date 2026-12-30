@@ -466,6 +466,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
     end
     if d.stage == 'opening' then
         if gate and gate.closed and d.plug_by_hand then
+            local floods = flood_ask(p, dry_run)
+            if floods then return wait('the plug waits: ' .. floods) end
             if not dry_run and not lever_pull_pending(d.lever_id) then pull(d.lever_id) end      -- (0.118y) the job dropped or refused: it was waited for, for ever
             return wait('a dwarf is on the way to pull the lever (open the floodgate)')
         end
