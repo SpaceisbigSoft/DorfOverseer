@@ -104,5 +104,40 @@ def _():
         B.stage_refusal = old
 
 
+@test("a batched digging order receives its site wish without altering the proposal")
+def _():
+    from types import SimpleNamespace
+    from cycle_calls import run, send
+
+    class Bridge:
+        def __init__(self):
+            self.calls = []
+
+        def can_batch(self):
+            return True
+
+        def defer(self, action, got):
+            self.calls.append(action)
+            got({"ok": True}, None)
+
+        def act(self, action):
+            self.calls.append(action)
+            return {"ok": True}
+
+    first = {"type": "farm_plots", "tiles": 8, "dig": True}
+    second = {"type": "farm_plots", "tiles": 4, "dig": False}
+    steps = [SimpleNamespace(action=action) for action in (first, second)]
+    memory = Memory()
+    _keep_wish(memory.ext["inner_core"], {"inner": 1, "missing": ["field"], "elevs": [70]}, 20, {}, {})
+    assert run(steps, 0) == steps
+    bridge = Bridge()
+    assert all(answer["ok"] for answer in send(bridge, steps, memory, {}).values())
+    assert bridge.calls[0]["core_site"]["elevs"] == [70]
+    assert "core_site" not in first and bridge.calls[1] is second
+    bridge = Bridge()
+    send(bridge, steps, memory, {"inner_core_on": False})
+    assert bridge.calls == [first, second]
+
+
 if __name__ == "__main__":
     finish()

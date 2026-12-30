@@ -115,7 +115,8 @@ function find_well_spot(reserved, core)
             end
         end
     end
-    if best then return best, nil, nil, favorite end
+    if favorite then return best, nil, nil, favorite end
+    if best then return best end
     local reasons = {}
     for w in pairs(why_not) do table.insert(reasons, w) end
     table.sort(reasons)
@@ -615,7 +616,8 @@ function find_cavern_well_spot(reserved, core, allow_hidden)
             end
         end
     end
-    if best then return best, nil, nil, favorite end
+    if favorite then return best, nil, nil, favorite end
+    if best then return best end
     local reasons = {}
     for w in pairs(why_not) do table.insert(reasons, w) end
     table.sort(reasons)

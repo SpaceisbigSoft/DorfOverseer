@@ -606,7 +606,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                         # (layout B) every level with its floor hint; p.action itself stays the proposal's
                         if cycle_calls.on(cfg):
                             if id(p) not in (together or {}):
-                                together = cycle_calls.send(bridge, cycle_calls.run(allowed, i, mode == "copilot"))
+                                together = cycle_calls.send(bridge, cycle_calls.run(allowed, i, mode == "copilot"), memory, cfg)
                         elif together is None and slots_on(cfg) and free_step(p):
                             together = send_together(bridge, [q for q in allowed
                                                               if not (mode == "copilot" and is_big(q.action))])

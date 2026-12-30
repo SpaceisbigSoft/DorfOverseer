@@ -57,10 +57,12 @@ def run(steps: list, i: int, copilot: bool = False) -> list:
     return out
 
 
-def send(bridge, steps: list) -> dict:
+def send(bridge, steps: list, memory=None, cfg: dict = PLANNER_CONFIG) -> dict:
     """{} where there are fewer than two steps or the bridge has no batch: each goes alone then."""
     if len(steps) < 2 or not callable(getattr(bridge, "can_batch", None)) or not bridge.can_batch():
         return {}
+    from planner_floors import core_site_action
+
     out: dict = {}
 
     def told(p):
@@ -68,10 +70,10 @@ def send(bridge, steps: list) -> dict:
             out[id(p)] = reply if error is None else error
         return got
     for p in steps[:-1]:
-        bridge.defer(p.action, told(p))
+        bridge.defer(core_site_action(p.action, memory, cfg), told(p))
     last = told(steps[-1])
     try:
-        last(bridge.act(steps[-1].action), None)
+        last(bridge.act(core_site_action(steps[-1].action, memory, cfg)), None)
     except DFHackError as e:
         last(None, e)
     return out
