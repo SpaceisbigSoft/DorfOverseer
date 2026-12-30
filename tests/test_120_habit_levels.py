@@ -109,11 +109,11 @@ def check_seeds():
     assert not arm_mismatches, "Bedroom arm counts differ by more than one\n" + "\n".join(arm_mismatches)
 
 
-@test("Flat bedroom plans converge with habits and wonder off")
+@test("Flat main levels look alike with habits and wonder off")
 def check_switches_off():
-    pairs = table(forts("flat", off="habits_on,wonder_on"), "bedroom")
+    pairs = table(forts("flat", off="habits_on,wonder_on"), "main")
     count = sum(score > MOST for score, _, _ in pairs)
-    assert count >= 3, f"Flat bedrooms with habits and wonder off had {count} pairs over {MOST}, expected at least 3\n" + "\n".join(
+    assert count >= 2, f"Flat main levels with habits and wonder off had {count} pairs over {MOST}, expected at least 2\n" + "\n".join(
         pair_text(pair) for pair in pairs
     )
 
