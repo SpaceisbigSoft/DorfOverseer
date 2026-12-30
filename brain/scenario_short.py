@@ -29,6 +29,7 @@ from util import as_dict as _d, is_int
 DAY = 1200
 YEAR = 403200
 READY = 3
+BACK = 900                      # (0.120) Same call-back interval as the scene.
 ODDS = 0.25                     # all_out_min_ratio as shipped: from there on they went before 0.119 too
 SHORT = ("no_food", "no_water", "drink_short")
 
@@ -84,8 +85,26 @@ def odds(s: dict) -> float | None:
     return j["army"] / need if need > 0 else None
 
 
-def _spells(q: dict) -> list:
-    return [x for x in _rows(q.get("spells")) if is_int(x.get("from"))]
+def _spells(q: dict, since: int | None = None) -> list:
+    # (0.120) Join brief gaps and keep the first departure. A loss ends the group; `since`, the AI's reading, parts what was
+    # over before it from what came after: that one answers it.
+    joined = []
+    for row in _rows(q.get("spells")):
+        if not is_int(row.get("from")):
+            continue
+        spell = dict(row, to=row.get("to"))
+        if joined:
+            last = joined[-1]
+            end = last["to"]
+            across = is_int(since) and is_int(end) and end <= since < spell["from"]
+            if not last.get("lost") and is_int(end) and spell["from"] - end < BACK and not across:
+                spell["from"] = last["from"]
+                if is_int(last.get("out")):
+                    spell["out"] = last["out"]
+                joined[-1] = spell
+                continue
+        joined.append(spell)
+    return joined
 
 
 def _reason(drawn: list, starts: list):
@@ -116,8 +135,8 @@ def _short(tr, rule, final, s):
     now = f"the alarm {'up' if s.get('alarm') else 'not up'}, the gates {s.get('gates') or 'not read'}, food inside {s.get('inside')}, in the fort's store {s.get('store')}"
     since = told[0] if told else None
     # the answer of each squad: its first order after the reading. One at the army already when it came can give none
-    before = [q for q in every if told and any(x["from"] <= since and not (is_int(x.get("to")) and x["to"] <= since) for x in _spells(q))]
-    answer = {q.get("id"): next((x for x in _spells(q) if x["from"] > since), None) for q in every if told and q not in before}
+    before = [q for q in every if told and any(x["from"] <= since and not (is_int(x.get("to")) and x["to"] <= since) for x in _spells(q, since))]
+    answer = {q.get("id"): next((x for x in _spells(q, since) if x["from"] > since), None) for q in every if told and q not in before}
     sent = min((x["from"] for x in answer.values() if x), default=None)
     if is_int(s.get("in_at")) and (sent is None or s["in_at"] <= sent):
         return "void", [f"they got into the fort by themselves {_on(tr, s['in_at'])}, before anybody was sent for the shelter's sake: not tested ({now})"]
@@ -142,6 +161,12 @@ def _short(tr, rule, final, s):
             + (f", the first {_on(tr, sent)}, the last {_on(tr, max(x['from'] for _q, x in went))}, {len(out)} out" if went else "") \
             + (f", the gates open {_on(tr, s.get('opened_at'))}" if went else "") + f"; orders lost {turns} time(s); {len(tr.deaths)} of ours dead, {foes} of them left" \
             + (f"; not counted: {len(before)} squad(s) at them already when it ran short" if before else "") + f" ({now})"
+
+    # (0.120) Report the fetches and forbidden stacks.
+    if s.get("fetched"):
+        words += f"; {s['fetched']} of ours fetched in as the alarm came"
+    if s.get("hidden"):
+        words += f"; {s['hidden']} stack(s) inside that could not be taken away were forbidden"
 
     def names(qs):
         return ", ".join(str(q.get("id")) for q in qs)

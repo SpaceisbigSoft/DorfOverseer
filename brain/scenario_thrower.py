@@ -120,6 +120,11 @@ def _fire_facts(s: dict) -> list[str]:
         rows.append(s["worker_status"])
     if s.get("hand_reason"):
         rows.append(s["hand_reason"])
+    # (0.120) What the bench supplied.
+    if s.get("made"):
+        rows.append("the bolt thrower was built by the bench")
+    if s.get("fed"):
+        rows.append(f"{s['fed']} bolts were put in it by the bench")
     return rows
 
 

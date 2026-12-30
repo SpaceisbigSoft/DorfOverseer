@@ -30,35 +30,58 @@ function GAME.siege() return reqscript('ai-scenario-siege').facts() end
 
 local function center(b) return {x = b.centerx, y = b.centery, z = b.z} end
 
-function GAME.plan(T, a)
-    local G = T.gates()
-    if not (G and G.GATES and G.GATES.scanned) then return nil, 'the entrances are not mapped yet' end
-    local dep = T.depot_built()
-    local main, best, tied
-    for _, e in ipairs(G.GATES.entrances or {}) do
-        if e.kind == 'surface' and e.x then
-            local d = a.at and key(e) == a.at and 0 or not a.at and dep and dist(e, center(dep)) or nil
-            if d and (not best or d < best) then main, best, tied = e, d, false
-            elseif d and d == best then tied = true end
-        end
-    end
-    if not main or tied then return nil, 'the main gate is unclear (at takes its x,y,z)' end
-    local fixed = #(main.outer or {}) > 0
-    local outer = fixed and main.outer or main.equipment
-    if main.sealed == false or not outer or #outer ~= 1 then return nil, 'the main gate needs one outer piece' end
-    local inner = fixed and #(main.equipment or {}) == 1 and main.equipment[1] or nil
+-- (0.120) Read one entrance before deciding which can serve.
+local function serves(G, a, e)
+    local fixed = #(e.outer or {}) > 0
+    local outer = fixed and e.outer or e.equipment
+    if e.sealed == false or not outer or #outer ~= 1 then return nil, 'the main gate needs one outer piece' end
+    local inner = fixed and #(e.equipment or {}) == 1 and e.equipment[1] or nil
     if fixed and (not inner or inner.kind ~= 'bridge') then
         return nil, 'the existing gatehouse does not end at one drawbridge'
     end
     local g = outer[1]
     local b = df.building.find(g.id)
     if not b then return nil, 'the outer piece is gone' end
-    local native = not fixed and not a.hold_outer and g.kind ~= 'bridge' and not g.well_shaft and G.ai_piece(main, g)
+    local native = not fixed and not a.hold_outer and g.kind ~= 'bridge' and not g.well_shaft and G.ai_piece(e, g)
     if not native and g.kind == 'bridge' and not g.drive_lever then
         return nil, 'the outer drawbridge has no mapped lever'
     end
-    return {G = G, main = main, outer = g, front = center(b), inner = inner, at = key(main),
+    return {G = G, main = e, outer = g, front = center(b), inner = inner, at = key(e),
             mode = fixed and 'gatehouse' or native and 'siegeway' or 'held line'}
+end
+
+function GAME.plan(T, a)
+    local G = T.gates()
+    if not (G and G.GATES and G.GATES.scanned) then return nil, 'the entrances are not mapped yet' end
+    local unclear = 'the main gate is unclear (at takes its x,y,z)'
+    local depot
+    if not a.at then
+        local dep = T.depot_built()
+        if not dep then return nil, 'no trade depot stands: ' .. unclear end
+        depot = center(dep)
+    end
+    local ways = {}
+    for _, e in ipairs(G.GATES.entrances or {}) do
+        if e.kind == 'surface' and e.x then
+            if a.at then
+                if key(e) == a.at then return serves(G, a, e) end
+            else
+                ways[#ways + 1] = {entrance = e, distance = dist(e, depot)}
+            end
+        end
+    end
+    table.sort(ways, function(l, r)
+        if l.distance == r.distance then return l.entrance.id < r.entrance.id end
+        return l.distance < r.distance
+    end)
+    local first
+    for _, way in ipairs(ways) do
+        local p, why = serves(G, a, way.entrance)
+        if p then return p end
+        first = first or why
+    end
+    if #ways > 1 then return nil, first .. (' (%d ways in tried)'):format(#ways) end
+    return nil, first or unclear
 end
 
 -- A moving bridge has not yet made the test's opening or closing.
@@ -122,6 +145,11 @@ function GAME.people(T, p)
     if #people == 0 then return nil end
     for _, c in ipairs(people) do if T.group(c) ~= home then return nil end end
     return people, home
+end
+
+-- (0.120) Bring the outside and cut-off citizens onto the home walk area.
+function GAME.fetch(T)
+    return reqscript('ai-scenario-prey').fetch_in(T, true)
 end
 
 -- Take the AI's own line and its pocket, including when the bench hurries it.
@@ -337,7 +365,18 @@ local function prepare(run, s, t)
     local p = run.plan
     if t - run.start >= SETUP then return finish(run, s, s.why or 'the lane could not be staged') end
     local people, home = GAME.people(run.T, p)
-    if not people then s.why = 'everybody must be inside before the gates are held' return end
+    local no
+    -- (0.120) Fetch only before the gates are held.
+    if not people and run.closed == nil then
+        local n
+        n, no = try(GAME.fetch, run.T)
+        if n then s.fetched = (s.fetched or 0) + n end
+        people, home = GAME.people(run.T, p)
+    end
+    if not people then
+        s.why = 'everybody must be inside before the gates are held' .. (no and ': ' .. no or '')
+        return
+    end
     if not p.inner and not run.bridge then
         if run.build_at and t - run.build_at < SLOW then return end
         run.build_at = t
@@ -507,7 +546,9 @@ function stage(a, dry, T, invite, mark)
     if not copy or not token then return reject('open_lane needs a marked copy') end
     local scenes = reqscript('ai-scenario-scenes')
     if scenes.S and scenes.S.op == 'open_lane' and not scenes.S.done then return reject('a lane is staged already') end
-    local p, why = try(GAME.plan, T, a)
+    -- (0.120) Include the error when the gate read throws.
+    local read, p, why = pcall(GAME.plan, T, a)
+    if not read then return reject('the main gate could not be read: ' .. tostring(p):sub(1, 160)) end
     if not p then return reject(why or 'the main gate could not be read') end
     local args = {way = a.way or 'event', civ = a.civ, min_citizens = a.min_citizens}
     if args.way == 'march' then args.min_size, args.max_size = ARMY_MIN, ARMY_MAX end
@@ -516,7 +557,7 @@ function stage(a, dry, T, invite, mark)
     local reply = {ok = true, what = 'open_lane', units = {}, spot = p.front, mode = p.mode, gate = p.at}
     if dry then reply.dry_run = true return reply end
     local s = {mode = p.mode, outer = p.front, size = 0, entered = 0, peak = 0, lane_dead = 0,
-               open_ticks = 0, samples = {}, deaths = {}, lulls = {}}
+               fetched = 0, open_ticks = 0, samples = {}, deaths = {}, lulls = {}}
     local run = scenes.begin_scene('open_lane', s, BEAT, function(r, data)
         local ok, err = pcall(look, r, data)
         if not ok then finish(r, data, 'a lane read failed: ' .. tostring(err):sub(1, 180)) end

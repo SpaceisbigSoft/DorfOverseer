@@ -58,6 +58,45 @@ function spot(b, g)
     return best
 end
 
+-- (0.120) Fetch citizens indoors, including those cut off from home when apart is true.
+function fetch_in(T, apart)
+    apart = apart == true
+    local ig, folk = T.interior_group(), dfhack.units.getCitizens(true)
+    if not ig or ig <= 0 then return nil, 'the fort\'s own walk area could not be read' end
+    local kept = apart and T.kept_now and try(T.kept_now) or {}
+    local out, tiles = {}, {}
+    for _, u in ipairs(folk) do
+        if not kept[u.id] and (T.outside(u.pos) ~= false or (apart and T.group(u.pos) ~= ig)) then
+            table.insert(out, u)
+        end
+    end
+    for _, u in ipairs(folk) do
+        if #tiles < #out and T.outside(u.pos) == false and T.group(u.pos) == ig then
+            local seen = {}
+            for _, t in ipairs(tiles) do seen[t.x .. ',' .. t.y .. ',' .. t.z] = true end
+            for _, t in ipairs(reqscript('ai-spawn').spawn_tiles({x = u.pos.x, y = u.pos.y, z = u.pos.z}, 3)) do
+                local k = t.x .. ',' .. t.y .. ',' .. t.z
+                if not seen[k] and T.outside(t) == false and (not apart or T.group(t) == ig) then
+                    table.insert(tiles, t)
+                end
+            end
+        end
+    end
+    if #tiles < #out then
+        local where = apart and 'outside or cut off' or 'outside'
+        return nil, ('%d of ours are %s, %d free tiles inside'):format(#out, where, #tiles)
+    end
+    for i, u in ipairs(out) do
+        T.drop_job(u)
+        local t = tiles[i]
+        if not try(dfhack.units.teleport, u, xyz2pos(t.x, t.y, t.z))
+                or T.outside(u.pos) ~= false or (apart and T.group(u.pos) ~= ig) then
+            return nil, T.plain_name(u) .. ' could not be fetched in'
+        end
+    end
+    return #out
+end
+
 -- (0.118d) The field cleared for a scene that asks what a beast does at a trap: with dwarves about it goes for them, and soldiers off
 -- duty fight what they meet whatever the Rules say (27 Dec: no squad was sent, two axe lords killed both). A marked copy only.
 -- -> place()'s answer, or a reject: asked again (the gates take some ticks; hold_shut and hold_result as for `strand`)
@@ -74,32 +113,8 @@ function alone(T, place)
         end
     end
     if #list == 0 then return reject('no gate to shut') end
-    local function fetch()
-        local ig, folk = T.interior_group(), dfhack.units.getCitizens(true)
-        if not ig or ig <= 0 then return nil, 'the fort\'s own walk area could not be read' end
-        local out, tiles = {}, {}
-        for _, u in ipairs(folk) do if T.outside(u.pos) ~= false then table.insert(out, u) end end
-        for _, u in ipairs(folk) do
-            if #tiles < #out and T.outside(u.pos) == false and T.group(u.pos) == ig then
-                local seen = {}
-                for _, t in ipairs(tiles) do seen[t.x .. ',' .. t.y .. ',' .. t.z] = true end
-                for _, t in ipairs(reqscript('ai-spawn').spawn_tiles({x = u.pos.x, y = u.pos.y, z = u.pos.z}, 3)) do
-                    if not seen[t.x .. ',' .. t.y .. ',' .. t.z] and T.outside(t) == false then table.insert(tiles, t) end
-                end
-            end
-        end
-        if #tiles < #out then return nil, ('%d of ours are outside, %d free tiles inside'):format(#out, #tiles) end
-        for i, u in ipairs(out) do
-            T.drop_job(u)
-            local t = tiles[i]
-            if not try(dfhack.units.teleport, u, xyz2pos(t.x, t.y, t.z)) or T.outside(u.pos) ~= false then
-                return nil, T.plain_name(u) .. ' could not be fetched in'
-            end
-        end
-        return #out
-    end
     local r, no = T.hold_shut(G, list, function()
-        local n, why = fetch()
+        local n, why = fetch_in(T)
         if not n then return reject(why) end
         local got = place()
         got.fetched_in = n
