@@ -9,7 +9,11 @@ from harness import finish, test  # noqa: E402
 import json
 import string
 
-from PIL import Image
+try:
+    from PIL import Image
+except ImportError:
+    print("SKIPPED: these tests need Pillow (pip install pillow)")
+    sys.exit(0)
 
 from paint_plans import BED, STAIR, connected, paint, sheet_set, trim
 
