@@ -487,6 +487,20 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
                    palette = mats.palette, landmark = true}
     local out = {ok = true, landmark_id = id, project_ids = {}, levels = #plan.levels, quarter = plan.q,
                  cost = cost, ground = site.ground, dry_run = dry_run or nil}
+    if site.ground == 'rock' then              -- (0.120, package 1) its levels and the stair down as one cut
+        local cut, own = {}, {}
+        for k, lv in ipairs(plan.levels) do stage_cells(cut, landmark_dig_cells(lv, site, k), lv.z, site.anchor.x, site.anchor.y) end
+        for _, c in ipairs(site.extend and extension_cells(site.stair, site.z) or {}) do
+            stage_cells(cut, {{x = 0, y = 0, text = c.text}}, c.z, site.stair.x + (c.dx or 0), site.stair.y + (c.dy or 0))
+        end
+        local st = site.stair
+        if st.z_top and st.z_bottom then own = {{x = st.x, y = st.y, z_top = st.z_top, z_bottom = math.min(st.z_bottom, site.z), steps = st.steps}} end
+        local no = stage_refusal('landmark', cut, {dry_run = dry_run, more_stairs = own, area = site.area, stair = st, stair_cells = site.extend})
+        if no then
+            no.rejected, no.reasons = true, {{code = no.stage or 'STAGES', words = no.error}}
+            return no
+        end
+    end
     if dry_run then return out end
     local a = site.anchor
     local rec = {landmark_id = id, name = meta.name, purpose = meta.purpose, by = meta.by, ground = site.ground,
@@ -561,6 +575,7 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
             return {ok = false, error = 'could not save the landmark\'s levels with the fort, so they were undone'}
         end
         rec.stage = 'dig'
+        stage_note('landmark', {need = meta.purpose or meta.name, ground = 'rock', id = rec.project_ids[1], x = a.x, y = a.y, z = site.z})
         -- (E1) the openings and rails, cut and built by landmark_step once dug
         local open = open_plan(plan, a)
         if #open > 0 then rec.open = open end

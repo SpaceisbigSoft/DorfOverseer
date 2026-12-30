@@ -417,6 +417,7 @@ local function search(a, dry_run)
     for _, p in ipairs(open_projects(load_projects())) do for _, b in ipairs(project_areas(p)) do table.insert(hard, b) end end
     for _, b in ipairs(type(grand_boxes) == 'function' and grand_boxes() or {}) do table.insert(hard, b) end
     for _, b in ipairs(stair_column(main)) do table.insert(hard, b) end
+    for _, b in ipairs(refused_sites()) do table.insert(hard, b) end       -- (0.120) nor where a cut was refused lately
     local seconds = WAY_SECONDS * math.max(1, math.min(4, math.tointeger(a.longer) or 1))
     local ends = os.clock() + seconds
     late = function() return os.clock() > ends end
@@ -442,12 +443,23 @@ local function search(a, dry_run)
         out.elevation, out.drift, out.chamber, out.no_stair = ez(z), #got.path, #got.chamber, why2
     end
     out.tiles = #tiles
+    local cut = {}                              -- (0.120, package 1)
+    for _, t in ipairs(tiles) do stage_cells(cut, {{x = t.x, y = t.y, text = t.text or 'd'}}, t.z, 0, 0) end
+    local x1, y1, x2, y2 = tiles[1].x, tiles[1].y, tiles[1].x, tiles[1].y
+    for _, t in ipairs(tiles) do x1, y1, x2, y2 = math.min(x1, t.x), math.min(y1, t.y), math.max(x2, t.x), math.max(y2, t.y) end
+    local unsafe = stage_refusal('quarry way', cut, {dry_run = dry_run, more_stairs = {main}, area = {x1 = x1, y1 = y1, x2 = x2, y2 = y2, z = out.z}})
+    if unsafe then
+        local r = no(unsafe.error)
+        r.searching, r.stage, r.at = unsafe.searching, unsafe.stage, unsafe.at
+        return r
+    end
     local bad = mark(tiles, dry_run)
     if bad then return no(bad) end
     if dry_run then return out end
     local keep = {}
     for _, t in ipairs(tiles) do table.insert(keep, {t.x, t.y, t.z, t.text or 'd'}) end
     site_put(QUARRY_WAY_KEY, {kind = out.kind, tick = now_tick(), x = out.x, y = out.y, z = out.z, tiles = keep})
+    stage_note('quarry way', {need = 'the way to new rock', ground = out.kind, x = out.x, y = out.y, z = out.z})
     return out
 end
 
