@@ -37,7 +37,7 @@ TRAIT_NAMES = {     # (0.94) the panel's names
     "greed": "Greed", "outsiders": "Outsiders", "caution": "Caution",
     "piety": "Piety", "industriousness": "Industry", "craftsmanship": "Craft",
     "surface": "Surface", "size": "Room size", "spacing": "Spacing", "verticality": "Depth",
-    "grandeur": "Grandeur", "fortification": "Fortification", "mining": "Mining ambition",
+    "grandeur": "Grandeur", "wonder": "Wonder", "fortification": "Fortification", "mining": "Mining ambition",
     "engineering": "Engineering", "trade": "Trade focus", "stockpile": "Reserves",
     "agriculture": "Farming", "husbandry": "Animals", "militarism": "Militarism",
     "growth": "Growth", "welfare": "Welfare", "deference": "Noble deference", "justice": "Justice",

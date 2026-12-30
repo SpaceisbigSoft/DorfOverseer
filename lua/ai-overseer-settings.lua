@@ -52,6 +52,8 @@ TRAIT_GROUPS = {
          low = 'Wide and flat', high = 'Deep: tall stacks of levels'},
         {id = 'grandeur', name = 'Grandeur',
          low = 'Rough rock is fine', high = 'Smoothed, engraved, statues everywhere'},
+        {id = 'wonder', name = 'Wonder',   -- (0.120) shapes, at equal area and finish: brain/wonder.py
+         low = 'Plain: straight halls, simple rooms', high = 'Bold shapes: streets, homes and big halls'},
         {id = 'fortification', name = 'Fortification',
          low = 'Open layout', high = 'Walls, moats, drawbridges, traps'},
         {id = 'mining', name = 'Mining ambition',
@@ -652,20 +654,22 @@ end
 BUILTIN_PRESETS = {
     ['War-hold'] = {militarism = 124, fortification = 120, caution = 60, engineering = 60, justice = 80,
                     deference = 40, outsiders = -80, grandeur = -40, welfare = -40, piety = -30,
-                    spacing = -60, mining = 40},
+                    spacing = -60, mining = 40, wonder = -30},
     ['Monastery'] = {piety = 150, welfare = 80, outsiders = 60, grandeur = 60, craftsmanship = 40,
                      militarism = -60, justice = -60, greed = -60, trade = -30, industriousness = -20,
-                     size = -50},   -- (0.105.115) cells
+                     size = -50,    -- (0.105.115) cells
+                     wonder = 20},
     ['Merchant city'] = {trade = 120, greed = 80, outsiders = 100, craftsmanship = 60, stockpile = 40,
                          growth = 60, surface = 40, deference = 40,
                          militarism = 25,    -- (0.114) a paid guard; the Deep mine's 45: three types had one army
-                         size = 50},    -- (0.105.115) roomy suites
+                         size = 50,     -- (0.105.115) roomy suites
+                         wonder = 50},
     ['Hermit hold'] = {outsiders = -150, trade = -100, growth = -60, caution = 60, surface = -60, fortification = 100,
-                       deference = -60, greed = 40, stockpile = 60},
+                       deference = -60, greed = 40, stockpile = 60, wonder = 10},
     ['Deep mine'] = {mining = 150, verticality = 120, surface = -100, engineering = 60, industriousness = 60,
-                     caution = -40, spacing = -30, agriculture = -20, militarism = 45},
+                     caution = -40, spacing = -30, agriculture = -20, militarism = 45, wonder = -20},
     ['Garden fort'] = {agriculture = 120, husbandry = 80, surface = 80, welfare = 40, grandeur = 40,
-                       piety = 20, mining = -60, militarism = -30},
+                       piety = 20, mining = -60, militarism = -30, wonder = 40},
 }
 
 -- (0.99) The Rules choices a preset brings (anything not named is left as

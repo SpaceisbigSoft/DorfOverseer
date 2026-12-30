@@ -97,7 +97,7 @@ The six built-in presets are War-hold, Monastery, Merchant city, Hermit hold, De
 In Co-pilot mode it also shows the AI's questions with Yes/No buttons.
 
 **The control window** opens with Ctrl-Shift-O, or `gui/ai-overseer` in the DFHack launcher. It has these tabs:
-- **Temperament, Construction, Economy, Society**: 23 sliders for the fort's character, -100 to +100, each with an Extreme toggle that doubles it. Each slider has a "Now:" line saying what it does in this fort. Presets are loaded and saved here (Shift-S / Shift-L).
+- **Temperament, Construction, Economy, Society**: 24 sliders for the fort's character, -100 to +100, each with an Extreme toggle that doubles it. Each slider has a "Now:" line saying what it does in this fort. Presets are loaded and saved here (Shift-S / Shift-L).
 - **AI & tokens**: the mode, chosen from these:
   - Advisor suggests only;
   - Co-pilot asks before big moves;

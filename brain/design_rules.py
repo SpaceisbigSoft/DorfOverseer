@@ -70,19 +70,19 @@ PRESET_SLIDERS = {
     # 124, as Extreme doubles the slider's whole number (62)
     "War-hold": {"militarism": 124, "fortification": 120, "caution": 60, "engineering": 60, "justice": 80,
                  "deference": 40, "outsiders": -80, "grandeur": -40, "welfare": -40, "piety": -30,
-                 "spacing": -60, "mining": 40},
+                 "spacing": -60, "mining": 40, "wonder": -30},
     "Monastery": {"piety": 150, "welfare": 80, "outsiders": 60, "grandeur": 60, "craftsmanship": 40,
                   "militarism": -60, "justice": -60, "greed": -60, "trade": -30, "industriousness": -20,
-                  "size": -50},
+                  "size": -50, "wonder": 20},
     "Merchant city": {"trade": 120, "greed": 80, "outsiders": 100, "craftsmanship": 60, "stockpile": 40,
                       "growth": 60, "surface": 40, "deference": 40, "militarism": 25,
-                      "size": 50},
+                      "size": 50, "wonder": 50},
     "Hermit hold": {"outsiders": -150, "trade": -100, "growth": -60, "caution": 60, "surface": -60,
-                    "fortification": 100, "deference": -60, "greed": 40, "stockpile": 60},
+                    "fortification": 100, "deference": -60, "greed": 40, "stockpile": 60, "wonder": 10},
     "Deep mine": {"mining": 150, "verticality": 120, "surface": -100, "engineering": 60, "industriousness": 60,
-                  "caution": -40, "spacing": -30, "agriculture": -20, "militarism": 45},
+                  "caution": -40, "spacing": -30, "agriculture": -20, "militarism": 45, "wonder": -20},
     "Garden fort": {"agriculture": 120, "husbandry": 80, "surface": 80, "welfare": 40, "grandeur": 40,
-                    "piety": 20, "mining": -60, "militarism": -30},
+                    "piety": 20, "mining": -60, "militarism": -30, "wonder": 40},
 }
 
 # The six hand-written bases (design-track section 3). Finish is windowed to
@@ -258,10 +258,20 @@ def _vec(traits: dict, keys) -> list[float]:
     return [_num(_d(traits).get(k)) for k in keys]
 
 
+# (0.120) sliders that have no say in which type a fort is: adding one, or moving it, leaves every standing fort its type
+NOT_TYPE = ("wonder",)
+
+
+def _typed(traits) -> dict:
+    """The sliders that tell a fort's type."""
+    return {k: v for k, v in _d(traits).items() if k not in NOT_TYPE}
+
+
 def nearest_preset(traits: dict | None) -> str | None:
     """The preset whose sliders point the same way as these (cosine). None
     when the sliders say nothing (all 0)."""
-    keys = sorted(set().union(*PRESET_SLIDERS.values()) | set(k for k in _d(traits) if isinstance(k, str)))
+    traits = _typed(traits)
+    keys = sorted(set().union(*map(_typed, PRESET_SLIDERS.values())) | set(k for k in traits if isinstance(k, str)))
     v = _vec(traits, keys)
     nv = math.sqrt(sum(x * x for x in v))
     if nv == 0:
@@ -276,7 +286,8 @@ def nearest_preset(traits: dict | None) -> str | None:
 
 
 def _similarity(traits: dict, name: str) -> float:
-    keys = sorted(set().union(*PRESET_SLIDERS.values()) | set(k for k in _d(traits) if isinstance(k, str)))
+    traits = _typed(traits)
+    keys = sorted(set().union(*map(_typed, PRESET_SLIDERS.values())) | set(k for k in traits if isinstance(k, str)))
     v, pv = _vec(traits, keys), _vec(PRESET_SLIDERS[name], keys)
     nv, np_ = math.sqrt(sum(x * x for x in v)), math.sqrt(sum(x * x for x in pv))
     return 0.0 if not nv or not np_ else sum(a * b for a, b in zip(v, pv)) / (nv * np_)
@@ -289,7 +300,7 @@ def _leaning_traits(traits: dict, history: dict) -> dict:
         from leanings import extras, own_leanings
     except Exception:  # noqa: BLE001
         return dict(_d(traits))
-    t = {k: _num(v) for k, v in _d(traits).items() if isinstance(k, str)}
+    t = {k: _num(v) for k, v in _typed(traits).items() if isinstance(k, str)}
     h = _d(history)
     ex = extras(h)
     if not _d(_d(h.get("leanings")).get("own")) and h.get("seed"):
@@ -519,10 +530,11 @@ MIX_SPEAK = 20               # a mix needs two sliders this far from the middle:
 def mix_of(traits: dict | None) -> list:
     """[(type, share)] of a fort between types, largest first; [] for one of a single type, or of none."""
     import blend
-    t = {k: _num(v) for k, v in _d(traits).items() if isinstance(k, str)}
+    t = {k: _num(v) for k, v in _typed(traits).items() if isinstance(k, str)}
+    types = {n: _typed(p) for n, p in PRESET_SLIDERS.items()}
     key = (tuple(sorted(t.items())), tuple(id(p) for p in PRESET_SLIDERS.values()))       # (asked many times a plan, the sliders the same)
     if key not in _MIXES:
-        got = blend.parts(t, PRESET_SLIDERS, MIX_LEAST) if blend.strength(t, PRESET_SLIDERS) >= MIX_STRENGTH \
+        got = blend.parts(t, types, MIX_LEAST) if blend.strength(t, types) >= MIX_STRENGTH \
             and sum(abs(v or 0) >= MIX_SPEAK for v in t.values()) > 1 else []
         if len(_MIXES) >= 64:
             _MIXES.clear()
@@ -576,7 +588,7 @@ def _base_for(traits: dict, history: dict, seed: str) -> tuple[str, float]:
     """(the base preset, how strongly it pulls: 0..1)."""
     name = nearest_preset(traits)
     if name is not None:
-        mag = math.sqrt(sum(_num(v) ** 2 for v in _d(traits).values()))
+        mag = math.sqrt(sum(_num(v) ** 2 for v in _typed(traits).values()))
         return name, _clamp(_similarity(traits, name), 0.0, 1.0) * min(1.0, mag / 200.0)
     lt = _leaning_traits(traits, history)
     name = nearest_preset(lt)
@@ -776,7 +788,7 @@ def rules_key(traits: dict | None, history: dict | None, state: dict | None, see
             "site": [f["magma"], f["river"], f["cavern_near"]], "gods": [g["name"] for g in f["gods"][:1]],
             "spheres": [g["spheres"] for g in f["gods"][:1]], "sieges": min(3, f["sieges"]),
             "beasts": f["beasts"][-2:], "dead5": f["deaths"] >= 5, "quirks": f["quirks"],
-            "traits": sorted((k, _int(v)) for k, v in _d(traits).items() if isinstance(k, str)),
+            "traits": sorted((k, _int(v)) for k, v in _typed(traits).items() if isinstance(k, str)),
             "seed": str(seed if seed is not None else _d(history).get("seed") or "fort")}
     return hashlib.sha256(repr(keep).encode()).hexdigest()[:16]
 
