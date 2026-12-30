@@ -22,6 +22,7 @@ COMPASS = "ESWN"
 EIGHT = tuple((dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy)
 SQUARE = tuple((dx, dy) for dx in range(3) for dy in range(3))
 SOLID_OR_UNKNOWN = (None, "#", "a", " ")
+MIN_SECOND_WALK = 12  # The floor-link finder's default minimum walk around a second way.
 
 
 @dataclass(frozen=True)
@@ -58,11 +59,11 @@ def stair_distance(point, stair):
     return max(abs(point[0] - stair[0]), abs(point[1] - stair[1]))
 
 
-def flood(seeds, allowed):
+def flood(seeds, allowed, directions=CARDINAL):
     seen = set(seeds)
     queue = deque(seen)
     while queue:
-        for point in neighbors(queue.popleft()):
+        for point in neighbors(queue.popleft(), directions):
             if point in allowed and point not in seen:
                 seen.add(point)
                 queue.append(point)
@@ -76,8 +77,10 @@ def find_hall(dug, stair, links):
         if square <= dug:
             opened.update(square)
 
-    seeds = {point for point in opened if stair_distance(point, stair) <= 3}
-    return flood(seeds | links, opened)
+    opened.update(links & dug)
+    approach = {point for point in dug if stair_distance(point, stair) <= 3}
+    seeds = opened & flood((stair,), approach, EIGHT)
+    return flood(seeds, opened, EIGHT)
 
 
 def find_room_fronts(dug, hall):
@@ -105,12 +108,14 @@ def find_room_fronts(dug, hall):
     return fronts
 
 
-def hall_distances(adjacency, starts, gone=frozenset()):
+def hall_distances(adjacency, starts, gone=frozenset(), max_walk=None):
     distances = {point: 0 for point in starts if point not in gone}
     queue = deque(distances)
     while queue:
         point = queue.popleft()
         distance = distances[point] + 1
+        if max_walk is not None and distance > max_walk:
+            continue
         for neighbor in adjacency[point]:
             if neighbor not in distances and neighbor not in gone:
                 distances[neighbor] = distance
@@ -261,12 +266,18 @@ def candidate_row(candidate):
     }
 
 
-def find_narrow(drawing, dug, hall, cuts, reach):
+def find_narrow(drawing, dug, hall, cuts, reach, served=None):
     if not cuts or reach < 1:
         return None
 
     nonhall_dug = dug - hall
+    ends = hall if served is None else served
+    adjacency = {point: tuple(neighbor for neighbor in neighbors(point, EIGHT) if neighbor in hall) for point in hall}
     best = None
+
+    @lru_cache(maxsize=128)
+    def nearby(start):
+        return hall_distances(adjacency, (start,), max_walk=MIN_SECOND_WALK - 1)
 
     @lru_cache(maxsize=None)
     def hall_contacts(point):
@@ -279,6 +290,8 @@ def find_narrow(drawing, dug, hall, cuts, reach):
 
     def offer(start, end, length, bends):
         nonlocal best
+        if end not in ends or end in nearby(start):
+            return
         for cut in cuts:
             if start in cut.gone or end in cut.gone:
                 continue
@@ -311,7 +324,7 @@ def find_narrow(drawing, dug, hall, cuts, reach):
             point = shift(point, CARDINAL[heading])
             length += 1
 
-    for start in hall:
+    for start in ends:
         for heading, direction in enumerate(CARDINAL):
             walk(start, shift(start, direction), heading, 1, 0)
 
@@ -396,7 +409,7 @@ def analyze_fort(task):
                 "cuts": len(cuts),
                 "at_12": at_12,
                 "at_reach": at_reach,
-                "narrow": find_narrow(drawing, dug, hall, cuts, reach),
+                "narrow": find_narrow(drawing, dug, hall, cuts, reach, before),
                 "end_gap": find_end_gap(drawing, hall, cuts, before),
             }
         )
