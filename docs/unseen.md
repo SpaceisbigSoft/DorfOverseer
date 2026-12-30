@@ -408,3 +408,12 @@ Any War-hold or Hermit hold of 50 dwarves, or a fort with Fortification 50 and 5
 - Check that both levers work the same gate without conflicting jobs.
 - When the core lacks something, check that new levels are laid out inside.
 - Look for `water not judged` when water safety is unknown.
+## (0.120, package 8a) The wagons' way and the depot's court: built and on, never seen
+Look for `wagons_way` to report `clear` from the first days.
+Look for the way to be led anew once the depot stands. Check it again in late summer.
+Watch for wagons with every caravan.
+Look for receiving to move through `bridge`, `wait`, `store`, and `guest` stages.
+Check that the bridge reaches `ready` and `guest.ways` stays at `0`.
+Watch for visitors drinking in the court's tavern without passing the inner bridge.
+Check that all fort residents are inside when the inner bridge is raised.
+If farms or yards find no place, check whether the claimed ground was the reason. It should never be the cause.

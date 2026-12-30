@@ -275,13 +275,17 @@ function wagon_fits_at(x, y, z, g)
     return wagon_fits(look, x, y, z, g or look.group(x, y, z))
 end
 
+-- (0.120) The same with a look-up set of the caller's (wagon_lookup), and how a blocking tile could be cleared: ai-wagon-way.
+function wagon_fits_with(look, x, y, z, g) return wagon_fits(look, x, y, z, g) end
+function wagon_block_fix(look, blk) return blk.b == nil and wagon_fix(look, blk) or nil end
+
 -- A fresh look-up set for wagon_reaches_edge (tests, and a look by hand).
 function wagon_lookup()
     return wagon_look(tile_info)
 end
 
 -- How a blocking tile could be cleared by the AI: 'fell', 'smooth', or nil.
-local function wagon_fix_of(look, blk)
+function wagon_fix(look, blk)
     if blk.b then return nil end
     local t = look.tile(blk.x, blk.y, blk.z)
     if not t then return nil end
@@ -369,7 +373,7 @@ function wagon_reaches_edge(look, seeds, g, skip, dead, breath)
                     else
                         for _, blk in ipairs(r) do
                             blk.d = edge_d(x, y)
-                            blk.fix = wagon_fix_of(look, blk)
+                            blk.fix = wagon_fix(look, blk)
                             table.insert(failed, blk)
                         end
                     end
@@ -532,7 +536,7 @@ function find_deep_depot(reserved, accept, breath)
             local t = info(x, y, z)
             v = t ~= nil and t.outside == true and not t.hidden and not t.liquid and not t.feature
                 and not t.building and not t.designated and GROUND[t.shape] == true and not is_tree(t)
-                and not tile_taken(x, y, z) and groups[walk_group(x, y, z)] == true
+                and not tile_taken(x, y, z, true) and groups[walk_group(x, y, z)] == true
             for _, a in ipairs(anchors) do
                 if v and a.z == z and math.max(math.abs(a.x - x), math.abs(a.y - y)) < DEEP_DEPOT_CLEAR then v = false end
             end
@@ -644,7 +648,7 @@ function deep_depot_hunt(accept)
         local function ground(x, y, z)
             local t = tile_info(x, y, z)
             return t ~= nil and t.outside == true and not t.liquid and not t.building and not t.designated
-                and GROUND[t.shape] == true and not is_tree(t) and not tile_taken(x, y, z)
+                and GROUND[t.shape] == true and not is_tree(t) and not tile_taken(x, y, z, true)
         end
         return deep_start_ok(s.x, s.y, s.z, plan.dir, ground) and deep_plan_ok(plan, s.z, level_areas(), tile_info)
             and (not accept or accept(plan)) and true or false

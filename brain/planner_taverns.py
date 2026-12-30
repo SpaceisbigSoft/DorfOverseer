@@ -361,6 +361,9 @@ def public_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if levels:
         _supply(s, ctx, levels, proposals)
         return
+    import planner_receiving
+    if planner_receiving.guest_coming(s, cfg):
+        return      # (0.120, 8a) it is dug beside the depot's court, outside the inner bridge
     pr = _d(s.get("projects"))
     open_, traits = _l(pr.get("open")), _traits(s)
     why, now = _waits(s, ctx, open_), abs_tick(s)

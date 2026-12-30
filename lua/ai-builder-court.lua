@@ -890,3 +890,22 @@ function garden_court_meeting(dry_run, opts)
     end
     return res
 end
+
+-- (0.120, package 8a) The ground of the fort's receiving side, for whoever asks what lies outside the last bridge:
+-- {{x1, y1, x2, y2, z, what}}, what = 'road' | 'court' | 'guest' | 'store'; {} when there is none.
+function court_ground()
+    local out, d, at = {}, deep_depot_data(), {}
+    if d and d.stage ~= 'no_road' and d.hall then
+        local h = d.hall
+        for _, p in ipairs(d.tiles or {}) do
+            if not (p.z == h.z and p.x >= h.x1 and p.x <= h.x2 and p.y >= h.y1 and p.y <= h.y2) then
+                local b = at[p.z] or {x1 = p.x, y1 = p.y, x2 = p.x, y2 = p.y, z = p.z, what = 'road'}
+                if not at[p.z] then at[p.z] = b; out[#out + 1] = b end
+                b.x1, b.y1, b.x2, b.y2 = math.min(b.x1, p.x), math.min(b.y1, p.y), math.max(b.x2, p.x), math.max(b.y2, p.y)
+            end
+        end
+        out[#out + 1] = {x1 = h.x1, y1 = h.y1, x2 = h.x2, y2 = h.y2, z = h.z, what = 'court'}
+    end
+    pcall(function() for _, b in ipairs(reqscript('ai-receiving').ground()) do out[#out + 1] = b end end)
+    return out
+end

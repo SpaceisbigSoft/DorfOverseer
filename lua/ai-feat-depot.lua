@@ -221,10 +221,18 @@ function danger(d)
 end
 
 -- Anyone in the hall or on its road (a raise would shut them in, or fling them)? Not known: yes.
+-- (0.120, 8a) the store and the guests' rooms that open into the hall are its ground too
+local function add_court(set)
+    for _, b in ipairs(try(function() return reqscript('ai-receiving').ground() end) or {}) do
+        if not b.reserved then for y = b.y1, b.y2 do for x = b.x1, b.x2 do set[key(x, y, b.z)] = true end end end
+    end
+end
+
 function anyone_in(d)
     local ok, yes = pcall(function()
         local set = {}
         for _, t in ipairs(d.tiles) do set[key(t.x, t.y, t.z)] = true end
+    add_court(set)
         for _, u in ipairs(df.global.world.units.active) do
             if dfhack.units.isActive(u) and not dfhack.units.isDead(u) and set[key(u.pos.x, u.pos.y, u.pos.z)] then return true end
         end
@@ -536,6 +544,7 @@ local function own_in(d)
     return try(function()
         local set = {}
         for _, t in ipairs(d.tiles) do set[key(t.x, t.y, t.z)] = true end
+    add_court(set)
         for _, u in ipairs(dfhack.units.getCitizens(true)) do
             if set[key(u.pos.x, u.pos.y, u.pos.z)] then return true end
         end

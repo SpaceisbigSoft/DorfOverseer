@@ -204,7 +204,9 @@ function deep_wagon_check(d)
             if shape == 'EMPTY' then
                 local dn = info(p.x, p.y, p.z - 1)
                 return block(p.x, p.y, p.z, 'open space where a ramp\'s top should be (no ramp under it)',
-                    (dn and dn.shape == 'WALL') and 'redig' or nil, {key = 'r', at = {x = p.x, y = p.y, z = p.z - 1}})
+                    -- (0.120) rock under it: dug to a ramp; bare floor, its ramp gone: one is built there
+                    dn and (dn.shape == 'WALL' and 'redig' or dn.shape == 'FLOOR' and not look.building(p.x, p.y, p.z - 1) and 'ramp') or nil,
+                    {key = 'r', at = {x = p.x, y = p.y, z = p.z - 1}})
             elseif shape ~= 'RAMP_TOP' then
                 return block(p.x, p.y, p.z, ('%s where %s should be'):format(shape_words(t), DEEP_WANT.h),
                     (shape == 'WALL' or GROUND[shape or '']) and 'redig' or nil, {key = 'h'})
@@ -285,6 +287,8 @@ local function deep_fix(b)
         local at = b.at or b
         local ok, r = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = b.key or 'd'}}, at.z, at.x, at.y)
         if ok and stat(r, 'dig_designated') > 0 then n = 1 end
+    elseif b.fix == 'ramp' then
+        if qf_try('build', {{x = 0, y = 0, text = 'Cr'}}, b.at.z, b.at.x, b.at.y) then n = 1 end
     elseif b.fix == 'remove' and b.id then
         if remove_building(b.id) then DEEP_REMOVING[b.id] = true; n = 1 end
     end
@@ -292,7 +296,7 @@ local function deep_fix(b)
 end
 
 local FIX_WORDS = {fell = 'tree(s) marked for felling', smooth = 'boulder(s) marked for smoothing',
-                   redig = 'tile(s) marked for digging again', remove = 'building(s) taken down'}
+                   redig = 'tile(s) marked for digging again', remove = 'building(s) taken down', ramp = 'ramp(s) to be built'}
 
 -- The report's check, kept for an in-game day (the surface walk is not free).
 local function deep_check_cached(d)

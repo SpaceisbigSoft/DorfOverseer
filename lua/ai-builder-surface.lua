@@ -51,7 +51,7 @@ end
 -- (item8) `flat`: no ramp in the ring round it, on its level or the one below
 -- (a garbage dump's: DF ends a DumpItem job on a ramp a level off the dump
 -- and leaves the item there, B 24 Nov: 133 items on the ramps by zone 228).
-function find_surface_rect(w, h, min_d, reserved, shapes, max_trees, empty, flat)
+function find_surface_rect(w, h, min_d, reserved, shapes, max_trees, empty, flat, wagon)      -- (0.120) wagon(x, y, z): the depot's, may a wagon get there?
     shapes = shapes or {FLOOR = true}
     max_trees = max_trees or 0
     local anchors = pasture_anchors()
@@ -71,7 +71,7 @@ function find_surface_rect(w, h, min_d, reserved, shapes, max_trees, empty, flat
         if x >= 2 and y >= 2 and x <= mw - 3 and y <= mh - 3 then
             local t = tile_info(x, y, z)
             if t ~= nil and t.outside and not t.hidden and not t.liquid and not t.feature and not t.building
-                    and not (empty and t.items) and not inside_any(reserved or {}, x, y, z) and not tile_taken(x, y, z) then
+                    and not (empty and t.items) and not inside_any(reserved or {}, x, y, z) and not tile_taken(x, y, z, wagon ~= nil) then
                 if is_tree(t) then
                     v = max_trees > 0 and 'tree'
                 elseif shapes[t.shape] == true and not t.designated and groups[walk_group(x, y, z)] == true then
@@ -119,6 +119,7 @@ function find_surface_rect(w, h, min_d, reserved, shapes, max_trees, empty, flat
                                 end
                             end
                         end
+                        if fits and type(wagon) == 'function' and (not best_d or d < best_d) and not wagon(x + w // 2, y + h // 2, z) then fits = false end
                         if fits and (not best_d or d < best_d) then
                             best, best_d = {x = x, y = y, z = z, trees = trees}, d
                         end
@@ -134,6 +135,18 @@ end
 
 -- Mark a tree for felling (DFHack's own call; else the dig flag DF uses for
 -- felling, as autochop does). True when it is marked.
+-- (0.120, 8a) A test for a depot's middle: does a way 3 tiles wide lead there from the map's edge? One look-up and one memory of
+-- dead ground for all the places tried; a flood cut short is taken for yes.
+function depot_reached()
+    local look, dead = wagon_lookup(), {}
+    return function(x, y, z)
+        local g = look.group(x, y, z)
+        if g == 0 then return false end
+        local r = wagon_reaches_edge(look, {{x = x, y = y, z = z}}, g, nil, dead)
+        return r.reached or r.cut or false
+    end
+end
+
 function fell_tree(x, y, z)
     local ok = pcall(function()
         local plant = dfhack.maps.getPlantAtTile(x, y, z)
@@ -236,8 +249,12 @@ function place_surface(kind, dry_run, opts)
             save_clearing(clearing)
         end
     end
+    if not spot and kind == 'depot' then            -- (0.120, 8a) first where 3 clear tiles lead to it from the map's edge
+        for i = #reserved, 1, -1 do if reserved[i].wagon then table.remove(reserved, i) end end
+        spot = find_surface_rect(k.w, k.h, k.min_d, reserved, k.shapes, SURFACE_MAX_TREES, k.empty, k.flat, depot_reached())
+    end
     if not spot then
-        spot, why, cut = find_surface_rect(k.w, k.h, k.min_d, reserved, k.shapes, SURFACE_MAX_TREES, k.empty, k.flat)
+        spot, why, cut = find_surface_rect(k.w, k.h, k.min_d, reserved, k.shapes, SURFACE_MAX_TREES, k.empty, k.flat, kind == 'depot' or nil)
         if not spot and not cut and k.flat and not (type(opts) == 'table' and opts.flat_only) then
             spot, why, cut = find_surface_rect(k.w, k.h, k.min_d, reserved, k.shapes, SURFACE_MAX_TREES, k.empty)
         end

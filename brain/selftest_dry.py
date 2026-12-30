@@ -603,6 +603,8 @@ FEATURE_ARGS: dict[str, Builder] = {
     "inner_bridge": lambda f: [{"op": "step", "gates": 2}, {"op": "links"}],
     "inner_core": lambda f: [{"op": "look"}, {"op": "store", "drink": 40, "meals": 20}],
     "inner_core_switch": lambda f: {"switches": {"alarm": True}},
+    "receiving": lambda f: [{"want": True, "guests": True, "street": True}],
+    "receiving_switch": lambda f: {"way": True, "court": True, "guest": True},
     "inner_bridge_switch": lambda f: {"switches": {"raise": True}},
     "defence_work": lambda f: [{"kind": "refuge", "n": 40}],
     "defence_switch": lambda f: {"switches": {"audit": True}},

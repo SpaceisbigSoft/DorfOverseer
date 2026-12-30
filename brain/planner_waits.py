@@ -412,6 +412,9 @@ WAITS = {
     "inner_core": ("occasion", "20 dwarves and a quiet hour: the look behind the last bridge, its store, a lever nobody inside reaches; never played", "120_core_brain"),
     "inner_core_switch": ("occasion", "the switches of the look behind the last bridge differ from the settings; never played", "120_core_brain"),
     "inner_bridge_switch": ("occasion", "a danger inside, beyond a ready inner bridge; never played", "120_inner_brain"),
+    "wagon_way": ("occasion", "every fort from its first days on; made from drawn lands, never played", "120_receiving_brain"),
+    "receiving": ("occasion", "a fort whose depot inside is joined, with Outsiders, Surface and Trade over -40; never played", "120_receiving_brain"),
+    "receiving_switch": ("occasion", "a switch of the depot's court that differs from the fort's; never played", "120_receiving_brain"),
     "zoo_trained": ("gated", "an animal trained by an order of zoo_training's: told when the order is tidied away", "118_crafts_shown"),
 }
 UNTESTED: set = set()       # (0.111) each has a test that makes it act
