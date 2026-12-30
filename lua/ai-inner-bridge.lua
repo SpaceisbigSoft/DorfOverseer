@@ -56,7 +56,7 @@ local function add(d, req, who, set, dry)
     if not s then return rejected('no sound bridge site') end
     if req.u ~= nil then s.u = req.u end
     for _, w in ipairs(d.list) do
-        if same(w.site, s.x, s.y, s.z) then
+        if not w.given_up and same(w.site, s.x, s.y, s.z) then
             if not dry then reserve(d) end
             return {ok = true, id = w.id, had = true, dry_run = dry and true or nil}
         end

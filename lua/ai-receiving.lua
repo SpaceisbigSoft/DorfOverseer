@@ -193,17 +193,16 @@ end
 local function ways(d, depot)
     local guest = d.guest
     if not guest then return {n = 0} end
-    if guest.state == 'digging' then
-        for _, p in ipairs(guest.all) do
-            if not dug(read(p.x, p.y, p.z)) then return {n = 0} end
-        end
-    end
-    local from, shut = {}, blocked(d.bridge)
+    local from, shut, h = {}, blocked(d.bridge), depot and depot.hall
     add_box_tiles(from, guest)
     for _, room in ipairs(guest.rooms) do add_box_tiles(from, room) end
-    for _, p in ipairs(depot and depot.tiles or {}) do shut[key(p)] = true end
-    local reached, why = P().ways(read, from, try(GAME.goals) or {}, shut)
-    if not reached then return {n = 0, unread = why == 'too large' or nil} end
+    for _, p in ipairs(depot and depot.tiles or {}) do      -- the road only: a second way out of the hall counts
+        if not (h and p.z == h.z and p.x >= h.x1 and p.x <= h.x2 and p.y >= h.y1 and p.y <= h.y2) then shut[key(p)] = true end
+    end
+    local goals = try(GAME.goals)
+    if not goals then return {unread = true} end
+    local reached, why = P().ways(read, from, goals, shut)
+    if not reached then return {unread = why or true} end
     return {n = #reached, first = reached[1]}
 end
 
@@ -261,7 +260,7 @@ local function choose(d, depot, opts, now, state)
         return 'done', d.bridge_no.why
     end
     if state == nil or state == 'given_up' then
-        return 'wait', state and 'the inner bridge was given up' or 'the inner bridge is missing', nil, true
+        return 'bridge', state and 'the inner bridge was given up' or 'the inner bridge is missing', nil, true
     end
     if not working(state) then return 'wait', 'the inner bridge is being built' end
     if rested(d.store_no, now) then

@@ -119,7 +119,7 @@ function find_surface_rect(w, h, min_d, reserved, shapes, max_trees, empty, flat
                                 end
                             end
                         end
-                        if fits and wagon and (not best_d or d < best_d) and not wagon(x + w // 2, y + h // 2, z) then fits = false end
+                        if fits and type(wagon) == 'function' and (not best_d or d < best_d) and not wagon(x + w // 2, y + h // 2, z) then fits = false end
                         if fits and (not best_d or d < best_d) then
                             best, best_d = {x = x, y = y, z = z, trees = trees}, d
                         end
@@ -254,7 +254,7 @@ function place_surface(kind, dry_run, opts)
         spot = find_surface_rect(k.w, k.h, k.min_d, reserved, k.shapes, SURFACE_MAX_TREES, k.empty, k.flat, depot_reached())
     end
     if not spot then
-        spot, why, cut = find_surface_rect(k.w, k.h, k.min_d, reserved, k.shapes, SURFACE_MAX_TREES, k.empty, k.flat)
+        spot, why, cut = find_surface_rect(k.w, k.h, k.min_d, reserved, k.shapes, SURFACE_MAX_TREES, k.empty, k.flat, kind == 'depot' or nil)
         if not spot and not cut and k.flat and not (type(opts) == 'table' and opts.flat_only) then
             spot, why, cut = find_surface_rect(k.w, k.h, k.min_d, reserved, k.shapes, SURFACE_MAX_TREES, k.empty)
         end

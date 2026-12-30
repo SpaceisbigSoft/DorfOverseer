@@ -71,7 +71,7 @@ end
 
 function GAME.owned(b)
     if type(b) ~= 'table' or not OWNABLE[b.kind] or b.id == nil then return false end
-    if type(b.name) ~= 'string' or (b.name ~= '' and b.name:sub(1, 3) ~= 'AI ') then return false end
+    if type(b.name) ~= 'string' or b.name:sub(1, 3) ~= 'AI ' then return false end
     return call(function()
         local live = df.building.find(b.id)
         if not live then return false end
@@ -265,7 +265,8 @@ function search(from, clear, breath)
         if not old or cost < old.cost then enqueue(x, y, z, k, cost, parent, entry) end
     end
 
-    enqueue(from.x, from.y, from.z, key(from.x, from.y, from.z), 0, nil, {})
+    local ok0, up0 = fits(b, look, from.x, from.y, from.z, g)      -- (a start on a ramp goes up from it)
+    enqueue(from.x, from.y, from.z, key(from.x, from.y, from.z), 0, nil, ok0 and {lifts = up0} or {})
     local taken = 0
     while #heap > 0 do
         if taken == 60000 then return nil, TOO_LONG end
@@ -357,7 +358,7 @@ local function record(b)
         local state = STATES[raw.state] and raw.state or 'clear'
         record_cache = {
             on = type(raw.on) == 'boolean' and raw.on ~= false,
-            from = read_origin(raw.from), path = path, state = #path == 0 and 'none' or state,
+            from = read_origin(raw.from), tried = read_origin(raw.tried), path = path, state = #path == 0 and 'none' or state,
             why = type(raw.why) == 'string' and raw.why or nil,
             block = read_block(raw.block), looked = integer(raw.looked), log = log,
         }
@@ -557,11 +558,11 @@ function step(opts, dry)
     local function route(start, path, info)
         r.from, r.path, r.looked = start, path, now
         r.state = info.cleared == 0 and 'clear' or 'clearing'
-        r.why, r.block = nil, nil
+        r.why, r.block, r.tried = nil, nil, nil
     end
 
     if #r.path == 0 or not r.from or (from.why ~= 'way in' and not same(from, r.from)) then
-        if #r.path == 0 and same(from, r.from) and from.why == r.from.why
+        if (#r.path == 0 and same(from, r.from) and from.why == r.from.why or r.tried and same(from, r.tried) and from.why == r.tried.why)
             and r.looked and now >= r.looked and now - r.looked < 28 * DAY then
             return answer({ok = false, rejected = true, waiting = true})
         end
@@ -578,7 +579,8 @@ function step(opts, dry)
                 ('Led the wagons\' way over %d middles with %d blocking tiles'):format(#path, info.cleared))
         end
         local why = info or NO_WAY
-        r.from, r.path, r.state, r.why, r.block, r.looked = from, {}, 'none', why, nil, now
+        if #r.path == 0 then r.from, r.state, r.block = from, 'none', nil else r.tried = from end      -- the old way stays claimed
+        r.why, r.looked = why, now
         return keep(rejected(why), why)
     end
 
