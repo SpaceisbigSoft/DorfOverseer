@@ -26,6 +26,11 @@ def _bounds(x1=1, y1=1, x2=4, y2=4):
     return {"x1": x1, "y1": y1, "x2": x2, "y2": y2}
 
 
+def _send(s, memory, cfg, traits, proposals):
+    for p in proposals:
+        p.action = q.quiet_action(p.action, dict(s, settings={"traits": traits}), memory, cfg)
+
+
 def _report():
     return {
         "date": {"year": 250, "tick": 100},
@@ -48,10 +53,10 @@ def _report():
 def _():
     calls = []
     s = {"labor": {"miners": 8}, "stone_use": {"usable": 4}, "floors": []}
-    memory, traits = _memory(), {"mining": "3"}
+    memory, traits = _memory(), {"mining": 3}
 
     def elevs_for(mem, kind, action, got_traits, floors, cfg):
-        assert mem is memory and got_traits is traits and floors is s["floors"] and cfg is q.CONFIG
+        assert mem is memory and got_traits["mining"] == 3 and floors is s["floors"] and cfg is q.CONFIG
         assert action == {"type": "start_project", "kind": kind}
         calls.append(kind)
         if kind == "storage":
@@ -66,10 +71,10 @@ def _():
     proposals = [start, mine, quarry, other, tagged]
     original_actions = [p.action for p in proposals]
     with patch.object(masterplan_floors, "elevs_for", elevs_for):
-        q.mark(s, memory, q.CONFIG, traits, proposals)
+        _send(s, memory, q.CONFIG, traits, proposals)
 
     expected = {"on": True, "bedless": True, "mining": 3, "piece": 30, "plan": [10, 9, 7, 5, 4]}
-    assert calls == ["bedrooms", "workshops", "storage", "dining"]
+    assert calls == ["bedrooms", "workshops", "storage", "dining"] * 3
     assert start.action["quiet"] == expected
     assert mine.action["quiet"] == dict(expected, need=True)
     assert quarry.action["quiet"] == dict(expected, need=False)
@@ -91,6 +96,7 @@ def _():
     assert stage == "filter"
     with patch.object(masterplan_floors, "elevs_for", return_value=[]) as elevs_for:
         run(_report(), ctx, proposals, notes)
+        assert q.quiet_action(mine.action, _report(), ctx.memory, ctx.cfg) is original_action
     elevs_for.assert_not_called()
     assert mine.action is original_action
     assert proposals == [mine, furnish] and notes == [] and ctx.memory.ext == {}
@@ -134,7 +140,7 @@ def _():
     for usable, for_dead, needed in ((4, True, True), (0, False, True), (4, False, False), (None, False, False)):
         quarry = _proposal("quarry", for_dead=for_dead)
         with patch.object(masterplan_floors, "elevs_for", return_value=[]):
-            q.mark({"stone_use": {"usable": usable}}, None, q.CONFIG, {}, [quarry])
+            _send({"stone_use": {"usable": usable}}, None, q.CONFIG, {}, [quarry])
         assert quarry.action["quiet"]["need"] is needed
 
 

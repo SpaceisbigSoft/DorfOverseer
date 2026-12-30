@@ -394,10 +394,10 @@ def _():
 @test("the overseer: floor_action wraps shop_level_action at the one send; p.action goes on as proposed")
 def _():
     src = py_family_src("overseer")
-    assert "r = bridge.act(floor_action(shop_level_action(p.action, state), state, memory))" in src
+    assert "r = bridge.act(quiet_action(floor_action(shop_level_action(p.action, state), state, memory), state, memory))" in src
     assert "from planner_floors import floor_action" in src
     code = [x for x in src.splitlines() if not x.lstrip().startswith("#")]
-    assert sum("bridge.act(floor_action(" in x for x in code) == 1
+    assert sum("bridge.act(quiet_action(floor_action(" in x for x in code) == 1
     assert not any("bridge.act(shop_level_action(" in x for x in code), "a send without the floor hint"
     assert sum("floor_action(" in x for x in code) == 1          # nowhere else: the journal and record keep p.action
 

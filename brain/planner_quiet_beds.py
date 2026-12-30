@@ -5,7 +5,7 @@ from math import ceil
 import masterplan_floors
 from digest import _d, _l
 from planner_capacity import weapon_bars
-from planner_core import Proposal, TICKS_PER_DAY, abs_tick
+from planner_core import PLANNER_CONFIG, Proposal, TICKS_PER_DAY, abs_tick
 
 
 CONFIG = {
@@ -83,22 +83,22 @@ def facts(s, memory, cfg, traits) -> dict:
     }
 
 
-def mark(s, memory, cfg, traits, proposals: list[Proposal]):
-    base = None
-    usable = _integer(_d(_d(s).get("stone_use")).get("usable"), None)
-    for proposal in proposals:
-        action = proposal.action
+def quiet_action(action, s, memory, cfg=PLANNER_CONFIG):
+    """The order as it is sent (as planner_floors.floor_action: the proposal, the journal and the record keep their own):
+    a copy with `quiet`, or the same object when it is none of ours, the switch is off or anything fails."""
+    try:
         action_type = action.get("type")
-        if "quiet" in action or action_type not in ("start_project", "mine_ore", "quarry"):
-            continue
-        if base is None:
-            base = facts(s, memory, cfg, traits)
-        quiet = dict(base, plan=base["plan"].copy())
+        if action_type not in ("start_project", "mine_ore", "quarry") or "quiet" in action or not cfg.get("quiet_beds_on", True):
+            return action
+        from planner_core import _traits
+        quiet = facts(s, memory, cfg, _d(_traits(s)))
         if action_type == "quarry":
-            quiet["need"] = action.get("for_dead") is True or usable == 0
+            quiet["need"] = action.get("for_dead") is True or _integer(_d(_d(s).get("stone_use")).get("usable"), None) == 0
         elif action_type == "start_project":
             del quiet["need"]
-        proposal.action = dict(action, quiet=quiet)
+        return dict(action, quiet=quiet)
+    except Exception:  # noqa: BLE001  (the order as it was)
+        return action
 
 
 def let_ask_again(s, memory):
@@ -202,5 +202,4 @@ def wait(s, memory, cfg, proposals: list[Proposal], notes: list[str]):
 def rule(s, memory, cfg, traits, proposals, notes):
     if not cfg.get("quiet_beds_on", CONFIG["quiet_beds_on"]):
         return
-    mark(s, memory, cfg, traits, proposals)
     wait(s, memory, cfg, proposals, notes)

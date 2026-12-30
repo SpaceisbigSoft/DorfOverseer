@@ -29,6 +29,7 @@ from planner_slot_order import free as free_step, on as slots_on, send_together
 import cycle_calls   # (0.111) the steps in few calls
 from planner_never import never_step   # (F2d) the player's "never" rules, read last before dispatch
 from planner_floors import floor_action, floor_outcome, not_on_floor_words
+from planner_quiet_beds import quiet_action   # (0.120) what the place search must know of beds in use
 from planner_floors import journal_hint as floor_journal_hint
 from planner_floors import forget_sent as floor_forget_sent
 from planner_meetings import meeting_report_lines
@@ -612,7 +613,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                         if isinstance(r, DFHackError):
                             raise r
                         if r is None:
-                            r = bridge.act(floor_action(shop_level_action(p.action, state), state, memory))
+                            r = bridge.act(quiet_action(floor_action(shop_level_action(p.action, state), state, memory), state, memory))
                     except BridgeError as e:
                         r = {"ok": False, "error": str(e)}
                         r.update(refusal_target(getattr(e, "reply", None)))   # (F2b) its site: the attempt ledger
