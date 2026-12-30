@@ -810,7 +810,7 @@ function report()
     stores.drink.want = d.store.want.drink
     local n = 0
     for _ in pairs(d.levers) do n = n + 1 end
-    return {ok = true, switches = d.switches, look = d.look, looking = S ~= nil, store = stores, levers = n}
+    return {ok = true, now = whole(try(GAME.tick)), switches = d.switches, look = d.look, looking = S ~= nil, store = stores, levers = n}
 end
 
 function unload()

@@ -257,8 +257,10 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if pending.get("tick") != tick:
         book.pop("look", None)
         pending = {}
+    clock = _int(sec.get("now"))                             # (the look is dated by the game's own clock)
+    clock = now if clock is None else clock
     age_limit = _limit(cfg, "inner_core_look_days") * TICKS_PER_DAY
-    if sec.get("looking") is True or tick is None or not 0 <= now - tick < age_limit:
+    if sec.get("looking") is True or tick is None or not 0 <= clock - tick < age_limit:
         tries = _int(pending.get("tries")) or 0
         if tries < 20 or _due(now, pending.get("asked"), TICKS_PER_DAY):
             book["look"] = {"tick": tick, "tries": 1 if tries >= 20 else tries + 1, "asked": now}
