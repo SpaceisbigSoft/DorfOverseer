@@ -1026,6 +1026,7 @@ function pick_levers(entrances, inside)
                 local best, rank = nil, -1
                 for _, l in ipairs(b.levers) do
                     local r = lever_away(e, l, inside) and 2 or (inside and inside[key(l.x, l.y, l.z)] and 1 or 0)
+                    if r > 0 and select(2, pcall(function() return reqscript('ai-core').prefers(l) end)) == true then r = 3 end    -- (0.120 8b)
                     if b.kind == 'bridge' and not bridge_lever_ok(l, mine) then r = 0 end
                     if r > 0 and r > rank then best, rank = l, r end
                 end

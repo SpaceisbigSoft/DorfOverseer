@@ -651,6 +651,11 @@ def hint(memory, action: dict, s: dict, traits: dict, cfg: dict) -> dict | bool 
             out["habit"] = habit
             out.update(_forms(cfg))
         elevs, zone = _beside(memory, kind, action, traits, cfg, elevs, zone, s)
+        try:
+            from planner_inner_core import prefer
+            elevs = prefer(memory, kind, elevs, cfg)      # (w3-core) what the core inside the last bridge lacks: a wish, no ban
+        except Exception:  # noqa: BLE001
+            pass
         out.update({"elevs": elevs, "tag": tag, "zone": zone if zone in ZONES else "any"})
         if kind == "workshops":
             g = _group(action)
