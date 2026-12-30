@@ -60,7 +60,6 @@ def fresh():
 @test("clean repairs junk and keeps valid rows in array order")
 def _():
     lua, book, _ = fresh()
-    assert book.VERSION_MARK == "0.110.0"
     blank = book.clean("bad")
     assert blank.v == 1 and len(blank.works) == 0 and len(blank.seasons) == 0
     raw = lua.eval(

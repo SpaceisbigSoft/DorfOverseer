@@ -1,4 +1,8 @@
--- Check staged cuts before ordering them and dug levels before furnishing them.
+-- ai-builder-stages: (0.120, package 1) each stage of a cut judged (ai-stages) before it is ordered, a dug level looked at
+-- before it is furnished, and both written into the works' book (ai-stages-book).
+--
+-- A part of ai-builder, not a script of its own: ai-builder.lua loads it into its own environment.
+
 if not PART_VERSIONS then qerror('ai-builder-stages is a part of ai-builder; run ai-builder') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-stages'] = '0.110.0'   -- bumped with BRIDGE_VERSION
 

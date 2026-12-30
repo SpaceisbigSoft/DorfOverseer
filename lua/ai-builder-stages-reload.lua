@@ -1,4 +1,7 @@
--- Reconcile builder designations with the map once per load.
+-- ai-builder-stages-reload: (0.120, package 1, N2) once a loaded map, the projects' and shafts' records against what is dug and marked.
+--
+-- A part of ai-builder, not a script of its own: ai-builder.lua loads it into its own environment.
+
 if not PART_VERSIONS then qerror('ai-builder-stages-reload is a part of ai-builder; run ai-builder') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-stages-reload'] = '0.110.0'   -- bumped with BRIDGE_VERSION
 

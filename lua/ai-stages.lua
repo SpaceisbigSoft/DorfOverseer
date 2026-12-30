@@ -1,6 +1,5 @@
 --@ module = true
 -- Checks one proposed cut against a tile reader before the work is ordered.
-VERSION_MARK = '0.110.0'
 
 local order = {'WATER', 'SUPPORT', 'AIR', 'WAY'}
 local codes = {WATER = true, SUPPORT = true, AIR = true, WAY = true}
@@ -651,6 +650,6 @@ function refused(kind, reason)
 end
 
 return {
-    VERSION_MARK = VERSION_MARK, op_of = op_of, cells_of = cells_of,
+    op_of = op_of, cells_of = cells_of,
     begin = begin, step = step, check = check, verdict = verdict, refused = refused,
 }

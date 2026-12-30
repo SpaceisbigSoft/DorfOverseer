@@ -1,6 +1,5 @@
 --@ module = true
 -- Judge air breaches and access changes for one cut.
-VERSION_MARK = '0.110.0'
 
 local up = {STAIR_UP = true, STAIR_UPDOWN = true}
 local down = {STAIR_DOWN = true, STAIR_UPDOWN = true}

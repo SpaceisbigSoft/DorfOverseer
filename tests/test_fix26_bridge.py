@@ -166,7 +166,7 @@ def _():
         n = p.read_text(encoding="utf-8").count(f"'{VERSION}'")
         if n:
             hits[p.relative_to(LUA_DIR).with_suffix("").as_posix()] = n   # (r9) gui/ parts by their script name
-    assert hits == {"ai-bridge": 1, **{n: 1 for n in MARKED + FEATURE_FILES + ["ai-scenario-people", "ai-weres-vaults", "ai-gatewatch-split", "ai-dig-stale", "ai-builder-shafts", "ai-magma-orders", "ai-trade-feel"]}}, hits   # (0.112) a part of ai-feat-scenario
+    assert hits == {"ai-bridge": 1, **{n: 1 for n in MARKED + FEATURE_FILES + ["ai-scenario-people", "ai-weres-vaults", "ai-gatewatch-split", "ai-dig-stale", "ai-builder-shafts", "ai-builder-stages", "ai-builder-stages-reload", "ai-magma-orders", "ai-trade-feel"]}}, hits   # (0.112) a part of ai-feat-scenario
 
 
 @test("version: lists a part whose mark differs or is missing; none when all match")

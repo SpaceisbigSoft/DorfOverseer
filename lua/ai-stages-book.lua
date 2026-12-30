@@ -1,6 +1,5 @@
 --@ module = true
 -- Keep a site-local history of works and refused places.
-VERSION_MARK = '0.110.0'
 
 local KEY = 'ai-overseer/works-book'
 local WORKS_MAX = 60
