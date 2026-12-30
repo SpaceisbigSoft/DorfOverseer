@@ -6,16 +6,16 @@ from math import isfinite
 from digest import _d, _l, game_text
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, young_fort
 
-CONFIG = {
-    "wagon_way_on": True,
+WAY_CONFIG = {"wagon_way_on": True, "wagon_way_cooldown_ticks": 1200}      # (each switch its own feature file: a key begins with its name)
+GUEST_CONFIG = {"guest_way_on": True}
+COURT_CONFIG = {
     "receiving_court_on": True,
-    "guest_way_on": True,
     "receiving_low": -40,
     "receiving_street": 25,
     "receiving_ward": 40,
     "receiving_cooldown_ticks": 1200,
-    "wagon_way_cooldown_ticks": 1200,
 }
+CONFIG = {**WAY_CONFIG, **GUEST_CONFIG, **COURT_CONFIG}
 _SEASON = 100800
 _RECHECK = ("clearing", "blocked", "none")
 _SWITCHES = {

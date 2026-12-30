@@ -165,7 +165,7 @@ function origin()
 end
 
 local function earlier(a, b)
-    return a.cost < b.cost or (a.cost == b.cost and a.seq < b.seq)
+    return a.rank < b.rank or (a.rank == b.rank and a.seq < b.seq)      -- rank: the cost and the steps still to the edge at least
 end
 
 local function push(heap, p)
@@ -243,7 +243,7 @@ function search(from, clear, breath)
 
     local function enqueue(x, y, z, k, cost, parent, entry)
         seq = seq + 1
-        local p = {x = x, y = y, z = z, k = k, cost = cost, seq = seq, parent = parent, entry = entry}
+        local p = {x = x, y = y, z = z, k = k, cost = cost, rank = cost + math.min(x, y, w - 1 - x, h - 1 - y), seq = seq, parent = parent, entry = entry}
         best[k] = p
         push(heap, p)
     end
@@ -268,7 +268,7 @@ function search(from, clear, breath)
     enqueue(from.x, from.y, from.z, key(from.x, from.y, from.z), 0, nil, {})
     local taken = 0
     while #heap > 0 do
-        if taken == 30000 then return nil, TOO_LONG end
+        if taken == 60000 then return nil, TOO_LONG end
         local p = pop(heap)
         taken = taken + 1
         if breath and breath() then
