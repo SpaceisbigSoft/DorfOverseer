@@ -46,13 +46,16 @@ DELTAS = ("near_ore_share", "near_shops_share", "later_cuts_share", "ore_share")
 
 
 def open_points(level: dict) -> set[Point]:
+    """What the dwarves dug. (0.120, mends) `land`, the ground open before them, is left out where the drawing tells it (tools/plan_years.py):
+    on region4 half of the "ore bodies" were hillside; on goblins1 92 of 100 were real vein."""
     x0, y0 = level["x"], level["y"]
+    land = {(x, y) for y, x1, x2 in level.get("land") or () for x in range(x1, x2 + 1)}
     return {
         (x0 + x, y)
         for y, row in enumerate(level["rows"], y0)
         for run in OPEN_RUN.finditer(row)
         for x in range(run.start(), run.end())
-    }
+    } - land
 
 
 def outline(tiles: set[Point]) -> tuple[set[Point], set[Point], set[Point]]:
