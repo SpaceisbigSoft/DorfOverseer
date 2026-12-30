@@ -60,6 +60,8 @@ def _stairwell_rule(s: dict, memory, cfg: dict, traits: dict, proposals: list) -
     have = site.get("stairwells")
     if not isinstance(have, int):
         return                                  # an older bridge's survey: nothing counted
+    if _d(_d(s.get("stairs")).get("second")).get("state") in ("marked", "open"):
+        have = max(have, 2)                     # (0.120) the survey is a season old and looks only near the dwarves: it asked for a third at once
     try:
         want = int(profile_from(traits, memory.culture).get("stairwells") or 1)
     except (TypeError, ValueError):

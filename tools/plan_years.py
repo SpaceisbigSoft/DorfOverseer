@@ -124,6 +124,13 @@ class Fort(GY.Fort):
                 sv["site"] = {**site, "tick": sv.get("tick")}
                 traits = (self.w.get("settings") or {}).get("traits") or {}
                 masterplan.ensure(self.w, m, sv["site"], traits, profile_from(traits, m.culture))
+        elif self.day - getattr(self, "surveyed", 0) >= 84:      # (the game surveys again each season; counted once on day 15, a fort had "0 stairwells" for ever)
+            self.surveyed = self.day
+            with self.at_the_stair():
+                site = self.E.call(self.E.mod("ai-builder").survey)
+            old = (m.atlas.get("survey") or {}).get("site")
+            if isinstance(site, dict) and isinstance(old, dict) and isinstance(site.get("stairwells"), int):
+                old["stairwells"] = site["stairwells"]
 
     def answer(self, a: dict, p) -> dict | None:
         """A level as the overseer sends it: with its floor hint, and its answer noted in the master plan."""
