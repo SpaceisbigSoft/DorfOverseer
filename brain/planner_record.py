@@ -206,7 +206,10 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
                 and memory.farm_steer == "crops" and not crops_set_now:
             memory.farm_steer = ""       # (0.105.7 review) autofarm is the fallback again
         if a["type"] == "farm_plots" and a.get("underground") and ok is True:
-            memory.farm_under_asked = {"tick": now, "tiles": int(r.get("tiles") or a.get("tiles") or 0)}
+            level = r.get("level") if isinstance(r.get("level"), dict) else {}
+            summary = level.get("summary") if isinstance(level.get("summary"), dict) else {}
+            dug = summary.get("farm_tiles") if type(summary.get("farm_tiles")) is int else 0      # (0.120, wave 3: a level smaller than asked)
+            memory.farm_under_asked = {"tick": now, "tiles": int(r.get("tiles") or 0) + dug or int(a.get("tiles") or 0)}
         if a["type"] == "set_farm_crops" and ok is True:
             # (0.105.5) the AI sets the crops: autofarm stays off (switched
             # off by the AI, not the player: may come back if this is undone)
