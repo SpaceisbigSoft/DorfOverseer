@@ -790,10 +790,10 @@ end
 PARTS = {'sites', 'sites-stairwell', 'projects', 'projects-start', 'projects-progress', 'projects-finish', 'projects-founding', 'projects-wayin', 'projects-polish', 'quarryway', 'stairsite', 'shafts', 'giveway', 'stages', 'stages-reload', 'stairs-wide', 'stairs-second', 'halls-wide', 'halllinks', 'ruler', 'grandplan', 'farms', 'farms-crops', 'wells', 'wells-shaft', 'wells-watch', 'wells-place', 'cistern', 'cistern-ground', 'cistern-status', 'cistern-step', 'surface', 'keep', 'deepdepot', 'wagonroad', 'dump', 'rooms', 'rooms-walls', 'halls',   -- (0.105.30) halls
          'landmarks', 'landmarks-place', 'landmarks-stages',   -- (D0) the Design track's landmarks; (r9) split by theme
          'court',       -- (0.105.47) the Garden fort's garden court above ground
+         'workplace',       -- (0.120 p5) shops and stores by the walk of their loads
          'floorstore',      -- (layout B) the floors' saved record and report
          'floorpiles',      -- (layout B) a floor workshop's piles, given and linked
-         'floors-levels', 'floors', 'floors-keep',
-         'workplace'}      -- (layout B) hallway-first floors: the site on a floor
+         'floors-levels', 'floors', 'floors-keep'}      -- (layout B) hallway-first floors: the site on a floor
 -- (0.105.26) each part marks the version it came with (the bridge's
 -- `version` lists one that differs from BRIDGE_VERSION); started afresh at
 -- each load, so a part that failed to load shows as unmarked

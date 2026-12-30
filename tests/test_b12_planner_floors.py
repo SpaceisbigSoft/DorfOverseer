@@ -367,7 +367,7 @@ def _():
     assert journal[0]["action"] == own == recorded[0][0].action, (journal[0]["action"], own)
     assert journal[0]["reason"].startswith("strategist:") and journal[0]["rule"] == "build"
     # the hint is asked with the action as shop_level_action left it (the level the builder gets)
-    assert CALLS[-1][1] == {k: v for k, v in a.items() if k != "floor"}, CALLS[-1][1]
+    assert CALLS[-1][1] == {k: v for k, v in a.items() if k not in ("floor", "work")}, CALLS[-1][1]
     assert words(lines[0]) == "done: on floor #3 (elevation 12), along the east hall, 39 tiles of new hall"
 
 
