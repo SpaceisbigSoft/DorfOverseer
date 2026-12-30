@@ -7,6 +7,55 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-start'] 
 
 local ez, stair_cells, site_dig_cells, extra_list, plain_rooms = PROJECTS_START_LOCALS.ez, PROJECTS_START_LOCALS.stair_cells, PROJECTS_START_LOCALS.site_dig_cells, PROJECTS_START_LOCALS.extra_list, PROJECTS_START_LOCALS.plain_rooms   -- the locals of ai-builder-projects
 
+local function check_dig(L, site, params, own_place, dry_run)
+    local kind = params.kind
+    -- Dry run: Quickfort must agree that every tile can be designated.
+    local dig = site_dig_cells(L, site.extra)
+    if params.urgent == true then dig = prioritized(dig, URGENT_DIG_PRIORITY) end   -- (0.104.128)
+    if own_place then dig = ruler_dig(dig) end      -- (0.109) after the fort's own digging
+    local expected = count(L.tiles) + count(site.extra)
+    local a, stair = site.anchor, site.stair
+    -- (p2b) centred on a wide staircase: its steps, dug or planned, are no floor of the level's
+    local own_steps = a.x == stair.x and a.y == stair.y and steps_here(a.x, a.y, site.z) or nil
+    if own_steps then
+        dig = floor_cells_without(dig, own_steps)
+        for x, col in pairs(own_steps) do for y in pairs(col) do if has(L.tiles, x, y) or has(site.extra, x, y) then expected = expected - 1 end end end
+    end
+    local dry = quickfort_apply('dig', dig, site.z, a.x, a.y, 'run', true)
+    if stat(dry, 'dig_designated') ~= expected or stat(dry, 'dig_invalid_tiles') > 0
+            or stat(dry, 'out_of_bounds') > 0 or stat(dry, 'invalid_keys') > 0 then
+        local again = type(dry) == 'table' and dry.dig_guard_retry == true      -- (0.114) no fault of the place
+        if not dry_run and not again then pcall(mark_refused_site, site.area) end
+        return nil, {ok = false, error = ('dry run disagreed: %d of %d tiles designatable'):format(
+            stat(dry, 'dig_designated'), expected)
+            .. dig_guard_note(dry)}   -- (0.105.40b) the dig guard's
+    end
+
+    local stairs_cells = site.extend and stair_cells(stair, site.z) or {}
+    -- (r35a) the stairs tried too before anything is designated: a refused stair tile
+    -- (an old bottom DF won't re-dig, a tile already marked) undid the whole level every
+    -- time and the search chose the same site again (D, 26 Nov: 19 times since 11:50)
+    for _, c in ipairs(stairs_cells) do
+        local s = quickfort_apply('dig', {{x = 0, y = 0, text = c.text}}, c.z, stair.x + (c.dx or 0), stair.y + (c.dy or 0), 'run', true)
+        if stat(s, 'dig_designated') ~= 1 then
+            local okt, tt = pcall(function() return df.tiletype[dfhack.maps.getTileType(stair.x + (c.dx or 0), stair.y + (c.dy or 0), c.z)] end)
+            local okf, fl = pcall(function() return dfhack.maps.getTileFlags(stair.x + (c.dx or 0), stair.y + (c.dy or 0), c.z) end)
+            if not okf then fl = nil end
+            local why = ('%s at x%d y%d z%d%s'):format(okt and tostring(tt) or 'unreadable tile', stair.x, stair.y, ez(c.z),
+                (fl and fl.dig ~= df.tile_dig_designation.No) and ', already marked for digging' or '')
+            if not dry_run then pcall(mark_bad_extension, stair.x, stair.y, why) end
+            return nil, {ok = false, error = ('the stairs down can\'t be dug (%s): that staircase isn\'t extended for a season; another site next time'):format(why)}
+        end
+    end
+    -- (0.120, package 1) each stage of the cut: the search has shown rock all round (check_site), not that every tile is reached
+    local cut = stage_cells({}, dig, site.z, a.x, a.y)
+    for _, c in ipairs(stairs_cells) do stage_cells(cut, {{x = 0, y = 0, text = c.text}}, c.z, stair.x + (c.dx or 0), stair.y + (c.dy or 0)) end
+    local unsafe = stage_refusal(kind, cut, {proved = {WATER = true}, area = site.area, stair = stair, stair_cells = #stairs_cells > 0, dry_run = dry_run,
+                                             more_stairs = {{x = stair.x, y = stair.y, z_top = stair.z_top, z_bottom = math.min(stair.z_bottom, site.z), steps = stair.steps}}})
+    if unsafe then return nil, unsafe end
+    return {dig = dig, stairs = stairs_cells, expected = expected}
+end
+
 -- params: kind + layout params (rooms, room_size, tables, piles, shops).
 -- dry_run: find the site and check it with Quickfort, but change nothing.
 function start_project(params, now, dry_run)
@@ -183,6 +232,7 @@ function start_project(params, now, dry_run)
             for _, r in ipairs(keep) do table.insert(reserved, r) end
         end
     end
+    local core_alternate
     if not site then
         local kept = stair_column(stairs[1])      -- (0.119) a level off another staircase leaves the main one its way down
         for _, r in ipairs(reserved) do table.insert(kept, r) end
@@ -193,6 +243,10 @@ function start_project(params, now, dry_run)
         if plain then
             L = plain
             site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)
+        end
+        if site and params.core_site and not core_site_levels(params.core_site, {site})[site.z] then
+            local ok, better = pcall(choose_site, L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil, params.core_site)
+            if ok and better and (not site.in_district or better.in_district) then core_alternate = better end
         end
     end
     -- (0.111) what the fort can't wait for finds no other place: the plan's ground gives way (ai-builder-grandplan)
@@ -221,50 +275,14 @@ function start_project(params, now, dry_run)
     if not site and floor_big then return {ok = false, error = why2, not_on_floor = floor_why, floor_big = floor_big} end
     if not site then return {ok = false, error = why2, not_on_floor = floor_why} end
 
-    -- Dry run: Quickfort must agree that every tile can be designated.
-    local dig = site_dig_cells(L, site.extra)
-    if params.urgent == true then dig = prioritized(dig, URGENT_DIG_PRIORITY) end   -- (0.104.128)
-    if own_place then dig = ruler_dig(dig) end      -- (0.109) after the fort's own digging
-    local expected = count(L.tiles) + count(site.extra)
+    local dig_plan, failure = check_dig(L, site, params, own_place, dry_run)
+    if not dig_plan then return failure end
+    if core_alternate then
+        local ok, checked = pcall(check_dig, L, core_alternate, params, own_place, true)
+        if ok and checked then site, dig_plan = core_alternate, checked end
+    end
+    local dig, stairs_cells, expected = dig_plan.dig, dig_plan.stairs, dig_plan.expected
     local a, stair = site.anchor, site.stair
-    -- (p2b) centred on a wide staircase: its steps, dug or planned, are no floor of the level's
-    local own_steps = a.x == stair.x and a.y == stair.y and steps_here(a.x, a.y, site.z) or nil
-    if own_steps then
-        dig = floor_cells_without(dig, own_steps)
-        for x, col in pairs(own_steps) do for y in pairs(col) do if has(L.tiles, x, y) or has(site.extra, x, y) then expected = expected - 1 end end end
-    end
-    local dry = quickfort_apply('dig', dig, site.z, a.x, a.y, 'run', true)
-    if stat(dry, 'dig_designated') ~= expected or stat(dry, 'dig_invalid_tiles') > 0
-            or stat(dry, 'out_of_bounds') > 0 or stat(dry, 'invalid_keys') > 0 then
-        local again = type(dry) == 'table' and dry.dig_guard_retry == true      -- (0.114) no fault of the place
-        if not dry_run and not again then pcall(mark_refused_site, site.area) end
-        return {ok = false, error = ('dry run disagreed: %d of %d tiles designatable'):format(
-            stat(dry, 'dig_designated'), expected)
-            .. dig_guard_note(dry)}   -- (0.105.40b) the dig guard's
-    end
-
-    local stairs_cells = site.extend and stair_cells(stair, site.z) or {}
-    -- (r35a) the stairs tried too before anything is designated: a refused stair tile
-    -- (an old bottom DF won't re-dig, a tile already marked) undid the whole level every
-    -- time and the search chose the same site again (D, 26 Nov: 19 times since 11:50)
-    for _, c in ipairs(stairs_cells) do
-        local s = quickfort_apply('dig', {{x = 0, y = 0, text = c.text}}, c.z, stair.x + (c.dx or 0), stair.y + (c.dy or 0), 'run', true)
-        if stat(s, 'dig_designated') ~= 1 then
-            local okt, tt = pcall(function() return df.tiletype[dfhack.maps.getTileType(stair.x + (c.dx or 0), stair.y + (c.dy or 0), c.z)] end)
-            local okf, fl = pcall(function() return dfhack.maps.getTileFlags(stair.x + (c.dx or 0), stair.y + (c.dy or 0), c.z) end)
-            if not okf then fl = nil end
-            local why = ('%s at x%d y%d z%d%s'):format(okt and tostring(tt) or 'unreadable tile', stair.x, stair.y, ez(c.z),
-                (fl and fl.dig ~= df.tile_dig_designation.No) and ', already marked for digging' or '')
-            if not dry_run then pcall(mark_bad_extension, stair.x, stair.y, why) end
-            return {ok = false, error = ('the stairs down can\'t be dug (%s): that staircase isn\'t extended for a season; another site next time'):format(why)}
-        end
-    end
-    -- (0.120, package 1) each stage of the cut: the search has shown rock all round (check_site), not that every tile is reached
-    local cut = stage_cells({}, dig, site.z, a.x, a.y)
-    for _, c in ipairs(stairs_cells) do stage_cells(cut, {{x = 0, y = 0, text = c.text}}, c.z, stair.x + (c.dx or 0), stair.y + (c.dy or 0)) end
-    local unsafe = stage_refusal(kind, cut, {proved = {WATER = true}, area = site.area, stair = stair, stair_cells = #stairs_cells > 0, dry_run = dry_run,
-                                             more_stairs = {{x = stair.x, y = stair.y, z_top = stair.z_top, z_bottom = math.min(stair.z_bottom, site.z), steps = stair.steps}}})
-    if unsafe then return unsafe end
     local build, furniture = entry_door(L, site, params.style)
     local decor = decoration_cells(L, site, build)
     -- (group 6) the open ground over the level's middle (the scorecard's surface for it)

@@ -48,20 +48,34 @@ LAST_SENT: dict = {}
 
 def floor_action(action: dict, s: dict, memory, cfg: dict = PLANNER_CONFIG) -> dict:
     """The start_project as sent to the bridge: a copy with `floor` set from
-    masterplan_floors.hint (a dict, or False). Any other action, a level that
-    already has `floor`, a fort at "classic", a hint of None, or an error:
-    the action as it is (the same object). Never raises. (r3 g3) The hint
+    masterplan_floors.hint (a dict, or False). Fields, wells and hospitals can
+    also carry the core's site wish for their ordinary placement. Without
+    either hint the action is returned as it is. Never raises. (r3 g3) The floor hint
     set is kept in LAST_SENT for journal_hint."""
     LAST_SENT.clear()
     try:
-        if not isinstance(action, dict) or action.get("type") != "start_project" \
-                or not isinstance(action.get("kind"), str) or "floor" in action:
+        if not isinstance(action, dict):
+            return action
+        kind = action.get("kind")
+        if action.get("type") == "farm_plots" and action.get("dig") is True:
+            kind = "farms"
+        elif action.get("type") == "place_well":
+            kind = "well"
+        elif action.get("type") != "start_project":
+            kind = None
+        cfg = cfg if isinstance(cfg, dict) else PLANNER_CONFIG
+        if kind in ("farms", "well", "hospital"):
+            from planner_inner_core import site_wish
+            core = site_wish(memory, kind, cfg)
+            if core:
+                action = dict(action, core_site=core)
+        if action.get("type") != "start_project" or not isinstance(action.get("kind"), str) or "floor" in action:
             return action
         s = s if isinstance(s, dict) else {}
         if _d(s.get("settings")).get("floor_layout") == "classic":
             return action
         import masterplan_floors      # group B11's; without it the builder's own default stands
-        h = masterplan_floors.hint(memory, action, s, _traits_of(s), cfg if isinstance(cfg, dict) else PLANNER_CONFIG)
+        h = masterplan_floors.hint(memory, action, s, _traits_of(s), cfg)
         if h is not False and not isinstance(h, dict):
             return action
         b = dict(action)

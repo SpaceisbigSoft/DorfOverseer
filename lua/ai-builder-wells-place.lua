@@ -340,11 +340,12 @@ end
 -- a level the dwarves are on, with solid rock under it (see above), a floor
 -- beside it for the well's builder; in a dining or meeting hall first, then
 -- near the middle of the fort.
-function find_filled_well_spot(reserved, half, tiles)
+function find_filled_well_spot(reserved, half, tiles, core)
     local h = math.max(1, math.min(FILLED_WELL_HALF_MAX, math.floor(tonumber(half) or FILLED_WELL_HALF)))
     local area = fort_scan_area(WELL_SCAN_MARGIN)
     if not area then return nil, 'no citizens' end
-    local best, best_score, cut
+    local best, best_score, favorite, favorite_score, cut
+    local preferred = core and core_site_levels(core, area.levels, FARM_SCAN_LEVELS)
     local why_not, stair_memo = {}, {}
     local deadline = os.clock() + FILLED_WELL_SECONDS
     for i = 1, math.min(FARM_SCAN_LEVELS, #area.levels) do
@@ -366,8 +367,9 @@ function find_filled_well_spot(reserved, half, tiles)
                         end
                         local score = (liked and 0 or 1000) + (i - 1) * 50
                             + math.abs(x - area.cx) + math.abs(y - area.cy)
-                        if ok_zone and (not best_score or score < best_score)
-                                and well_floor_beside(x, y, z) then
+                        local ordinary = not best_score or score < best_score
+                        local core_ok = preferred and preferred[z] and (not favorite_score or score < favorite_score)
+                        if ok_zone and (ordinary or core_ok) and well_floor_beside(x, y, z) then
                             local small, why                 -- (0.107.2 y2) a chamber of `tiles`
                             if tiles then small, why = filled_well_small(x, y, z, reserved, tiles)
                             else why = filled_well_why(x, y, z, h, reserved) end
@@ -382,8 +384,10 @@ function find_filled_well_spot(reserved, half, tiles)
                             if why then
                                 why_not[why] = true
                             else
-                                best, best_score = {x = x, y = y, z = z, half = h, zone = liked, exit = exit,
-                                                    cells = small and small.cells or nil}, score
+                                local spot = {x = x, y = y, z = z, half = h, zone = liked, exit = exit,
+                                              cells = small and small.cells or nil}
+                                if ordinary then best, best_score = spot, score end
+                                if core_ok then favorite, favorite_score = spot, score end
                             end
                         end
                     end
@@ -391,7 +395,7 @@ function find_filled_well_spot(reserved, half, tiles)
             end
         end
     end
-    if best then return best end
+    if best then return best, nil, nil, favorite end
     local reasons = {}
     for w in pairs(why_not) do table.insert(reasons, w) end
     table.sort(reasons)
@@ -562,6 +566,7 @@ local function no_verdict(gate, asked)
             error = 'the cavern well\'s safety check could not run (ai-well-safety): no cavern well is dug without it'}
 end
 
+local well_at
 function place_well(params, now, dry_run)
     if not (params.cavern and params.other_layer) then return place_well_in(params, now, dry_run) end
     local used, n = caverns_used(load_projects())
@@ -596,7 +601,7 @@ function place_well_in(params, now, dry_run)
     -- (0.105.31) nor where a well was given up as out of reach lately: E's
     -- shore well went on the same tile (x67 y124) four times, a year each
     for _, a in ipairs(well_spots_unreached(data)) do table.insert(reserved, a) end
-    local spot, why, cut      -- (13c) cut: a search ran out of time
+    local spot, why, cut, favorite      -- (13c) cut: a search ran out of time
     if params.cavern then
         -- (0.105.47) one cavern well at a time, none for a while after one was
         -- given up, and a site given up WELL_SITE_TRIES times kept free
@@ -626,7 +631,7 @@ function place_well_in(params, now, dry_run)
             return {ok = false, error = c.why, cached = true, permanent = true}
         end
         local started = os.clock()
-        spot, why, cut = find_cavern_well_spot(reserved)
+        spot, why, cut, favorite = find_cavern_well_spot(reserved, params.core_site, params.open_caverns == true)
         -- (0.105.3) Hammerstirred (2 Nov): no fort floor over the cavern lake
         -- (it lies beside the fort, 80 tiles off by the survey): a gallery
         -- through solid rock out to a column over it, unless the brain says no
@@ -649,20 +654,14 @@ function place_well_in(params, now, dry_run)
             return {ok = false, error = why, timed_out = cut or nil, permanent = (not cut) or nil}
         end
         CAVERN_NO_SPOT = nil
-        -- (0.105.4 review) Hammerstirred's Cavern1 was undiscovered: the first
-        -- breach changes the fort's dangers, so only when the player allows it
-        if spot.hidden and params.open_caverns ~= true then
-            return {ok = false, rejected = true, unfound = true,
-                    error = 'the shaft would open a cavern no dwarf has seen yet: allowed only from the Rules tab '
-                        .. '("Cavern well into an unfound cavern")'}
-        end
     elseif params.filled then
         -- (r2 h2) the winter cistern: a chamber in solid rock filled by bucket
-        spot, why, cut = find_filled_well_spot(reserved, params.half, params.tiles)
+        spot, why, cut, favorite = find_filled_well_spot(reserved, params.half, params.tiles, params.core_site)
         if not spot then return {ok = false, filled = true, error = why, timed_out = cut or nil} end
         spot.filled = true
+        if favorite then favorite.filled = true end
     else
-        spot, why, cut = find_well_spot(reserved)
+        spot, why, cut, favorite = find_well_spot(reserved, params.core_site)
     end
     if not spot and params.inside_only then
         return {ok = false, timed_out = cut or nil, error = why .. '; and the water near the surface freezes in winter (a well over '
@@ -672,6 +671,23 @@ function place_well_in(params, now, dry_run)
         local shore, why2, cut2 = find_shore_well_spot(reserved, params.shore_reach)
         if not shore then return {ok = false, error = why .. '; ' .. why2, timed_out = (cut or cut2) or nil} end
         spot = shore
+    end
+    if favorite and (not favorite.stagnant or spot.stagnant)
+            and (favorite.x ~= spot.x or favorite.y ~= spot.y or favorite.z ~= spot.z) then
+        local ok, trial = pcall(well_at, params, now, true, favorite, data, pri)
+        if ok and trial.ok then
+            if dry_run then return trial end
+            spot = favorite
+        end
+    end
+    return well_at(params, now, dry_run, spot, data, pri)
+end
+
+function well_at(params, now, dry_run, spot, data, pri)
+    if spot.hidden and params.open_caverns ~= true then
+        return {ok = false, rejected = true, unfound = true,
+                error = 'the shaft would open a cavern no dwarf has seen yet: allowed only from the Rules tab '
+                        .. '("Cavern well into an unfound cavern")'}
     end
     local dig = {{x = 0, y = 0, text = 'h' .. pri}}
     local dry = quickfort_apply('dig', dig, spot.z, spot.x, spot.y, 'run', true)
@@ -705,8 +721,11 @@ function place_well_in(params, now, dry_run)
     end
     -- (0.105.24) the well needs a floor on one of its sides (quickfort's well
     -- test): the gallery's or the hall's; else a landing dug beside the shaft
-    local galls = {}
-    for _, g in ipairs(spot.gallery or {}) do galls[g.x .. ',' .. g.y] = true end
+    local galls, gallery_plan = {}, {}
+    for _, g in ipairs(spot.gallery or {}) do
+        galls[g.x .. ',' .. g.y] = true
+        table.insert(gallery_plan, g)
+    end
     local landing
     if spot.cavern then
         if not well_floor_beside(spot.x, spot.y, spot.z, galls, spot.side) then
@@ -716,13 +735,12 @@ function place_well_in(params, now, dry_run)
                 return {ok = false, error = ('no floor beside the well spot at x%d y%d elevation %d for its builder (%s)')
                     :format(spot.x, spot.y, ez(spot.z), lwhy)}
             end
-            spot.gallery = spot.gallery or {}
-            table.insert(spot.gallery, {x = landing.x, y = landing.y})
+            table.insert(gallery_plan, {x = landing.x, y = landing.y})
         end
     end
     -- (0.105.3) the gallery out to the shaft, dug as plain floor through the rock
     local gallery = {}
-    for _, g in ipairs(spot.gallery or {}) do
+    for _, g in ipairs(gallery_plan) do
         local d = quickfort_apply('dig', {{x = 0, y = 0, text = 'd' .. pri}}, spot.z, g.x, g.y, 'run', true)
         if stat(d, 'dig_designated') ~= 1 then
             return {ok = false, error = ('the game would not dig the gallery at x%d y%d elevation %d'):format(g.x, g.y, ez(spot.z))}

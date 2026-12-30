@@ -35,7 +35,7 @@ local FARM_GRASS = {GRASS_LIGHT = true, GRASS_DARK = true, GRASS_DRY = true, GRA
 -- pass ran out of time before `want` was found).
 UNDER_ONLY = false
 SURFACE_ONLY = false      -- (0.109.1) plots for surface crops: under the sky only
-function find_farm_spots(want, reserved, outside)
+function find_farm_spots(want, reserved, outside, core)
     local area = fort_scan_area(FARM_SCAN_MARGIN)
     if not area then return {}, 'no citizens' end
     local groups, levels = area.groups, area.levels
@@ -118,9 +118,11 @@ function find_farm_spots(want, reserved, outside)
     end
     -- (13c) the clock starts after surface_levels, which used to eat the
     -- outdoor pass's time
-    deadline = os.clock() + FARM_SEARCH_SECONDS
+    deadline = os.clock() + (core and 0.06 or FARM_SEARCH_SECONDS)   -- a guess for the optional second look
+    local preferred = core and core_site_levels(core, scan, FARM_SCAN_LEVELS)
     for i = 1, math.min(FARM_SCAN_LEVELS, #scan) do
         local z = scan[i].z
+        if preferred and not preferred[z] then goto next_farm_level end
         for y = y1, y2 do
             if total >= want then break end
             if os.clock() > deadline then cut = true break end
@@ -158,6 +160,7 @@ function find_farm_spots(want, reserved, outside)
                 end
             end
         end
+        ::next_farm_level::
     end
     end
     end
@@ -196,6 +199,29 @@ local function farm_level_why(level_error, reserved)
         range, reason and (' (' .. reason .. ')') or '')
 end
 
+local function prefer_field(spots, reserved, core)
+    local first = spots[1]
+    if not first or not core then return end
+    local levels = core_site_levels(core, spots)
+    for i, spot in ipairs(spots) do
+        if levels[spot.z] then
+            if i > 1 then table.insert(spots, 1, table.remove(spots, i)) end
+            return
+        end
+    end
+    local area = fort_scan_area(FARM_SCAN_MARGIN)
+    if not area or not next(core_site_levels(core, area.levels, FARM_SCAN_LEVELS)) then return end
+    local wanted = first.w * first.h
+    local alternate = find_farm_spots(wanted, reserved, false, core)[1]
+    if alternate and alternate.w * alternate.h >= wanted then
+        for _, spot in ipairs(spots) do
+            if spot.z == alternate.z then return end
+        end
+        local cell = {{x = 0, y = 0, text = ('p(%dx%d)'):format(alternate.w, alternate.h)}}
+        if qf_try('build', cell, alternate.z, alternate.x, alternate.y, true) then spots[1] = alternate end
+    end
+end
+
 -- params: tiles (how many farm tiles are wanted), dig (may start a farm level
 -- if existing floor isn't enough), style (the fort's, for that level).
 -- dry_run: says what it would do, changes nothing.
@@ -211,6 +237,7 @@ function farm_plots(params, now, dry_run)
     UNDER_ONLY = params.underground == true
     SURFACE_ONLY = params.surface == true
     local okf, spots, why, cut = pcall(find_farm_spots, want, reserved, params.outside == true and not UNDER_ONLY)
+    if okf and params.dig and not cut and not SURFACE_ONLY then pcall(prefer_field, spots, reserved, params.core_site) end
     UNDER_ONLY, SURFACE_ONLY = false, false
     PASS_OUTSIDE = false        -- (0.105.33 L5) also when the search threw in its second pass
     if not okf then error(spots) end
@@ -230,7 +257,7 @@ function farm_plots(params, now, dry_run)
     if short > 0 and params.dig then
         local plots = math.max(1, math.min(12, math.ceil(short / (FARM_PLOT_W * 3))))
         out.level = start_project({kind = 'farms', plots = plots, plot_w = FARM_PLOT_W, style = params.style,
-                                   max_elev = params.max_elev, last = params.last},          -- (0.105.23; wave 3)
+                                   max_elev = params.max_elev, last = params.last, core_site = params.core_site},          -- (0.105.23; wave 3)
                                   now, dry_run)
     end
     if tiles == 0 and not (out.level and out.level.ok) then

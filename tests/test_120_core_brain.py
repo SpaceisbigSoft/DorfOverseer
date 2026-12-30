@@ -124,7 +124,7 @@ def _():
         assert ask(P.rule, s, ctx) == ([], [])
         book = ctx.memory.ext["inner_core"]
         assert book["wish"] == {
-            "kinds": ["bedrooms", "dining", "hospital", "storage", "suites", "temple"],
+            "kinds": ["bedrooms", "dining", "hospital", "storage", "suites", "temple", "well"],
             "elevs": [101, 102],
             "weight": 0.5,
         }

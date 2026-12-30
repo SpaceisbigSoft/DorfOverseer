@@ -802,7 +802,28 @@ function ground_above(x, y, z)
     return nil
 end
 
-function choose_site(L, stairs, reserved, plan, ceil_z)
+-- Match planner_inner_core.prefer's weighted prefix among the offered elevations.
+function core_site_levels(hint, levels, cap)
+    local preferred = {}
+    if type(hint) ~= 'table' or type(hint.elevs) ~= 'table' or type(hint.weight) ~= 'number'
+        or not (hint.weight > 0 and hint.weight <= 1) then return preferred end
+    local inside = {}
+    for i, elevation in ipairs(hint.elevs) do
+        if i > 6 then break end
+        if type(elevation) == 'number' and math.tointeger(elevation) then inside[elevation] = true end
+    end
+    local n = math.min(cap or #levels, #levels)
+    local w = hint.weight * (n - 1)
+    local k = math.floor(w)
+    if w - k > 0.5 or (w - k == 0.5 and k % 2 ~= 0) then k = k + 1 end
+    for i = 1, math.min(n, k + 1) do
+        local z = levels[i].z
+        if inside[ez(z)] then preferred[z] = true end
+    end
+    return preferred
+end
+
+function choose_site(L, stairs, reserved, plan, ceil_z, core)
     CACHE = {}
     local started = os.clock()
     local reasons = {centred = {}, beside = {}, below = {}}
@@ -833,8 +854,10 @@ function choose_site(L, stairs, reserved, plan, ceil_z)
                 else
                     levels = stair_levels(stair, nil, false)
                 end
+                local preferred = core and core_site_levels(core, levels)
                 for _, lv in ipairs(levels) do
                     local z = lv.z
+                    if preferred and (not preferred[z] or lv.extend) then goto continue end
                     -- (r5 p1) reached, not passed: Windows' os.clock (wall time,
                     -- ~1 ms steps) often hasn't moved within a pass, so a
                     -- zero share never ran out there
@@ -886,12 +909,13 @@ function choose_site(L, stairs, reserved, plan, ceil_z)
         return out_of_time
     end
     local ok_all, err = pcall(function()
+        local core_deadline = core and started + 0.06 or nil   -- a guess, after retaining the ordinary site
         if band then
-            if pass(started + SEARCH_SECONDS * PLAN_SHARE, true) then
+            if pass(core_deadline or (started + SEARCH_SECONDS * PLAN_SHARE), true) then
                 tried = {}                      -- cut short: the ordinary pass tries everything again
             end
         end
-        if not found then timed_out = pass(os.clock() + SEARCH_SECONDS, false) end
+        if not found then timed_out = pass(core_deadline or (os.clock() + SEARCH_SECONDS), false) end
     end)
     CACHE = nil
     if not ok_all then error(err) end

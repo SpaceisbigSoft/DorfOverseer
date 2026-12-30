@@ -70,10 +70,11 @@ end
 
 -- The best spot for a well: {x, y, z, drop, zone}, or nil, why and (13c)
 -- timed_out when the search ran out of time.
-function find_well_spot(reserved)
+function find_well_spot(reserved, core)
     local area = fort_scan_area(WELL_SCAN_MARGIN)
     if not area then return nil, 'no citizens' end
-    local best, best_score, cut
+    local best, best_score, favorite, favorite_score, cut
+    local preferred = core and core_site_levels(core, area.levels, FARM_SCAN_LEVELS)
     local why_not = {}
     local own = filled_chambers and filled_chambers() or {}      -- (0.118) nor is a bucket cistern water of the fort's here
     local deadline = os.clock() + WELL_SEARCH_SECONDS
@@ -102,6 +103,9 @@ function find_well_spot(reserved)
                                 if not best_score or score < best_score then
                                     best, best_score = {x = x, y = y, z = z, drop = drop, zone = liked}, score
                                 end
+                                if preferred and preferred[z] and (not favorite_score or score < favorite_score) then
+                                    favorite, favorite_score = {x = x, y = y, z = z, drop = drop, zone = liked}, score
+                                end
                             elseif why then
                                 why_not[why] = true
                             end
@@ -111,7 +115,7 @@ function find_well_spot(reserved)
             end
         end
     end
-    if best then return best end
+    if best then return best, nil, nil, favorite end
     local reasons = {}
     for w in pairs(why_not) do table.insert(reasons, w) end
     table.sort(reasons)
@@ -556,10 +560,12 @@ function cavern_below(x, y, z, most)
     return nil, 'no cavern water within reach'
 end
 
-function find_cavern_well_spot(reserved)
+function find_cavern_well_spot(reserved, core, allow_hidden)
     local area = fort_scan_area(WELL_SCAN_MARGIN)
     if not area then return nil, 'no citizens' end
-    local best, best_score, why_not = nil, nil, {}
+    local best, best_score, favorite, favorite_score
+    local why_not = {}
+    local preferred = core and core_site_levels(core, area.levels, FARM_SCAN_LEVELS)
     -- (0.105.4 review) 1 s (was 4): the search runs on DF's own thread, the game stands still meanwhile
     -- (13c) out of time: nil, why (with 'the search ran out of time'), true. The
     -- words keep their start: the brain reads "no floor inside the fort over
@@ -591,10 +597,14 @@ function find_cavern_well_spot(reserved)
                                 -- fresh water, a short shaft, a hall, near the middle
                                 local score = (c.stagnant and 2000 or 0) + c.rock * 40 + (liked and 0 or 300)
                                     + (i - 1) * 50 + math.abs(x - area.cx) + math.abs(y - area.cy)
-                                if not best_score or score < best_score then
-                                    best, best_score = {x = x, y = y, z = z, drop = c.drop, rock = c.rock,
-                                                        zone = liked, cavern = true, stagnant = c.stagnant,
-                                                        side = side, hidden = c.hidden}, score
+                                local ordinary = not best_score or score < best_score
+                                local core_ok = preferred and preferred[z] and (not c.hidden or allow_hidden)
+                                    and (not favorite_score or score < favorite_score)
+                                if ordinary or core_ok then
+                                    local spot = {x = x, y = y, z = z, drop = c.drop, rock = c.rock,
+                                                  zone = liked, cavern = true, stagnant = c.stagnant, side = side, hidden = c.hidden}
+                                    if ordinary then best, best_score = spot, score end
+                                    if core_ok then favorite, favorite_score = spot, score end
                                 end
                             elseif why then
                                 why_not[why] = true
@@ -605,7 +615,7 @@ function find_cavern_well_spot(reserved)
             end
         end
     end
-    if best then return best end
+    if best then return best, nil, nil, favorite end
     local reasons = {}
     for w in pairs(why_not) do table.insert(reasons, w) end
     table.sort(reasons)

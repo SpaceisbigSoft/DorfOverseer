@@ -38,6 +38,8 @@ BUILDINGS = {
     "prayer": ("temple",),
     "food": ("storage",),
     "drink": ("storage",),
+    "field": ("farms",),
+    "water": ("well",),
     "hospital": ("hospital",),
 }
 
@@ -158,19 +160,26 @@ def _keep_wish(book: dict, core: dict, citizens: int, traits: dict, cfg: dict) -
     }
 
 
-def prefer(memory, kind, elevs, cfg) -> list:
-    if not _setting(cfg, "inner_core_on") or not isinstance(elevs, list) or not elevs:
-        return elevs
+def site_wish(memory, kind, cfg) -> dict | None:
+    if not _setting(cfg, "inner_core_on"):
+        return None
     wish = _d(_saved(memory).get("wish"))
     kinds = _ordered(wish.get("kinds"))
     weight = wish.get("weight")
     if not isinstance(kind, str) or kind not in kinds or not _number(weight) or not 0 < weight <= 1:
-        return elevs
+        return None
     inside = _ordered(wish.get("elevs"))
-    if not inside or any(type(level) is not int for level in inside + elevs):
+    if not inside or any(type(level) is not int for level in inside):
+        return None
+    return {"elevs": inside, "weight": weight}
+
+
+def prefer(memory, kind, elevs, cfg) -> list:
+    hint = site_wish(memory, kind, cfg)
+    if hint is None or not isinstance(elevs, list) or not elevs or any(type(e) is not int for e in elevs):
         return elevs
-    inside = set(inside)
-    count = 1 + round(weight * (len(elevs) - 1))
+    inside = set(hint["elevs"])
+    count = 1 + round(hint["weight"] * (len(elevs) - 1))
     front, rest = [], []
     for index, level in enumerate(elevs):
         if index < count and level in inside:

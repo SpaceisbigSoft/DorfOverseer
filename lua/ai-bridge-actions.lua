@@ -589,6 +589,7 @@ function act_start_project(a)
     local floor, ferr = parse_floor(a.floor)        -- (layout B) the floor hint; false: the classic placement
     if ferr then return reject(ferr) end
     p.floor = floor
+    if a.kind == 'hospital' or a.kind == 'farms' then p.core_site = a.core_site end
     p.urgent = a.urgent == true or nil       -- a well's or a mood's workshop: one slot more
     p.near_stairs_only = a.near_stairs_only == true or nil   -- (0.107 firstyear) firstyear_far_stairs off
     p.mood = (a.mood == true and a.kind == 'workshops') or nil   -- (R1 g6) a waiting mood's shop: no slot taken
@@ -650,7 +651,7 @@ function act_farm_plots(a)
         surface = a.surface == true,           -- (0.109.1) for surface crops: under the sky only
         last = a.last ~= false,                -- (wave 3) no usual place: a smaller field down a hall (ai-builder-farmlast)
         underground = a.underground == true,   -- (0.105.5) for underground crops: subterranean floor only
-                                               max_elev = max_elev,
+                                               max_elev = max_elev, core_site = a.dig == true and a.core_site or nil,
                                                style = style}, get_date(), a.dry_run == true)
 end
 
@@ -680,7 +681,7 @@ function act_place_well(a)
     local map_w = math.max(100, map_width())
     local half, tiles = whole_number(a.half), whole_number(a.tiles)
     return reqscript('ai-builder').place_well({inside_only = a.inside_only == true, cavern = a.cavern == true, other_layer = a.other_layer == true or nil,
-                                               urgent = a.urgent == true,
+                                               urgent = a.urgent == true, core_site = a.core_site,
                                                -- (r2 h2) the winter cistern: a chamber filled by bucket
                                                filled = a.filled == true and a.cavern ~= true or nil,
                                                half = half and math.max(1, math.min(half, 2)) or nil,
