@@ -28,6 +28,7 @@ import overseer  # noqa: E402
 import planner  # noqa: E402
 import planner_floors as PF  # noqa: E402
 from planner_config import PLANNER_CONFIG  # noqa: E402
+PLANNER_CONFIG["quiet_beds_on"] = False      # (0.120) the order's `quiet` is tests/test_120_quiet_beds.py's
 import test_overseer as T  # noqa: E402   (its fakes and its reset; its tests don't run here)
 
 HINT = {"elevs": [12, 11, 13], "tag": "homes", "zone": "near", "spine": {"x": 96, "y": 101},

@@ -955,7 +955,7 @@ end
 -- search more with the ground round the beds in use reserved; the less dear of the two places is taken.
 QUIET_SECONDS = 1
 function quiet_classic(params, data, site, L, stairs, reserved, plan, ceil_z)
-    local ctx = quiet_context(params, data)
+    local ctx = type(quiet_context) == 'function' and quiet_context(params, data)       -- (a builder without its floor parts)
     if not ctx then return site end
     local Q = reqscript('ai-quiet')
     local first = Q.weigh(ctx, site, site.z)
