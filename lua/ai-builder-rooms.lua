@@ -516,6 +516,7 @@ ZONE_FURNITURE = {traction_bench = {key = 'R', what = 'a traction bench'},
                   chest = {key = 'h', what = 'a chest'},       -- (0.104.4) a tavern's goblets, a temple's instruments
                   chain = {key = 'v', what = 'a chain'},       -- (0.104.52) a jail's restraint
                   nest_box = {key = 'N', what = 'a nest box'}, -- (0.104.80) where the hens lay
+                  table = {key = 't', what = 'a table'}, bookcase = {key = '~c', what = 'a bookcase'},   -- (0.120, 5b) a library that grows
                   chair = {key = 'c', what = 'a chair'},      -- (0.110) a lenient fort's cells
                   bed = {key = 'b', what = 'a bed'}}           -- (item7) a hospital's beds by its population
 

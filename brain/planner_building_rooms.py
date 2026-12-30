@@ -265,6 +265,11 @@ def dining_shortfall(s: dict, cfg: dict) -> dict | None:
         late = sum(1 for r in _l(_d(s.get("built_watch")).get("list")) if isinstance(r, dict) and r.get("kind") == "Table" and isinstance(r.get("days"), int)
                    and (r["days"] >= 14 if r.get("reach") is False else r["days"] >= 60 and not _l(r.get("wants"))))
         have = dn["hall"] + (max(0, dn["coming"] - late) if isinstance(dn.get("coming"), int) else 0)
+        # (0.120, 5b, rule A6) a table no one can sit at is no seat: the halls' own look (lua/ai-feat-seats.lua), when there is one
+        from planner_seats import counted
+        works = counted(s, cfg)
+        if works is not None:
+            have = min(have, works)
         want = math.ceil(cit * cfg["dining_seat_share"])
         # (0.118y) one or two short is no reason for a level of 150 tiles before all other digging (26 and 27 Dec: 12 of
         # 13, 8 of 9, 4 of 5), unless they are upset at it; and then as many as end it, not eight at a time

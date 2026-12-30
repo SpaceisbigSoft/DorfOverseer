@@ -87,6 +87,7 @@ local function style_of(p)
             -- (dev109) a ruler's charter only (ai-layouts-rooms): how rooms stand, the motif in the floors
             rooms = type(ROOM_PLANS) == 'table' and ROOM_PLANS[st.rooms] and st.rooms or nil,
             inlay = st.inlay == true or nil,
+            seats = st.seats == true or nil,                     -- (0.120, 5b) every table its chair, every chair a way to it (ai-seats)
             bays = math.tointeger(tonumber(st.bays))}            -- (0.120, mends) a big hall in bays (hall_bays)
 end
 
@@ -696,6 +697,13 @@ function set_bounds(L)
 end
 
 local function finish(L)
+    if L.style.seats and (L.kind == 'dining' or L.kind == 'tavern' or L.kind == 'library') then      -- (0.120, 5b, rule A6)
+        pcall(function()
+            local n, a = reqscript('ai-seats').fit(L)
+            L.seats_mended = n > 0 and n or nil
+            if n > 0 and a and L.summary and L.summary.tables then L.summary.tables, L.summary.chairs = a.seats, a.seats end
+        end)
+    end
     realize(L)                    -- (D0 G4) rooms on turned arms (cross_rooms, ring_rooms)
     decorate(L)
     set_bounds(L)

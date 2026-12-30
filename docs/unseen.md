@@ -419,3 +419,10 @@ Check that the bridge reaches `ready` and `guest.ways` stays at `0`.
 Watch for visitors drinking in the court's tavern without passing the inner bridge.
 Check that all fort residents are inside when the inner bridge is raised.
 If farms or yards find no place, check whether the claimed ground was the reason. It should never be the cause.
+## (0.120, package 5b) Seats, one library, the old dormitory: built and on, never seen
+- `seats_on` — in a new hall, each table has its own chair and each chair has a walk from the stair. In an old hall, watch `seats_mend`
+  place a chair where one fits, and check that the dining shortage follows the count of usable seats.
+- `library_one_on` — when seats run short, watch the library get a table, a chair and a bookcase in turn. A second library can be dug
+  when the full one runs out of free floor or reaches its furniture limit.
+- `dorm_reuse_on` — after 28 days with enough beds elsewhere, watch the oldest dormitory become a furniture stockpile, tavern, meeting room
+  or hospital overflow. `dorm_use` shows the work in progress, and the journal names the new use when it is ready.

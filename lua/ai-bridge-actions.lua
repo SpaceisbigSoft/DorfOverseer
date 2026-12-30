@@ -249,7 +249,7 @@ local function parse_style(st)
     return {hall = hall, smooth = smooth, statues = statues, entry_door = st.entry_door == true,
             spacing = spacing, orient = orient, rhythm = rhythm, customs = customs,
             scale = scale, aspect = aspect, arms = arms, motif = motif, grand = grand,
-            rooms = rooms, inlay = inlay, bays = bays}
+            rooms = rooms, inlay = inlay, bays = bays, seats = st.seats == true or nil}
 end
 
 -- The overseer's master plan for a new level: a hint where to put it (the

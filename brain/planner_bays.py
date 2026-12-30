@@ -74,6 +74,8 @@ def sent(action, s, cfg):
         from planner_core import _traits
         settings = s.get("settings") if isinstance(s, dict) else None
         action = send(action, s, cfg, _traits(s) if isinstance(settings, dict) else {})
+        if cfg.get("seats_on", True) is True and action.get("kind") in ("dining", "tavern", "library"):      # (0.120, 5b) ai-seats
+            action = {**action, "style": {**(action.get("style") or {}), "seats": True}}
         if cfg.get("giveway_on", True) is False and "giveway" not in action:
             action = {**action, "giveway": False}
     except Exception:  # noqa: BLE001  (the order as it was)
