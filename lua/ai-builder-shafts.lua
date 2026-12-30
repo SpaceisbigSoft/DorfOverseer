@@ -137,3 +137,44 @@ function keep_second_shaft(main_x, main_y, z_top, z_bottom)
     S.save(rec)
     return kept
 end
+
+-- (0.120) A work's own stair is no stair of the fort: the miners' way down to the water reserve (35 levels, in rock kept off every
+-- dig) was the longest column of four drawn forts on region4, was taken for the main stair, and every new level beside it refused.
+-- True when more than half of the column lies in rock kept off (ai-util dig_keep_off); its gallery's edge alone doesn't count.
+function work_stair(st)
+    local ok, yes = pcall(function()
+        local U, kept, all = reqscript('ai-util'), 0, 0
+        if type(U.KEEP_OFF) ~= 'table' or next(U.KEEP_OFF) == nil then return false end
+        for z = st.z_bottom, st.z_top do
+            all = all + 1
+            local k = st.x .. ',' .. st.y .. ',' .. z
+            for _, r in pairs(U.KEEP_OFF) do if r.tiles and r.tiles[k] then kept = kept + 1 break end end
+        end
+        return kept * 2 > all
+    end)
+    return ok and yes == true
+end
+
+-- find_stairs' columns without the works' own; none left: the main shaft on record where it stands, else the list as it came.
+function fort_stairs(list, citizen_z)
+    local out = {}
+    for _, st in ipairs(list) do if not work_stair(st) then table.insert(out, st) end end
+    if #out > 0 then return #out == #list and list or out end
+    pcall(function()
+        for _, s in ipairs(shafts().load().list) do
+            if s.role == 'main' and (s.state == 'open' or s.state == 'marked') then
+                for z = s.z_top, s.z_bottom, -1 do
+                    if stair_shape(s.x, s.y, z) then
+                        local zt, zb = stair_run(s.x, s.y, z)
+                        if zt > zb then
+                            table.insert(out, {x = s.x, y = s.y, z_top = zt, z_bottom = zb, count = 1, len = zt - zb, k = s.x * 100000 + s.y,
+                                               citizen_z = citizen_z, bottom_shape = stair_shape(s.x, s.y, zb)})
+                        end
+                        return
+                    end
+                end
+            end
+        end
+    end)
+    return #out > 0 and out or list
+end

@@ -333,7 +333,7 @@ function find_stairs(n)
         return a.k < b.k
     end)
     local out = {}
-    stairs = one_stair_each(stairs)
+    stairs = one_stair_each(fort_stairs(stairs, levels[1].z))
     for i = 1, math.min(n or STAIRS_TO_TRY, #stairs) do out[i] = stairs[i] end
     return out
 end
