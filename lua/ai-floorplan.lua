@@ -17,9 +17,14 @@
 --         The node is u, v in [-1, 1] (node = 5: [-2, 2]); the hall is
 --         u in [u0, u0 + len - 1], v in [-1, 1], u0 = 2 (3 for a 5x5 node);
 --         a neck's first column u0 is only v = 0.
+--         (0.120 p6, lua/ai-hallforms.lua) half: 0 = one tile wide, nil or 1 = three, 2 = five: the hall is v in
+--         [-half, half]; shoulder: five are claimed, three dug yet (wide_to: the last column widened); court = 7:
+--         the node's square may grow to 7x7 (court_dug: it has). A record without them is 3 wide, as it always was.
 --   slot  {run, side, u, w, d, pid, kind, tag, group, role, flag, dead}
 --         columns u .. u + w - 1; the wall row is v = 2*side, the room is
---         v = 3*side .. (2 + d)*side.
+--         v = 3*side .. (2 + d)*side (one row nearer on a run of half 0, one farther on half 2; there `gate` = the
+--         door's columns, dug through the shoulder).
+-- floor.links: joins between halls ({a, b, tiles, ...}, another module's): kept as they are, their tiles claimed.
 -- Beside the contract's keys this module keeps, for release: on a run
 -- `pid` (the project that made it), `grew` ({[tostring(pid)] = len before
 -- that project lengthened it}) and `low` (the shortest length a released
@@ -104,6 +109,15 @@ end
 
 local function half_of(run)
     return (run.node == 5) and 2 or 1
+end
+
+-- the claimed half width of a run's hall, and of its node's square
+local function hall_of(run)
+    return (run.half == 0 or run.half == 2) and run.half or 1
+end
+
+local function court_of(run)
+    return (run.node == 5 and run.court == 7) and 3 or half_of(run)
 end
 
 local function is_hub_run(run)
@@ -193,7 +207,7 @@ local function num_of(v)
     return nil
 end
 
-local RUN_NUMS = {'parent', 'ox', 'oy', 'len', 'walked', 'node', 'low'}
+local RUN_NUMS = {'parent', 'ox', 'oy', 'len', 'walked', 'node', 'low', 'half', 'wide_to', 'court'}
 local SLOT_NUMS = {'u', 'w', 'd'}
 local RECT_NUMS = {'x1', 'y1', 'x2', 'y2'}
 
@@ -303,6 +317,10 @@ local function mend_floor(f)
                         end
                         if next(r.grew) == nil then r.grew = nil; changed = true end
                     end
+                end
+                if r.half ~= nil and r.half ~= 0 and r.half ~= 1 and r.half ~= 2 then r.half = nil; changed = true end
+                for _, k in ipairs({'shoulder', 'court_dug'}) do
+                    if r[k] ~= nil and type(r[k]) ~= 'boolean' then r[k] = nil; changed = true end
                 end
                 if r.tag ~= nil and type(r.tag) ~= 'string' then r.tag = nil; changed = true end
                 if r.closed ~= nil and type(r.closed) ~= 'string' then r.closed = nil; changed = true end
@@ -600,7 +618,7 @@ end
 
 -- ---------------------------------------------------------------- commit
 
-local RUN_KEYS = {'id', 'parent', 'ox', 'oy', 'dx', 'dy', 'len', 'walked', 'tag', 'node', 'neck', 'closed'}
+local RUN_KEYS = {'id', 'parent', 'ox', 'oy', 'dx', 'dy', 'len', 'walked', 'tag', 'node', 'neck', 'closed', 'half', 'shoulder', 'court'}
 
 -- Write a finished placement (ai-floorplace.place's answer) into the record
 -- for project `pid`: new runs appended, lengthened runs given their new len
@@ -657,7 +675,13 @@ function commit(store, floor, placement, pid, tick)
         local before
         if run then
             before = is_num(r.len_before) and r.len_before or (run.len or 0)
-            if is_num(r.len) and r.len > (run.len or 0) then run.len = r.len end
+            if is_num(r.len) and r.len > (run.len or 0) then
+                local old = run.len or 0
+                run.len = r.len
+                if run.half == 2 and not run.shoulder then            -- (0.120 p6) its new shoulders are bare
+                    run.wide_to, run.shoulder = u0_of(run) + old - 1, true
+                end
+            end
             if h == 2 and is_hub_run(run) then run.node = 5 end
             -- (B16) a released run (its project cancelled) that a new placement uses is open again
             if run.closed == 'released' and r.closed ~= 'released' then run.closed = r.closed end
@@ -684,7 +708,8 @@ function commit(store, floor, placement, pid, tick)
     local req = type(placement.req) == 'table' and placement.req or {}
     for _, p in ipairs(puts) do
         local slot = {run = p.run, side = p.side, u = p.u, w = p.w, d = p.d, pid = pid,
-                      kind = req.kind, tag = req.tag, group = req.group, role = p.role, flag = p.flag}
+                      kind = req.kind, tag = req.tag, group = req.group, role = p.role, flag = p.flag,
+                      gate = type(p.gate) == 'table' and {p.gate[1], p.gate[2]} or nil}
         if p.axial == true then
             slot.axial = true
             if type(p.rect) == 'table' and is_num(p.rect.x1) and is_num(p.rect.y1)
@@ -700,6 +725,7 @@ function commit(store, floor, placement, pid, tick)
         if type(t) == 'table' and is_num(t.x) and is_num(t.y)
             and math.abs(t.x) <= h and math.abs(t.y) <= h then
             rec.hub = 'dug'
+            if type(placement.landing) == 'string' then rec.landing = placement.landing end
         end
     end
     if rec.hub ~= 'dug' then rec.hub = 'found' end
@@ -718,7 +744,7 @@ end
 -- of the child's node.
 local function child_column(run, child)
     local u = ((child.ox or 0) - (run.ox or 0)) * (run.dx or 0) + ((child.oy or 0) - (run.oy or 0)) * (run.dy or 0)
-    return u + half_of(child)
+    return u + court_of(child)
 end
 
 -- A cancelled project: every slot of it is marked dead and stays (the place
@@ -771,6 +797,7 @@ function release(store, pid, tick)
                     end
                     if is_num(run.low) then back = math.min(back, run.low) end
                     run.len = math.min(len, math.max(back, need, run.walked or 0))
+                    if is_num(run.wide_to) then run.wide_to = math.min(run.wide_to, u0 + run.len - 1) end
                     if same_pid(run.pid, pid) and not live and run.closed ~= 'terminus' then
                         run.closed = 'released'
                     end
@@ -789,8 +816,9 @@ local function slot_box(floor, s)
     if not run or not (is_num(s.u) and is_num(s.w) and is_num(s.d)) then return nil end
     local side = (s.side == 1) and 1 or -1
     local ox, oy, dx, dy = run.ox or 0, run.oy or 0, run.dx or 1, run.dy or 0
-    local xa, ya = ox + s.u * dx - 2 * side * dy, oy + s.u * dy + 2 * side * dx
-    local e, v = s.u + s.w - 1, (2 + s.d) * side
+    local w = (hall_of(run) + 1) * side      -- its wall row
+    local xa, ya = ox + s.u * dx - w * dy, oy + s.u * dy + w * dx
+    local e, v = s.u + s.w - 1, w + s.d * side
     local xb, yb = ox + e * dx - v * dy, oy + e * dy + v * dx
     return math.min(xa, xb), math.min(ya, yb), math.max(xa, xb), math.max(ya, yb)
 end
@@ -903,7 +931,7 @@ function claims(floor)
             by_id[run.id] = run
             local ox, oy, dx, dy = run.ox or 0, run.oy or 0, run.dx, run.dy
             local px, py = -dy, dx
-            local h, u0 = half_of(run), u0_of(run)
+            local h, u0 = court_of(run), u0_of(run)
             if is_hub_run(run) then
                 h = hub
                 if h == 2 then u0 = 3 end
@@ -915,7 +943,7 @@ function claims(floor)
                 if run.neck and u == u0 then
                     add(ox + u * dx, oy + u * dy)
                 else
-                    for v = -1, 1 do add(ox + u * dx + v * px, oy + u * dy + v * py) end
+                    for v = -hall_of(run), hall_of(run) do add(ox + u * dx + v * px, oy + u * dy + v * py) end
                 end
             end
         end
@@ -939,12 +967,18 @@ function claims(floor)
             else
                 local side = (s.side == 1) and 1 or -1
                 for u = s.u, s.u + s.w - 1 do
-                    for k = 2, 2 + s.d do
+                    for k = hall_of(run) + 1, hall_of(run) + 1 + s.d do
                         local v = k * side
                         add(ox + u * dx + v * px, oy + u * dy + v * py)
                     end
                 end
             end
+        end
+    end
+    for _, l in ipairs(list_of(floor.links)) do
+        for _, t in ipairs(type(l) == 'table' and list_of(l.tiles) or {}) do
+            local x, y = type(t) == 'table' and (t[1] or t.x), type(t) == 'table' and (t[2] or t.y)
+            if is_num(x) and is_num(y) then add(x, y) end
         end
     end
     return tiles
@@ -1009,7 +1043,10 @@ function summary(store, ez, now, retry_days)
             local tags, arm_of = {}, {}
             for _, r in ipairs(runs) do
                 if type(r) == 'table' then
-                    row.hall = row.hall + 3 * (is_num(r.len) and r.len or 0)
+                    local wide = 2 * (r.shoulder and 1 or hall_of(r)) + 1
+                    row.hall = row.hall + wide * (is_num(r.len) and r.len or 0)
+                    if r.closed ~= 'released' and wide > row.width then row.width = wide end
+                    if hall_of(r) == 2 and r.shoulder then row.shoulders = (row.shoulders or 0) + 1 end
                     if type(r.tag) == 'string' and r.closed ~= 'released' then tags[r.tag] = true end
                     if is_hub_run(r) then
                         local arm = {dir = compass(r.dx, r.dy), len = 0, runs = 0, tag = r.tag,
