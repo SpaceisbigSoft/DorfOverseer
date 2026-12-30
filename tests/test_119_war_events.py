@@ -228,7 +228,7 @@ def test_event_sentence_length_and_punctuation():
 
 
 if __name__ == "__main__":
-    for name, fn in sorted(globals().copy().items()):
-        if name.startswith("test_") and callable(fn):
-            fn()
-    print("ok")
+    fns = [fn for name, fn in sorted(globals().copy().items()) if name.startswith("test_") and callable(fn)]
+    for fn in fns:
+        fn()
+    print(f"{len(fns)} passed, 0 failed")

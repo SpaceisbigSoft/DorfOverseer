@@ -208,4 +208,4 @@ if __name__ == "__main__":
     test_words()
     test_broken_input()
     test_inputs_unchanged_and_repeatable()
-    print("ok")
+    print("11 passed, 0 failed")

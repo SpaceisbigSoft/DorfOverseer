@@ -513,6 +513,7 @@ def _profile(traits: dict, history: dict) -> dict | None:
 MIX_LEAST = 0.2              # a type under this share of the fort has no say
 _MIXES: dict = {}
 MIX_STRENGTH = 0.3           # sliders nearer the middle than this say too little to mix
+MIX_SPEAK = 20               # a mix needs two sliders this far from the middle: one alone (Militarism 80) came out a quarter Merchant city, the fit's ballast
 
 
 def mix_of(traits: dict | None) -> list:
@@ -521,15 +522,12 @@ def mix_of(traits: dict | None) -> list:
     t = {k: _num(v) for k, v in _d(traits).items() if isinstance(k, str)}
     key = (tuple(sorted(t.items())), tuple(id(p) for p in PRESET_SLIDERS.values()))       # (asked many times a plan, the sliders the same)
     if key not in _MIXES:
-        got = blend.parts(t, PRESET_SLIDERS, MIX_LEAST) if blend.strength(t, PRESET_SLIDERS) >= MIX_STRENGTH else []
+        got = blend.parts(t, PRESET_SLIDERS, MIX_LEAST) if blend.strength(t, PRESET_SLIDERS) >= MIX_STRENGTH \
+            and sum(abs(v or 0) >= MIX_SPEAK for v in t.values()) > 1 else []
         if len(_MIXES) >= 64:
             _MIXES.clear()
         _MIXES[key] = got if len(got) > 1 else []
     return list(_MIXES[key])
-
-
-def share_of(traits: dict | None, name: str) -> float:
-    return dict(mix_of(traits)).get(name, 0.0)
 
 
 def _mixed_base(mix: list) -> dict:

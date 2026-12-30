@@ -59,6 +59,14 @@ def _():
             assert set(got) == {a, b} and abs(got[b] - t) < .02, (a, b, t, got)
 
 
+@test("one slider alone is no mix (Militarism 80 was a quarter Merchant city); a second one that speaks makes it one")
+def _():
+    for k in sorted(set().union(*P.values())):
+        for v in (-100, -80, 80, 100):
+            assert D.mix_of({k: v}) == [] == D.mix_of({k: v, "piety" if k != "piety" else "trade": 10}), (k, v)
+    assert len(D.mix_of({"militarism": 60, "piety": 60})) == 2
+
+
 @test("its language has something of both: favoured rooms, words, customs; its numbers lie between")
 def _():
     for a, b in PAIRS:
