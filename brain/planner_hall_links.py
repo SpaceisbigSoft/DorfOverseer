@@ -253,7 +253,10 @@ def record(action, reply, memory, now) -> None:
         most = max(1, _days(book.get("rest_most"), CONFIG["links_rest_most"]))
         # Keep the factor as a fraction until converting to whole ticks.
         numerator = min(most * step, step + max(0, n - free))
-        book["round_until"] = now + days * TICKS_PER_DAY * numerator // step
+        # (a second way dug meanwhile doesn't put the rings off again: with one found each time they would never come)
+        until = _whole(book.get("round_until"))
+        if until is None or not 0 < until - now <= 1400 * TICKS_PER_DAY:
+            book["round_until"] = now + days * TICKS_PER_DAY * numerator // step
         book["standing"] = n
         book["nones"] = 0
         book["nos"] = 0

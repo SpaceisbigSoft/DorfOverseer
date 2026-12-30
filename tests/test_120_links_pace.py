@@ -152,5 +152,20 @@ def _():
             assert L.ask(s, m, {}, {})["first"] == "ring"
 
 
+@test("a second way dug in the paced time leaves the rings' own day where it was")
+def _():
+    s, m = B._report(), B._memory()
+    now, book = abs_tick(s), m.ext["links"]
+    book["standing"] = 8
+    L.record(B.LINK, {"ok": True}, m, now)
+    rings = book["round_until"]
+    assert rings == now + 168 * TICKS_PER_DAY
+    for day in (56, 112):
+        L.record(B.LINK, {"ok": True}, m, now + day * TICKS_PER_DAY)
+        assert book["round_until"] == rings and book["rest_until"] == now + (day + 56) * TICKS_PER_DAY
+    L.record(B.LINK, {"ok": True}, m, rings)
+    assert book["round_until"] > rings
+
+
 if __name__ == "__main__":
     sys.exit(finish())
