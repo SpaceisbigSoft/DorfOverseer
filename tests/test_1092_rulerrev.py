@@ -93,7 +93,7 @@ def _():
                          ("ANTHROPIC_API_KEY", False), ("something new", False)):
         seen = []
         with patch.dict(sys.modules, {"claude_agent_sdk": sdk([SystemMessage(source), ResultMessage()], seen)}):
-            got = ruler_call._subscription({"model": "sonnet", "front": "f", "message": "m"})
+            got = ruler_call._subscription({"model": "sonnet", "front": "f", "message": "m", "look": False})
         if fine:
             assert got["error"] is None and got["text"] == "hello" and got["used"] == 15, (source, got)
         else:
@@ -116,12 +116,12 @@ def _():
             ({}, ruler_call.PAID_KEY), (None, ruler_call.PAID_KEY)):
         seen = []
         with patch.dict(sys.modules, {"claude_agent_sdk": sdk([ResultMessage()], seen, account)}):
-            got = ruler_call._subscription({"model": "sonnet", "front": "f", "message": "m"})
+            got = ruler_call._subscription({"model": "sonnet", "front": "f", "message": "m", "look": False})
         assert got["error"] == told and seen == ([] if told else ["ResultMessage"]), (account, got, seen)
     old = sdk([ResultMessage()], seen := [])
     del old.ClaudeSDKClient
     with patch.dict(sys.modules, {"claude_agent_sdk": old}):
-        assert ruler_call._subscription({"model": "sonnet", "front": "f", "message": "m"})["error"] == "backend unavailable" and not seen
+        assert ruler_call._subscription({"model": "sonnet", "front": "f", "message": "m", "look": False})["error"] == "backend unavailable" and not seen
     assert {ruler_call.PAID_KEY, "not signed in"} <= ruler_ask.UNSENT        # nothing was sent: the day's budget is given back
 
 
@@ -178,7 +178,7 @@ def _():
                 e.unsent = True             # (0.117: asked who pays before the page went)
                 raise e
         with patch.object(backends, "SubscriptionBackend", Bad):
-            got = ruler_call._subscription({"model": "opus", "front": "f", "message": "m"})
+            got = ruler_call._subscription({"model": "opus", "front": "f", "message": "m", "look": False})
         assert got["error"] == told and "SECRET" not in json.dumps(got), got
     assert ruler_call._kind_of(asyncio.TimeoutError()) == "timeout"
 

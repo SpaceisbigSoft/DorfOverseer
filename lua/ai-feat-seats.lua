@@ -38,8 +38,8 @@ function GAME.zones()
         if not site then return end
         for _, loc in ipairs(site.buildings) do
             pcall(function()
-                if df.abstract_building_library:is_instance(loc) then
-                    for _, id in ipairs(loc.contents.building_ids) do
+                if df.abstract_building_type[loc:getType()] == 'LIBRARY' and not loc.flags.DOES_NOT_EXIST then
+                    for _, id in ipairs(loc:getContents().building_ids) do
                         libraries[id] = true
                     end
                 end

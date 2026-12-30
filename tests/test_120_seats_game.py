@@ -321,5 +321,34 @@ def _():
     assert not proposals and not notes
 
 
+@test("the live zone reader finds shared dining halls and zones of active libraries")
+def _():
+    env = MAKE(SOURCE, "@lua/ai-feat-seats.lua", REQ)
+    LUA.eval("""
+    function(e)
+        local function zone(id, assigned)
+            return {id = id, assigned_unit_id = assigned, x1 = 0, x2 = 3, y1 = 0, y2 = 3, z = 1}
+        end
+        local function location(kind, id, gone)
+            return {
+                flags = {DOES_NOT_EXIST = gone},
+                getType = function() return kind end,
+                getContents = function() return {building_ids = {id}} end,
+            }
+        end
+        local other = {
+            ZONE_DINING_HALL = {zone(1, -1), zone(2, 80)},
+            ZONE_MEETING_HALL = {zone(3), zone(4), zone(5)},
+        }
+        e.df = {abstract_building_type = {[1] = 'LIBRARY', [2] = 'TEMPLE'},
+                global = {world = {buildings = {other = other}}}}
+        e.dfhack = {world = {getCurrentSite = function()
+            return {buildings = {location(1, 3, false), location(2, 4, false), location(1, 5, true)}}
+        end}}
+    end
+    """)(env)
+    assert [(row.id, row.kind) for row in env.GAME.zones().values()] == [(1, "dining"), (3, "library")]
+
+
 if __name__ == "__main__":
     sys.exit(finish())

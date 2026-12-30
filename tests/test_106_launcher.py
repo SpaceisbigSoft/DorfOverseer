@@ -336,6 +336,18 @@ def _():
         time.sleep(3)
         return [p.exists() for p in files]
     try:
+        probe = _powershell(docs, r"""
+try {
+    $null = Get-CimInstance Win32_Process -Filter "ProcessId = $PID" -ErrorAction Stop
+    'ready'
+} catch {
+    if ($_.CategoryInfo.Category -ne 'PermissionDenied') { throw }
+    'denied'
+}
+""")
+        if probe == ["denied"]:
+            skip("Windows denied Win32_Process access needed for the live process test")
+        assert probe == ["ready"], probe
         shutil.copy(LAUNCH / "keepers-common.ps1", docs)
         for d in ("DF-AI-B", "DF-AI-C"):
             brain = docs / d / "brain"

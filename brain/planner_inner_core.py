@@ -180,7 +180,7 @@ def prefer(memory, kind, elevs, cfg) -> list:
     return front + rest
 
 
-def _store(s: dict, report: dict, core: dict, ctx, book: dict, now: int, citizens: int, notes: list) -> Proposal | None:
+def _store(s: dict, store: dict, core: dict, ctx, book: dict, now: int, citizens: int, notes: list) -> Proposal | None:
     days = _int(core.get("days"))
     if days is None:
         return None
@@ -195,7 +195,7 @@ def _store(s: dict, report: dict, core: dict, ctx, book: dict, now: int, citizen
         on, since = want_on, now
     book["store"] = {"on": on, "since": since}
     if not on or want <= 0 or young_fort(s, cfg):
-        if report.get("linked") is True and _due(now, book.get("store_asked"), TICKS_PER_DAY):
+        if store.get("linked") is True and _due(now, book.get("store_asked"), TICKS_PER_DAY):
             book["store_asked"] = now                        # (full, or not wanted any more: its links end)
             return Proposal("inner_core", {"type": "inner_core", "op": "store", "drink": 0, "meals": 0}, "the emergency store is full: its links end", 5)
         return None
@@ -207,7 +207,7 @@ def _store(s: dict, report: dict, core: dict, ctx, book: dict, now: int, citizen
     if not drink and not meals:
         return None
 
-    no = report.get("no")
+    no = store.get("no")
     refusal = no.strip() if isinstance(no, str) else ""
     interval = (28 if refusal else 1) * TICKS_PER_DAY
     if refusal and _due(now, book.get("store_told"), interval):

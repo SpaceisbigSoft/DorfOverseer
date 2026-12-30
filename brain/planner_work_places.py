@@ -5,6 +5,7 @@ from math import isfinite
 
 from digest import _d, _l
 from planner_core_base import TICKS_PER_DAY, abs_tick
+from planner_halls_forms import _whole
 
 BOOK = "work_places"
 SEASON = 84
@@ -30,15 +31,6 @@ def _book(memory, create=False) -> dict:
         book = ext[BOOK] = {}
         return book
     return {}
-
-
-# (r6 c2) kept local: unlike util's helpers (a float that is whole counts)
-def _whole(value) -> int | None:
-    if type(value) is int:
-        return value
-    if type(value) is float and value.is_integer():
-        return int(value)
-    return None
 
 
 def _number(value) -> int | float | None:

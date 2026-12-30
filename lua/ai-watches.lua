@@ -106,6 +106,7 @@ ENSURE = {
     stages = 'one pass a load over the records and the marks',
     stairs = 'starts its look at the stairs',
     stores = 'old bin piles\' links off, once a fort', water = 'starts its watches', weres = 'starts moon_cells',
+    water_safe = 'checks one standing water work at a time and shuts it if unsafe',
 }
 
 -- == One look ==
