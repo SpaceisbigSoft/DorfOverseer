@@ -761,6 +761,8 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
     under_need = (under_seeds >= cfg["seeds_per_plot"] and live
                   and under_tiles < min(under_seeds, cfg["under_farm_tiles"]) and (thirsty or under == 0))
     import planner_newfields as _fy                # (0.115)
+    import planner_nofarm as _nf                    # (wave 3) a month and more without a farm
+    alarm = _nf.alarm(s, memory, cfg, abs_tick(s))
     sky_last = _fy.sky_last(s, memory, cfg)         # (0.118h) no soil below: the field goes, and grows, under the sky
     if sky_last:
         under_need = False
@@ -795,6 +797,8 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
                   and (st.get("drink", 0) < citizens * cfg["urgent_drink_per_dwarf"]
                        or st.get("prepared_meals", 0) < citizens * cfg["urgent_meals_per_dwarf"]))
         text = f"farm plots: {memory.farm_failure}"
+        if alarm is not None:
+            text = _nf.words(alarm, memory.farm_failure, cfg.get("nofarm_retry_days", 7))
         if hungry:
             # (0.105.35) nothing waits for the player: the AI muddies a farm room
             # itself (the water works' irrigation), unless the player switched it off
@@ -822,6 +826,8 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
         recent_fail = waiting(s, memory, "farms", cfg["farm_dig_retry_days"] * TICKS_PER_DAY, abs_tick(s))
     if recent_fail:
         recent_fail = _fy.fields_soon(s, memory, cfg, abs_tick(s)) is not False
+    if recent_fail and alarm is not None:
+        recent_fail = _nf.waits(s, memory, cfg, abs_tick(s), alarm)       # (wave 3) every week
     if recent_fail and sky_last and _fy.sky_unasked(memory):
         recent_fail = False                         # (0.118h) those refusals were of the ground below alone
     if recent_fail:
@@ -861,4 +867,4 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
         + (f" (underground: {under_seeds} seeds of underground crops and {under_tiles} underground tiles"
            + (", drink is short" if thirsty else "") + ")" if under_need else "")
         + (f" (drink is under its target: {extra} tiles more for the brewable crops)" if extra else ""),
-        2 if first or (under_need and thirsty) else 5))
+        1 if alarm is not None else 2 if first or (under_need and thirsty) else 5))

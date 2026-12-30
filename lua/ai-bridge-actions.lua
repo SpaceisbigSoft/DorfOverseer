@@ -647,6 +647,7 @@ function act_farm_plots(a)
     end
     return reqscript('ai-builder').farm_plots({tiles = tiles, dig = a.dig == true, outside = a.outside == true,
         surface = a.surface == true,           -- (0.109.1) for surface crops: under the sky only
+        last = a.last ~= false,                -- (wave 3) no usual place: a smaller field down a hall (ai-builder-farmlast)
         underground = a.underground == true,   -- (0.105.5) for underground crops: subterranean floor only
                                                max_elev = max_elev,
                                                style = style}, get_date(), a.dry_run == true)

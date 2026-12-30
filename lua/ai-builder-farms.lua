@@ -230,7 +230,7 @@ function farm_plots(params, now, dry_run)
     if short > 0 and params.dig then
         local plots = math.max(1, math.min(12, math.ceil(short / (FARM_PLOT_W * 3))))
         out.level = start_project({kind = 'farms', plots = plots, plot_w = FARM_PLOT_W, style = params.style,
-                                   max_elev = params.max_elev},          -- (0.105.23)
+                                   max_elev = params.max_elev, last = params.last},          -- (0.105.23; wave 3)
                                   now, dry_run)
     end
     if tiles == 0 and not (out.level and out.level.ok) then

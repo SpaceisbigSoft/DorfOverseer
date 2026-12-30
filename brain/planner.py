@@ -1078,6 +1078,9 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         proposals = kept
     from planner_newfields import farm_first            # (0.118) soil under a roof is scarcer than a place for shops
     _guard(farm_first, s, cfg, proposals)
+    import planner_nofarm                                # (0.120, wave 3) a month without a farm: before every other level
+    if _guard(planner_nofarm.alarm, s, memory, cfg, abs_tick(s)) is not None:
+        _guard(planner_nofarm.first, proposals)
     # (0.105.7 review) the AI sets the plots' crops (or will this cycle):
     # nothing that switches autofarm back on in the same plan (farm
     # thresholds enable it; the tools rule would too)

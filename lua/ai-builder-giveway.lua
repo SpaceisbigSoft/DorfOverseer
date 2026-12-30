@@ -32,6 +32,10 @@ end
 -- c = {stairs, reserved = the classic search's boxes, open = the floors', data, plan, ceil_z, floors_on}; site, L and the
 -- params of what was found (its rooms, its style: the project and its record are written from them), or nil.
 function give_way_site(params, c)
+    if params.kind == 'farms' then      -- (wave 3) a field: smaller, down a hall to the soil (ai-builder-farmlast)
+        if params.last == false then return nil end
+        return farm_last_site(params, c)
+    end
     local W = reqscript('ai-giveway')
     local own, main = {}, c.stairs[1]
     for z = main.z_bottom, main.z_top - 1 do own[#own + 1] = z + OFFSET end
