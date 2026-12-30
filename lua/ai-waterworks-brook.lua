@@ -182,7 +182,7 @@ function works_flood(p, dry)
     local ok, S = pcall(reqscript, 'ai-water-safe-works')
     if not ok or type(S) ~= 'table' or not S.ask then return nil end
     local ran, why = pcall(S.ask, p.kind, p, {dry_run = dry})
-    return not ran and 'the water check broke: ' .. tostring(why):sub(1, 120) or ran and why or nil
+    return not ran and 'the water check broke: ' .. tostring(why):sub(1, 120) or why and 'no water is let in: ' .. why or nil
 end
 
 ---------------------------------------------------------------------------

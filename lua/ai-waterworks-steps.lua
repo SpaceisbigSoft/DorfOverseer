@@ -311,7 +311,7 @@ function step(kind, opts)
                 and (wk.stage == 'filling' or wk.stage == 'done')
                 and (p.style ~= 'hall' or wk.breached_at) then          -- (0.109 u3) before the breach the proof opens it itself
             local w8 = p.style == 'hall' and forge_open(p, wk) or works_flood(p, dry)
-            if w8 then return wait('the gate waits: ' .. w8) end
+            if w8 then return wait(w8) end
             if p.style ~= 'hall' and pull(wk.lever_id, false) == false then return wait('the lever could not be pulled to open the floodgate again') end
             opened = true
             if wk.stage == 'filling' then wk.opened_at = now() end
@@ -557,8 +557,7 @@ function step(kind, opts)
             if not dry and wk.plug_block_from then wk.plug_block_from = nil end
             local bad = works_trial_bad(p)          -- (0.111) once more, over what was really dug
             if bad then return hold(bad) end
-            local floods = works_flood(p, dry)
-            if floods then return wait('the plug waits: ' .. floods) end
+            local w8 = works_flood(p, dry) if w8 then return wait(w8) end
             -- (0.105.40b fix) a plug the dig guard refuses: the work held with its
             -- reason (not 'dig-now did not dig it' for ever), counted once
             local gwhy = dig_guard_why(p.plug.x, p.plug.y, p.plug.z, (not dry) and 'waterworks_plug' or nil)
@@ -635,10 +634,9 @@ function step(kind, opts)
                 save()
                 return wait('the gate is opened')
             end
-            local again = not wk.opened_at or now() - wk.opened_at > 2 * DAY
-            local floods = again and works_flood(p, dry)
-            if floods then return wait('the gate waits: ' .. floods) end
-            if again and not dry then pull(wk.lever_id, false) wk.opened_at = now() save() end
+            if not wk.opened_at or now() - wk.opened_at > 2 * DAY then
+                local w8 = works_flood(p, dry) if w8 then return wait(w8) end
+                if not dry then pull(wk.lever_id, false) wk.opened_at = now() save() end end
             return wait('a dwarf is on the way to open the floodgate', wk.lever_id)
         end
         if not dry and not wk.opened_once then wk.opened_once = true; wk.test_from = now(); save() end
@@ -882,8 +880,7 @@ function step(kind, opts)
                 return wait('the emergency gate test: waiting for the floodgate to shut')
             end
             if wk.gate_test and wk.gate_proven and g.closed then
-                local floods = works_flood(p, dry)
-                if floods then return wait('the gate waits: ' .. floods) end
+                local w8 = works_flood(p, dry) if w8 then return wait(w8) end
                 wk.gate_test = nil
                 pull(wk.lever_id, false)
                 save()

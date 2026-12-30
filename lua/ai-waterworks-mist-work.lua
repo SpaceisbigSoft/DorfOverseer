@@ -246,7 +246,7 @@ function mist_step(opts)
         if state ~= 'done' then return wait('the water\'s last trial, over what was dug, is being run') end
         if bad then return hold(bad) end
         local floods = works_flood(p, dry)
-        if floods then return wait('the plug waits: ' .. floods) end
+        if floods then return wait(floods) end
         if dry then return {ok = true, dry_run = true, stage = 'filling', plug = true} end
         if mist_shut(wk) then return wait('both floodgates are shut before the plug is dug') end
         local gwhy = dig_guard_why(p.plug.x, p.plug.y, p.plug.z, 'waterworks_plug')
