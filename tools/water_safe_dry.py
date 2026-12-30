@@ -27,6 +27,7 @@ PACKED_WORKS = ("reserve", "cistern")
 CHECK = r"""
 function(safety, kind, plan)
     local why, extra = safety.ask(kind, plan, {dry_run = true})
+    if extra and extra.broken then return 'broken', extra.broken, nil end
     if why then return 'refused', why, nil end
 
     local result = extra and extra.result

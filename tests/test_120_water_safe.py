@@ -78,6 +78,17 @@ def run(script):
             o.pause = function() watch(current) end
         end
 
+        function scripted(o, step)
+            o.sim = setmetatable({new = function(opts)
+                local s = water.new(opts)
+                function s:step()
+                    self.steps = self.steps + 1
+                    step(self)
+                end
+                return s
+            end}, {__index = water})
+        end
+
         function astray()
             local o = world()
             shaft(o)
@@ -343,6 +354,213 @@ def _():
         local a, b = safe.check(o), safe.check(o)
         assert(not a.ok and a.out and next(a.deepest))
         assert(equal(a, b))
+    """)
+
+
+@test("500 finite units keep a 150-tile tunnel unsettled as the front advances")
+def _():
+    run("""
+        local o = world()
+        for x = 40, 189 do dig(o, x, 50, 10) end
+        ground(o, 190, 50, 10)
+        o.deep = 3
+        local function key(x) return water.key(x, 50, 10) end
+        scripted(o, function(s)
+            if s.steps == 1 then
+                for x = 40, 110 do s:put(key(x), 7) end
+                s:put(key(111), 3)
+                s.added = 500
+            elseif s.steps % 20 == 0 then
+                local x = 111 + s.steps // 20
+                s:put(key(x - 1), 0)
+                s:put(key(x), 3)
+            end
+        end)
+        o.steps = 1400
+        local r = safe.check(o)
+        assert(r.ok and r.out == nil and r.cases[1].steps == 1400 and not r.cases[1].settled, r.why)
+        o.steps = nil
+        r = safe.check(o)
+        assert(not r.ok and r.at and r.at.x == 190 and r.cases[1].steps == 1580, r.why)
+    """)
+
+
+@test("slow aquifers keep the case unsettled while they can add water")
+def _():
+    run("""
+        local o = world()
+        o.steps = 100
+        source(o, 50, 50, 10)
+        o.sources[1].rate = 0.07
+        local r = safe.check(o)
+        assert(r.ok and not r.cases[1].settled, r.why)
+        o.sources[1].rate = 0.005
+        r = safe.check(o)
+        assert(r.ok and not r.cases[1].settled, r.why)
+        o.sources[1].rate, o.steps = 0.07, 300
+        r = safe.check(o)
+        assert(r.ok and r.cases[1].settled, r.why)
+    """)
+
+
+@test("a running drain can settle a case with steady net water")
+def _():
+    run("""
+        local o = world()
+        dig(o, 50, 50, 10)
+        scripted(o, function(s)
+            if s.steps == 1 then s:put(water.key(50, 50, 10), 1) end
+            s.added, s.drained = 2 * s.steps + 1, 2 * s.steps
+        end)
+        local r = safe.check(o)
+        assert(r.ok and r.cases[1].settled and r.cases[1].steps == 110, r.why)
+    """)
+
+
+@test("net growth extends only the default budget and fails on any wet indoor floor")
+def _():
+    run("""
+        local function check(inside, steps)
+            local o = world()
+            o.steps, o.deep, o.splash = steps, 8, 4
+            dig(o, 103, 50, 10)
+            local function key(x) return water.key(x, 50, 10) end
+            for x = 40, 103 do
+                o.map[key(x)] = water.FLOOR
+                if x < 40 + inside then ground(o, x, 50, 10) end
+            end
+            scripted(o, function(s)
+                if s.steps == 1 then
+                    for x = 40, 103 do s:put(key(x), 1) end
+                    s.added = 64
+                elseif s.steps % 10 == 0 then
+                    local k = key(40 + (s.steps // 10 - 1) % 64)
+                    s:put(k, s.d[k] + 1)
+                    s.added = s.added + 1
+                end
+            end)
+            local r = safe.check(o)
+            assert(r.cases[1].steps == (steps or 4 * 506) and not r.cases[1].settled, r.why)
+            if inside == 0 then
+                assert(r.ok, r.why)
+            else
+                local why = ("water still rises on %d tiles of the fort's floor with every gate open"):format(inside)
+                assert(not r.ok and r.why == why, r.why)
+            end
+        end
+        check(0)
+        check(1)
+        check(1, 507)
+        check(5, 507)
+    """)
+
+
+@test("the wet-tile limit remembers indoor water that has already dried")
+def _():
+    run("""
+        local o = world()
+        local floor = water.key(90, 90, 10)
+        local wet_floor = false
+        ground(o, 90, 90, 10)
+        o.tile = function() return water.FLOOR end
+        scripted(o, function(s)
+            if s.steps == 1 then
+                if wet_floor then
+                    s:put(floor, 1)
+                    s:put(floor, 0)
+                    s.added, s.dried = 1, 1
+                end
+                for i = 0, 5999 do s:put(water.key(100 + i % 100, 100 + i // 100, 10), 1) end
+                s.added = s.added + 6000
+            elseif s.steps == 2 then
+                s:put(water.key(100, 160, 10), 1)
+                s.added = s.added + 1
+            end
+        end)
+        local r = safe.check(o)
+        assert(r.ok and r.cases[1].steps == 2 and not r.cases[1].settled, r.why)
+        wet_floor = true
+        r = safe.check(o)
+        assert(not r.ok and r.cases[1].steps == 2 and not r.cases[1].settled, r.why)
+        assert(r.why == "the water spreads over more than 6000 tiles with every gate open")
+    """)
+
+
+@test("way_out excludes both caller walls and solid neighbours")
+def _():
+    run("""
+        local o = world()
+        for x = 49, 51 do ground(o, x, 50, 10) end
+        ground(o, 50, 49, 10)
+        assert(safe.way_out(o, 50, 50, 10))
+        o.walls = {p(50, 49, 10)}
+        assert(not safe.way_out(o, 50, 50, 10))
+        o.walls = nil
+        o.map[water.key(50, 49, 10)] = water.SOLID
+        assert(not safe.way_out(o, 50, 50, 10))
+    """)
+
+
+@test("mend checks later plugs against the walls already proposed")
+def _():
+    run("""
+        local o = world()
+        o.walls = {}
+        for x = 49, 51 do ground(o, x, 50, 10) end
+        ground(o, 50, 49, 10)
+        local first, second = water.key(50, 49, 10), water.key(50, 50, 10)
+        scripted(o, function(s)
+            if s.steps ~= 1 then return end
+            for _, k in ipairs({first, second}) do
+                if s:kind(k) ~= water.SOLID then
+                    s:put(k, 4)
+                    s.added = 4
+                    return
+                end
+            end
+        end)
+        assert(safe.way_out(o, 50, 49, 10) and safe.way_out(o, 50, 50, 10))
+        local r = safe.check(o)
+        assert(not r.ok and r.out and r.out.y == 49, r.why)
+        local patch, why = safe.mend(o, r, function(x, y, z) return safe.way_out(o, x, y, z) end)
+        assert(patch == nil and why == "the wet tile cannot take a wall")
+        assert(#o.walls == 0)
+    """)
+
+
+@test("a lever walk respects caller walls and solid tiles")
+def _():
+    run("""
+        local o = world()
+        for x = 30, 32 do ground(o, x, 50, 10) end
+        gate(o, 31, "sluice")
+        local function home(x) return x == 32 end
+        local r, at = {deepest = {}}, p(30, 50, 10)
+        assert(safe.lever(o, r, at, home).ok)
+        o.walls = {p(31, 50, 10)}
+        assert(not safe.lever(o, r, at, home).ok)
+        o.walls = nil
+        o.map[water.key(31, 50, 10)] = water.SOLID
+        assert(not safe.lever(o, r, at, home).ok)
+        ground(o, 31, 50, 10)
+        o.map[water.key(30, 50, 10)] = water.SOLID
+        assert(not safe.lever(o, r, at, home).ok)
+    """)
+
+
+@test("a lever walk reaching 20000 tiles reports that it stopped early")
+def _():
+    run("""
+        local o, walked = world(), 0
+        o.tile = function() return water.FLOOR end
+        o.dwarf = function(x, y, z)
+            if z == 10 and x >= 100 and x < 250 and y >= 100 and y < 250 then return "in" end
+        end
+        local r = safe.lever(o, {deepest = {}}, p(175, 175, 10), function()
+            walked = walked + 1
+            return false
+        end)
+        assert(walked == 20000 and r.ok and r.why == "not walked to its end")
     """)
 
 

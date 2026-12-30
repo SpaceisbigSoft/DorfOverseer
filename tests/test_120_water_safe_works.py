@@ -66,7 +66,7 @@ function reserve()
         x = 20, y = 20, zb = 1, zr = 2, zw = 5,
         tunnel = {pos(23, 20), pos(24, 20)}, gate = pos(23, 20), plug = pos(24, 20),
         water = pos(25, 20), lever = pos(22, 20), stair = pos(22, 22),
-        seal = pos(21, 23), land = pos(22, 22),
+        seal = pos(21, 23), land = {pos(22, 22), pos(22, 23)},
     }
 end
 
@@ -92,7 +92,7 @@ end
 local core = {
     check = function(o)
         f.checks[#f.checks + 1] = o
-        local answer = f.answers[o.tag] or {ok = true}
+        local answer = f.answers[o.tag] or {ok = true, cases = {}}
         if type(answer) == 'string' then error(answer, 0) end
         return answer
     end,
@@ -118,6 +118,7 @@ local core = {
 local B = {
     designate = function(cells, z, mode)
         f.orders[#f.orders + 1] = {cells = cells, z = z, mode = mode}
+        return f.designation
     end,
     load_cistern = function()
         f.loads = f.loads + 1
@@ -222,7 +223,7 @@ def _():
         local o = assert(work.read_work('reserve', reserve()))
         assert(opened(o, 18, 18, 1).shape == 'floor' and opened(o, 22, 22, 1).shape == 'floor')
         assert(opened(o, 23, 20, 2).shape == 'floor' and opened(o, 24, 20, 2).shape == 'floor')
-        assert(opened(o, 21, 23, 2).shape == 'floor')
+        assert(opened(o, 21, 23, 2).shape == 'floor' and opened(o, 22, 23, 2).shape == 'floor')
         assert(opened(o, 22, 22, 2).shape == 'fall' and opened(o, 22, 22, 4).shape == 'fall')
         assert(not opened(o, 22, 22, 5))
         local mouth = opened(o, 20, 20, 5)
@@ -231,6 +232,9 @@ def _():
         assert(o.lever.z == 5 and o.plug.z == 2)
         assert(o.sources[1].x == 25 and o.sources[1].top == 1 and o.sources[1].units == 7)
         local p = reserve()
+        p.land = pos(22, 23)
+        o = assert(work.read_work('reserve', p))
+        assert(opened(o, 22, 23, 2).shape == 'floor')
         p.zb, p.land, p.seal = nil, nil, nil
         assert(opened(assert(work.read_work('reserve', p)), 18, 18, 2).shape == 'floor')
     """)
@@ -298,6 +302,33 @@ def _():
     """)
 
 
+@test("dry sources and bodies with ice have unknown units")
+def _():
+    run_lua("""
+        local src = pos(12, 8, 2)
+        local function check(body_top, source_top)
+            local result = work.body(src)
+            assert(result.endless and result.top == body_top)
+            local o = assert(work.read_work('cistern', cistern(false)))
+            assert(o.sources[1].units == nil and o.sources[1].top == source_top)
+        end
+
+        ground(12, 8, 2, {shape = 'FLOOR', liquid = true, depth = 0})
+        water(12, 8, 4, 5)
+        check(2, 1)
+
+        fake.tick = fake.tick + 1
+        ground(12, 8, 2, {shape = 'WALL', material = 'FROZEN_LIQUID'})
+        ground(12, 8, 3, {shape = 'WALL', material = 'FROZEN_LIQUID'})
+        check(4, 3)
+
+        fake.tick = fake.tick + 1
+        water(12, 8, 2, 5)
+        ground(12, 8, 4, {shape = 'EMPTY', material = 'FROZEN_LIQUID', depth = 0})
+        check(4, 3)
+    """)
+
+
 @test("map reads classify sinks, water, buildings and home tiles for the core")
 def _():
     run_lua("""
@@ -337,7 +368,8 @@ def _():
 def _():
     run_lua("""
         fake.parts, fake.lever = {}, {ok = false}
-        local why, extra = work.ask('irrigation', waterwork('irrigation'))
+        local p = waterwork('irrigation')
+        local why, extra = work.ask('irrigation', p)
         assert(why == nil and extra.result.ok and extra.lever.ok == false and extra.parts)
         local report = work.report()
         local entry = report.works.irrigation
@@ -345,11 +377,54 @@ def _():
         assert(entry.ok and entry.why == nil and entry.case == nil and entry.walls == 0)
         assert(entry.words == 'no pressure break; no overflow; no drain; lever not reached')
         assert(fake.state.works.irrigation.at == fake.tick and fake.saves == 1 and #fake.logs == 1)
-        work.ask('irrigation', waterwork('irrigation'))
+        work.ask('irrigation', p)
         assert(#fake.checks == 1)
         fake.tick = fake.tick + 1
-        work.ask('irrigation', waterwork('irrigation'))
+        work.ask('irrigation', p)
         assert(#fake.checks == 2 and fake.saves == 1 and #fake.logs == 1)
+    """)
+
+
+@test("the same tick rechecks a different plan or a moved plug or gate")
+def _():
+    run_lua("""
+        local p = waterwork('irrigation')
+        work.ask('irrigation', p)
+        p = waterwork('irrigation')
+        fake.answers.irrigation = {ok = false, why = 'unsafe irrigation', cases = {}}
+        assert(work.ask('irrigation', p) == 'the water check: unsafe irrigation: the work stays dry')
+        assert(#fake.checks == 2)
+        p.plug = pos(9, 6, 2)
+        work.ask('irrigation', p)
+        assert(#fake.checks == 2)
+
+        local count = #fake.checks
+        for _, field in ipairs({'plug', 'gate'}) do
+            for _, axis in ipairs({'x', 'y', 'z'}) do
+                p[field][axis] = p[field][axis] + 1
+                work.ask('irrigation', p)
+                count = count + 1
+                assert(#fake.checks == count)
+                local o = fake.checks[count]
+                local at = field == 'plug' and o.plug or o.gates[1]
+                assert(at[axis] == p[field][axis])
+            end
+        end
+
+        local m = mist()
+        work.ask('mist', m)
+        m.gate2.x = m.gate2.x + 1
+        work.ask('mist', m)
+        assert(#fake.checks == count + 2 and fake.checks[count + 2].gates[1].x == m.gate2.x)
+
+        local c = cistern(true)
+        work.ask('cistern', c)
+        c.floodgate.y = c.floodgate.y + 1
+        work.ask('cistern', c)
+        assert(#fake.checks == count + 4 and fake.checks[count + 4].gates[1].y == c.floodgate.y)
+        c.intake_z = c.intake_z + 1
+        work.ask('cistern', c)
+        assert(#fake.checks == count + 5 and fake.checks[count + 5].gates[1].z == c.intake_z)
     """)
 
 
@@ -359,8 +434,8 @@ def _():
         local p = waterwork('moat')
         local at = pos(12, 12, 2)
         ground(at.x, at.y, at.z, {shape = 'FLOOR'})
-        fake.answers.moat = {ok = false, why = 'dwarves get wet', case = 'gate stuck', at = at}
-        fake.mend = {kind = 'plug', walls = {at}, result = {ok = true}}
+        fake.answers.moat = {ok = false, why = 'dwarves get wet', case = 'gate stuck', at = at, cases = {}}
+        fake.mend = {kind = 'plug', walls = {at}, result = {ok = true, cases = {}}}
         local waiting = 'the water check: dwarves get wet; a wall is being built at 12 12 2'
         assert(work.ask('moat', p, {dry_run = true}) == waiting)
         assert(#fake.orders == 0 and fake.saves == 0 and #fake.logs == 0)
@@ -385,16 +460,92 @@ def _():
     """)
 
 
+@test("a refused wall starts the twenty-eight-day clock and is retried after seven days")
+def _():
+    run_lua("""
+        local p, at = waterwork('moat'), pos(12, 12, 2)
+        ground(at.x, at.y, at.z, {shape = 'FLOOR'})
+        fake.answers.moat = {ok = false, why = 'dwarves get wet', cases = {}}
+        fake.mend = {kind = 'plug', walls = {at}, result = {ok = true, cases = {}}}
+        fake.designation = {ok = false}
+        local waiting = 'the water check: dwarves get wet; a wall is being built at 12 12 2'
+        local start = fake.tick
+        assert(work.ask('moat', p) == waiting)
+        assert(#fake.orders == 1 and fake.state.works.moat.wall_from == start)
+        fake.tick = start + 7 * 1200 - 1
+        assert(work.ask('moat', p) == waiting and #fake.orders == 1)
+        fake.tick = fake.tick + 1
+        assert(work.ask('moat', p) == waiting and #fake.orders == 2)
+        assert(fake.state.works.moat.wall_from == start)
+        fake.tick = start + 28 * 1200
+        assert(work.ask('moat', p) == 'the water check: dwarves get wet: the work stays dry')
+        assert(#fake.orders == 2)
+    """)
+
+
 @test("a broken check lets drinking water through and refuses a moat")
 def _():
     run_lua("""
         fake.answers.cistern, fake.answers.reserve, fake.answers.moat = 'cannot simulate', 'cannot simulate', 'cannot simulate'
-        assert(work.ask('cistern', cistern(false), {thirst = true}) == nil)
-        assert(work.ask('reserve', reserve()) == nil)
-        assert(work.ask('moat', waterwork('moat')) == 'the water check broke: cannot simulate')
+        local why, extra = work.ask('cistern', cistern(false), {thirst = true})
+        assert(why == nil and extra.broken == 'cannot simulate')
+        why, extra = work.ask('reserve', reserve())
+        assert(why == nil and extra.broken == 'cannot simulate')
+        why, extra = work.ask('moat', waterwork('moat'))
+        assert(why == 'the water check broke: cannot simulate' and extra.broken == 'cannot simulate')
         local report = work.report()
         assert(report.works.cistern.broken == 'cannot simulate' and not report.works.cistern.ok)
         assert(report.works.reserve.broken == 'cannot simulate' and report.works.moat.broken == 'cannot simulate')
+    """)
+
+
+@test("ask catches errors outside the check and returns their details")
+def _():
+    run_lua("""
+        local load = GAME.load
+        GAME.load = function() error('site unavailable', 0) end
+        local why, extra = work.ask('cistern', cistern(false))
+        assert(why == nil and extra.broken == 'site unavailable')
+        why, extra = work.ask('reserve', reserve())
+        assert(why == nil and extra.broken == 'site unavailable')
+        why, extra = work.ask('moat', waterwork('moat'))
+        assert(why == 'the water check broke: site unavailable' and extra.broken == 'site unavailable')
+        assert(#fake.checks == 0)
+
+        GAME.load = load
+        GAME.save = function()
+            error(setmetatable({}, {__tostring = function() error('cannot print', 0) end}), 0)
+        end
+        why, extra = work.ask('moat', waterwork('moat'))
+        assert(#fake.checks == 1)
+        assert(why == 'the water check broke: unknown error' and extra.broken == 'unknown error')
+    """)
+
+
+@test("a core error result without cases never orders repairs or shuts standing gates")
+def _():
+    run_lua("""
+        local p, m = cistern(false), waterwork('moat')
+        local broken = {ok = false, why = 'the check broke: cannot simulate'}
+        fake.answers.cistern, fake.answers.moat = broken, broken
+        local why, extra = work.ask('cistern', p, {dry_run = true})
+        assert(why == nil and extra.broken == 'cannot simulate')
+        why, extra = work.ask('moat', m, {dry_run = true})
+        assert(why == 'the water check broke: cannot simulate' and extra.broken == 'cannot simulate')
+        assert(fake.mends == 0 and #fake.orders == 0 and fake.saves == 0)
+
+        local cistern_gate = building(10, 8, 2, 'Floodgate', true, false)
+        local moat_gate = building(8, 6, 2, 'Floodgate', true, false)
+        fake.cistern = {stage = 'well', plan = p}
+        fake.works = {{stage = 'filling', plan = m}}
+        assert(work.standing({}) == 'cistern' and work.standing({}) == 'moat')
+        assert(#fake.actions == 0 and not cistern_gate.gate_flags.closed and not moat_gate.gate_flags.closed)
+        local report = work.report()
+        for _, kind in ipairs({'cistern', 'moat'}) do
+            local entry = report.works[kind]
+            assert(entry.standing and not entry.ok and not entry.shut and entry.broken == 'cannot simulate')
+            assert(entry.why == 'the water check broke: cannot simulate')
+        end
     """)
 
 
@@ -427,8 +578,8 @@ def _():
         building(23, 20, 2, 'Floodgate', true, false)
         building(7, 6, 2, 'Floodgate', true, true)
         building(8, 6, 2, 'Floodgate', true, false)
-        fake.answers.cistern = {ok = false, why = 'unsafe cistern'}
-        fake.answers.mist = {ok = false, why = 'unsafe mist', case = 'gate A stuck'}
+        fake.answers.cistern = {ok = false, why = 'unsafe cistern', cases = {}}
+        fake.answers.mist = {ok = false, why = 'unsafe mist', case = 'gate A stuck', cases = {}}
         assert(work.report().todo == nil)
         assert(work.standing({}) == 'cistern' and #fake.checks == 1 and work.report().todo == 2)
         assert(#fake.actions == 1 and fake.actions[1].kind == 'cistern')
@@ -444,11 +595,26 @@ def _():
         assert(report.works.mist.case == 'gate A stuck' and report.works.mist.shut)
 
         cistern_gate.gate_flags.closed = true
-        fake.answers.reserve = {ok = false, why = 'unsafe reserve'}
+        fake.answers.reserve = {ok = false, why = 'unsafe reserve', cases = {}}
         work.begin()
         assert(work.report().todo == nil and work.standing({}) == 'cistern' and #fake.actions == 2)
         assert(work.standing({}) == 'reserve' and #fake.actions == 3)
         assert(fake.actions[3].kind == 'reserve' and fake.actions[3].id == 42 and fake.actions[3].flag == true)
+    """)
+
+
+@test("standing irrigation is checked and reported while its gate stays shut")
+def _():
+    run_lua("""
+        fake.works = {{stage = 'drying', plan = waterwork('irrigation')}}
+        local gate = building(8, 6, 2, 'Floodgate', true, true)
+        fake.answers.irrigation = {ok = false, why = 'unsafe irrigation', cases = {}}
+        assert(work.standing({}) == 'irrigation' and #fake.checks == 1)
+        assert(work.standing({}) == nil and #fake.actions == 0 and gate.gate_flags.closed)
+        local entry = work.report().works.irrigation
+        assert(entry.standing and not entry.ok and not entry.shut)
+        assert(entry.why == 'the water check: unsafe irrigation')
+        assert(fake.logs[1] == 'irrigation: the water check: unsafe irrigation')
     """)
 
 

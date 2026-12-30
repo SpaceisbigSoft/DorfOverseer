@@ -7,6 +7,8 @@ SOLID, FLOOR, FALL = 0, 1, 2
 local DX = {0, 0, 1, -1, 1, 1, -1, -1}
 local DY = {-1, 1, 0, 0, -1, 1, 1, -1}
 local WALK_LIMIT = 20000
+local WET_LIMIT = 6000
+local SETTLE_WINDOW = 100
 local drained_results = setmetatable({}, {__mode = "k"})
 
 local function integer(n)
@@ -97,12 +99,13 @@ local function tile_reader(o, work, key, shut, blocked)
 end
 
 local function source_settings(o)
-    local sources, units, endless = {}, 0, false
+    local sources, slow, units, endless = {}, {}, 0, false
     for _, p in entries(o.sources) do
         assert(p.top == nil or (integer(p.top) and p.top >= -1), "bad source top")
         assert(p.rate == nil or (type(p.rate) == "number" and p.rate >= 0 and p.rate < math.huge), "bad source rate")
         if p.units == nil then
             endless = true
+            if p.rate and p.rate > 0 and p.rate < 1 then slow[#sources + 1] = true end
         else
             local amount = counts(p.units, 0, "source units")
             assert(amount <= math.maxinteger - units, "source units overflow")
@@ -110,28 +113,48 @@ local function source_settings(o)
         end
         sources[#sources + 1] = {x = p.x, y = p.y, z = p.z, top = p.top, rate = p.rate}
     end
-    if endless then return sources end
-    return sources, units
+    if endless then units = nil end
+    return sources, units, slow
 end
 
-local function reading(s, volume)
-    if volume == nil then
-        volume = 0
-        for _, k in ipairs(s.list) do volume = volume + s.d[k] end
-    end
-    return {added = s.added, drained = s.drained, net = s.added - s.drained - s.dried, volume = volume}
+local function reading(s)
+    return {added = s.added, drained = s.drained, net = s.added - s.drained - s.dried}
 end
 
 local function still(now, before)
-    return before and now.added - before.added <= 7 and now.drained - before.drained <= 7
-        and math.abs(now.volume - before.volume) <= 7
+    if now.drained > before.drained then return math.abs(now.net - before.net) <= 7 end
+    return now.added == before.added and now.drained == before.drained
+end
+
+local function slow_still(s, slow, now, before)
+    for i in pairs(slow) do
+        local source = s.src[i]
+        if s:kind(source.k) ~= SOLID then
+            if now.added ~= before.added or s.d[source.k] < 7 then return false end
+            -- Flow can make room after the source tried to push this step.
+            s.reach[source.top] = nil
+            if s:push(source.k, source.top) then return false end
+        end
+    end
+    return true
+end
+
+local function over_wet_limit(s)
+    if #s.list <= WET_LIMIT then return false end
+    local wet = 0
+    for _, k in ipairs(s.list) do
+        if s.d[k] > 0 then
+            wet = wet + 1
+            if wet > WET_LIMIT then return true end
+        end
+    end
+    return false
 end
 
 local function scan(s, work, result, report, dwarf, deep, at)
-    local volume, wet, indoor, first, danger = 0, 0, 0
+    local wet, indoor, first, danger = 0, 0
     for _, k in ipairs(s.list) do
         local d = s.d[k]
-        volume = volume + d
         if d > 0 then
             if not work.own[k] then
                 result.deepest[k] = math.max(result.deepest[k] or 0, d)
@@ -154,7 +177,7 @@ local function scan(s, work, result, report, dwarf, deep, at)
         report.at = {x = x, y = y, z = z}
         report.why = ("water stands %d/7 deep at x%d y%d z%d where dwarves walk"):format(s.d[danger], x, y, z)
     end
-    return volume, indoor
+    return indoor
 end
 
 local function run_case(o, work, trial, settings, result, dwarf)
@@ -171,32 +194,55 @@ local function run_case(o, work, trial, settings, result, dwarf)
     local units = settings.units
     if units == 0 then s.src = {} end
 
+    local ever_wet, last_wet, ever_indoor = {}, 0, false
+    local put = s.put
+    function s:put(k, depth)
+        put(self, k, depth)
+        if depth > 0 and not ever_wet[k] then
+            ever_wet[k], last_wet = true, self.steps
+            if not work.own[k] and dwarf(k) == "in" then ever_indoor = true end
+        end
+    end
+
+    local too_wet = false
     local function phase(length, closing)
-        local start = s.steps
-        local stop = start + length
-        local baseline_step = math.max(start, stop - 100)
-        local history = {[start] = reading(s)}
-        local now, indoor = history[start], 0
-        while s.steps < stop do
-            local lot_end = math.min(s.steps + 10, stop)
-            s:run(lot_end - s.steps, function(state)
+        local start, stop = s.steps, length
+        local limit = not closing and settings.adaptive and 4 * length - start or length
+        local slots = SETTLE_WINDOW + 1
+        local history = {[start % slots] = reading(s)}
+        while s.steps - start < stop do
+            s:run(math.min(10, stop - (s.steps - start)), function(state)
                 if units and state.added >= units and #state.src > 0 then state.src = {} end
-                if state.steps == baseline_step and state.steps < lot_end then
-                    history[baseline_step] = reading(state)
-                end
+                history[state.steps % slots] = reading(state)
+                too_wet = over_wet_limit(state)
+                return too_wet
             end)
-            local volume
-            volume, indoor = scan(s, work, result, report, dwarf, settings.deep, sim.at)
-            if report.why then return end
-            now = reading(s, volume)
-            if not closing and s.steps - start >= 100 and still(now, history[s.steps - 100]) then
-                report.settled = true
+            local indoor = scan(s, work, result, report, dwarf, settings.deep, sim.at)
+            if too_wet then
+                report.at = nil
+                report.why = ever_indoor and ("the water spreads over more than %d tiles"):format(WET_LIMIT) or nil
                 return
             end
-            history[s.steps] = now
-        end
-        if not closing and indoor > settings.splash and now.net - history[baseline_step].net > 7 then
-            report.why = ("water still rises on %d tiles of the fort's floor"):format(indoor)
+            if report.why then return end
+            if not closing then
+                local elapsed = s.steps - start
+                local baseline_step = math.max(start, s.steps - SETTLE_WINDOW)
+                local now, before = history[s.steps % slots], history[baseline_step % slots]
+                local newly_wet = last_wet > baseline_step
+                local rising = now.net - before.net > 7
+                if elapsed >= SETTLE_WINDOW and not newly_wet and still(now, before)
+                    and slow_still(s, settings.slow, now, before) then
+                    report.settled = true
+                    return
+                end
+                if elapsed == stop then
+                    if stop < limit and (newly_wet or rising) then
+                        stop = math.min(stop + length, limit)
+                    elseif rising and indoor > 0 then
+                        report.why = ("water still rises on %d tiles of the fort's floor"):format(indoor)
+                    end
+                end
+            end
         end
     end
 
@@ -205,7 +251,7 @@ local function run_case(o, work, trial, settings, result, dwarf)
         and #work.gates > (trial.stuck and 1 or 0)
     if closes then
         phase(grace, true)
-        if not report.why then
+        if not too_wet and not report.why then
             for i, gate in ipairs(work.gates) do
                 if i ~= trial.stuck then
                     local k = gate.key
@@ -240,12 +286,16 @@ local function check_work(o)
         point_key(sim.key, p.from)
         point_key(sim.key, p.to)
     end
-    local sources, units = source_settings(o)
+    local sources, units, slow = source_settings(o)
+    local default_steps = 500
+    for _ in pairs(work.open) do default_steps = default_steps + 6 end
     local settings = {
-        sources = sources, units = units, grace = counts(o.grace, nil, "grace"),
-        deep = counts(o.deep, 4, "deep"), steps = counts(o.steps, 500, "steps"),
-        splash = counts(o.splash, 4, "splash"),
+        sources = sources, units = units, slow = slow, grace = counts(o.grace, nil, "grace"),
+        deep = counts(o.deep, 4, "deep"), steps = counts(o.steps, default_steps, "steps"),
+        adaptive = o.steps == nil,
     }
+    -- Keep validating splash. Continued growth now fails for every positive indoor count.
+    counts(o.splash, 4, "splash")
     local trials = {}
     if #work.gates > 0 then
         trials[#trials + 1] = {name = "shut", words = "with its gate shut", shut = true}
@@ -299,7 +349,7 @@ local function mend_work(o, r, may_wall)
         local p = r.out
         if not p then return nil, "there is no wet tile outside the work to plug" end
         local k = point_key(key, p)
-        if work.own[k] or work.walls[k] or not may_wall(p.x, p.y, p.z) then
+        if work.own[k] or work.walls[k] or not way_out(copy, p.x, p.y, p.z) or not may_wall(p.x, p.y, p.z) then
             return nil, "the wet tile cannot take a wall"
         end
         walls[#walls + 1] = {x = p.x, y = p.y, z = p.z}
@@ -326,7 +376,7 @@ function way_out(o, x, y, z)
     local walkable, count, first = {}, 0, nil
     for i = 1, 8 do
         local nx, ny = x + DX[i], y + DY[i]
-        if on_map(nx, ny, z) and o.dwarf(nx, ny, z) ~= nil then
+        if read(nx, ny, z) ~= SOLID and o.dwarf(nx, ny, z) ~= nil then
             walkable[i], count, first = true, count + 1, i
         end
     end
@@ -366,20 +416,21 @@ local function lever_work(o, r, p, home)
     end
 
     local unreachable = {ok = false, why = "its lever can't be reached with the water in"}
-    if o.dwarf(p.x, p.y, p.z) == nil then return unreachable end
+    if read(p.x, p.y, p.z) == SOLID or o.dwarf(p.x, p.y, p.z) == nil then return unreachable end
     local queue, seen, head = {start}, {[start] = true}, 1
     local function add(x, y, z)
         if #queue >= WALK_LIMIT or not on_map(x, y, z) then return end
         local k = key(x, y, z)
         if seen[k] then return end
         seen[k] = true
-        if not work.own[k] and (r.deepest[k] or 0) < 4 and o.dwarf(x, y, z) ~= nil then
+        if not work.own[k] and (r.deepest[k] or 0) < 4 and read(x, y, z) ~= SOLID and o.dwarf(x, y, z) ~= nil then
             queue[#queue + 1] = k
         end
     end
     while head <= #queue do
         local x, y, z = at(queue[head])
-        if home(x, y, z) or head == WALK_LIMIT then return {ok = true} end
+        if home(x, y, z) then return {ok = true} end
+        if head == WALK_LIMIT then return {ok = true, why = "not walked to its end"} end
         head = head + 1
         for i = 1, 8 do add(x + DX[i], y + DY[i], z) end
         if read(x, y, z + 1) == FALL then add(x, y, z + 1) end

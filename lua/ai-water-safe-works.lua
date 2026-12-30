@@ -196,16 +196,22 @@ local function measure_body(src, reads, now)
         if seen[k] then return end
         seen[k] = true
         local t = reads.T(x, y, z)
-        if liquid(t) and not t.magma then queue[#queue + 1] = {x = x, y = y, z = z, tile = t} end
+        if t and (t.material == 'FROZEN_LIQUID' or (liquid(t) and not t.magma)) then
+            queue[#queue + 1] = {x = x, y = y, z = z, tile = t}
+        end
     end
 
     add(src.x, src.y, src.z)
-    local index = 1
+    local index, unknown = 1, #queue == 0
     while index <= #queue do
         local cell = queue[index]
         local t = cell.tile
         result.top = math.max(result.top, cell.z)
-        result.units = result.units + (t.depth or 7)
+        if t.material == 'FROZEN_LIQUID' then
+            unknown = true
+        else
+            result.units = result.units + (t.depth or 7)
+        end
         if t.material == 'RIVER' or t.material == 'BROOK' or reads.edge(cell.x, cell.y) then
             result.endless = true
         end
@@ -221,7 +227,11 @@ local function measure_body(src, reads, now)
         end
         index = index + 1
     end
-    if result.units > 3000 then result.endless = true end
+    if unknown then
+        result.units, result.endless = nil, true
+    elseif result.units > 3000 then
+        result.endless = true
+    end
     bodies[start] = result
     return result
 end
@@ -314,7 +324,11 @@ local function read_plan(kind, p, reads, now, core)
         end
         run(p.tunnel, 'tunnel', zr)
         if p.seal ~= nil then open(point(p.seal, 'seal', zr), 'floor') end
-        if p.land ~= nil then open(point(p.land, 'land', zr), 'floor') end
+        if p.land ~= nil then
+            local land = need_table(p.land, 'land')
+            if land.x ~= nil or land.y ~= nil then land = {land} end
+            for _, cell in ipairs(land) do open(point(cell, 'land', zr), 'floor') end
+        end
         local stair = point(p.stair, 'stair', zb)
         for level = zb + 1, zw - 1 do open({x = stair.x, y = stair.y, z = level}, 'fall') end
         for level = zb + 1, zw do open({x = x, y = y, z = level}, 'fall', level == zw) end
@@ -380,6 +394,11 @@ local function optional(fn, ...)
     if ok then return value end
 end
 
+local function error_words(value)
+    local ok, words = pcall(tostring, value)
+    return ok and type(words) == 'string' and words or 'unknown error'
+end
+
 local function evaluate(kind, p, reads, now, repair)
     local ok, o, r, core = pcall(function()
         local c = GAME.core()
@@ -388,9 +407,16 @@ local function evaluate(kind, p, reads, now, repair)
         if type(result) ~= 'table' or type(result.ok) ~= 'boolean' then
             error('invalid check result', 0)
         end
+        if type(result.cases) ~= 'table' then
+            if not result.ok and type(result.why) == 'string' then
+                local words = result.why:match('^the check broke: (.*)$')
+                if words then error(words, 0) end
+            end
+            error('invalid check result', 0)
+        end
         return work, result, c
     end)
-    if not ok then return nil, tostring(o) end
+    if not ok then return nil, error_words(o) end
 
     local extra = {result = r}
     if repair and not r.ok then extra.mend = optional(core.mend, o, r, o.may_wall) end
@@ -482,27 +508,55 @@ local function order_walls(walls, entry, reads, now)
             local t = reads.T(wall.x, wall.y, wall.z)
             if t and t.shape ~= 'WALL' and not reads.building(wall.x, wall.y, wall.z) then
                 wall.attempt = now
-                local ok, value = pcall(function()
-                    return GAME.B().designate({{x = wall.x, y = wall.y, text = 'Cw'}}, wall.z, 'build')
+                entry.wall_from = entry.wall_from or now
+                pcall(function()
+                    GAME.B().designate({{x = wall.x, y = wall.y, text = 'Cw'}}, wall.z, 'build')
                 end)
-                if ok and accepted(value) then entry.wall_from = entry.wall_from or now end
             end
         end
     end
     entry.walls = history
 end
 
-function ask(kind, p, opts)
+local function plan_points(kind, p)
+    if type(p) ~= 'table' then return {} end
+
+    local function coords(at)
+        if type(at) == 'table' then return {x = at.x, y = at.y, z = at.z} end
+    end
+
+    local level
+    if kind == 'cistern' then
+        level = p.intake_z
+        if level == nil and type(p.cistern) == 'table' then level = p.cistern.z end
+    elseif kind == 'reserve' then
+        level = p.zr
+    end
+    return {
+        plug = coords(p.plug), gate = coords(p[kind == 'cistern' and 'floodgate' or 'gate']),
+        gate2 = kind == 'mist' and coords(p.gate2) or nil, level = level,
+    }
+end
+
+local function broken_answer(kind, words)
+    local why
+    if kind ~= 'cistern' and kind ~= 'reserve' then why = 'the water check broke: ' .. words end
+    return why, {broken = words}
+end
+
+local function ask_work(kind, p, opts)
     if not mode().on then return nil end
     opts = opts or {}
     local now = GAME.now()
     if now ~= ASK_TICK then ASK_TICK, asks = now, {} end
     local reads = map_reads()
-    if not asks[kind] then
-        local checked, broken = evaluate(kind, p, reads, now, true)
-        asks[kind] = {checked = checked, broken = broken}
-    end
+    local points = plan_points(kind, p)
     local cached = asks[kind]
+    if not cached or not rawequal(cached.plan, p) or not same(cached.points, points) then
+        local checked, broken = evaluate(kind, p, reads, now, true)
+        cached = {plan = p, points = points, checked = checked, broken = broken}
+        asks[kind] = cached
+    end
     local checked, broken = cached.checked, cached.broken
     local d = state()
     local before = d.works and d.works[kind]
@@ -510,7 +564,7 @@ function ask(kind, p, opts)
 
     local why, extra
     if broken then
-        if kind ~= 'cistern' and kind ~= 'reserve' then why = entry.why end
+        why, extra = broken_answer(kind, broken)
     else
         extra = checked.extra
         if not entry.ok then
@@ -528,6 +582,12 @@ function ask(kind, p, opts)
     end
     if not opts.dry_run then save_work(d, kind, before, entry) end
     return why, extra
+end
+
+function ask(kind, p, opts)
+    local ok, why, extra = pcall(ask_work, kind, p, opts)
+    if ok then return why, extra end
+    return broken_answer(kind, error_words(why))
 end
 
 local cistern_stages = {filling = true, hole = true, well = true, done = true}
