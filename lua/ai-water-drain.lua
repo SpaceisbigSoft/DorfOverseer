@@ -107,9 +107,11 @@ local function readers(look, own)
 end
 
 local function isolated(own, mouth, x, y, z)
-    for _, step in ipairs(DIRECTIONS) do
-        local i, j = x + step[1], y + step[2]
-        if own[key(i, j, z)] or (i == mouth.x and j == mouth.y and z == mouth.z) then return false end
+    if z == mouth.z and math.abs(x - mouth.x) + math.abs(y - mouth.y) == 1 then return false end
+    for j = y - 1, y + 1 do
+        for i = x - 1, x + 1 do
+            if own[key(i, j, z)] then return false end
+        end
     end
     return true
 end

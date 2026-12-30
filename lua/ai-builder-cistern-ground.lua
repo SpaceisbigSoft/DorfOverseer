@@ -251,6 +251,10 @@ function cistern_sealed(p, stage)
     local zi = p.intake_z or z
     local open_ = cistern_outlets(p)
     local function mark(x, y, zz) open_[x .. ',' .. y .. ',' .. zz] = true end
+    local outlet_parts = p.drain and {p.drain.overflow, p.drain.drain, p.drain.basin} or {}
+    for _, part in ipairs(outlet_parts) do
+        for _, cell in ipairs(part) do mark(cell.x, cell.y, cell.z) end
+    end
     for yy = c.y1, c.y2 do for xx = c.x1, c.x2 do mark(xx, yy, z) end end
     for _, t in ipairs(p.tunnel_path or {}) do mark(t.x, t.y, zi) end
     if p.shaft then
@@ -271,6 +275,18 @@ function cistern_sealed(p, stage)
         if seen_gap[k] then return end
         seen_gap[k] = true
         table.insert(gaps, {x = x, y = y, z = zz, fix = fix, words = words .. where(x, y, zz)})
+    end
+    for _, part in ipairs(outlet_parts) do
+        for _, cell in ipairs(part) do
+            for _, e in ipairs(DIR8) do
+                local x, y, zz = cell.x + e[1], cell.y + e[2], cell.z
+                if not closed(x, y, zz) then gap('wall', 'the overflow wall is open at ', x, y, zz) end
+            end
+            local x, y, zz = cell.x, cell.y, cell.z + 1
+            if not open_[x .. ',' .. y .. ',' .. zz] and not capped(tile_info(x, y, zz)) then
+                gap('floor', 'the overflow roof is open at ', x, y, zz)
+            end
+        end
     end
     -- the room: its ring and what lies under and over it
     for yy = c.y1 - 1, c.y2 + 1 do

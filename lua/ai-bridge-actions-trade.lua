@@ -227,7 +227,7 @@ function act_cistern_step(a)
     far_reach_of(a, true)
     -- (r33b) instant: the done step's top-up pull at once (the brain: 3 dwarf pulls left the floodgate as it was)
     local r = reqscript('ai-builder').cistern_step(a.dry_run == true, prefs, tun and math.max(2, math.min(tun, map_width())) or nil,
-                                                a.instant == true)
+                                                a.instant == true, a.drain ~= false)
     if a.dry_run ~= true then pcall(function() reqscript('ai-cistern-swim').ensure() end) end      -- (0.116) its gate may stand open now
     return r
 end

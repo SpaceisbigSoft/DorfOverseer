@@ -232,6 +232,7 @@ local function measure_body(src, reads, now)
     elseif result.units > 3000 then
         result.endless = true
     end
+    result.tiles = #queue
     bodies[start] = result
     return result
 end
@@ -260,7 +261,7 @@ local function named_gate(p, name)
     return {x = p.x, y = p.y, z = p.z, name = name}
 end
 
-local function read_plan(kind, p, reads, now, core)
+local function read_plan(kind, p, reads, now, core, drain_preview)
     need_table(p, 'plan')
     local o = {tag = kind, open = {}, sources = {}, gates = {}}
     local own = {}
@@ -310,6 +311,25 @@ local function read_plan(kind, p, reads, now, core)
             local shaft = point(p.shaft, 'shaft', z)
             open(shaft, 'floor')
             for level = z + 1, zi do open({x = shaft.x, y = shaft.y, z = level}, 'fall') end
+        end
+        local drain = drain_preview or p.drain
+        if drain then
+            o.overflow, o.grace = {}, 100  -- the safety trial's guess for a gate's closing delay
+            for _, part in ipairs({drain.basin, drain.drain, drain.overflow}) do
+                for _, cell in ipairs(part) do
+                    local at = point(cell, 'cistern drain cell')
+                    local t = reads.T(at.x, at.y, at.z)
+                    local mouth = part == drain.overflow
+                    if mouth then o.overflow[#o.overflow + 1] = at end
+                    local shape = t and t.shape
+                    local wanted = cell.shape == 'fall' and FALL or FLOOR
+                    local dug = shapes[shape] == wanted and not (t.aquifer or t.building or shape:find('^STAIR'))
+                    if not (dug or (mouth and drain_preview and shape == 'WALL')) then
+                        error('the cistern drain is not dug as planned', 0)
+                    end
+                    open(at, cell.shape)
+                end
+            end
         end
         o.gates[1] = named_gate(point(p.floodgate, 'floodgate', zi), 'its gate')
         o.plug = point(p.plug, 'plug', zi)
@@ -381,12 +401,18 @@ local function read_plan(kind, p, reads, now, core)
     return o
 end
 
-function read_work(kind, p, d)
+function read_work(kind, p)
     local ok, value = pcall(function()
         return read_plan(kind, p, map_reads(), GAME.now(), GAME.core())
     end)
     if ok then return value end
     return nil, tostring(value)
+end
+
+function preview_drain(p, design)
+    local core = GAME.core()
+    local options = read_plan('cistern', p, map_reads(), GAME.now(), core, design)
+    return core.check(options).ok
 end
 
 local function optional(fn, ...)
@@ -552,9 +578,9 @@ local function ask_work(kind, p, opts)
     local reads = map_reads()
     local points = plan_points(kind, p)
     local cached = asks[kind]
-    if not cached or not rawequal(cached.plan, p) or not same(cached.points, points) then
+    if not cached or not rawequal(cached.plan, p) or not same(cached.points, points) or cached.drain ~= p.drain then
         local checked, broken = evaluate(kind, p, reads, now, true)
-        cached = {plan = p, points = points, checked = checked, broken = broken}
+        cached = {plan = p, points = points, drain = p.drain, checked = checked, broken = broken}
         asks[kind] = cached
     end
     local checked, broken = cached.checked, cached.broken

@@ -487,6 +487,8 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
     prefs = {"freezes": bool(memory is not None and memory.climate_freezes),
              "cavern_danger": any("cavern" in str(x.get("layer") or "").lower() for x in dangers)}
     step = {"type": "cistern_step", "prefs": prefs}
+    if cfg.get("water_drain_on") is False:
+        step["drain"] = False
     if cfg["cistern_tunnel_max"] != 30:              # (0.105.3) the reach the survey planned it with
         step["tunnel"] = int(cfg["cistern_tunnel_max"])
     if "far_reach" in _far_args(cfg):  # (0.105.38) a far pool's tunnel: up to this (-1: the map's width; 0: none)
@@ -677,6 +679,8 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
                                       f"the cistern is {st.get('depth')}/7 deep: "
                                       + ("open the floodgate to refill it" if st.get("gate") == "shut" else "shut the floodgate")
                                       + (" at once (no dwarf pulled its lever)" if how == "instant" else ""), 4))
+        elif st.get("drain_pending") and st.get("gate") == "shut" and cfg.get("water_drain_on") is not False:
+            proposals.append(Proposal("cistern", dict(step), "the filled cistern's overflow can be dug with its gate shut", 5))
         return
     plan = _d(w.get("cistern"))
     if not plan or plan.get("none") or not rules_.get("water_works", True):

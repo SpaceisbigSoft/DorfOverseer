@@ -366,6 +366,10 @@ function cistern_status()
             out.gate_round = (spot == nil or other) or nil
         end)
     end
+    if d.drain then
+        out.drain, out.drain_why = d.drain.state, d.drain.why
+        out.drain_pending = out.drain == 'deferred' or out.drain == 'planned' or nil
+    end
     pcall(function() out.swim = reqscript('ai-cistern-swim').status(d) end)      -- (0.116) what swims where it is filled from
     if d.unsealed and type(d.sealing) == 'table' then
         local n = 0
@@ -983,6 +987,11 @@ function cistern_close_gaps(d, p, gaps, dry_run, save)
     for yy = c.y1, c.y2 do for xx = c.x1, c.x2 do inside_set[xx .. ',' .. yy .. ',' .. z] = true end end
     for _, t in ipairs(p.tunnel_path or {}) do inside_set[t.x .. ',' .. t.y .. ',' .. zi] = true end
     if p.shaft then for zz = z, zi do inside_set[p.shaft.x .. ',' .. p.shaft.y .. ',' .. zz] = true end end
+    if p.drain then
+        for _, part in ipairs({p.drain.overflow, p.drain.drain, p.drain.basin}) do
+            for _, cell in ipairs(part) do inside_set[cell.x .. ',' .. cell.y .. ',' .. cell.z] = true end
+        end
+    end
     local placed, building, waiting, refused = {}, 0, nil, nil
     local by_z = {}
     for _, g in ipairs(gaps or {}) do

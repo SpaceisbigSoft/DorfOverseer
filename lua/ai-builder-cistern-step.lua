@@ -28,7 +28,8 @@ end
 -- (0.118y) ice where the water stood: it thaws in spring, and is no source gone
 -- (0.120, package 7) may water be let in, by the real tiles? nil: yes, or no checker beside it
 local function flood_ask(p, dry)
-    local ok, why = pcall(function() return reqscript('ai-water-safe-works').ask('cistern', p, {dry_run = dry}) end)
+    local ok, why, extra = pcall(function() return reqscript('ai-water-safe-works').ask('cistern', p, {dry_run = dry}) end)
+    if p.drain and (not ok or (extra and extra.broken)) then return 'the cistern drain could not be checked' end
     return ok and why or nil
 end
 local function iced(t) return t ~= nil and t.material == 'FROZEN_LIQUID' end
@@ -90,7 +91,7 @@ end
 -- walking up after would toggle it back, 0.105.33 L5). The brain asks it
 -- after 3 dwarf pulls left the floodgate as it was (B, 26 Nov: the militia
 -- captain took the PullLever job and dropped it, every cycle for hours)
-function cistern_step(dry_run, prefs, tunnel, instant)
+function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
     CISTERN_TUNNEL_ASKED = math.tointeger(tonumber(tunnel))
     OFFSET = elevation_offset()
     if prefs then cistern_prefs(prefs) end
@@ -209,6 +210,13 @@ function cistern_step(dry_run, prefs, tunnel, instant)
         if not plan then return {ok = false, error = why, timed_out = cut or nil} end
         if dry_run then return {ok = true, dry_run = true, stage = 'dig', plan = plan} end
         d = {stage = 'dig', plan = plan}
+        if drain_on ~= false then
+            local ok, D = pcall(reqscript, 'ai-cistern-drain')
+            if ok and D and D.prepare then
+                d.drain = {state = 'pending'}
+                D.prepare(_ENV, plan, d.drain)
+            end
+        end
     end
     local p, z = d.plan, d.plan.cistern.z
     local zw, wx, wy = p.well.z, p.well.x, p.well.y
@@ -219,6 +227,13 @@ function cistern_step(dry_run, prefs, tunnel, instant)
         local out = {ok = true, stage = stage, dry_run = dry_run or nil}
         for k, v in pairs(extra or {}) do out[k] = v end
         return out
+    end
+
+    local function drain_step()
+        if drain_on == false or not d.drain or d.drain.state == 'built' or d.drain.state == 'unavailable' then return end
+        local why = reqscript('ai-cistern-drain').step(_ENV, p, d.drain, dry_run)
+        if not dry_run then save_cistern(d) end
+        if why then return wait(why) end
     end
 
     -- (0.104.144) on hold: past the link (opening, the plug, filling, the
@@ -480,6 +495,10 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
             return wait('the floodgate stood open before the plug was dug: shut at once, the plug next')
         end
+        if gate and gate.built and gate.closed and not d.plug_by_hand and d.drain and d.drain.state ~= 'deferred' then
+            local draining = drain_step()
+            if draining then return draining end
+        end
         -- (0.104.0, map safety) the water comes in when the plug is dug: no one
         -- else may be in the cistern or its tunnel then. The plug waits until
         -- both are empty, and what lies there is forbidden (no hauler goes in
@@ -490,6 +509,11 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             or (units_on_tiles(room_tiles(p.cistern), z) + units_on_tiles(cistern_way(p), zi))
         if p.shaft then
             for zz = z, zi do n = n + units_on_tiles({{x = p.shaft.x, y = p.shaft.y}}, zz) end
+        end
+        if p.drain then
+            for _, part in ipairs({p.drain.overflow, p.drain.drain, p.drain.basin}) do
+                for _, cell in ipairs(part) do n = n + units_on_tiles({cell}, cell.z) end
+            end
         end
         if n > 0 then
             return wait(('%d creature(s) in the cistern or its tunnel: the plug waits until it is empty'):format(n))
@@ -812,6 +836,10 @@ function cistern_step(dry_run, prefs, tunnel, instant)
     end
     local lever_ok = cistern_lever_link(d, gate).linked      -- (0.109.2) the link itself, not the saved id
     if gate and gate.built and lever_ok then
+        if gate.closed and st.depth >= CISTERN_LOW and d.drain and not lever_pull_pending(d.lever_id) then
+            local draining = drain_step()
+            if draining then return draining end
+        end
         if gate.closed and st.depth < CISTERN_LOW and not CISTERN_HOLD then
             local swims = swim_ask('held', d)
             if swims then return wait('not refilled yet: ' .. swims) end
