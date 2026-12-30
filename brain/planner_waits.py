@@ -408,6 +408,8 @@ WAITS = {
     "stairs_sides": ("occasion", "a new fort whose stair was planned three wide, its still, kitchen and five beds standing; never played", "120_stairs_brain"),
     "hall_link": ("occasion", "a quiet fort of 20 with halls that nearly meet, a long way round or rooms that hang on one crossing; never played", "120_links_brain"),
     "inner_bridge": ("occasion", "a War-hold or Hermit hold of 50, or high Fortification, with a hall whose neck closes something; never played", "120_inner_brain"),
+    "inner_core": ("occasion", "20 dwarves and a quiet hour: the look behind the last bridge, its store, a lever nobody inside reaches; never played", "120_core_brain"),
+    "inner_core_switch": ("occasion", "the switches of the look behind the last bridge differ from the settings; never played", "120_core_brain"),
     "inner_bridge_switch": ("occasion", "a danger inside, beyond a ready inner bridge; never played", "120_inner_brain"),
     "zoo_trained": ("gated", "an animal trained by an order of zoo_training's: told when the order is tidied away", "118_crafts_shown"),
 }
