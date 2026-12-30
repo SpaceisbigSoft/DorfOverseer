@@ -101,6 +101,8 @@ class Fort(GY.Fort):
                 u.pos = p
 
     def sections(self) -> None:
+        import bench_goods
+        bench_goods.join(self)                               # (what stands and lies on this side of a bridge: the bench's map has no items)
         with self.at_the_stair():
             super().sections()
 
