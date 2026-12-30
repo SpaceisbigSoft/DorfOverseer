@@ -1,6 +1,6 @@
 # The layout update: build plan
 
-29 Dec 2026, 21:10, **second version, after two attacks** (Agy on its logic: `Work\layout-join\attack`; a fresh Claude against the code of `dev-0.119-mix`; both: ready after changes, and the changes are in here). **A proposal; nothing of it is built.** His word, 20:32: first the build is updated from the research, then everything is tested at once. Merged by Claude from two drafts Codex made apart from each other (`Work\layout-join\plan-sol`, `plan-astra`), from `DF AI Overseer Layout Rules.md` (version 2: A, B and N numbers below) and `DF AI Overseer Spaces Design.md`.
+29 Dec 2026, 21:10, **second version, after two attacks** (Agy on its logic: `Work\layout-join\attack`; a fresh Claude against the code of `dev-0.119-mix`; both: ready after changes, and the changes are in here). **Wave 0 (packages 0 and 2a) is built, 29 Dec 22:10, on `dev-0.119-mix`, no game yet; the rest is a proposal.** His word, 20:32: first the build is updated from the research, then everything is tested at once. Merged by Claude from two drafts Codex made apart from each other (`Work\layout-join\plan-sol`, `plan-astra`), from `DF AI Overseer Layout Rules.md` (version 2: A, B and N numbers below) and `DF AI Overseer Spaces Design.md`.
 
 ## What the research changes in the Spaces Design
 
@@ -73,7 +73,7 @@ Each has its own switch. Off stops new work and leaves what stands, so a fault i
 2. **Hermit forts:** corridors one tile wide, "yes": at private doors and quiet dead ends; where many walk they stay 3 wide (that limit was the advice he said yes to).
 3. **The old one-tile stair:** "as suggested": kept as a back stair where it shortens a way or is an escape, else walled up.
 4. **Ten unlabelled plans** for him to put in order before the test round: "yes".
-5. **Embark saves: made by him, 29 Dec 21:02.** `brook1` (Keycross), `goblins1` (Figureshot), `volcano1` (Praiseshot), one Small or Medium world, DF 53.17, copied and checked in `D:\DF-B\first-save`. Not yet loaded by the bench: a first look (is it a first day, no stair) belongs before the round.
+5. **Embark saves: made by him, 29 Dec 21:02.** `brook1` (Keycross), `goblins1` (Figureshot), `volcano1` (Praiseshot), one Small or Medium world, DF 53.17, copied and checked in `D:\DF-B\first-save`. Read by the bench 29 Dec 21:33: first days, 7 dwarves, no stair, nothing dug.
 
 ## What may go wrong
 
