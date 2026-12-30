@@ -240,6 +240,8 @@ local function run_case(o, work, trial, settings, result, dwarf)
                         stop = math.min(stop + length, limit)
                     elseif rising and indoor > 0 then
                         report.why = ("water still rises on %d tiles of the fort's floor"):format(indoor)
+                    elseif newly_wet and report.wet > (tonumber(o.splash) or 4) then       -- (out of the work and still on its way)
+                        report.why = "water still spreads outside the work"
                     end
                 end
             end

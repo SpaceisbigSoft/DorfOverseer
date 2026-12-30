@@ -486,6 +486,22 @@ def _():
     """)
 
 
+@test("water that has left the work and is still on its way at the step limit is refused, a few splashes are not")
+def _():
+    run("""
+        local o = world()
+        o.steps = 200
+        o.tile = function() return water.FLOOR end
+        scripted(o, function(s)
+            if s.steps % 10 == 0 then s:put(water.key(100 + s.steps // 10, 100, 10), 1); s.added = s.added + 1 end
+        end)
+        local r = safe.check(o)
+        assert(not r.ok and r.why:find("still spreads outside the work", 1, true), r.why)
+        o.splash = 50
+        assert(safe.check(o).ok)
+    """)
+
+
 @test("way_out excludes both caller walls and solid neighbours")
 def _():
     run("""
