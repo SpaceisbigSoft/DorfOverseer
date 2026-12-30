@@ -3,10 +3,11 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:25584f8d065b33a741be6097",
-   "props": "sha256:d233287f6653c9599eea7ca7",
+   "props": "sha256:5b4ce8c1b4d75706cc31bb89",
    "rules": [
     "hospital_burrow",
-    "calm_burrow"
+    "calm_burrow",
+    "work_places"
    ]
   },
   {
@@ -32,10 +33,11 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:25584f8d065b33a741be6097",
-   "props": "sha256:d233287f6653c9599eea7ca7",
+   "props": "sha256:5b4ce8c1b4d75706cc31bb89",
    "rules": [
     "hospital_burrow",
-    "calm_burrow"
+    "calm_burrow",
+    "work_places"
    ]
   },
   {
@@ -60,7 +62,7 @@
  "enxah-0.104.52-y73-winter.json:False": [
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
-   "notes": "sha256:bda27c68eead761b9c597d6f",
+   "notes": "sha256:65b5022b5f9a6cbd3756c194",
    "props": "sha256:824fc9122d56dd71f366e795",
    "rules": [
     "build",
@@ -102,7 +104,7 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:f2d2d5dcddfad5f87e36f8b2",
+   "notes": "sha256:db92a160eec52ce9a256d987",
    "props": "sha256:cfcdc7ce530b5890ce4ec30c",
    "rules": [
     "well",
@@ -143,7 +145,7 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:9545fefed67e0b352617d75f",
+   "notes": "sha256:aa7caa95a3f1939f875aea1a",
    "props": "sha256:791b448c733d63509176b4e9",
    "rules": [
     "build",
@@ -186,7 +188,7 @@
  "enxah-0.104.52-y73-winter.json:True": [
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
-   "notes": "sha256:d31d564612d5ae5eb92030c4",
+   "notes": "sha256:0d75c588f85501bf5d56b14e",
    "props": "sha256:f0ab4ca1ae17c2d696927c61",
    "rules": [
     "build",
@@ -227,7 +229,7 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:27ce4f4c23741ec0ee41362c",
+   "notes": "sha256:e25470ea57acc8adb8aa678d",
    "props": "sha256:5d46dadb63f08c38819e3967",
    "rules": [
     "well",
@@ -267,7 +269,7 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:662bede2054505bf93b8b286",
+   "notes": "sha256:ed09904b89c47b6ae2717300",
    "props": "sha256:8db542f21938c264fe4db05e",
    "rules": [
     "build",
@@ -310,7 +312,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:13fb70b147c89004cacd0bdc",
+   "props": "sha256:7c93d9311417b8d30dc13d43",
    "rules": [
     "build",
     "appoint",
@@ -325,33 +327,14 @@
     "cloth",
     "polish",
     "gems",
+    "work_places",
     "join_levels"
    ]
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:4f04722deb60358bdaa52cfa",
-   "rules": [
-    "build",
-    "appoint",
-    "squad_fill",
-    "bins",
-    "bags",
-    "entrances",
-    "gather_trim",
-    "refuse",
-    "ore",
-    "depot",
-    "cloth",
-    "polish",
-    "gems"
-   ]
-  },
-  {
-   "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:13fb70b147c89004cacd0bdc",
+   "props": "sha256:c6e905516f6d60973728bffc",
    "rules": [
     "build",
     "appoint",
@@ -366,6 +349,28 @@
     "cloth",
     "polish",
     "gems",
+    "work_places"
+   ]
+  },
+  {
+   "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
+   "notes": "sha256:6304c4ec3036dc5e3a0851c2",
+   "props": "sha256:7c93d9311417b8d30dc13d43",
+   "rules": [
+    "build",
+    "appoint",
+    "squad_fill",
+    "bins",
+    "bags",
+    "entrances",
+    "gather_trim",
+    "refuse",
+    "ore",
+    "depot",
+    "cloth",
+    "polish",
+    "gems",
+    "work_places",
     "join_levels"
    ]
   }
@@ -374,7 +379,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:52f8d550490a16fc2dabff3a",
+   "props": "sha256:16f971fdad349a39f16d5383",
    "rules": [
     "build",
     "appoint",
@@ -390,34 +395,14 @@
     "cloth",
     "polish",
     "gems",
+    "work_places",
     "join_levels"
    ]
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:91c48c700c1a0b949baa2a78",
-   "rules": [
-    "build",
-    "appoint",
-    "squad_fill",
-    "pop_cap",
-    "bins",
-    "bags",
-    "entrances",
-    "gather_trim",
-    "refuse",
-    "ore",
-    "depot",
-    "cloth",
-    "polish",
-    "gems"
-   ]
-  },
-  {
-   "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:52f8d550490a16fc2dabff3a",
+   "props": "sha256:e3e46622b1608ce0298a18bc",
    "rules": [
     "build",
     "appoint",
@@ -433,6 +418,29 @@
     "cloth",
     "polish",
     "gems",
+    "work_places"
+   ]
+  },
+  {
+   "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
+   "notes": "sha256:6304c4ec3036dc5e3a0851c2",
+   "props": "sha256:16f971fdad349a39f16d5383",
+   "rules": [
+    "build",
+    "appoint",
+    "squad_fill",
+    "pop_cap",
+    "bins",
+    "bags",
+    "entrances",
+    "gather_trim",
+    "refuse",
+    "ore",
+    "depot",
+    "cloth",
+    "polish",
+    "gems",
+    "work_places",
     "join_levels"
    ]
   }
@@ -441,7 +449,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:e5724f0a36e6380817e2afff",
+   "props": "sha256:3b837539cd3f944c5301af34",
    "rules": [
     "build",
     "appoint",
@@ -450,6 +458,7 @@
     "train",
     "gear_tools",
     "polish",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -457,7 +466,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:567afeaab17cc38ab172a707",
+   "props": "sha256:0007e0dcdfaaafe59d013b05",
    "rules": [
     "build",
     "appoint",
@@ -466,6 +475,7 @@
     "train",
     "gear_tools",
     "polish",
+    "work_places",
     "saga_squad_name"
    ]
   },
@@ -490,7 +500,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6fd36ddb216438bd0eb221d4",
-   "props": "sha256:67167b946e8846ae91c8c0e6",
+   "props": "sha256:4692db526b9478ccb59eda2c",
    "rules": [
     "appoint",
     "furniture",
@@ -499,6 +509,7 @@
     "train",
     "gear_tools",
     "polish",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -506,7 +517,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6fd36ddb216438bd0eb221d4",
-   "props": "sha256:85846fb8f8450cde225ce6ac",
+   "props": "sha256:aa5dadf476c1efe06f77b17f",
    "rules": [
     "appoint",
     "furniture",
@@ -515,13 +526,14 @@
     "train",
     "gear_tools",
     "polish",
+    "work_places",
     "saga_squad_name"
    ]
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6fd36ddb216438bd0eb221d4",
-   "props": "sha256:001c7092ef055bf906fb7f17",
+   "props": "sha256:bc0a7ceb1adf13a5b8e2ae97",
    "rules": [
     "appoint",
     "furniture",
@@ -530,6 +542,7 @@
     "train",
     "gear_tools",
     "polish",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -539,7 +552,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:6cfc9d0679f9fa91fa00d0e6",
+   "props": "sha256:1b9ec952a93743426c259f2a",
    "rules": [
     "build",
     "appoint",
@@ -552,6 +565,7 @@
     "build",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -559,7 +573,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:1f50318aabdbe4863df7b227",
+   "props": "sha256:f8d1059a21cbbb72b70a6dfd",
    "rules": [
     "build",
     "appoint",
@@ -572,6 +586,7 @@
     "build",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name"
    ]
   },
@@ -599,7 +614,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:3cc0fe1ab331c78e6482e38d",
+   "props": "sha256:c8de3cd5ec2844c372cab0aa",
    "rules": [
     "build",
     "appoint",
@@ -613,6 +628,7 @@
     "build",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -620,7 +636,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:729cb56bf58d5155d59eb66e",
+   "props": "sha256:96e0d35d83b1a3e64679e143",
    "rules": [
     "build",
     "appoint",
@@ -634,13 +650,14 @@
     "build",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name"
    ]
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:060b9864117471dbfd28188b",
-   "props": "sha256:57c34be3fbf556e7d43c50dc",
+   "props": "sha256:a7b65d23fbebeef197ac6b88",
    "rules": [
     "build",
     "appoint",
@@ -653,6 +670,7 @@
     "cloth",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -662,7 +680,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:f519bd693f43675d466bb7bd",
+   "props": "sha256:b4fe33b60f93afdd7690186d",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -692,6 +710,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -700,7 +719,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:33d41702acaee6b777067625",
+   "props": "sha256:115622aae265d89aaae1167a",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -730,6 +749,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "second_way"
    ]
@@ -737,7 +757,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:96d34e3e607e703d56b7e1bf",
+   "props": "sha256:b68f198329498a2652828b9d",
    "rules": [
     "well",
     "hospital",
@@ -766,6 +786,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -776,7 +797,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:8206465007619105e6d920ee",
-   "props": "sha256:ce60f2f6b970051c914ad012",
+   "props": "sha256:ff66802697de8a62ee953987",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -807,6 +828,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -815,7 +837,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:8206465007619105e6d920ee",
-   "props": "sha256:c6bf069789d4aa405fb4f21b",
+   "props": "sha256:e861d433e86ef90028ab2531",
    "rules": [
     "well",
     "hospital",
@@ -846,6 +868,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "second_way"
    ]
@@ -853,7 +876,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:035232b396796c7ceb1b34f0",
-   "props": "sha256:558c7e5818d1364b7ac17bd5",
+   "props": "sha256:77078b5304b99f71724ce21a",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -883,6 +906,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -893,11 +917,12 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:58379b87c65ecbd96ddf2919",
+   "props": "sha256:1b4c3d5d9fcd5f4bbe0ff19e",
    "rules": [
     "mandate",
     "tools",
     "defence_parts",
+    "work_places",
     "join_levels",
     "second_way"
    ]
@@ -928,11 +953,12 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:58379b87c65ecbd96ddf2919",
+   "props": "sha256:1b4c3d5d9fcd5f4bbe0ff19e",
    "rules": [
     "mandate",
     "tools",
     "defence_parts",
+    "work_places",
     "join_levels",
     "second_way"
    ]

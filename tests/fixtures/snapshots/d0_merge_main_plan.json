@@ -2,10 +2,11 @@
  "bridge-0.4.1-y148-winter.json:Deep mine": [
   {
    "notes": "sha256:25584f8d065b33a741be6097",
-   "props": "sha256:d233287f6653c9599eea7ca7",
+   "props": "sha256:5b4ce8c1b4d75706cc31bb89",
    "rules": [
     "hospital_burrow",
-    "calm_burrow"
+    "calm_burrow",
+    "work_places"
    ]
   },
   {
@@ -28,10 +29,11 @@
  "bridge-0.4.1-y148-winter.json:Garden fort": [
   {
    "notes": "sha256:25584f8d065b33a741be6097",
-   "props": "sha256:d233287f6653c9599eea7ca7",
+   "props": "sha256:5b4ce8c1b4d75706cc31bb89",
    "rules": [
     "hospital_burrow",
-    "calm_burrow"
+    "calm_burrow",
+    "work_places"
    ]
   },
   {
@@ -54,10 +56,11 @@
  "bridge-0.4.1-y148-winter.json:Hermit hold": [
   {
    "notes": "sha256:24847220f10df84946e38629",
-   "props": "sha256:d233287f6653c9599eea7ca7",
+   "props": "sha256:5b4ce8c1b4d75706cc31bb89",
    "rules": [
     "hospital_burrow",
-    "calm_burrow"
+    "calm_burrow",
+    "work_places"
    ]
   },
   {
@@ -80,10 +83,11 @@
  "bridge-0.4.1-y148-winter.json:Merchant city": [
   {
    "notes": "sha256:24847220f10df84946e38629",
-   "props": "sha256:d233287f6653c9599eea7ca7",
+   "props": "sha256:5b4ce8c1b4d75706cc31bb89",
    "rules": [
     "hospital_burrow",
-    "calm_burrow"
+    "calm_burrow",
+    "work_places"
    ]
   },
   {
@@ -106,10 +110,11 @@
  "bridge-0.4.1-y148-winter.json:Monastery": [
   {
    "notes": "sha256:25584f8d065b33a741be6097",
-   "props": "sha256:d233287f6653c9599eea7ca7",
+   "props": "sha256:5b4ce8c1b4d75706cc31bb89",
    "rules": [
     "hospital_burrow",
-    "calm_burrow"
+    "calm_burrow",
+    "work_places"
    ]
   },
   {
@@ -132,10 +137,11 @@
  "bridge-0.4.1-y148-winter.json:War-hold": [
   {
    "notes": "sha256:25584f8d065b33a741be6097",
-   "props": "sha256:d233287f6653c9599eea7ca7",
+   "props": "sha256:5b4ce8c1b4d75706cc31bb89",
    "rules": [
     "hospital_burrow",
-    "calm_burrow"
+    "calm_burrow",
+    "work_places"
    ]
   },
   {
@@ -158,10 +164,11 @@
  "bridge-0.4.1-y148-winter.json:own": [
   {
    "notes": "sha256:25584f8d065b33a741be6097",
-   "props": "sha256:d233287f6653c9599eea7ca7",
+   "props": "sha256:5b4ce8c1b4d75706cc31bb89",
    "rules": [
     "hospital_burrow",
-    "calm_burrow"
+    "calm_burrow",
+    "work_places"
    ]
   },
   {
@@ -184,7 +191,7 @@
  "enxah-0.104.52-y73-winter.json:Deep mine": [
   {
    "notes": "sha256:a0243a8830e84b38581c52db",
-   "props": "sha256:d1c2ff304ae1259fb6bdda99",
+   "props": "sha256:a593f4b882235b435cdf10ff",
    "rules": [
     "build",
     "stress_danger",
@@ -221,6 +228,7 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -228,7 +236,7 @@
   },
   {
    "notes": "sha256:7ec066cffbe7a6f771c54779",
-   "props": "sha256:fb7f20347e77524aaf898cc4",
+   "props": "sha256:5726115022a91d3ba055c692",
    "rules": [
     "build",
     "stress_danger",
@@ -265,13 +273,14 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "second_way"
    ]
   },
   {
    "notes": "sha256:7ec066cffbe7a6f771c54779",
-   "props": "sha256:fde49631a65acdf94232eb56",
+   "props": "sha256:ef03b64faa37fc8211f5e73f",
    "rules": [
     "well",
     "build",
@@ -308,6 +317,7 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -317,7 +327,7 @@
  "enxah-0.104.52-y73-winter.json:Garden fort": [
   {
    "notes": "sha256:c2e6ed418fbfa385ee1326bf",
-   "props": "sha256:c62056cea13c42666e5dcf2d",
+   "props": "sha256:e6bed823cbc97ecb70937196",
    "rules": [
     "build",
     "stress_danger",
@@ -357,6 +367,7 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -364,7 +375,7 @@
   },
   {
    "notes": "sha256:17097c8b5bf80eba4e05808c",
-   "props": "sha256:7cc2b99f1f02f9d0ee4310a1",
+   "props": "sha256:d3ca4516a2ac83bffa4ca72d",
    "rules": [
     "build",
     "stress_danger",
@@ -404,13 +415,14 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "second_way"
    ]
   },
   {
    "notes": "sha256:17097c8b5bf80eba4e05808c",
-   "props": "sha256:5130d17c0e566adb7de6442e",
+   "props": "sha256:af73e94e4f7385abe9c55974",
    "rules": [
     "build",
     "stress_danger",
@@ -450,6 +462,7 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -459,7 +472,7 @@
  "enxah-0.104.52-y73-winter.json:Hermit hold": [
   {
    "notes": "sha256:0a120296c57bfdfaa0f9d220",
-   "props": "sha256:7a290a2380e3c8f54b8c77a6",
+   "props": "sha256:7be331d457a5b431ca8b0eab",
    "rules": [
     "build",
     "stress_danger",
@@ -495,13 +508,14 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:a4bcfd10ce0645855b80a293",
-   "props": "sha256:d9b77cb8cea0d48707e6becc",
+   "props": "sha256:ad280c0574525b4c3347c95a",
    "rules": [
     "build",
     "stress_danger",
@@ -537,12 +551,13 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name"
    ]
   },
   {
    "notes": "sha256:a4bcfd10ce0645855b80a293",
-   "props": "sha256:b0e08bcef716ca6658c2f8cc",
+   "props": "sha256:59ae58acaea4f332ae9758b6",
    "rules": [
     "well",
     "build",
@@ -578,6 +593,7 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -586,7 +602,7 @@
  "enxah-0.104.52-y73-winter.json:Merchant city": [
   {
    "notes": "sha256:8e7dcfc63da20a181c80de09",
-   "props": "sha256:dbea78dc30d459434cc674f6",
+   "props": "sha256:21d81380037c65c3641ceee7",
    "rules": [
     "build",
     "stress_danger",
@@ -627,6 +643,7 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -634,7 +651,7 @@
   },
   {
    "notes": "sha256:0e1a7bd9cffd11a671f18b6a",
-   "props": "sha256:82830608de34d4781d612182",
+   "props": "sha256:2deec14e7f2ac42c5894bd8f",
    "rules": [
     "build",
     "stress_danger",
@@ -675,13 +692,14 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "second_way"
    ]
   },
   {
    "notes": "sha256:0e1a7bd9cffd11a671f18b6a",
-   "props": "sha256:99d1cc4078593fcad23d6139",
+   "props": "sha256:c6592797923c1ed1dbc9d383",
    "rules": [
     "well",
     "build",
@@ -722,6 +740,7 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -731,7 +750,7 @@
  "enxah-0.104.52-y73-winter.json:Monastery": [
   {
    "notes": "sha256:695c9e62b2cb29f44fb2e0d0",
-   "props": "sha256:1ec62f14a49ee1cdaf570cd0",
+   "props": "sha256:2f6984958083ccc04e52fce1",
    "rules": [
     "build",
     "stress_danger",
@@ -767,6 +786,7 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -774,7 +794,7 @@
   },
   {
    "notes": "sha256:3678e1f210efe408b4b79249",
-   "props": "sha256:c08627e840827308af97a01e",
+   "props": "sha256:5a19650a7901566fa54db171",
    "rules": [
     "build",
     "stress_danger",
@@ -810,13 +830,14 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "second_way"
    ]
   },
   {
    "notes": "sha256:3678e1f210efe408b4b79249",
-   "props": "sha256:707e8945d3778b3c0f6a0f18",
+   "props": "sha256:fcd65116a695958cc3e9f80b",
    "rules": [
     "well",
     "build",
@@ -852,6 +873,7 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -861,7 +883,7 @@
  "enxah-0.104.52-y73-winter.json:War-hold": [
   {
    "notes": "sha256:bcd12b3711afaff9dcddf3e9",
-   "props": "sha256:982dd2180bbaa8f0b475050d",
+   "props": "sha256:1960db973649ab9aca551c50",
    "rules": [
     "build",
     "stress_danger",
@@ -896,13 +918,14 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:344a7d2d3657bc7d2ee0e5ae",
-   "props": "sha256:347e9fc4592e30917b76b281",
+   "props": "sha256:e4ecf64bf1156994caf71840",
    "rules": [
     "build",
     "stress_danger",
@@ -937,12 +960,13 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name"
    ]
   },
   {
    "notes": "sha256:344a7d2d3657bc7d2ee0e5ae",
-   "props": "sha256:c6ed6754029f0665facd7358",
+   "props": "sha256:08c6ed1679bb7e2a39be5a58",
    "rules": [
     "well",
     "build",
@@ -977,6 +1001,7 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -985,7 +1010,7 @@
  "enxah-0.104.52-y73-winter.json:own": [
   {
    "notes": "sha256:50f2150efa60eacceb83fadd",
-   "props": "sha256:ca3939d04b17236b6461082a",
+   "props": "sha256:bc710d958676b376492adb7e",
    "rules": [
     "build",
     "stress_danger",
@@ -1021,6 +1046,7 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -1028,7 +1054,7 @@
   },
   {
    "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
-   "props": "sha256:18a4f674635781aaca05bf2a",
+   "props": "sha256:bcb16f61a327e2ddc609323b",
    "rules": [
     "build",
     "stress_danger",
@@ -1064,13 +1090,14 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "second_way"
    ]
   },
   {
    "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
-   "props": "sha256:945c4c59a6345526c3227116",
+   "props": "sha256:912efceea98ebbc4730a5cc0",
    "rules": [
     "well",
     "build",
@@ -1106,6 +1133,7 @@
     "alerts",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -1115,7 +1143,7 @@
  "region2-0.42-y51-winter.json:Deep mine": [
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:63bd412648dcaaa5490f5704",
+   "props": "sha256:8ec7d74574408f4dcccb9f63",
    "rules": [
     "build",
     "appoint",
@@ -1131,32 +1159,13 @@
     "mechanisms",
     "polish",
     "gems",
+    "work_places",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:3f82b7918d4bb91f239fc1d0",
-   "rules": [
-    "build",
-    "appoint",
-    "squad_fill",
-    "bins",
-    "bags",
-    "entrances",
-    "gather_trim",
-    "refuse",
-    "ore",
-    "depot",
-    "cloth",
-    "mechanisms",
-    "polish",
-    "gems"
-   ]
-  },
-  {
-   "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:63bd412648dcaaa5490f5704",
+   "props": "sha256:43f1f85b823c8aa11197499d",
    "rules": [
     "build",
     "appoint",
@@ -1172,6 +1181,28 @@
     "mechanisms",
     "polish",
     "gems",
+    "work_places"
+   ]
+  },
+  {
+   "notes": "sha256:6304c4ec3036dc5e3a0851c2",
+   "props": "sha256:8ec7d74574408f4dcccb9f63",
+   "rules": [
+    "build",
+    "appoint",
+    "squad_fill",
+    "bins",
+    "bags",
+    "entrances",
+    "gather_trim",
+    "refuse",
+    "ore",
+    "depot",
+    "cloth",
+    "mechanisms",
+    "polish",
+    "gems",
+    "work_places",
     "join_levels"
    ]
   }
@@ -1179,7 +1210,7 @@
  "region2-0.42-y51-winter.json:Garden fort": [
   {
    "notes": "sha256:4eb1a0c76fded3ca8f8916ac",
-   "props": "sha256:9d0f7fa3c2599cbc5265a1f1",
+   "props": "sha256:8aac12b4c63b27af2098eee6",
    "rules": [
     "garden_court",
     "appoint",
@@ -1195,32 +1226,13 @@
     "build",
     "keep",
     "polish",
+    "work_places",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:20bd71aa32a39a213bd5fac5",
-   "props": "sha256:4c0c32ee3391b653d3c5e9f8",
-   "rules": [
-    "garden_court",
-    "appoint",
-    "squad_fill",
-    "labor",
-    "bins",
-    "entrances",
-    "gather_trim",
-    "refuse",
-    "waterworks_irrigation",
-    "depot",
-    "cloth",
-    "build",
-    "keep",
-    "polish"
-   ]
-  },
-  {
-   "notes": "sha256:20bd71aa32a39a213bd5fac5",
-   "props": "sha256:8a6a10b4da08304af04f1c06",
+   "props": "sha256:2684001b774e04827e0ce4b2",
    "rules": [
     "garden_court",
     "appoint",
@@ -1236,6 +1248,28 @@
     "build",
     "keep",
     "polish",
+    "work_places"
+   ]
+  },
+  {
+   "notes": "sha256:20bd71aa32a39a213bd5fac5",
+   "props": "sha256:a19190028f8b1dff52aa47e5",
+   "rules": [
+    "garden_court",
+    "appoint",
+    "squad_fill",
+    "labor",
+    "bins",
+    "entrances",
+    "gather_trim",
+    "refuse",
+    "waterworks_irrigation",
+    "depot",
+    "cloth",
+    "build",
+    "keep",
+    "polish",
+    "work_places",
     "join_levels"
    ]
   }
@@ -1243,7 +1277,7 @@
  "region2-0.42-y51-winter.json:Hermit hold": [
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:b4e0c786ab8c3d214ea2b0f2",
+   "props": "sha256:a8507a15e3c9876a208a3553",
    "rules": [
     "drink",
     "build",
@@ -1262,35 +1296,13 @@
     "reserve_storage",
     "polish",
     "gems",
+    "work_places",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:a7d8693e8e548115b1d2b5cc",
-   "rules": [
-    "drink",
-    "build",
-    "appoint",
-    "squad_fill",
-    "pop_cap",
-    "bins",
-    "bags",
-    "entrances",
-    "idle",
-    "gather_trim",
-    "refuse",
-    "ore",
-    "depot",
-    "cloth",
-    "reserve_storage",
-    "polish",
-    "gems"
-   ]
-  },
-  {
-   "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:b4e0c786ab8c3d214ea2b0f2",
+   "props": "sha256:083fdde8a15fdbec867e0e9a",
    "rules": [
     "drink",
     "build",
@@ -1309,6 +1321,31 @@
     "reserve_storage",
     "polish",
     "gems",
+    "work_places"
+   ]
+  },
+  {
+   "notes": "sha256:6304c4ec3036dc5e3a0851c2",
+   "props": "sha256:a8507a15e3c9876a208a3553",
+   "rules": [
+    "drink",
+    "build",
+    "appoint",
+    "squad_fill",
+    "pop_cap",
+    "bins",
+    "bags",
+    "entrances",
+    "idle",
+    "gather_trim",
+    "refuse",
+    "ore",
+    "depot",
+    "cloth",
+    "reserve_storage",
+    "polish",
+    "gems",
+    "work_places",
     "join_levels"
    ]
   }
@@ -1316,7 +1353,7 @@
  "region2-0.42-y51-winter.json:Merchant city": [
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:59544b77d27978b30a54b5bd",
+   "props": "sha256:de6f9fc36baba5eaab43808f",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1332,32 +1369,13 @@
     "build",
     "reserve_storage",
     "polish",
+    "work_places",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:811549c2230839c8c48e38e0",
-   "rules": [
-    "appoint",
-    "squad_fill",
-    "pop_cap",
-    "bins",
-    "entrances",
-    "idle",
-    "gather_trim",
-    "refuse",
-    "ore",
-    "depot",
-    "cloth",
-    "build",
-    "reserve_storage",
-    "polish"
-   ]
-  },
-  {
-   "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:59544b77d27978b30a54b5bd",
+   "props": "sha256:f271a76a639a8a447662e810",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1373,6 +1391,28 @@
     "build",
     "reserve_storage",
     "polish",
+    "work_places"
+   ]
+  },
+  {
+   "notes": "sha256:563fa6de1d5c40674ceada91",
+   "props": "sha256:de6f9fc36baba5eaab43808f",
+   "rules": [
+    "appoint",
+    "squad_fill",
+    "pop_cap",
+    "bins",
+    "entrances",
+    "idle",
+    "gather_trim",
+    "refuse",
+    "ore",
+    "depot",
+    "cloth",
+    "build",
+    "reserve_storage",
+    "polish",
+    "work_places",
     "join_levels"
    ]
   }
@@ -1380,7 +1420,7 @@
  "region2-0.42-y51-winter.json:Monastery": [
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:b2363ebeb496f146a1a698a2",
+   "props": "sha256:6a655dd345ee1935e1d8d42f",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1393,29 +1433,13 @@
     "cloth",
     "build",
     "polish",
+    "work_places",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:6773d180dfee70b8e223ce61",
-   "rules": [
-    "appoint",
-    "squad_fill",
-    "bins",
-    "entrances",
-    "gather_trim",
-    "refuse",
-    "ore",
-    "depot",
-    "cloth",
-    "build",
-    "polish"
-   ]
-  },
-  {
-   "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:b2363ebeb496f146a1a698a2",
+   "props": "sha256:66184baeb7a6aa2c24f6fe6f",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1428,6 +1452,25 @@
     "cloth",
     "build",
     "polish",
+    "work_places"
+   ]
+  },
+  {
+   "notes": "sha256:563fa6de1d5c40674ceada91",
+   "props": "sha256:6a655dd345ee1935e1d8d42f",
+   "rules": [
+    "appoint",
+    "squad_fill",
+    "bins",
+    "entrances",
+    "gather_trim",
+    "refuse",
+    "ore",
+    "depot",
+    "cloth",
+    "build",
+    "polish",
+    "work_places",
     "join_levels"
    ]
   }
@@ -1435,7 +1478,7 @@
  "region2-0.42-y51-winter.json:War-hold": [
   {
    "notes": "sha256:42a49868e9173c8a5a5a9e17",
-   "props": "sha256:43fb0d7eff2a11c576397b45",
+   "props": "sha256:a3b63bbdc5b9745ffa629b51",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1449,30 +1492,13 @@
     "build",
     "mechanisms",
     "polish",
+    "work_places",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:42a49868e9173c8a5a5a9e17",
-   "props": "sha256:dd06c81268852b9ce5509147",
-   "rules": [
-    "appoint",
-    "squad_fill",
-    "bins",
-    "entrances",
-    "gather_trim",
-    "refuse",
-    "ore",
-    "depot",
-    "cloth",
-    "build",
-    "mechanisms",
-    "polish"
-   ]
-  },
-  {
-   "notes": "sha256:42a49868e9173c8a5a5a9e17",
-   "props": "sha256:43fb0d7eff2a11c576397b45",
+   "props": "sha256:30b5d4462e12ba16990550cf",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1486,6 +1512,26 @@
     "build",
     "mechanisms",
     "polish",
+    "work_places"
+   ]
+  },
+  {
+   "notes": "sha256:42a49868e9173c8a5a5a9e17",
+   "props": "sha256:a3b63bbdc5b9745ffa629b51",
+   "rules": [
+    "appoint",
+    "squad_fill",
+    "bins",
+    "entrances",
+    "gather_trim",
+    "refuse",
+    "ore",
+    "depot",
+    "cloth",
+    "build",
+    "mechanisms",
+    "polish",
+    "work_places",
     "join_levels"
    ]
   }
@@ -1493,7 +1539,7 @@
  "region2-0.42-y51-winter.json:own": [
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:13fb70b147c89004cacd0bdc",
+   "props": "sha256:7c93d9311417b8d30dc13d43",
    "rules": [
     "build",
     "appoint",
@@ -1508,31 +1554,13 @@
     "cloth",
     "polish",
     "gems",
+    "work_places",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:4f04722deb60358bdaa52cfa",
-   "rules": [
-    "build",
-    "appoint",
-    "squad_fill",
-    "bins",
-    "bags",
-    "entrances",
-    "gather_trim",
-    "refuse",
-    "ore",
-    "depot",
-    "cloth",
-    "polish",
-    "gems"
-   ]
-  },
-  {
-   "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:13fb70b147c89004cacd0bdc",
+   "props": "sha256:c6e905516f6d60973728bffc",
    "rules": [
     "build",
     "appoint",
@@ -1547,6 +1575,27 @@
     "cloth",
     "polish",
     "gems",
+    "work_places"
+   ]
+  },
+  {
+   "notes": "sha256:6304c4ec3036dc5e3a0851c2",
+   "props": "sha256:7c93d9311417b8d30dc13d43",
+   "rules": [
+    "build",
+    "appoint",
+    "squad_fill",
+    "bins",
+    "bags",
+    "entrances",
+    "gather_trim",
+    "refuse",
+    "ore",
+    "depot",
+    "cloth",
+    "polish",
+    "gems",
+    "work_places",
     "join_levels"
    ]
   }
@@ -1554,7 +1603,7 @@
  "region2-0.48-y52-spring.json:Deep mine": [
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:58f89d4bfe98ef7b29e6a132",
+   "props": "sha256:15e6c6326074c4c7269c8bc9",
    "rules": [
     "build",
     "appoint",
@@ -1564,13 +1613,14 @@
     "gear_tools",
     "prospect",
     "polish",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:5aee24424438a3c1a8a9f04e",
+   "props": "sha256:55be1e687956001a56bf5b18",
    "rules": [
     "build",
     "appoint",
@@ -1580,6 +1630,7 @@
     "gear_tools",
     "prospect",
     "polish",
+    "work_places",
     "saga_squad_name"
    ]
   },
@@ -1602,7 +1653,7 @@
  "region2-0.48-y52-spring.json:Garden fort": [
   {
    "notes": "sha256:02b76231e91801279423f0da",
-   "props": "sha256:80667e07a59123fdcdb6a15b",
+   "props": "sha256:e886f205b48aa85c7c280fe5",
    "rules": [
     "build",
     "garden_court",
@@ -1615,13 +1666,14 @@
     "farms",
     "keep",
     "polish",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:52b35c78770bf6044fd760bb",
-   "props": "sha256:4b89f648e14cdb9fc91a609d",
+   "props": "sha256:26a45036421706a88e868304",
    "rules": [
     "build",
     "garden_court",
@@ -1634,12 +1686,13 @@
     "waterworks_irrigation",
     "keep",
     "polish",
+    "work_places",
     "saga_squad_name"
    ]
   },
   {
    "notes": "sha256:52b35c78770bf6044fd760bb",
-   "props": "sha256:8325e9921b3eb547c6671a51",
+   "props": "sha256:0acb38ce0abe5050a97dcea7",
    "rules": [
     "build",
     "garden_court",
@@ -1652,6 +1705,7 @@
     "waterworks_irrigation",
     "keep",
     "polish",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -1660,7 +1714,7 @@
  "region2-0.48-y52-spring.json:Hermit hold": [
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:5d1d92df511fe61064d50eb2",
+   "props": "sha256:5e6b4b9400f5edde0ac4e9ca",
    "rules": [
     "build",
     "appoint",
@@ -1671,13 +1725,14 @@
     "gear_tools",
     "idle",
     "polish",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:a01fb261185c72843aaf3440",
+   "props": "sha256:e01e5cee16cfd61a7b2d69ff",
    "rules": [
     "build",
     "appoint",
@@ -1688,6 +1743,7 @@
     "gear_tools",
     "idle",
     "polish",
+    "work_places",
     "saga_squad_name"
    ]
   },
@@ -1712,7 +1768,7 @@
  "region2-0.48-y52-spring.json:Merchant city": [
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:323c9596855a7270726d888a",
+   "props": "sha256:92596fcac4d5633ffff2db0b",
    "rules": [
     "build",
     "appoint",
@@ -1724,13 +1780,14 @@
     "idle",
     "export_stock",
     "polish",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:3a28dd4b74f68df584ec1064",
+   "props": "sha256:fba73b10162049f6bd471978",
    "rules": [
     "build",
     "appoint",
@@ -1742,12 +1799,13 @@
     "idle",
     "export_stock",
     "polish",
+    "work_places",
     "saga_squad_name"
    ]
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:9eefc62fbb60fe6031c6e5e9",
+   "props": "sha256:66e00a8564225e2a72b029fd",
    "rules": [
     "build",
     "appoint",
@@ -1759,6 +1817,7 @@
     "idle",
     "export_stock",
     "polish",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -1767,7 +1826,7 @@
  "region2-0.48-y52-spring.json:Monastery": [
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:a112f73bef4366b12293c0e2",
+   "props": "sha256:5c74b806fc04cdbffc2a9742",
    "rules": [
     "build",
     "appoint",
@@ -1776,13 +1835,14 @@
     "train",
     "gear_tools",
     "polish",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:32460d7dbba50afe521e2a77",
+   "props": "sha256:a179d3f3424b933ed1ca40fa",
    "rules": [
     "build",
     "appoint",
@@ -1791,6 +1851,7 @@
     "train",
     "gear_tools",
     "polish",
+    "work_places",
     "saga_squad_name"
    ]
   },
@@ -1813,7 +1874,7 @@
  "region2-0.48-y52-spring.json:War-hold": [
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:d47732a48a866a63f01d50ff",
+   "props": "sha256:fdb65c26a4fbf3087dac242c",
    "rules": [
     "build",
     "appoint",
@@ -1822,13 +1883,14 @@
     "train",
     "gear_tools",
     "polish",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:d41cdad97c7ad3d13bca094e",
+   "props": "sha256:db433501f6125d681d747129",
    "rules": [
     "build",
     "appoint",
@@ -1837,6 +1899,7 @@
     "train",
     "gear_tools",
     "polish",
+    "work_places",
     "saga_squad_name"
    ]
   },
@@ -1859,7 +1922,7 @@
  "region2-0.48-y52-spring.json:own": [
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:e5724f0a36e6380817e2afff",
+   "props": "sha256:3b837539cd3f944c5301af34",
    "rules": [
     "build",
     "appoint",
@@ -1868,13 +1931,14 @@
     "train",
     "gear_tools",
     "polish",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:567afeaab17cc38ab172a707",
+   "props": "sha256:0007e0dcdfaaafe59d013b05",
    "rules": [
     "build",
     "appoint",
@@ -1883,6 +1947,7 @@
     "train",
     "gear_tools",
     "polish",
+    "work_places",
     "saga_squad_name"
    ]
   },
@@ -1905,7 +1970,7 @@
  "region2-0.50-y52-summer.json:Deep mine": [
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:850ce57bfa2aa862984200c2",
+   "props": "sha256:62ce10d33b662e0ecdc4dfbb",
    "rules": [
     "build",
     "appoint",
@@ -1920,13 +1985,14 @@
     "mechanisms",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:825010db502881ce1289a6ff",
+   "props": "sha256:2ee7d7054183e7887fdd6df1",
    "rules": [
     "build",
     "appoint",
@@ -1941,12 +2007,13 @@
     "mechanisms",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name"
    ]
   },
   {
    "notes": "sha256:060b9864117471dbfd28188b",
-   "props": "sha256:d2c00dc7f7fd0e258fc179b0",
+   "props": "sha256:d15de682c5b3e6191dd8022d",
    "rules": [
     "build",
     "appoint",
@@ -1959,6 +2026,7 @@
     "mechanisms",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -1967,7 +2035,7 @@
  "region2-0.50-y52-summer.json:Garden fort": [
   {
    "notes": "sha256:c688abdf864b03e17e1b64f9",
-   "props": "sha256:a06acc84a867c7491f05a320",
+   "props": "sha256:3068b4d56e8345a4640ffaf7",
    "rules": [
     "garden_court",
     "build",
@@ -1984,13 +2052,14 @@
     "keep",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:883b801ae7f6abbf5b11ec91",
-   "props": "sha256:4d020f5264bb396f9bb03032",
+   "props": "sha256:3bc7685ea462bc683703cf7f",
    "rules": [
     "garden_court",
     "build",
@@ -2007,12 +2076,13 @@
     "keep",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name"
    ]
   },
   {
    "notes": "sha256:418c2056c312ae81003f59c2",
-   "props": "sha256:8daa0c68ee52f90afd836381",
+   "props": "sha256:5efcd6a6f55be0aa2340f809",
    "rules": [
     "garden_court",
     "build",
@@ -2029,6 +2099,7 @@
     "keep",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -2036,8 +2107,8 @@
  ],
  "region2-0.50-y52-summer.json:Hermit hold": [
   {
-   "notes": "sha256:111760a52299ce8f7e02742c",
-   "props": "sha256:9d41098dcd55a43bbf0c64b0",
+   "notes": "sha256:3abd0b4b8bd02aadef2943c9",
+   "props": "sha256:4d2ab34513deafbe93050b09",
    "rules": [
     "drink",
     "build",
@@ -2053,13 +2124,14 @@
     "build",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
-   "notes": "sha256:111760a52299ce8f7e02742c",
-   "props": "sha256:ea43d095a3146e6bd5c26dbb",
+   "notes": "sha256:3abd0b4b8bd02aadef2943c9",
+   "props": "sha256:1784bf1dff6ce84c4b77b41f",
    "rules": [
     "drink",
     "build",
@@ -2075,12 +2147,13 @@
     "build",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name"
    ]
   },
   {
-   "notes": "sha256:3957978ee32e1142b4efd99b",
-   "props": "sha256:a09f3d2b050a7e1816902b74",
+   "notes": "sha256:87758bed894c31254cbd2c4c",
+   "props": "sha256:fffcf7bb1b67d6d39ec2d675",
    "rules": [
     "drink",
     "build",
@@ -2095,6 +2168,7 @@
     "cloth",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -2103,7 +2177,7 @@
  "region2-0.50-y52-summer.json:Merchant city": [
   {
    "notes": "sha256:111760a52299ce8f7e02742c",
-   "props": "sha256:131595c622f82b2a371b89f3",
+   "props": "sha256:cb23c7e2a1623f932ffe5193",
    "rules": [
     "build",
     "appoint",
@@ -2119,13 +2193,14 @@
     "export_stock",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:111760a52299ce8f7e02742c",
-   "props": "sha256:49ef8efc36d603c23abc7975",
+   "props": "sha256:8b4b1ea2e7effb615ff547dc",
    "rules": [
     "build",
     "appoint",
@@ -2141,12 +2216,13 @@
     "export_stock",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name"
    ]
   },
   {
    "notes": "sha256:073f5409910c225d0a88a38c",
-   "props": "sha256:d71842fb010b7a442f50ff0f",
+   "props": "sha256:5352b119d1ad1b2d35658af4",
    "rules": [
     "build",
     "appoint",
@@ -2162,6 +2238,7 @@
     "export_stock",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -2170,7 +2247,7 @@
  "region2-0.50-y52-summer.json:Monastery": [
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:bbad0ba5394d149923fb7e55",
+   "props": "sha256:5c4ad308d71829668fc32de0",
    "rules": [
     "build",
     "appoint",
@@ -2183,13 +2260,14 @@
     "build",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:c39f88e4088e8b76da911567",
+   "props": "sha256:46542c60e4ad801a4dbe232f",
    "rules": [
     "build",
     "appoint",
@@ -2202,6 +2280,7 @@
     "build",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name"
    ]
   },
@@ -2228,7 +2307,7 @@
  "region2-0.50-y52-summer.json:War-hold": [
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:8cf5665c44e01bcb0064a20e",
+   "props": "sha256:9400d1096024a74668b3a202",
    "rules": [
     "build",
     "appoint",
@@ -2242,13 +2321,14 @@
     "mechanisms",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:e9ca5a7ccf2bcf9d008694a8",
+   "props": "sha256:5158853fd8265e8d597f78c3",
    "rules": [
     "build",
     "appoint",
@@ -2262,6 +2342,7 @@
     "mechanisms",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name"
    ]
   },
@@ -2288,7 +2369,7 @@
  "region2-0.50-y52-summer.json:own": [
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:6cfc9d0679f9fa91fa00d0e6",
+   "props": "sha256:1b9ec952a93743426c259f2a",
    "rules": [
     "build",
     "appoint",
@@ -2301,13 +2382,14 @@
     "build",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:1f50318aabdbe4863df7b227",
+   "props": "sha256:f8d1059a21cbbb72b70a6dfd",
    "rules": [
     "build",
     "appoint",
@@ -2320,6 +2402,7 @@
     "build",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name"
    ]
   },
@@ -2345,7 +2428,7 @@
  "region2-0.83-y62-spring.json:Deep mine": [
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:3ed01a99d0c2f153883682f3",
+   "props": "sha256:690438a4d038120206fc4359",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2376,6 +2459,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -2383,7 +2467,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:f1cb398257d2a27776122abc",
+   "props": "sha256:6b856b0fc3f8873e4b09d86d",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2414,13 +2498,14 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "second_way"
    ]
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:c2ae065462d98efda9fc1ff8",
+   "props": "sha256:5319e687a52e41313b47c45d",
    "rules": [
     "well",
     "hospital",
@@ -2450,6 +2535,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -2459,7 +2545,7 @@
  "region2-0.83-y62-spring.json:Garden fort": [
   {
    "notes": "sha256:644cb82da3f748637349b114",
-   "props": "sha256:2a08282bdb131f6cd7b4f040",
+   "props": "sha256:9eaf6cee7637c7d3f68da78f",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2492,6 +2578,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -2499,7 +2586,7 @@
   },
   {
    "notes": "sha256:644cb82da3f748637349b114",
-   "props": "sha256:1aeea23fc9767e2580874ce2",
+   "props": "sha256:7957e0fd1d02a5dad6f56bce",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2532,13 +2619,14 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "second_way"
    ]
   },
   {
    "notes": "sha256:611673eb7a84c69f7ef01153",
-   "props": "sha256:85f03926244c326689a0eaf8",
+   "props": "sha256:a096c54e7da8b362344b1711",
    "rules": [
     "well",
     "hospital",
@@ -2570,6 +2658,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -2579,7 +2668,7 @@
  "region2-0.83-y62-spring.json:Hermit hold": [
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:9b68e63e05afd2f8a5c4a6c1",
+   "props": "sha256:2d5138865ce3cd49dc425722",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2610,13 +2699,14 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:cd8a24fedc993535fcc6f57f",
+   "props": "sha256:72d1e4d826bd5db163764b57",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2647,12 +2737,13 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name"
    ]
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:dea7031e225e27c68951d9a6",
+   "props": "sha256:3d9ede24175c569e581f5e7e",
    "rules": [
     "well",
     "hospital",
@@ -2682,6 +2773,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -2690,7 +2782,7 @@
  "region2-0.83-y62-spring.json:Merchant city": [
   {
    "notes": "sha256:bf707d9c0966076384a311a2",
-   "props": "sha256:163c4725ab55908b69033146",
+   "props": "sha256:db1d5e6b326481fc7303fa32",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2722,6 +2814,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -2729,7 +2822,7 @@
   },
   {
    "notes": "sha256:bf707d9c0966076384a311a2",
-   "props": "sha256:f00a1f2dc1f6d496bc9c90fd",
+   "props": "sha256:f928477db8bb867602b9ba18",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2761,13 +2854,14 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "second_way"
    ]
   },
   {
    "notes": "sha256:a51da7683a222530a3bc5b93",
-   "props": "sha256:3fa5c73f56e734bce6184a4f",
+   "props": "sha256:3a800954ca340b0715f14aa7",
    "rules": [
     "well",
     "hospital",
@@ -2798,6 +2892,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -2807,7 +2902,7 @@
  "region2-0.83-y62-spring.json:Monastery": [
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:1fc1428c6eaaf7243c63b9fe",
+   "props": "sha256:ee53b3612f879182a9d0df21",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2834,6 +2929,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -2841,7 +2937,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:0f1bb872752707d65a251565",
+   "props": "sha256:ae49411b96bab8a7f91b205d",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2868,13 +2964,14 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "second_way"
    ]
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:f7a82c353b3166d8433df464",
+   "props": "sha256:2de930530b6c1358fb6bd4c9",
    "rules": [
     "well",
     "hospital",
@@ -2900,6 +2997,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -2909,7 +3007,7 @@
  "region2-0.83-y62-spring.json:War-hold": [
   {
    "notes": "sha256:0ac03eb3dcb1c14ce555d808",
-   "props": "sha256:fa5b94318ba1553199454ddf",
+   "props": "sha256:7839a0b77f824c618c8c0275",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2939,13 +3037,14 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:0ac03eb3dcb1c14ce555d808",
-   "props": "sha256:4e7df7262545a9e4ad20b319",
+   "props": "sha256:7a08589220e5c12a02e9fb58",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2975,12 +3074,13 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name"
    ]
   },
   {
    "notes": "sha256:7346e82a2cc7151df257458b",
-   "props": "sha256:48c5dff745729e6ff5066059",
+   "props": "sha256:09728f13fd557e2b8493fbb2",
    "rules": [
     "well",
     "hospital",
@@ -3009,6 +3109,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -3017,7 +3118,7 @@
  "region2-0.83-y62-spring.json:own": [
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:f519bd693f43675d466bb7bd",
+   "props": "sha256:b4fe33b60f93afdd7690186d",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -3047,6 +3148,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -3054,7 +3156,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:33d41702acaee6b777067625",
+   "props": "sha256:115622aae265d89aaae1167a",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -3084,13 +3186,14 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "second_way"
    ]
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:96d34e3e607e703d56b7e1bf",
+   "props": "sha256:b68f198329498a2652828b9d",
    "rules": [
     "well",
     "hospital",
@@ -3119,6 +3222,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -3128,7 +3232,7 @@
  "test_fort.json:Deep mine": [
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:6cbd30e7c05ebceb9395be8c",
+   "props": "sha256:a17f997113cff2c6327d8822",
    "rules": [
     "mandate",
     "squad_make",
@@ -3136,19 +3240,21 @@
     "traps",
     "mechanisms",
     "polish",
+    "work_places",
     "join_levels",
     "second_way"
    ]
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:899791e182ca5f54c021d819",
+   "props": "sha256:316932f74ffa4932b0c12e95",
    "rules": [
     "mandate",
     "squad_make",
     "tools",
     "mechanisms",
-    "polish"
+    "polish",
+    "work_places"
    ]
   },
   {
@@ -3167,7 +3273,7 @@
  "test_fort.json:Garden fort": [
   {
    "notes": "sha256:2483c1810a4d388fc1dc1fb7",
-   "props": "sha256:6c79e3dda45dbc9a6c6c4112",
+   "props": "sha256:90a1b52cc0ee2a76116cdddd",
    "rules": [
     "mandate",
     "tools",
@@ -3177,27 +3283,14 @@
     "build",
     "keep",
     "garden_court",
+    "work_places",
     "join_levels",
     "second_way"
    ]
   },
   {
    "notes": "sha256:a4df8214190e2074886d66f4",
-   "props": "sha256:0bcb6415fe49c2cfd50484cf",
-   "rules": [
-    "mandate",
-    "tools",
-    "squad_trim",
-    "waterworks_irrigation",
-    "defence_parts",
-    "build",
-    "keep",
-    "garden_court"
-   ]
-  },
-  {
-   "notes": "sha256:a4df8214190e2074886d66f4",
-   "props": "sha256:707faa1d8ee9083c222a47a3",
+   "props": "sha256:b40a601c90b0c2d6b6a481eb",
    "rules": [
     "mandate",
     "tools",
@@ -3207,6 +3300,22 @@
     "build",
     "keep",
     "garden_court",
+    "work_places"
+   ]
+  },
+  {
+   "notes": "sha256:a4df8214190e2074886d66f4",
+   "props": "sha256:1a451d49b24aad630d57a666",
+   "rules": [
+    "mandate",
+    "tools",
+    "squad_trim",
+    "waterworks_irrigation",
+    "defence_parts",
+    "build",
+    "keep",
+    "garden_court",
+    "work_places",
     "join_levels"
    ]
   }
@@ -3214,7 +3323,7 @@
  "test_fort.json:Hermit hold": [
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:9187e84581f0dd68e7771ed7",
+   "props": "sha256:4b12533fe78b6e2a693f3ce1",
    "rules": [
     "drink",
     "food",
@@ -3222,23 +3331,25 @@
     "defence_parts",
     "traps",
     "reserve_storage",
+    "work_places",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:d47d7bca53912de5bb5b91c3",
+   "props": "sha256:cef89928554f8f96e436850d",
    "rules": [
     "drink",
     "food",
     "tools",
     "defence_parts",
-    "reserve_storage"
+    "reserve_storage",
+    "work_places"
    ]
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:464b7e64cde0a00ca52c1fa2",
+   "props": "sha256:e998fec0f7d6e5b7fd501428",
    "rules": [
     "drink",
     "food",
@@ -3252,7 +3363,7 @@
  "test_fort.json:Merchant city": [
   {
    "notes": "sha256:4df1404b9100aec8a1da9695",
-   "props": "sha256:6b79ec38352eae27973fb1f9",
+   "props": "sha256:271938f69a929e0b74c24fdd",
    "rules": [
     "drink",
     "mandate",
@@ -3262,27 +3373,14 @@
     "build",
     "reserve_storage",
     "hall",
+    "work_places",
     "join_levels",
     "second_way"
    ]
   },
   {
    "notes": "sha256:4df1404b9100aec8a1da9695",
-   "props": "sha256:fdcb2c399c5c99dd3fcfb0f7",
-   "rules": [
-    "drink",
-    "mandate",
-    "squad_make",
-    "tools",
-    "defence_parts",
-    "build",
-    "reserve_storage",
-    "hall"
-   ]
-  },
-  {
-   "notes": "sha256:4df1404b9100aec8a1da9695",
-   "props": "sha256:4f1857a635bba78d10770528",
+   "props": "sha256:267d99a720c993f23b95438b",
    "rules": [
     "drink",
     "mandate",
@@ -3292,6 +3390,22 @@
     "build",
     "reserve_storage",
     "hall",
+    "work_places"
+   ]
+  },
+  {
+   "notes": "sha256:4df1404b9100aec8a1da9695",
+   "props": "sha256:c96a66cd2c847ff91afea65d",
+   "rules": [
+    "drink",
+    "mandate",
+    "squad_make",
+    "tools",
+    "defence_parts",
+    "build",
+    "reserve_storage",
+    "hall",
+    "work_places",
     "join_levels"
    ]
   }
@@ -3299,26 +3413,28 @@
  "test_fort.json:Monastery": [
   {
    "notes": "sha256:97cd24fed560913515ebe9cd",
-   "props": "sha256:bab0d4e6e956112d5a7a520a",
+   "props": "sha256:702baa1efad0e6e10dbca338",
    "rules": [
     "mandate",
     "tools",
     "squad_trim",
     "defence_parts",
     "build",
+    "work_places",
     "join_levels",
     "second_way"
    ]
   },
   {
    "notes": "sha256:97cd24fed560913515ebe9cd",
-   "props": "sha256:9c2cc09046c6046c5d38df0a",
+   "props": "sha256:9abb996112d84eca9f75dc04",
    "rules": [
     "mandate",
     "tools",
     "squad_trim",
     "defence_parts",
-    "build"
+    "build",
+    "work_places"
    ]
   },
   {
@@ -3337,13 +3453,14 @@
  "test_fort.json:War-hold": [
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:421b876a3a8074fb313cce68",
+   "props": "sha256:4c209dc72fce5ee928ec698b",
    "rules": [
     "mandate",
     "squad_make",
     "tools",
     "traps",
     "mechanisms",
+    "work_places",
     "join_levels"
    ]
   },
@@ -3372,11 +3489,12 @@
  "test_fort.json:own": [
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:58379b87c65ecbd96ddf2919",
+   "props": "sha256:1b4c3d5d9fcd5f4bbe0ff19e",
    "rules": [
     "mandate",
     "tools",
     "defence_parts",
+    "work_places",
     "join_levels",
     "second_way"
    ]

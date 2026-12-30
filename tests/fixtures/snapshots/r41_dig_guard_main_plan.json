@@ -4,10 +4,11 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:0f1ca09048dad0af98b2a111",
    "notes": "sha256:25584f8d065b33a741be6097",
-   "props": "sha256:d233287f6653c9599eea7ca7",
+   "props": "sha256:5b4ce8c1b4d75706cc31bb89",
    "rules": [
     "hospital_burrow",
-    "calm_burrow"
+    "calm_burrow",
+    "work_places"
    ]
   },
   {
@@ -25,7 +26,7 @@
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "digest": "sha256:75563b9efe5a926c77f5e888",
-   "notes": "sha256:bda27c68eead761b9c597d6f",
+   "notes": "sha256:65b5022b5f9a6cbd3756c194",
    "props": "sha256:824fc9122d56dd71f366e795",
    "rules": [
     "build",
@@ -68,7 +69,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:75563b9efe5a926c77f5e888",
-   "notes": "sha256:f2d2d5dcddfad5f87e36f8b2",
+   "notes": "sha256:db92a160eec52ce9a256d987",
    "props": "sha256:cfcdc7ce530b5890ce4ec30c",
    "rules": [
     "well",
@@ -113,7 +114,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:4c308266ae33795dd0287b30",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:13fb70b147c89004cacd0bdc",
+   "props": "sha256:7c93d9311417b8d30dc13d43",
    "rules": [
     "build",
     "appoint",
@@ -128,6 +129,7 @@
     "cloth",
     "polish",
     "gems",
+    "work_places",
     "join_levels"
    ]
   },
@@ -135,7 +137,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:4c308266ae33795dd0287b30",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:4f04722deb60358bdaa52cfa",
+   "props": "sha256:c6e905516f6d60973728bffc",
    "rules": [
     "build",
     "appoint",
@@ -149,7 +151,8 @@
     "depot",
     "cloth",
     "polish",
-    "gems"
+    "gems",
+    "work_places"
    ]
   }
  ],
@@ -158,7 +161,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:d02b074872be2a6367f14e24",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:e5724f0a36e6380817e2afff",
+   "props": "sha256:3b837539cd3f944c5301af34",
    "rules": [
     "build",
     "appoint",
@@ -167,6 +170,7 @@
     "train",
     "gear_tools",
     "polish",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -175,7 +179,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:d02b074872be2a6367f14e24",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:567afeaab17cc38ab172a707",
+   "props": "sha256:0007e0dcdfaaafe59d013b05",
    "rules": [
     "build",
     "appoint",
@@ -184,6 +188,7 @@
     "train",
     "gear_tools",
     "polish",
+    "work_places",
     "saga_squad_name"
    ]
   }
@@ -193,7 +198,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:dd6a8fca2f9a2cd0d1485157",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:6cfc9d0679f9fa91fa00d0e6",
+   "props": "sha256:1b9ec952a93743426c259f2a",
    "rules": [
     "build",
     "appoint",
@@ -206,6 +211,7 @@
     "build",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name",
     "join_levels"
    ]
@@ -214,7 +220,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:dd6a8fca2f9a2cd0d1485157",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:1f50318aabdbe4863df7b227",
+   "props": "sha256:f8d1059a21cbbb72b70a6dfd",
    "rules": [
     "build",
     "appoint",
@@ -227,6 +233,7 @@
     "build",
     "polish",
     "gems",
+    "work_places",
     "saga_squad_name"
    ]
   }
@@ -236,7 +243,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:eed152fa66a37f7714005f5e",
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:f519bd693f43675d466bb7bd",
+   "props": "sha256:b4fe33b60f93afdd7690186d",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -266,6 +273,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "join_levels",
     "second_way"
@@ -275,7 +283,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:eed152fa66a37f7714005f5e",
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:33d41702acaee6b777067625",
+   "props": "sha256:115622aae265d89aaae1167a",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -305,6 +313,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "work_places",
     "saga_squad_name",
     "second_way"
    ]
@@ -315,11 +324,12 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:608e2521b7bdc77393382376",
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:58379b87c65ecbd96ddf2919",
+   "props": "sha256:1b4c3d5d9fcd5f4bbe0ff19e",
    "rules": [
     "mandate",
     "tools",
     "defence_parts",
+    "work_places",
     "join_levels",
     "second_way"
    ]

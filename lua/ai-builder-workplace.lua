@@ -1,3 +1,5 @@
+-- A part of ai-builder loaded by ai-builder.lua to plan workshops and stores.
+
 if not PART_VERSIONS then qerror('ai-builder-workplace is a part of ai-builder; run ai-builder') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-workplace'] = '0.110.0'   -- bumped with BRIDGE_VERSION
 

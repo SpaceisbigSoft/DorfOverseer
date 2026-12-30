@@ -350,7 +350,8 @@ def _():
     # (0.105.33) +25: the test fort (194 citizens, one way in) proposes its second way to the surface
     # (R29 W9) +15: the MILITARY line's ways in and their levers (some 30 characters)
     # (0.114) +30: one more step proposed, the gate's mechanisms (planner_guard_first; 95 characters)
-    assert (len(instr) + len(msg)) / 2.5 < 3795, len(instr) + len(msg)
+    # (0.120) The workshop distance audit adds one proposal line to the first review.
+    assert (len(instr) + len(msg)) / 2.5 < 3825, len(instr) + len(msg)
 
 
 @test("AI (0.104.89): a review's raise and hold reach the planner's memory, are said, and the token ratio is learned")
@@ -427,7 +428,11 @@ def _():
     # (0.114) and the gate's three mechanisms, the planner's own order (planner_guard_first), not the strategist's
     rest = [a for a in b.acted if a["type"] not in ("set_culture", "set_learned", "tool", "ledger_set", "join_levels",
                                                     "dig_way_in")]
-    assert rest in ([], [{"type": "work_order", "recipe": "mechanisms", "amount": 3}]), rest
+    planner_actions = [
+        {"type": "work_order", "recipe": "mechanisms", "amount": 3},
+        {"type": "work_steps", "level": 4, "limit": 60},
+    ]
+    assert rest == [a for a in planner_actions if a in rest], rest
 
 
 # --- Phase 5: in-game controls ------------------------------------------------------------
@@ -599,13 +604,15 @@ def _():
 def _():
     b = young()
     b._state["stocks"]["drink"] = 10
+    b._state["tools"]["seedwatch"] = True
     overseer.one_cycle(b, autopilot=True, controls=b.status())
     r = b.reports[-1]
     assert r["mode"] == "Autopilot" and r["acting"] == "acting"
     # (0.107.3) the settings go beside the slots, so the brew order itself is no longer among the last five;
     # (0.115) nor the kitchen's ban on what can be brewed: the drink kept from the cooks came after it
     assert len(r["last"]) == 5 and all(re.match(r"[^:]+: \w", x) for x in r["last"]), r["last"]
-    assert r["last"][0].startswith("dig a new bedrooms level: 20 beds for 194 "), ("the newest first", r["last"])
+    assert r["last"][0].startswith("see how far the shops walk to their stores: "), ("the newest first", r["last"])
+    assert r["last"][1].startswith("dig a new bedrooms level: 20 beds for 194 "), r["last"]
     assert any(x.startswith("keep drink from the cooks: 10 drink for 194, under its target") for x in r["last"]), r["last"]
     assert "kitchen_brewables" in kinds(b), kinds(b)
     assert "brew_drink" in [a.get("recipe") for a in b.acted]
