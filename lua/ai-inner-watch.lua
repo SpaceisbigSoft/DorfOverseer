@@ -45,6 +45,12 @@ local function rows(r)
     return r.span.near, r.span.far
 end
 
+-- the fewest steps it can be, stairs and all
+local function least(p, row)
+    local q = middle(row)
+    return math.max(math.abs(p.x - q.x), math.abs(p.y - q.y), math.abs(p.z - q.z))
+end
+
 local function fresh(c, at, limit)
     local age = tick(c) - at
     return age >= 0 and age < limit
@@ -54,7 +60,8 @@ end
 local function paths(c, r, far, limit)
     local k = r.mem.dist
     if k and k.limit == limit and fresh(c, k.at, DIST_KEEP) then return k.steps end
-    local steps = c.game.dist(far, limit, c.gm.set_tiles(c.d, r.w)) or {}
+    local steps = c.game.dist(far, limit, c.gm.set_tiles(c.d, r.w))
+    if not steps then r.no_map = true return {} end       -- (then the straight way counts)
     r.mem.dist = {limit = limit, at = tick(c), steps = steps}
     return steps
 end
@@ -137,6 +144,7 @@ local function normal_want(c, r)
         if now - mem.blind >= DAY then return false, 'the dangers cannot be read for a day' end
         return
     end
+    if r.up and w.order and w.order.up == false then return false, w.order.why end
 
     local breaches = read_list(c, 'breaches') or {}
     if not r.up and #c.dangers == 0 and not w.order then
@@ -156,12 +164,23 @@ local function normal_want(c, r)
     end
 
     local sides = c.gm.sides(c.d, w)
-    if not sides then return end
+    if not sides then                                    -- (nobody can say what it is up for)
+        mem.no_sides = r.up and (mem.no_sides or tick(c)) or nil
+        if r.up and not fresh(c, mem.no_sides, DAY) then return false, 'its sides cannot be read for a day' end
+        return
+    end
+    mem.no_sides = nil
     if round_now(c, r, sides) then return false, 'there is another way round' end
     local breach = breach_on_far_side(c, w, sides, breaches)
     if not r.up and #c.dangers == 0 and not w.order and not breach then return end
 
     local home, far = rows(r)
+    if not r.up and not w.order and not breach then       -- (a danger far off, for weeks: nobody is looked at)
+        local close_by
+        for _, p in ipairs(c.dangers) do close_by = close_by or least(p, far) <= c.plan.RAISE_NEAR end
+        if not close_by then return end
+    end
+    c.near = true
     local dangers = danger_rows(c, r, sides, home, far)
     if r.unknown and not fresh(c, sides.at, SIDES_KEEP) then      -- (dug since the sides were read)
         sides = c.gm.sides(c.d, w, true) or sides
@@ -170,8 +189,10 @@ local function normal_want(c, r)
     if not r.up and #dangers == 0 and not w.order and not breach then return end
     local dist = paths(c, r, far, 80)
     local folk, home_folk, starving = {}, 0, false
-    for _, p in ipairs(c.game.folk()) do
-        if has(sides.far, p) then folk[#folk + 1] = {dist = dist[key(p)], stays = p.stays} end
+    for _, p in ipairs(read_list(c, 'folk') or {}) do
+        if has(sides.far, p) then
+            folk[#folk + 1] = {dist = dist[key(p)] or r.no_map and straight(p, far) or nil, stays = p.stays}
+        end
         if has(sides.home, p) then
             home_folk = home_folk + 1
             starving = starving or (p.thirst or 0) >= 40000 or (p.hunger or 0) >= 65000
@@ -184,6 +205,7 @@ local function normal_want(c, r)
     for _, at in ipairs(w.recent or {}) do
         if fresh(c, at, DAY) then moves = moves + 1 end
     end
+    r.reach = c.plan.reachable({dangers = dangers, folk = folk})
     return c.plan.wants({
         up = r.up, dangers = dangers, folk = folk, starving = starving, home_folk = home_folk,
         age = age, moves = moves, order = w.order, breach = breach,
@@ -236,7 +258,7 @@ local function far_folk_can_come(c, r)
     local sides = c.gm.sides(c.d, r.w)
     local dist
     if not sides then return true end
-    for _, p in ipairs(c.game.folk()) do
+    for _, p in ipairs(read_list(c, 'folk') or {}) do
         if not p.stays and has(sides.far, p) then
             dist = dist or paths(c, r, far, 12)
             if (dist[key(p)] or math.huge) <= 12 then return true end
@@ -379,7 +401,9 @@ local function look_once()
     local gm = GM()
     local d, err = gm.load()
     if not d then
-        if err then record_error(err) end
+        record_error(err)
+        if err ~= 'a newer record' then return false, true end
+        gm.GAME.strays(nil)
         return false, false
     end
     local c = {gm = gm, game = gm.GAME, plan = P(), d = d, read = {}, busy = false, watching = false}
@@ -408,6 +432,7 @@ local function look_once()
                     end
                     if r.want and r.far_danger then group.danger = true end
                 end
+                if r.reach and not r.up then group.blocked = true end          -- (one of a set waits: all wait)
             end, c, r)
         end
     end
@@ -424,7 +449,7 @@ local function look_once()
             protect(pull, c, r)
         end
     end
-    return c.busy or (c.dangers ~= nil and #c.dangers > 0), c.watching
+    return c.busy or c.near == true, c.watching
 end
 
 function look()
@@ -439,6 +464,10 @@ WATCH, TIMER = WATCH or 0, TIMER or nil
 function watch_start()
     WATCH = WATCH + 1
     local mine = WATCH
+    try(function()
+        local d = GM().load()
+        if d then GM().GAME.strays(d) end
+    end)
     local function beat()
         if mine ~= WATCH then return end
         local ok, busy, watching = (dfhack.ai_watched or pcall)(function() return look() end, 'inner_bridges')

@@ -32,9 +32,9 @@ local function retry_left(no, now)
     if not no or now < no.tick then return 0 end
     return math.max(0, RETRY * math.min(4, no.n or 1) - (now - no.tick))
 end
-local function record_no(d, who, why)
+local function record_no(d, who, why, site)
     local old = d.no[who]
-    d.no[who] = {why = why, tick = GM().GAME.tick(), n = (old and old.n or 0) + 1}
+    d.no[who] = {at = site and key(site) or nil, why = why, tick = GM().GAME.tick(), n = (old and old.n or 0) + 1}
 end
 
 local function reserve(d)
@@ -80,6 +80,8 @@ function ask(req, dry)
     end
     if req.set ~= nil and (type(req.set) ~= 'string' or req.set == '') then return rejected('invalid bridge set') end
     if req.u ~= nil and (type(req.u) ~= 'number' or req.u % 1 ~= 0) then return rejected('invalid run position') end
+    local s, no = P().clean_site(req), d.no[req.who]
+    if s and no and no.at == key(s) and retry_left(no, GM().GAME.tick()) > 0 then return refused(no.why) end
     return add(d, req, req.who, req.set, dry)
 end
 
@@ -296,7 +298,7 @@ local function advance(d, w, i, parts, gates, dry)
             end
             why = j.why or 'it cannot close safely'
         end
-        if not dry then record_no(d, w.who, why); table.remove(d.list, i); GM().save(d) end
+        if not dry then record_no(d, w.who, why, w.site); table.remove(d.list, i); GM().save(d) end
         return refused(why)
     end
     local j, linked, err = next_work(w, parts)
@@ -315,12 +317,15 @@ local function advance(d, w, i, parts, gates, dry)
             return wait(('its link takes 2 mechanisms, %d free'):format(free), 'link', 2 + gates - free)
         end
         if dry then return stage_ok('link', true) end
+        if (w.link_jobs or 0) > 12 then
+            w.given_up = 'its link was cancelled each time'
+            GM().save(d)
+            return refused(w.given_up)
+        end
         local r, link_err = try(game.link, j.lever, j.bridge)
         if not r or not r.ok then return {ok = false, stage = 'link', error = r and r.error or link_err or 'its link was refused'} end
         w.link_jobs = (w.link_jobs or 0) + 1
-        if w.link_jobs > 12 then w.given_up = 'its link was cancelled each time' end
         GM().save(d)
-        if w.given_up then return refused(w.given_up) end
         return stage_ok('link')
     end
     if lost or not w.tested then

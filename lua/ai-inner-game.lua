@@ -303,6 +303,25 @@ function GAME.say(text)
     return dfhack.gui.showAnnouncement('AI Overseer: ' .. text, COLOR_LIGHTCYAN, false)
 end
 
+-- (never sealed in) a bridge of ours that stands raised and is in no record: taken down. d nil: a newer version's record
+function GAME.strays(d)
+    return try(function()
+        local n = 0
+        for _, b in ipairs(df.global.world.buildings.other.BRIDGE) do
+            if b.name == 'AI inner bridge' and GAME.up({b = b}) then
+                local known = false
+                for _, w in ipairs(d and d.list or {}) do
+                    for _, p in ipairs(P().span(w.site).tiles) do
+                        known = known or p.z == b.z and p.x >= b.x1 and p.x <= b.x2 and p.y >= b.y1 and p.y <= b.y2
+                    end
+                end
+                if not known and GAME.unbuild({b = b}) then n = n + 1 end
+            end
+        end
+        return n
+    end) or 0
+end
+
 local function integer(v) return type(v) == 'number' and math.tointeger(v) or nil end
 local function tick(v) local n = integer(v); if n and n >= 0 then return n end end
 local function positive(v) local n = integer(v); if n and n > 0 then return n end end
@@ -353,14 +372,16 @@ local function clean_work(r, site)
 end
 
 function load()
-    local raw = table_or_empty(GAME.load())
+    local raw = GAME.load()
+    if raw == nil then return nil, 'the record can\'t be read' end
+    raw = table_or_empty(raw)
     if (tonumber(raw.v) or 0) > 1 then return nil, 'a newer record' end
     local switches = table_or_empty(raw.switches)
     local d = {v = 1, next = positive(raw.next) or 1, switches = {on = switches.on == true, raise = switches.raise == true},
                list = {}, no = {}}
     d.no = string_map(raw.no, function(r)
         if type(r) == 'table' and text(r.why) and tick(r.tick) then
-            return {why = r.why, tick = tick(r.tick), n = positive(r.n) or 1}
+            return {at = text(r.at), why = r.why, tick = tick(r.tick), n = positive(r.n) or 1}
         end
     end)
     local used, plan = {}, P()
