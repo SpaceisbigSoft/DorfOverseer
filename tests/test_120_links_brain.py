@@ -116,11 +116,13 @@ def _():
     assert _proposals(s, m, existing=[urgent]) == [urgent]
 
 
-@test("founding, stairs and another link take precedence in the same cycle")
+@test("founding and another link take precedence in the same cycle, a stair work does not")
 def _():
     s, m = _report(), _memory()
     assert _proposals(s, m)
-    for kind in ("found_fort", "second_stair", "stair_sides", "hall_link"):
+    stair = Proposal("stairwell", {"type": "second_stair"}, "work already proposed", 6)
+    assert len(_proposals(s, m, existing=[stair])) == 2
+    for kind in ("found_fort", "hall_link"):
         p = Proposal("other", {"type": kind}, "work already proposed", 6)
         assert _proposals(s, m, existing=[p]) == [p], kind
 

@@ -20,7 +20,8 @@ CONFIG = {
 
 _KINDS = ("ring", "short", "second")
 _HABITS = ("war", "prayer", "trade", "solitude", "dig", "life")
-_CONFLICTS = ("found_fort", "second_stair", "stair_sides", "hall_link")
+# (a stair work asked for in the same cycle is no reason to wait: a second staircase whose search never ends asks for years)
+_CONFLICTS = ("found_fort", "hall_link")
 
 
 def _book(memory) -> dict | None:
