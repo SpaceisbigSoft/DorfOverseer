@@ -512,5 +512,32 @@ def _():
     """)
 
 
+@test("another kind of mark on a claimed tile, one the AI never puts there, is the player's and stays")
+def _():
+    run("""
+        project(1, {cell(0, 'd')})
+        seed(20, 30, 10, 'WALL', 'Channel')
+        local r = run_pass()
+        assert(r.wrong == 0 and r.waiting == 1 and #calls == 0)
+        mark_is(20, 30, 10, 'Channel')
+    """)
+
+
+@test("a level centred on the staircase: its own floor cell over the stair neither quarrels with the next level's stair nor is marked")
+def _():
+    run("""
+        shaft(1, 20, 30, 12, 9, {{0, 0}})
+        project(1, {cell(0, 'd'), cell(1, 'd')})
+        seed(20, 30, 12, 'STAIR_DOWN')
+        seed(20, 30, 11, 'STAIR_UPDOWN')
+        seed(20, 30, 10, 'WALL')
+        seed(20, 30, 9, 'WALL', 'UpStair')
+        seed(21, 30, 10, 'WALL', 'Default')
+        local r = run_pass()
+        assert(r.conflict_n == 0 and r.errors == 0 and r.missing == 1, r.missing)
+        mark_is(20, 30, 10, 'UpDownStair')
+    """)
+
+
 if __name__ == "__main__":
     sys.exit(finish())

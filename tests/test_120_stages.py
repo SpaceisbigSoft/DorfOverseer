@@ -402,6 +402,54 @@ fault(stages.check(cut, all, opts), "WAY", "the way to the stairs is cut")
 """)
 
 
+@test("a pillar of two tiles that hangs from its side alone falls when that side goes")
+def _():
+    run("""
+local levels = {
+    [0] = {"#######", "#.....#", "#.....#", "#.....#", "#######"},
+    [1] = {"#######", "#-----#", "#-#---#", "#-----#", "#######"},
+    [2] = {"#######", "#-----#", "###---#", "#-----#", "#######"},
+}
+fault(stages.check({cell(2, 3, 2, "channel")}, map(levels), {proved = {WATER = true, WAY = true}}), "SUPPORT")
+""")
+
+
+@test("a floor cut open downwards: water or a cavern under it is a fault, plain rock is not")
+def _():
+    run("""
+local opts = {stairs = {shaft(1, 2, 0, -1)}}
+ok(stages.check({cell(2, 2, 0, "down"), cell(2, 2, -1, "up")}, rock(), opts))
+fault(stages.check({cell(2, 2, 0, "down")}, rock({["2,2,-1"] = {aquifer = true}}), opts), "WATER", "aquifer below")
+fault(stages.check({cell(3, 2, 0, "dig"), cell(4, 2, 0, "dig"), cell(5, 2, 0, "dig"), cell(2, 2, 0, "down")},
+    rock({["2,2,-1"] = {shape = "FLOOR", feature = true}}), opts), "AIR")
+""")
+
+
+@test("a channel from the surface into the rock beside a hall opens the hall to the sky")
+def _():
+    run("""
+local levels = {[0] = {"######", "j.#..#", "######"}, [1] = {"OOOOOO", "OOOOOO", "OOOOOO"}}
+fault(stages.check({cell(3, 2, 1, "channel")}, map(levels), {proved = {WATER = true, WAY = true}}), "AIR")
+""")
+
+
+@test("a way walled two tiles thick, and a shaft severed in its middle, are ways cut")
+def _():
+    run("""
+local thick = corridor()
+local opts = {stairs = {shaft(1, 2, 0, -1)}, starts = {{x = 7, y = 2, z = 0}}}
+fault(stages.check({cell(4, 2, 0, "wall"), cell(5, 2, 0, "wall")}, thick, opts), "WAY", "the way to the stairs is cut")
+local levels = {}
+for z = 0, 6 do levels[z] = {"#####", z == 6 and "#j..#" or z == 0 and "#u..#" or "#X..#", "#####"} end
+local edits = {}
+for z = 1, 5 do edits["2,2," .. z] = {shape = "STAIR_UPDOWN"} end
+local tall = {stairs = {shaft(2, 2, 6, 0)}, starts = {{x = 4, y = 2, z = 1}, {x = 4, y = 2, z = 6}}}
+fault(stages.check({cell(2, 2, 3, "wall")}, map(levels, edits), tall), "WAY", "the way to the stairs is cut")
+tall.starts = {{x = 4, y = 2, z = 6}}
+ok(stages.check({cell(2, 2, 3, "wall")}, map(levels, edits), tall))
+""")
+
+
 @test("small steps obey the read budget and agree with check")
 def _():
     run("""

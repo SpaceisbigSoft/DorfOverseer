@@ -318,7 +318,16 @@ local function water_at(C, c)
             if c.op ~= 'wall' then C.unknown('WATER', x, y, z, 'cannot read this tile') end
             return
         end
-        if field(old, 'shape') ~= 'WALL' or C.solid(C.after(x, y, z)) then return end
+        if field(old, 'shape') ~= 'WALL' then
+            if (c.op == 'down' or c.op == 'updown') and not stairs[field(old, 'shape')] then      -- (a floor cut open downwards)
+                local under = C.before(x, y, offset(z, -1))
+                local kind = water_hazard(under, false)
+                if kind then C.fault('WATER', x, y, z, kind .. ' below it')
+                elseif not under then C.unknown('WATER', x, y, z, 'cannot read the tile below it') end
+            end
+            return
+        end
+        if C.solid(C.after(x, y, z)) then return end
     end
 
     local hazard = water_hazard(old, true)
@@ -414,11 +423,9 @@ local function make_held(C, tile)
                 local below = tile(member.x, member.y, below_z)
                 local shape, lower = field(member.tile, 'shape'), field(below, 'shape')
                 if not tree(below) then
-                    if (shape == 'WALL' and lower == 'WALL') or (stairs[shape] and stairs[lower]) then
-                        anchored = true
-                        break
+                    if holding_solid(below) or (stairs[shape] and stairs[lower]) then
+                        bases[#bases + 1] = member
                     end
-                    if holding_solid(below) then bases[#bases + 1] = member end
                 end
             end
             if not anchored then
@@ -459,12 +466,13 @@ local function support(C)
 
         if support_member(new) and not C.solid(new) then candidate(x, y, z) end
         local was_solid = holding_solid(old)
-        local was_floor = field(old, 'shape') == 'FLOOR' and not C.tree(old)
         local shape = field(new, 'shape')
-        if (was_solid or was_floor) and (C.open_air(new) or shape == 'RAMP' or stairs[shape]) then
+        if support_member(old) and (C.open_air(new) or shape == 'RAMP' or stairs[shape]) then
             for _, d in ipairs(sides) do candidate(offset(x, d[1]), offset(y, d[2]), z) end
         end
-        if was_solid and not holding_solid(new) then candidate(x, y, offset(z, 1)) end
+        if (was_solid and not holding_solid(new)) or (stairs[field(old, 'shape')] and not stairs[shape]) then
+            candidate(x, y, offset(z, 1))
+        end
     end
 
     for _, c in ipairs(C.cells) do

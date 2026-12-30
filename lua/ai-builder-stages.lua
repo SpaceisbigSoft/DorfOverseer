@@ -100,7 +100,7 @@ local function signature(kind, cells)
     local x, y, z, xy = 0, 0, 0, 0
     local counts, ops = {}, {}
     for _, c in ipairs(cells) do
-        x, y, z, xy = x + c.x, y + c.y, z + c.z, xy + c.x * c.y
+        x, y, z, xy = x + c.x, y + c.y, z + c.z, xy + ((c.x * 73856093) ~ (c.y * 19349663) ~ (c.z * 83492791) ~ #c.op * 7919 ~ c.op:byte()) ^ 2 % 1000003 // 1
         local op = c.op
         if not counts[op] then ops[#ops + 1] = op end
         counts[op] = (counts[op] or 0) + 1
@@ -118,13 +118,13 @@ local function check_cut(kind, cells, how)
     local checker = reqscript('ai-stages')
     local key = signature(kind, cells)
     local tick = attempt(now_tick)
-    local st
+    local st, born
     for i = #searches, 1, -1 do
         local search = searches[i]
         if type(tick) ~= 'number' or tick < search.tick or tick - search.tick > STAGE_KEEP then
             table.remove(searches, i)
         elseif search.key == key then
-            st = search.state
+            st, born = search.state, search.tick       -- (what it has read is as old as its first call)
             table.remove(searches, i)
         end
     end
@@ -148,7 +148,7 @@ local function check_cut(kind, cells, how)
 
     if type(tick) == 'number' then
         if #searches == 4 then table.remove(searches, 1) end
-        searches[#searches + 1] = {key = key, tick = tick, state = st}
+        searches[#searches + 1] = {key = key, tick = born or tick, state = st}
     end
 end
 

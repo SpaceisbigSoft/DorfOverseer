@@ -280,8 +280,15 @@ local function reconcile_tile(pass, item)
         row.waiting = row.waiting + 1
     elseif t.designated then
         if t.dig ~= mark and not (t.dig == 'UpDownStair' and stair_shapes[want]) then
-            replace_mark(item, t.dig, key)
-            row.wrong = row.wrong + 1
+            -- only a kind the AI itself puts there: a claim's own, a plain dig (a raise wrote it), another stair where a stair goes
+            local mine = t.dig == 'Default' or stair_shapes[want] and (t.dig == 'UpStair' or t.dig == 'DownStair')
+            for _, c in ipairs(item.claims) do mine = mine or marks[c.op] == t.dig end
+            if mine then
+                replace_mark(item, t.dig, key)
+                row.wrong = row.wrong + 1
+            else
+                row.waiting = row.waiting + 1
+            end
         end
     elseif t.shape == 'WALL' then
         restore_missing(row, item, first, want, key)
@@ -402,7 +409,7 @@ end
 
 function stage_held(p, x, y, z)
     local ok, active = pcall(function()
-        if type(p.stage_held) ~= 'table' then return false end
+        if type(p.stage_held) ~= 'table' or not stages_on('reload') then return false end
         local id = p.stage_held[tile_key(x, y, z)]
         if id == nil then return false end
         for _, other in ipairs(projects_read_only().list) do

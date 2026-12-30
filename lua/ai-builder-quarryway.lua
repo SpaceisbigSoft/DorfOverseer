@@ -417,7 +417,7 @@ local function search(a, dry_run)
     for _, p in ipairs(open_projects(load_projects())) do for _, b in ipairs(project_areas(p)) do table.insert(hard, b) end end
     for _, b in ipairs(type(grand_boxes) == 'function' and grand_boxes() or {}) do table.insert(hard, b) end
     for _, b in ipairs(stair_column(main)) do table.insert(hard, b) end
-    for _, b in ipairs(refused_sites()) do table.insert(hard, b) end       -- (0.120) nor where a cut was refused lately
+    for _, b in ipairs(stages_on('check') and refused_sites() or {}) do table.insert(hard, b) end       -- (0.120) nor where a cut was refused lately
     local seconds = WAY_SECONDS * math.max(1, math.min(4, math.tointeger(a.longer) or 1))
     local ends = os.clock() + seconds
     late = function() return os.clock() > ends end
