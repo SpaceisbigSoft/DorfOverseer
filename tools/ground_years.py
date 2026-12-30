@@ -120,7 +120,7 @@ class Fort(FY.Fort):
                 level = r.get("level") if isinstance(r.get("level"), dict) else {}
                 if level.get("ok"):                          # (a level dug for it: its fields come when it is dug)
                     self.fields.append((self.day + FIELD_TAKES, _n((level.get("summary") or {}).get("farm_tiles")) or _n(a.get("tiles"))))
-            if kind == "widen_hall" and r.get("project_id"):      # (dug above: the bridge's own end writes it into the hall's record)
+            if kind in ("widen_hall", "second_stair", "stair_sides") and r.get("project_id"):      # (dug above: the bridge's own end writes it into the hall's record)
                 self.E.act("finish_project", project_id=r["project_id"])
             if kind in ("found_fort", "start_project"):
                 self.E.inside(4)
