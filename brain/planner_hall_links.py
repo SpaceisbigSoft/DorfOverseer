@@ -65,6 +65,7 @@ def _days(value, default: int) -> int:
     return default if days is None or days < 0 else days
 
 
+# (r6 c2) kept local: unlike util's helpers (a float that is whole counts)
 def _whole(value) -> int | None:
     value = _number(value, None)
     if value is None or value < 0:
