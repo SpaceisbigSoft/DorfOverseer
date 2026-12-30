@@ -275,6 +275,8 @@ function mist_step(opts)
         end
         if a.closed then
             if not wk.gate_b_held and not dry_side() then return wait('the last water runs off') end
+            local floods = works_flood(p, dry)          -- (0.120) every reopening too
+            if floods then return wait(floods) end
             open_gate(a, wk.lever2_id)
             wk.open_from = wk.open_from or now()
             save()
