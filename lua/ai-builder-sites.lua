@@ -951,28 +951,6 @@ function choose_site(L, stairs, reserved, plan, ceil_z)
     return nil, head .. ' (' .. table.concat(tried, '; ') .. ')'
 end
 
--- (0.120, package 4) A level placed the old way, weighed the same: when its digging wakes more than a bed or two, one shorter
--- search more with the ground round the beds in use reserved; the less dear of the two places is taken.
-QUIET_SECONDS = 1
-function quiet_classic(params, data, site, L, stairs, reserved, plan, ceil_z)
-    local ctx = type(quiet_context) == 'function' and quiet_context(params, data)       -- (a builder without its floor parts)
-    if not ctx then return site end
-    local Q = reqscript('ai-quiet')
-    local first = Q.weigh(ctx, site, site.z)
-    if first.points > Q.TOLERATE then
-        local more, whole = {}, SEARCH_SECONDS
-        for _, r in ipairs(reserved) do more[#more + 1] = r end
-        for _, b in ipairs(Q.noisy_boxes(ctx)) do more[#more + 1] = b end
-        SEARCH_SECONDS = math.min(whole, QUIET_SECONDS)
-        local ok, s2 = pcall(choose_site, L, stairs, more, plan, ceil_z)
-        SEARCH_SECONDS = whole
-        if ok and s2 then Q.weigh(ctx, s2, site.z) end
-    end
-    local got = ctx.cands[Q.best(ctx.cands) or 1]
-    got.site.quiet = {points = got.points, why = got.why, looked = #ctx.cands}
-    return got.site
-end
-
 -- Where the dwarves are: their walking areas, their levels (busiest first)
 -- and the box around them (plus a margin), for searches near the fort.
 function fort_scan_area(margin)
