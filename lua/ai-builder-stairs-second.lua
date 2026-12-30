@@ -351,9 +351,11 @@ local function newest_kept(rec)
     return kept
 end
 
--- A search cut short goes on where it stopped at the next asking (a day later): the ground read so far is kept with it, three days
--- at most and only while no project was begun since. What it finds is looked at afresh before a mark is made (still_sound).
-local JOB, JOB_TICKS = nil, 3600
+-- A search cut short goes on where it stopped at the next asking (a day later or more): the ground read so far is kept with it, a
+-- month at most. New projects don't end it (0.120 w2: a growing fort begins one every few days, and brook1's drawn fort was cut short
+-- 20 times in 420 days and never got its stair): what it finds is looked at afresh before a mark is made (still_sound).
+-- JOB_CUTS: so often cut short, the best place found so far is taken (a guess).
+local JOB, JOB_TICKS, JOB_CUTS = nil, 28 * 1200, 6
 
 local function place_search(main, form)
     local deadline = os.clock() + SECOND_SECONDS
@@ -363,14 +365,15 @@ local function place_search(main, form)
     if not layouts then return nil, 'form must be row or block' end
     local S, rec = shaft_record()
     if not S then return nil, 'the shaft record is unavailable' end
-    local data, tick = load_projects(), now_tick()
-    local key = ('%d,%d,%d,%d,%s,%s'):format(main.x, main.y, main.z_top, main.z_bottom, form, tostring(data.next_id))
+    local tick = now_tick()
+    local key = ('%d,%d,%d,%d,%s'):format(main.x, main.y, main.z_top, main.z_bottom, form)
     if not (JOB and JOB.key == key and tick >= JOB.at and tick - JOB.at < JOB_TICKS) then
         local search, why = search_levels(main)
         if not search then return nil, why end
-        JOB = {key = key, at = tick, search = search, seen = {}}
+        JOB = {key = key, at = tick, search = search, seen = {}, cuts = 0}
     end
     local job = JOB
+    job.cuts = job.cuts + 1
     local search, seen, kept = job.search, job.seen, newest_kept(rec)
     -- which levels have a hall to join at all: read first, for without two of them no place serves
     local halls = 0
@@ -437,7 +440,7 @@ local function place_search(main, form)
             end
         end
     end
-    if late() then return nil, 'the second staircase search was cut short', true end
+    if late() and not (job.best and job.cuts >= JOB_CUTS) then return nil, 'the second staircase search was cut short', true end
     JOB = nil
     if job.best then
         local ties = job.ties
