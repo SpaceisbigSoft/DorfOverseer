@@ -146,6 +146,39 @@ local function count_buildings(side, kind, only_built)
     end) or 0
 end
 
+local function count_seats(side)
+    return try(function()
+        local other = df.global.world.buildings.other
+        local chairs, n = {}, 0
+        local sides = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
+        local function at(b, dx, dy)
+            return tile_text({x = b.x1 + dx, y = b.y1 + dy, z = b.z})
+        end
+        for _, b in ipairs(other.CHAIR) do
+            if side.has(b.x1, b.y1, b.z) and built(b) then chairs[at(b, 0, 0)] = {} end
+        end
+
+        -- A table already seated may have another chair free.
+        local function seat(t, seen)
+            for _, d in ipairs(sides) do
+                local c = chairs[at(t, d[1], d[2])]
+                if c and not seen[c] then
+                    seen[c] = true
+                    if not c.at or seat(c.at, seen) then
+                        c.at = t
+                        return true
+                    end
+                end
+            end
+            return false
+        end
+        for _, b in ipairs(other.TABLE) do
+            if side.has(b.x1, b.y1, b.z) and built(b) and seat(b, {}) then n = n + 1 end
+        end
+        return n
+    end) or 0
+end
+
 local function count_zones(side, kind)
     return try(function()
         local n, sites = 0, {}
@@ -177,7 +210,7 @@ function GAME.count(side)
         return false
     end}
     return {beds = base.beds, food = base.food, drink = math.max(0, base.drink - 20 * all_wells),
-        seats = count_buildings(side, 'CHAIR', true), field = count_buildings(side, 'FARM_PLOT', true),
+        seats = count_seats(side), field = count_buildings(side, 'FARM_PLOT', true),
         wells = count_buildings(beside, 'WELL', true), prayer = count_zones(side, 'TEMPLE'),
         hospital = count_zones(side, 'HOSPITAL')}
 end
@@ -635,6 +668,10 @@ local function store_spot(core, levels, spec, want)
         end
         local w, h = 2, math.ceil(math.max(spec.low, math.min(spec.high, math.ceil(want / spec.each))) / 2)
         local court = {table.unpack(GAME.court())}
+        local room = tab(try(function() return U().site_get('ai-overseer/dormuse', {}).now end))
+        if whole(room.x1) and whole(room.y1) and whole(room.x2) and whole(room.y2) and whole(room.z) then
+            court[#court + 1] = room
+        end
         for _, other in ipairs(PILES) do                     -- (never over its own other pile)
             local b = try(GAME.pile, other.name)
             if b and b.x1 and b.x2 then court[#court + 1] = {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z} end

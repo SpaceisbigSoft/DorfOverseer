@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import planner_library_one as library_one
+import planner_seats
 from planner_core import Proposal
 from planner_core_base import TICKS_PER_DAY
 
@@ -78,6 +79,42 @@ def _():
     assert data["sets"] == {"12": 1}
     assert data["step"] == {"12": 0}
     assert data["last"] == 2
+
+
+@test("alarms pause furniture and library growth and chair mending take turns in each zone")
+def _():
+    s = report(library())
+    s["seats"] = {"mode": True, "halls": [{"id": 12, "kind": "library", "mend": 3}]}
+    for alarm in ({"civ_alert": True}, {"_crisis": {"kind": "siege"}}):
+        state = {**s, **alarm}
+        proposals, _ = plan(state, context(), [start()])
+        assert proposals == []
+        planner_seats.rule(state, {}, proposals, [])
+        assert proposals == []
+        original = start()
+        proposals, _ = plan(state, context(library_grow_max=0), [original])
+        assert proposals == [original]
+
+    proposals, _ = plan(s, context(), [start()])
+    grow, = proposals
+    assert grow.rule == "library_grow" and grow.action["zone_id"] == 12
+    planner_seats.rule(s, {}, proposals, [])
+    assert proposals == [grow]
+
+    s["seats"]["halls"].append({"id": 13, "mend": 1})
+    planner_seats.rule(s, {}, proposals, [])
+    assert [p.rule for p in proposals] == ["library_grow", "seats_mend"]
+    other = proposals[1]
+    assert other.action["zone"] == 13
+    proposals, _ = plan(s, context(), [other, start()])
+    assert [p.rule for p in proposals] == ["seats_mend", "library_grow"]
+
+    proposals = []
+    planner_seats.rule(s, {}, proposals, [])
+    mend, = proposals
+    assert mend.rule == "seats_mend" and mend.action["zone"] == 12
+    proposals, _ = plan(s, context(), [mend, start()])
+    assert proposals == [mend]
 
 
 @test("no free floor resets an unfinished set and lets a second library start")

@@ -123,6 +123,12 @@ def rule(s, ctx, proposals, notes) -> None:
     if has_start:
         proposals[:] = kept
 
+    if s.get("civ_alert") is True or s.get("_crisis"):
+        return
+    if any(getattr(p, "rule", None) == "seats_mend" and _d(getattr(p, "action", None)).get("zone") == zone_id
+           for p in proposals):
+        return
+
     chests = entry.get("chests")
     if type(chests) is int and chests == 0:
         return

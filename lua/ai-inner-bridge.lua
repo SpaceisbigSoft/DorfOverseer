@@ -295,8 +295,8 @@ local function open_neck(d, w, dry)
             end
             if game.door_at(neck.door) then
                 if dry then return stage_ok('neck', true) end
-                game.take_door(neck.door)
-                return wait('its door is being taken down', 'neck')
+                -- Leave taking the door to step if no other bridge advances.
+                return wait('its door is being taken down', 'neck'), neck.door
             end
             if not dry then game.neck_open(w) end
             result = true
@@ -372,26 +372,36 @@ end
 function step(id, opts, dry)
     local d, err = GM().load()
     if not d then return bad(err) end
-    local w, i, parts
+    local pending = {}
     if id == nil then
-        for k, candidate in ipairs(d.list) do
-            if not candidate.given_up and (not w or candidate.id < w.id) then
-                local p = GM().pieces(candidate)
-                if not (p.works and candidate.tested and (not candidate.site.neck or candidate.neck_done)) then
-                    w, i, parts = candidate, k, p
+        for i, w in ipairs(d.list) do
+            if not w.given_up then
+                local p = GM().pieces(w)
+                if not (p.works and w.tested and (not w.site.neck or w.neck_done)) then
+                    pending[#pending + 1] = {w = w, i = i, parts = p}
                 end
             end
         end
-        if not w then return {ok = false, nothing_to_do = true, rejected = true} end
+        if #pending == 0 then return {ok = false, nothing_to_do = true, rejected = true} end
+        table.sort(pending, function(a, b) return a.w.id < b.w.id end)
     else
-        w, i = find(d, id)
+        local w, i = find(d, id)
         if not w then return rejected('no such bridge') end
+        if w.given_up then return refused(w.given_up) end
+        pending[1] = {w = w, i = i}
     end
-    if w.given_up then return refused(w.given_up) end
     if not d.switches.on then return rejected('inner bridges are switched off') end
     local gates = math.max(0, tonumber(opts and opts.gates) or 0)
-    local r = advance(d, w, i, parts or GM().pieces(w), gates, dry)
-    if not dry then reserve(d) end
+    local r, door
+    for _, job in ipairs(pending) do
+        local answer, take = advance(d, job.w, job.i, job.parts or GM().pieces(job.w), gates, dry)
+        if not answer.waiting then r = answer; break end
+        r, door = r or answer, door or take
+    end
+    if not dry then
+        if r.waiting and door then GM().GAME.take_door(door) end
+        reserve(d)
+    end
     return r
 end
 

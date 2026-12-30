@@ -268,6 +268,9 @@ local function seats_mend(a)
         return reject('max must be an integer from 1 to 4')
     end
 
+    local ok, alert = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx end)
+    if ok and alert ~= nil and alert ~= 0 then return reject('the alarm is up') end
+
     local dry, placed = a.dry_run == true, {}
     for _, zone in ipairs(GAME.zones() or {}) do
         if fits(zone) and zone.id == a.zone then

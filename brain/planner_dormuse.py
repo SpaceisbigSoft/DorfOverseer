@@ -143,6 +143,8 @@ def choose(s, traits, cfg) -> tuple[str, str, str]:
     score = 35 + _slider(traits, "outsiders") / 5
     why = "the fort can use a tavern"
     if _count(taverns):
+        if _d(_d(s.get("receiving")).get("guest")):
+            taverns += 1
         if taverns == 0:
             score += 30
             why = "the fort has no tavern"
@@ -169,6 +171,19 @@ def keep(s, cfg, n) -> int:
     if not all(_count(value) for value in (citizens, target, beds)) or target * 5 < citizens * 6:
         return 0
     return min(beds, 8)
+
+
+def _core_needs_beds(s, n) -> bool:
+    core = _d(_d(_d(s.get("inner_core")).get("look")).get("core"))
+    inner, holds = core.get("inner"), core.get("holds")
+    if not _count(inner) or inner < 1 or not _count(holds):
+        return False
+    first = n["first"]
+    e = first.get("e")
+    if type(e) is not int or not any(type(z) is int and z == e for z in _l(core.get("elevs"))):
+        return False
+    left = holds - first["beds"]
+    return left < n["citizens"] and 2 * left < n["citizens"]
 
 
 def _field(obj, name):
@@ -219,6 +234,8 @@ def rule(s, ctx, proposals, notes) -> None:
     except (AttributeError, LookupError, TypeError, ValueError, ArithmeticError):
         traits = {}
     use, piles, why = choose(s, traits, cfg)
+    if use != "hospital" and _core_needs_beds(s, n):
+        return
     zone = n["first"]["id"]
     action = {"type": "dormuse_begin", "zone": zone, "use": use, "keep": 0 if use == "hospital" else keep(s, cfg, n)}
     if use == "store":

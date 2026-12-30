@@ -357,6 +357,61 @@ def _():
         assert planner.choose(s, {"outsiders": 75}, {})[0] == "tavern"
 
 
+@test("a guests' tavern counts once and its switch alone counts for nothing")
+def _():
+    s = report()
+    s["buildings"]["stockpiles"] = 2
+    s["locations"]["count"].clear()
+    s["receiving"] = {"on": {"guest": True}}
+    with patch.object(planner, "hospital_shortfall", return_value=None):
+        for guest in (None, {}, True, "planned"):
+            s["receiving"]["guest"] = guest
+            assert planner.choose(s, {}, {}) == ("tavern", "u", "the fort has no tavern")
+        s["receiving"]["guest"] = {"planned": True}
+        assert planner.choose(s, {}, {})[0] == "store"
+        assert planner.choose(s, {"outsiders": 100}, {}) == ("tavern", "u", "the fort can use a tavern")
+        s["locations"]["count"]["INN_TAVERN"] = 1
+        assert planner.choose(s, {"outsiders": 100}, {})[0] == "store"
+        s["receiving"]["guest"] = {"standing": True}
+        assert planner.choose(s, {"outsiders": 100}, {})[0] == "store"
+        del s["receiving"]["guest"]
+        assert planner.choose(s, {"outsiders": 100}, {})[0] == "tavern"
+
+
+@test("the last bridge keeps dormitory beds when fewer than half would have one inside")
+def _():
+    s = report()
+    first = s["dorm_use"]["dorms"][0]
+    first["e"] = -4
+    core = {"inner": 1, "holds": 10, "elevs": [-5, -4]}
+    ctx = context(dorm_reuse_hold_days=0)
+
+    def uses(**changes):
+        s["inner_core"] = {"look": {"core": {**core, **changes}}}
+        proposals = []
+        planner.rule(s, ctx, proposals, [])
+        return [p.action["use"] for p in proposals if p.rule == "dormuse_begin"]
+
+    with (
+        patch.object(planner, "growth_target", return_value=10),
+        patch.object(planner, "abs_tick", return_value=0),
+        patch.object(planner, "_traits", return_value={}),
+        patch.object(planner, "hospital_shortfall", return_value=None) as shortfall,
+    ):
+        assert uses() == []
+        assert uses(holds=11) == ["store"]      # (five beds for ten citizens)
+        assert uses(holds=16) == ["store"]
+        assert uses(inner=0) == ["store"]
+        assert uses(elevs=[-5]) == ["store"]
+        for changes in ({"inner": True}, {"holds": None}, {"holds": False}, {"holds": 9.5}, {"elevs": "-4"}):
+            assert uses(**changes) == ["store"]
+        del first["e"]
+        assert uses() == ["store"]
+        first["e"] = -4
+        shortfall.return_value = {"beds": 1}
+        assert uses() == ["hospital"]
+
+
 @test("fast growth keeps four beds for a store and none for hospital overflow")
 def _():
     s = report()

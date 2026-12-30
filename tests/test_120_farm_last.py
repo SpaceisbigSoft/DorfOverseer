@@ -64,23 +64,24 @@ def cell_tiles(project, layer):
                 yield x, y, project["z"]
 
 
-def keep_deep_soil(E):
+def keep_deep_soil(E, *, wagon=False):
     E.mod("ai-shafts")
     B = E.mod("ai-builder")
     B.add_work_boxes = E.lua.eval("""
-        function(real)
+        function(real, wagon)
             return function(boxes, ...)
                 local result = real(boxes, ...)
                 for z = 160, 173 do
                     boxes[#boxes + 1] = {
                         x1 = 120, y1 = 96, x2 = 170, y2 = 122, z = z,
-                        shaft_kept = 's9', why = 'kept for a second staircase',
+                        shaft_kept = not wagon and 's9' or nil, wagon = wagon or nil,
+                        why = wagon and "the wagons' way" or 'kept for a second staircase',
                     }
                 end
                 return result
             end
         end
-    """)(B.add_work_boxes)
+    """)(B.add_work_boxes, wagon)
 
 
 @test("Garden finds at least 30 farm tiles down a hall")
@@ -158,6 +159,72 @@ def _():
     E.mod("ai-builder").fort_has_field = E.lua.eval("function() return true end")
     r = ask(E, max_elev=173)
     assert not r["ok"], r
+
+
+@test("the wagons' way gives way only to a first field after the second stair")
+def _():
+    E = embark(DEEP)
+    keep_deep_soil(E)
+    keep_deep_soil(E, wagon=True)
+    B = E.mod("ai-builder")
+    B.farm_reach = E.lua.eval("""
+        function(real)
+            return function(params, c, boxes, till)
+                local shaft, wagon = false, false
+                for _, box in ipairs(boxes) do
+                    if box.shaft_kept == 's9' then shaft = true end
+                    if box.wagon then wagon = true end
+                end
+                if not shaft and wagon then c.tried_shaft = true end
+                if not wagon then assert(c.tried_shaft, 'the way gave way too soon') end
+                return real(params, c, boxes, till)
+            end
+        end
+    """)(B.farm_reach)
+    level = farm_level(ask(E, max_elev=173))
+    words = level.get("gave_way") or ""
+    assert "second stair" in words and words.count("the wagons' way") == 1, level
+
+    E = embark(DEEP)
+    keep_deep_soil(E, wagon=True)
+    E.mod("ai-builder").fort_has_field = E.lua.eval("function() return true end")
+    r = ask(E, max_elev=173)
+    assert not r["ok"], r
+
+
+@test("the next look leads the wagons round a first field on their way")
+def _():
+    E = embark(DEEP)
+    E.lua.execute("""
+        local B, way = ...
+        local from = {x = 5, y = 5, z = 100, why = 'depot'}
+        local path = {}
+        for x = 5, 1, -1 do path[#path + 1] = {x = x, y = 5, z = 100} end
+        B.site_get = function() return {from = from, path = path, state = 'clear'} end
+        way.forget()
+        way.origin = function() return from end
+
+        local c = {data = {}, stairs = {}, reserved = way.boxes()}
+        assert(#c.reserved == 1 and c.reserved[1].wagon)
+        B.choose_site = function(L, stairs, boxes)
+            if #boxes > 0 then return nil end
+            L.tiles, L.summary = {[0] = {[0] = true}}, {farm_plots = 1}
+            return {z = 100, anchor = {x = 3, y = 5}}
+        end
+        local site = B.farm_last_site({plots = 1}, c)
+        assert(site and B.GAVE.wagon)
+
+        B.map_size = function() return 11, 11 end
+        B.wagon_lookup = function() return {} end
+        B.pasture_anchors = function() return {} end
+        B.wagon_fits_with = function(look, x, y, z)
+            local p = site.anchor
+            if math.abs(x - p.x) > 1 or math.abs(y - p.y) > 1 then return true end
+            return false, {{x = p.x, y = p.y, z = z, what = 'farm plot'}}
+        end
+        local r = way.step({look = true}, true)
+        assert(r.ok and r.led and r.round)
+    """, E.mod("ai-builder"), E.mod("ai-wagon-way"))
 
 
 if __name__ == "__main__":

@@ -162,6 +162,29 @@ def _():
     watch_clear(w)
 
 
+@test("a waiting link lets the court bridge advance and answers first when both wait")
+def _():
+    w = Inner()
+    first = build_pair(w)
+    w.W.mech = 1
+    court = w.ask(who="court", x=54)
+    answer = step(w, first, "link")
+    assert "1 free" in waiting(answer)
+
+    assert step(w, None, "site")["ok"]
+    assert w.row(court)["stage"] == "build"
+    assert len(standing(w, "bridge")) == 1
+    built = step(w, None, "build")
+    assert built["ok"] and built["what"] == "bridge", built
+    assert len(standing(w, "bridge")) == 2
+    w.W.work()
+
+    assert "1 free" in waiting(step(w, court, "build"))
+    assert step(w, None, "link") == answer
+    assert w.W.linking is None and len(standing(w, "lever")) == 1
+    watch_clear(w)
+
+
 @test("one free mechanism never starts a link job")
 def _():
     w = Inner()

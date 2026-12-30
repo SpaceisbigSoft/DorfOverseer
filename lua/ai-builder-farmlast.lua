@@ -183,11 +183,7 @@ function farm_last_site(params, c)
     local site, L
 
     if (not got or got.tiles < goal) and not fort_has_field(c.data) then
-        local open = {}
-        for _, box in ipairs(c.reserved) do
-            if not box.shaft_kept then open[#open + 1] = box end
-        end
-        if #open < #c.reserved then
+        local function retry(open)
             L = layouts.make('farms', {
                 plots = params.plots, plot_w = params.plot_w or 5, style = params.style,
             })
@@ -204,6 +200,17 @@ function farm_last_site(params, c)
                 if b and (not got or b.tiles > got.tiles) then got = b end
             end
         end
+
+        local kept = c.reserved
+        for _, claim in ipairs({'shaft_kept', 'wagon'}) do
+            local open = {}
+            for _, box in ipairs(kept) do
+                if not box[claim] then open[#open + 1] = box end
+            end
+            if #open < #kept then retry(open) end
+            if site or got then break end
+            kept = open
+        end
     end
 
     local words = {}
@@ -215,13 +222,15 @@ function farm_last_site(params, c)
 
     local gave = {shafts = {}, plans = {}}
     for _, box in ipairs(c.reserved) do
-        if box.shaft_kept and box.z == site.z
+        if (box.shaft_kept or box.wagon) and box.z == site.z
             and (touches(box, L.tiles, site.anchor) or (site.extra and touches(box, site.extra, site.anchor)))
         then
-            gave.shafts[box.shaft_kept] = true
+            if box.shaft_kept then gave.shafts[box.shaft_kept] = true end
+            if box.wagon then gave.wagon = true end
         end
     end
     if next(gave.shafts) then words[#words + 1] = 'second stair' end
+    if gave.wagon then words[#words + 1] = 'the wagons\' way' end
     gave.words = #words > 0 and ('gave way: ' .. table.concat(words, ', ')) or ''
 
     local taken = copy_fields(params)

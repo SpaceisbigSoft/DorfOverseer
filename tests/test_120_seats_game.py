@@ -98,6 +98,10 @@ function(e)
         w.items[key(x, y, z)] = true
     end
 
+    function w.alert(index)
+        e.df = {global = {plotinfo = {alerts = {civ_alert_idx = index}}}}
+    end
+
     e.GAME.zones = function()
         w.scans = w.scans + 1
         return w.zones
@@ -149,11 +153,17 @@ def _():
     assert report.halls[2].built == 1
 
 
-@test("a chair for a library table is checked before placement")
+@test("a chair for a library table waits for the alarm and is checked before placement")
 def _():
     feature, w = game()
     w.zone(7, "library", 0, 0, 4, 3, 6)
     w.piece(1, 1, 6, "Table", True)
+    w.alert(2)
+    for dry in (True, False):
+        result = feature.actions.seats_mend(LUA.table_from({"zone": 7, "dry_run": dry}))
+        assert not result.ok and result.rejected and result.error == "the alarm is up"
+    assert not list(w.calls.values()) and w.scans == 0
+    w.alert(0)
     result = feature.actions.seats_mend(LUA.table_from({"zone": 7}))
     assert result.ok and result.zone == 7 and result.placed == 1
     assert [list(spot.values()) for spot in result.spots.values()] == [[2, 1]]

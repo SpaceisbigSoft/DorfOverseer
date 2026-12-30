@@ -43,6 +43,10 @@ def rule(s, ctx, proposals, notes) -> None:
     if section.get("mode") is not True:
         return
 
+    growing = [
+        _d(getattr(p, "action", None)).get("zone_id")
+        for p in proposals if getattr(p, "rule", None) == "library_grow"
+    ]
     candidates = []
     for raw_hall in _l(section.get("halls")):
         hall = _d(raw_hall)
@@ -50,7 +54,7 @@ def rule(s, ctx, proposals, notes) -> None:
         if type(zone) is not int:
             continue
         mend = hall.get("mend")
-        if type(mend) is int and mend > 0:
+        if type(mend) is int and mend > 0 and zone not in growing:
             candidates.append((-mend, zone))
 
         shut, none = hall.get("shut"), hall.get("none")
@@ -62,7 +66,7 @@ def rule(s, ctx, proposals, notes) -> None:
             notes.append(f"{name} {zone}: {max(0, tables - seats)} of {tables} tables seat no one "
                          f"({shut} shut, {none} with no place for a chair)")
 
-    if candidates:
+    if candidates and s.get("civ_alert") is not True and not s.get("_crisis"):
         negative_mend, zone = min(candidates)
         proposals.append(Proposal("seats_mend", {"type": "seats_mend", "zone": zone, "max": _mend_max(ctx)},
                                   f"zone {zone} has room for {-negative_mend} chairs at tables that need a seat", 5))

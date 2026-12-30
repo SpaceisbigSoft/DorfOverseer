@@ -71,8 +71,11 @@ game.court = function()
 end
 
 local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
-game.free = function(x, y, z)
+game.free = function(x, y, z, court)
     note('free', {x = x, y = y, z = z})
+    for _, b in ipairs(court or {}) do
+        if z == b.z and x >= b.x1 and x <= b.x2 and y >= b.y1 and y <= b.y2 then return false end
+    end
     local t = W.raw(x, y, z)
     return t ~= nil and t.shape == 'FLOOR' and not W.at(x, y, z) and not h.covered[key(x, y, z)]
 end
@@ -277,6 +280,56 @@ def _():
     assert w.core_record() == record
     assert {**w.call("report"), "now": 0} == {**report, "now": 0}
     assert w.calls("flood") == floods
+
+
+@test("The store leaves the old dormitory free while its new use is underway")
+def _():
+    w = CoreFort()
+    w.survey()
+    want = {"drink": 30, "meals": 20}
+    preview = w.call("store", want, True)
+    assert preview["ok"] and preview["placed"] == "drink", preview
+    x, y, z = preview["x"], preview["y"], preview["z"]
+    room = {"x1": x, "y1": y, "x2": x + 2, "y2": y + 2, "z": z}
+    w.W.site["ai-overseer/dormuse"] = w.lt({"now": room})
+    result = w.call("store", want, False)
+    assert result["ok"] and result["placed"] == "drink", result
+    p, = w.calls("place")
+    tiles = {(i, j, p["z"]) for i in range(p["x"], p["x"] + p["w"]) for j in range(p["y"], p["y"] + p["h"])}
+    assert tiles.isdisjoint({(i, j, z) for i in range(x, x + 3) for j in range(y, y + 3)}), p
+
+
+@test("Core seats pair built chairs and tables once each on the same side and level")
+def _():
+    w = CoreFort()
+    w.survey()
+    seats = w.lua.execute("""
+        local src, inner, side = ...
+        local function piece(x, y, stage, z)
+            return {x1 = x, x2 = x, y1 = y, y2 = y, z = z or 100,
+                getBuildStage = function() return stage or 1 end, getMaxBuildStage = function() return 1 end}
+        end
+        local other = {
+            WELL = {}, FARM_PLOT = {}, ANY_ZONE = {},
+            TABLE = {
+                piece(34, 44), piece(36, 44), piece(40, 44),
+                piece(34, 48), piece(36, 48), piece(40, 48, 0),
+                piece(34, 52), piece(38, 52), piece(45, 52), piece(44, 56), piece(40, 55, 1, 101),
+            },
+            CHAIR = {
+                piece(35, 44), piece(33, 44), piece(40, 43), piece(40, 45),
+                piece(35, 48), piece(41, 48),
+                piece(34, 53, 0), piece(39, 53), piece(44, 52), piece(45, 56), piece(41, 55), piece(32, 56),
+            },
+        }
+        local env = setmetatable({GAME = {}, df = {global = {world = {buildings = {other = other}}}},
+            reqscript = function(name) assert(name == 'ai-inner-game'); return inner end}, {__index = _G})
+        assert(load(src, '@ai-core.lua', 't', env))()
+        local has = side.has
+        side.has = function(x, y, z) return x < 45 and (z == 101 or has(x, y, z)) end
+        return env.GAME.count(side).seats
+    """, w.sources["ai-core"], w.W.IG, w.h.side)
+    assert seats == 4, seats      # (two pairs at the first two tables, then one each for the two shared groups)
 
 
 @test("The store's pile may lie turned along a wall that runs the other way")
