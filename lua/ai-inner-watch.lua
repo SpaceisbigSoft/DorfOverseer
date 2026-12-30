@@ -188,10 +188,20 @@ local function normal_want(c, r)
     end
     if not r.up and not r.full and #dangers == 0 and not w.order and not breach then return end
     local dist = paths(c, r, far, 80)
+    local court
+    if w.who == 'court' then
+        local ok, state = pcall(function() return reqscript('ai-receiving').court_watch(w.id) end)
+        if ok and state then
+            court = state
+            court.folk = {}
+        end
+    end
     local folk, home_folk, starving = {}, 0, false
     for _, p in ipairs(read_list(c, 'folk') or {}) do
         if has(sides.far, p) then
-            folk[#folk + 1] = {dist = dist[key(p)] or r.no_map and straight(p, far) or nil, stays = p.stays}
+            local person = {dist = dist[key(p)] or r.no_map and straight(p, far) or nil, stays = p.stays}
+            folk[#folk + 1] = person
+            if court and court.has(p) then court.folk[#court.folk + 1] = person end
         end
         if has(sides.home, p) then
             home_folk = home_folk + 1
@@ -205,9 +215,9 @@ local function normal_want(c, r)
     for _, at in ipairs(w.recent or {}) do
         if fresh(c, at, DAY) then moves = moves + 1 end
     end
-    r.reach = c.plan.reachable({dangers = dangers, folk = folk})
+    r.reach = c.plan.reachable({dangers = dangers, folk = folk, court = court})
     return c.plan.wants({
-        up = r.up, dangers = dangers, folk = folk, starving = starving, home_folk = home_folk,
+        up = r.up, dangers = dangers, folk = folk, court = court, starving = starving, home_folk = home_folk,
         age = age, moves = moves, order = w.order, breach = breach ~= nil,
     })
 end

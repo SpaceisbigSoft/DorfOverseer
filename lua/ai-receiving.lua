@@ -6,6 +6,8 @@ local KEY, REST = 'ai-overseer/receiving', 28 * 1200
 local function B() return reqscript('ai-builder') end
 local function P() return reqscript('ai-receiving-plan') end
 local function I() return reqscript('ai-inner-bridge') end
+local function G() return reqscript('ai-gates') end
+local function D() return reqscript('ai-feat-depot') end
 
 local function try(fn, ...)
     local ok, a, b = pcall(fn, ...)
@@ -140,6 +142,38 @@ local function bounds(d)
 end
 
 function ground() return grounds(load_record()) end
+
+function court_watch(id)
+    local d, depot = load_record(), call(B, 'deep_depot_data')
+    if not d.on.court or not d.bridge or d.bridge.id ~= id or not (depot and depot.joined) then return nil end
+    local hall, gate = box(depot.hall), point(depot.gate)
+    if not hall then return nil end
+
+    local rooms, passage = bounds(d), {}
+    rooms[#rooms + 1] = hall
+    for _, p in ipairs(list(depot.passage, point)) do passage[key(p)] = true end
+    local function has(p)
+        if passage[key(p)] then return true end
+        for _, b in ipairs(rooms) do
+            if not b.reserved and p.z == b.z and p.x >= b.x1 and p.x <= b.x2 and p.y >= b.y1 and p.y <= b.y2 then return true end
+        end
+        return false
+    end
+
+    local outer = gate and call(D, 'look_at', gate)
+    local shut = outer and outer.kind == 'Bridge' and outer.built and outer.raised and outer.moving == false
+    local enemy
+    if shut then
+        local dangers, unread = call(G, 'visible_dangers')
+        if type(dangers) == 'table' and unread == 0 then
+            enemy = false
+            for _, danger in ipairs(dangers) do
+                if has(danger.pos) then enemy = true break end
+            end
+        end
+    end
+    return {has = has, outer_shut = shut, enemy = enemy}
+end
 
 function boxes()
     local out = bounds(load_record())

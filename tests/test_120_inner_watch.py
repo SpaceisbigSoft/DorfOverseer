@@ -3,7 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from inner_world import FAR, HOME, SITE, Inner  # noqa: E402
+from inner_world import FAR, HOME, ROOT, SITE, Inner  # noqa: E402
 from harness import finish, test  # noqa: E402
 
 from contextlib import contextmanager
@@ -84,6 +84,87 @@ def check_move_limit(w, interval, positions):
     assert moves
     assert len(moves) == w.W.pulls - pulls, moves
     assert all(eighth - first >= DAY for first, eighth in zip(moves, moves[7:])), moves
+
+
+def commission_court(w, hall_end=63):
+    bridge_id = w.ready(who="court")
+    w.pass_(w.W.IP.HOLD_DOWN)
+    w.W.load("ai-receiving", (ROOT / "lua" / "ai-receiving.lua").read_text(encoding="utf-8"))
+    w.lua.execute("""
+        local W, id, hall_end = ...
+        local B = {site_get = W.U.site_get}
+        W.mods['ai-builder'] = B
+        B.deep_depot_data = function()
+            return {joined = 1, hall = {x1 = 53, x2 = hall_end, y1 = 45, y2 = 55, z = 100},
+                    passage = {{x = 52, y = 50, z = 100}, {x = 49, y = 50, z = 100}},
+                    gate = {x = 64, y = 50, z = 100}}
+        end
+        W.site['ai-overseer/receiving'] = {bridge = {id = id, x = 48, y = 50, z = 100}}
+        W.outer_gate = {kind = 'Bridge', built = true, raised = false, moving = false}
+        W.mods['ai-feat-depot'] = {look_at = function() return W.outer_gate end}
+        W.G.visible_dangers = function()
+            local rows = {}
+            for _, pos in ipairs(W.dangers) do rows[#rows + 1] = {pos = pos} end
+            return rows, W.court_unread or 0
+        end
+    """, w.W, bridge_id, hall_end)
+    return bridge_id
+
+
+@test("the court bridge waits when the broker in the hall is closer than the danger")
+def _():
+    with fort() as w:
+        commission_court(w)
+        w.W.dwarf(55, 50, 100)
+        w.foe(58, 50, 100)
+        w.pass_(RESPONSE)
+        assert w.up() is False
+
+
+@test("merchants and a broker farther from the court bridge than the danger do not hold it")
+def _():
+    with fort() as w:
+        commission_court(w)
+        w.W.dwarf(62, 50, 100)
+        w.W.df["global"].world.units.active = w.lt([
+            {"pos": point((52, 50, 100)), "flags1": {"merchant": True}},
+        ])
+        w.foe(57, 50, 100)
+        w.pass_(RESPONSE)
+        assert w.up() is True
+
+
+@test("a shut outer gate lets the court bridge lower for a hauler even with danger outside")
+def _():
+    with fort() as w:
+        commission_court(w)
+        raise_for_foe(w)
+        w.W.dwarf(59, 50, 100)
+        w.foe(65, 50, 100)
+        w.W.outer_gate.raised = True
+        w.W.outer_gate.moving = True
+        w.pass_(RESPONSE)
+        assert w.up() is True
+        w.W.outer_gate.moving = False
+        w.W.court_unread = 1
+        w.pass_(RESPONSE)
+        assert w.up() is True
+        w.W.court_unread = 0
+        w.pass_(RESPONSE)
+        assert w.up() is False
+
+
+@test("a danger still in the hall holds the court bridge up with the outer gate shut")
+def _():
+    with fort() as w:
+        w.W.set(66, 78, 49, 51, 100, "FLOOR")
+        commission_court(w, hall_end=77)
+        raise_for_foe(w)
+        w.W.dwarf(53, 50, 100)
+        w.foe(76, 50, 100)
+        w.W.outer_gate.raised = True
+        w.pass_(RESPONSE)
+        assert w.up() is True
 
 
 @test("the watch schedules no work before a bridge stands")

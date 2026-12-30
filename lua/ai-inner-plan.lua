@@ -463,6 +463,10 @@ local function can_come(folk, near, margin)
     return false
 end
 
+local function can_return(f, near)
+    return can_come(record(f.court).folk, near, 0) or can_come(f.folk, near, REACH)
+end
+
 -- can one of the fort's own on the far side still be home before the danger? (asked for each bridge of a set)
 function reachable(f)
     f = record(f)
@@ -472,7 +476,7 @@ function reachable(f)
         local dist = nonnegative(danger.dist)
         if dist and (danger.side == 'far' or danger.side == nil and dist <= CLOSE) and (not near or dist < near) then near = dist end
     end
-    return can_come(f.folk, near, REACH)
+    return can_return(f, near)
 end
 
 function wants(f)
@@ -499,6 +503,11 @@ function wants(f)
     local can_reach = 'one of the fort\'s own can still reach it'
 
     if f.up == true then
+        local court = record(f.court)
+        if court.outer_shut == true and #record(court.folk) > 0 then
+            if court.enemy == false then return false, 'the outer gate is shut and our people can leave the hall' end
+            return nil, nil
+        end
         if starving and not close and not (age and age < HOLD_UP) then return false, 'somebody shut in is dying of thirst or hunger' end
         if can_come(f.folk, near, LET_IN) then return false, can_reach end
         if breach or ordered_up or (near and near <= LOWER_FAR) then return nil, nil end
@@ -508,7 +517,7 @@ function wants(f)
 
     if not (near or breach or ordered_up) then return false, no_danger end
     if near and near > RAISE_NEAR and not (breach or ordered_up) then return nil, nil end
-    if can_come(f.folk, near, REACH) then return nil, can_reach end
+    if can_return(f, near) then return nil, can_reach end
     if (nonnegative(f.home_folk) or 0) == 0 then return nil, nil end
     if (nonnegative(f.moves) or 0) >= MOVES_CLOSE then return nil, 'it moved too often today' end
     if not close then
