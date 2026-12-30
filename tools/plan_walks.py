@@ -1,4 +1,7 @@
-"""Measure halls, walking distances, and cut sections in offline fort drawings."""
+"""Measure halls, walking distances, and cut sections in offline fort drawings.
+
+A blind end is a hall up to five tiles wide with rock across its end, seven full rows of hall, and side walls along the last four.
+"""
 
 from __future__ import annotations
 
@@ -149,15 +152,18 @@ def _hall_tiles(ground, doors, big, stairs, furniture, adjacent, cardinal):
     return hall
 
 
-def _blind(horizontal, vertical, hall, big, stairs, stride):
-    ahead = hall | big | stairs
+def _blind(horizontal, vertical, hall, big, stairs, walk, stride):
+    ahead = walk | hall | big | stairs
     count = 0
-    for runs, directions in ((horizontal, (-stride, stride)), (vertical, (-1, 1))):
+    for runs, directions, side in ((horizontal, (-stride, stride), 1), (vertical, (-1, 1), stride)):
         for run in runs:
             if len(run) > 5:
                 continue
+            beside = run[0] - side, run[-1] + side
             for step in directions:
                 if any(tile + step in ahead for tile in run):
+                    continue
+                if any(tile - k * step in walk for k in range(4) for tile in beside):
                     continue
                 if all(tile - k * step in hall for k in range(1, 7) for tile in run):
                     count += 1
@@ -338,7 +344,7 @@ def measure_level(level, marks, stair) -> dict | None:
 
     return {
         "hall": len(hall),
-        "blind": _blind(horizontal, vertical, hall, big, stairs, stride),
+        "blind": _blind(horizontal, vertical, hall, big, stairs, walk, stride),
         "behind": behind,
         "behind_share": round(behind / len(hall), 3) if hall else 0.0,
         "beds_behind": beds_behind,

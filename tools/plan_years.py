@@ -184,6 +184,45 @@ def hall_links(E) -> list:
     return out
 
 
+def planned(E) -> dict[int, list]:
+    """Return the floor records' ground as inclusive map row runs."""
+    got = E.mod("ai-builder").load_floors()
+    store = got[0] if isinstance(got, tuple) else got
+    floors = store.floors if store is not None and store is not False else None
+    if floors is None:
+        return {}
+
+    rows = {}
+    for floor in floors.values():
+        try:
+            z, stair = floor.z, floor.stair
+            if z is None or stair is None:
+                continue
+            sx, sy = stair.x, stair.y
+            if type(z) is not int or type(sx) is not int or type(sy) is not int:
+                continue
+            tiles = E.mod("ai-floorplan").claims(floor)
+            points = {(sx + x, sy + y) for x, col in tiles.items() for y, claimed in col.items() if claimed is True}
+            points.add((sx, sy))
+            if floor.steps is not None:
+                points.update((sx + step[1], sy + step[2]) for step in floor.steps.values())
+        except Exception:
+            continue
+        for x, y in points:
+            rows.setdefault(z, {}).setdefault(y, set()).add(x)
+
+    out = {}
+    for z, by_y in rows.items():
+        runs = out[z] = []
+        for y, xs in sorted(by_y.items()):
+            for x in sorted(xs):
+                if runs and runs[-1][0] == y and runs[-1][2] + 1 == x:
+                    runs[-1][2] = x
+                else:
+                    runs.append([y, x, x])
+    return out
+
+
 def drawing(E, name: str, people: int = 0, year: int = 0, more=()) -> dict:
     """The fort as it stands on the bench's map: every level the dwarves dug on, one box, and the buildings."""
     W = E.W
@@ -206,6 +245,11 @@ def drawing(E, name: str, people: int = 0, year: int = 0, more=()) -> dict:
     off = _n(E.mod("ai-builder").OFFSET)
     levels = [{"z": z, "elev": z + off, "x": x1, "y": y1, "rows": E.look(z, x1, y1, x2, y2).split("\n"), "outside": z >= top}
               for z in sorted({*dug, top}, reverse=True)]
+    try:
+        footprint = planned(E)
+    except Exception:
+        footprint = None
+    # When planned runs are absent, plan_noise uses its shape rule.
     for lv in levels:                                          # (open ground nobody dug, [y, x1, x2]: plan_noise took a hillside's for ore)
         mine, land = set(dug.get(lv["z"], ())), []
         for y, row in enumerate(lv["rows"], lv["y"]):
@@ -220,9 +264,13 @@ def drawing(E, name: str, people: int = 0, year: int = 0, more=()) -> dict:
                         x += 1
                     land.append([y, lv["x"] + at, lv["x"] + x - 1])
         lv["land"] = land
+        if footprint is not None:
+            lv["planned"] = [[y, max(a, x1), min(b, x2)] for y, a, b in footprint.get(lv["z"], ())
+                             if y1 <= y <= y2 and a <= x2 and b >= x1]
     marks = [{"kind": b.kind_, "x1": b.x1, "y1": b.y1, "x2": b.x2, "y2": b.y2, "z": b.z} for b in W.buildings.values() if b.kind_ != "Wagon"]
     marks = [*more, *marks]
-    return {"name": name, "people": people, "year": year, "stair": [sx, sy], "levels": levels, "marks": marks, "links": hall_links(E)}
+    links = hall_links(E) if footprint is not None else []
+    return {"name": name, "people": people, "year": year, "stair": [sx, sy], "levels": levels, "marks": marks, "links": links}
 
 
 def mixed(sliders: list) -> dict:
