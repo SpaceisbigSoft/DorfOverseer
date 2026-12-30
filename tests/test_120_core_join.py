@@ -1,0 +1,391 @@
+from __future__ import annotations
+import sys
+from pathlib import Path
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "tools"), str(ROOT / "brain")]
+from harness import finish, test  # noqa: E402
+
+import json
+
+from defence_world import back  # noqa: E402
+from inner_world import FAR, HOME, SITE, Inner  # noqa: E402
+
+KEY = "ai-overseer/inner-core"
+GATE = 77
+ROOM = {(x, y, 100) for x in range(31, 46) for y in range(43, 58)}
+WORK_ROOM = {(x, y, 100) for x in range(59, 66) for y in range(45, 56)}
+
+GLUE = r"""
+local W, core, h = ...
+local game, plan = core.GAME, W.mods['ai-core-plan']
+local function note(name, value)
+    local rows = h.log[name] or {}
+    h.log[name] = rows
+    rows[#rows + 1] = value
+end
+
+local gates, flood, judge_alarm = game.gates, game.flood, plan.alarm
+game.gates = function()
+    local rows, why = gates()
+    for _, row in ipairs(rows or {}) do
+        if row.id == h.gate then row.levers = {h.gate_lever} end
+    end
+    return rows, why
+end
+game.flood = function(...)
+    local side, why = flood(...)
+    note('flood', side and side.n or false)
+    return side, why
+end
+plan.alarm = function(facts)
+    note('alarm_folk', facts.folk)
+    return judge_alarm(facts)
+end
+
+game.count = function(side)
+    note('count', side.n)
+    h.side = side
+    return W.IG.GAME.count(side)
+end
+game.folk = function()
+    local rows = {}
+    for i, u in ipairs(W.folk) do
+        local p = u.pos
+        rows[i] = {id = i, name = 'Dwarf ' .. i, x = p.x, y = p.y, z = p.z, stays = u.stays}
+    end
+    note('folk', #rows)
+    return rows
+end
+game.water_safe = function()
+    note('water_safe', true)
+    return true
+end
+game.near = function(side)
+    local p = {x = 31, y = 43, z = 100}
+    note('near', p)
+    if side.has(p.x, p.y, p.z) then return p end
+end
+game.court = function()
+    note('court', true)
+    return {}
+end
+
+local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
+game.free = function(x, y, z)
+    note('free', {x = x, y = y, z = z})
+    local t = W.raw(x, y, z)
+    return t ~= nil and t.shape == 'FLOOR' and not W.at(x, y, z) and not h.covered[key(x, y, z)]
+end
+game.pile = function(name)
+    note('pile', name)
+    return h.piles[name]
+end
+game.place = function(p)
+    note('place', p)
+    h.piles[p.name] = p
+    for y = p.y, p.y + p.h - 1 do
+        for x = p.x, p.x + p.w - 1 do h.covered[key(x, y, p.z)] = true end
+    end
+    return true
+end
+game.stock = function(b, kind)
+    note('stock', {name = b.name, kind = kind})
+    return h.stock[kind] or 0
+end
+game.fill = function(_, rows)
+    note('fill', rows)
+    return {made = #rows}
+end
+game.alarm = function()
+    note('alarm', h.alarm_up)
+    return h.alarm_up
+end
+
+game.place_lever = function(entrance, dry, starts)
+    note('place_lever', {entrance = entrance, dry = dry, starts = starts})
+    if not dry then h.lever = {id = 79, built = false, linked = false, linking = false} end
+    return {ok = true, at = h.lever_at}
+end
+game.lever_at = function(at, target)
+    note('lever_at', {at = at, target = target})
+    local p = h.lever_at
+    if target == h.gate and at.x == p.x and at.y == p.y and at.z == p.z then return h.lever end
+end
+game.link = function(lever, target, dry)
+    note('link', {lever = lever, target = target, dry = dry})
+    if not dry then h.lever.linking = true end
+    return {ok = true}
+end
+"""
+
+
+class CoreFort(Inner):
+    def __init__(self, bridge=True, enabled=True):
+        super().__init__(on=bridge)
+        if bridge:
+            bridge_id = self.ready()
+            assert self.do("state", bridge_id) == "ready"
+
+        self.W.far = self.lt({"beds": 2, "food": 12, "drink": 13})
+        west = min(self.W.G.GATES.entrances.values(), key=lambda entrance: entrance.x)
+        self.entrance = west.id
+        west.sealed = True
+        west.equipment = self.lt([{"id": GATE, "kind": "bridge", "x": 20, "y": 50, "z": 100}])
+        self.W.mods["ai-builder"] = self.lt({"OFFSET": 0})
+
+        self.h = self.lt({
+            "log": {}, "gate": GATE, "piles": {}, "stock": {}, "covered": {},
+            "alarm_up": False, "lever_at": {"x": 32, "y": 44, "z": 100},
+        })
+        self.move_gate_lever(*HOME)
+        self.sources = {
+            name: (ROOT / "lua" / f"{name}.lua").read_text(encoding="utf-8")
+            for name in ("ai-core-plan", "ai-core")
+        }
+        self.load_core()
+        if enabled:
+            result = self.call("set_switches", {"on": True, "alarm": True}, False)
+            assert result["ok"], result
+
+    def load_core(self):
+        self.W.load("ai-core-plan", self.sources["ai-core-plan"])
+        self.core = self.W.load("ai-core", self.sources["ai-core"])
+        self.lua.execute(GLUE, self.W, self.core, self.h)
+
+    def move_gate_lever(self, x, y, z):
+        self.h.gate_lever = self.lt({"id": 78, "x": x, "y": y, "z": z})
+
+    def call(self, name, *args):
+        return back(self.core[name](*(self.lt(arg) for arg in args)))
+
+    def core_record(self):
+        return back(self.W.site[KEY])
+
+    def calls(self, name):
+        return back(self.h.log[name]) or []
+
+    def survey(self):
+        for _ in range(10):
+            result = self.call("look", False)
+            assert result["ok"], result
+            if result.get("stage") == "done":
+                return self.call("report")["look"]
+            assert result.get("searching"), result
+        raise AssertionError(f"core look did not finish: {result}")
+
+
+@test("A ready inner bridge keeps the room in the core and the work room out")
+def _():
+    w = CoreFort()
+    look = w.survey()
+    core, alarm = look["core"], look["alarm"]
+    assert (core["inner"], core["gates"]) == (1, 1), core
+    assert (core["beds"], core["food"], core["drink"]) == (9, 90, 90), core
+    assert all(w.h.side.has(*p) for p in ROOM)
+    assert not any(w.h.side.has(*p) for p in WORK_ROOM)
+    assert alarm["ok"] and alarm["n_in"] == len(w.W.folk) and alarm["n_out"] == 0, alarm
+
+
+@test("A dwarf can reach the inner bridge from the work room unless he must stay")
+def _():
+    w = CoreFort()
+    w.W.move(1, *FAR)
+    alarm = w.survey()["alarm"]
+    dwarf = w.calls("alarm_folk")[-1][0]
+    assert dwarf["id"] == 1 and dwarf["inside"] is False, dwarf
+    assert (dwarf["steps"], dwarf["last"]) == (FAR[0] - SITE["x"], "inner"), dwarf
+    assert alarm["ok"] and alarm["n_out"] == 1 and not alarm["left"], alarm
+
+    w.W.folk[1].stays = "patient"
+    alarm = w.survey()["alarm"]
+    left, = alarm["left"]
+    assert not alarm["ok"] and alarm["n_left"] == 1, alarm
+    assert (left["id"], left["steps"], left["why"]) == (1, 14, "cannot walk"), left
+
+
+@test("An isolated dwarf has no way to a bridge")
+def _():
+    w = CoreFort()
+    w.W.set(70, 70, 70, 70, 100, "FLOOR")
+    w.W.move(1, 70, 70, 100)
+    alarm = w.survey()["alarm"]
+    left, = alarm["left"]
+    assert not alarm["ok"] and alarm["n_left"] == 1, alarm
+    assert (left["id"], left["why"], left.get("steps")) == (1, "no way", None), left
+
+
+@test("Without an inner bridge the core is the whole fort inside")
+def _():
+    w = CoreFort(bridge=False)
+    w.W.move(1, *FAR)
+    look = w.survey()
+    core = look["core"]
+    assert core["inner"] == 0, core
+    assert core["tiles"] == w.calls("flood")[0], core
+    assert (core["beds"], core["food"], core["drink"]) == (11, 102, 103), core
+    assert all(w.h.side.has(*p) for p in ROOM | WORK_ROOM)
+    assert not w.h.side.has(19, 50, 100)
+    assert look["alarm"]["n_in"] == len(w.W.folk), look["alarm"]
+
+
+@test("The alarm names a gate bridge whose own lever is outside the core")
+def _():
+    w = CoreFort()
+    w.move_gate_lever(*FAR)
+    alarm = w.survey()["alarm"]
+    bad, = alarm["bad"]
+    assert not alarm["ok"] and alarm["n_bad"] == 1, alarm
+    assert (bad["what"], bad["id"]) == ("gate", GATE), bad
+
+    w.move_gate_lever(*HOME)
+    alarm = w.survey()["alarm"]
+    assert alarm["ok"] and alarm["n_bad"] == 0 and not alarm["bad"], alarm
+
+
+@test("Look keeps its floods between stages and starts over after done in the same tick")
+def _():
+    w = CoreFort()
+    tick = w.W.tick
+    assert w.call("look", False).get("stage") == "all"
+    assert len(w.calls("flood")) == 1
+    assert w.call("report")["looking"] is True
+
+    w.survey()
+    first = len(w.calls("flood"))
+    assert 1 <= first <= 3, w.calls("flood")
+    assert w.call("report")["looking"] is False
+    assert w.W.tick == tick
+
+    assert w.call("look", False).get("stage") == "all"
+    assert len(w.calls("flood")) == first + 1
+    w.survey()
+    assert 1 <= len(w.calls("flood")) - first <= 3, w.calls("flood")
+    assert w.W.tick == tick
+
+
+@test("A dry look leaves the record and report as they were")
+def _():
+    w = CoreFort()
+    w.survey()
+    record, report = w.core_record(), w.call("report")
+    floods = w.calls("flood")
+    w.W.tick += 1
+    w.W.home.food += 10
+
+    result = w.call("look", True)
+    assert result["ok"] and result.get("dry_run"), result
+    assert w.core_record() == record
+    assert w.call("report") == report
+    assert w.calls("flood") == floods
+
+
+@test("Look requires a switch and can survey the core with the alarm off")
+def _():
+    w = CoreFort(enabled=False)
+    result = w.call("look", False)
+    assert result["ok"] is False and result["rejected"] and result["error"] == "switched off", result
+    assert not w.calls("flood")
+
+    result = w.call("set_switches", {"on": True, "alarm": False}, False)
+    assert result["ok"], result
+    look = w.survey()
+    assert look["core"]["inner"] == 1 and look["core"]["tiles"] > 0, look
+    assert look.get("alarm") is None and not w.calls("alarm_folk"), look
+
+
+@test("Store needs a look, places drink before meals, and fills only below the targets")
+def _():
+    w = CoreFort()
+    want = {"drink": 30, "meals": 20}
+    result = w.call("store", want, False)
+    assert result["ok"] is False and result["needs_look"], result
+    assert not w.calls("place") and not w.calls("fill")
+
+    w.survey()
+    for kind in ("drink", "meals"):
+        result = w.call("store", want, False)
+        assert result["ok"] and result["placed"] == kind, result
+    piles = w.calls("place")
+    assert [p["n"] for p in piles] == ["drink", "meals"], piles
+    occupied = set()
+    for p in piles:
+        tiles = {(x, y, p["z"]) for x in range(p["x"], p["x"] + p["w"]) for y in range(p["y"], p["y"] + p["h"])}
+        assert tiles and all(w.h.side.has(*at) for at in tiles), p
+        assert tiles.isdisjoint(WORK_ROOM | occupied), p
+        occupied.update(tiles)
+    assert not w.calls("fill")
+
+    result = w.call("store", want, False)
+    assert result["ok"] and result["ordered"] == 2, result
+    rows, = w.calls("fill")
+    assert [(r["b"]["n"], r["kind"], r["want"]) for r in rows] == [
+        ("drink", "DRINK", want["drink"]), ("meals", "FOOD", want["meals"]),
+    ], rows
+
+    w.h.stock.DRINK, w.h.stock.FOOD = want["drink"], want["meals"] + 1
+    result = w.call("store", want, False)
+    assert result["nothing_to_do"], result
+
+    w.h.stock.DRINK = 0
+    w.h.alarm_up = True
+    result = w.call("store", want, False)
+    assert result["ok"] is False and result["rejected"] and result["error"] == "the alarm is up", result
+    assert w.calls("place") == piles and w.calls("fill") == [rows]
+
+
+@test("Only a bad gate gets a new lever and its link is ordered once")
+def _():
+    w = CoreFort()
+    w.survey()
+    result = w.call("lever", GATE, False)
+    assert result["ok"] is False and result["rejected"], result
+    assert not w.calls("place_lever") and not w.calls("link")
+
+    w.move_gate_lever(*FAR)
+    w.survey()
+    result = w.call("lever", GATE, False)
+    assert result["ok"] and result["at"] == back(w.h.lever_at), result
+    placements = w.calls("place_lever")
+    assert [(r["entrance"], r["dry"]) for r in placements] == [(w.entrance, True), (w.entrance, False)]
+    for row in placements:
+        assert row["starts"] and all(w.h.side.has(p["x"], p["y"], p["z"]) for p in row["starts"]), row
+
+    result = w.call("lever", GATE, False)
+    assert result["waiting"] and result["error"] == "its lever is being built", result
+    assert not w.calls("link")
+
+    w.h.lever.built = True
+    result = w.call("lever", GATE, False)
+    assert result["ok"] and result["linked"] and result["lever"] == w.h.lever.id, result
+    result = w.call("lever", GATE, False)
+    assert result["waiting"] and result["error"] == "its lever is being linked", result
+
+    w.h.lever.linking, w.h.lever.linked = False, True
+    result = w.call("lever", GATE, False)
+    assert result["rejected"] and result["error"] == "its inside lever already works it", result
+    assert w.calls("link") == [{"lever": w.h.lever.id, "target": GATE, "dry": False}]
+    assert w.calls("place_lever") == placements
+
+
+@test("The core report survives a JSON reload and refuses a newer record")
+def _():
+    w = CoreFort()
+    w.move_gate_lever(*FAR)
+    w.survey()
+    assert w.call("lever", GATE, False)["ok"]
+    before = w.call("report")
+    record = json.loads(json.dumps(w.core_record()))
+    w.W.site[KEY] = w.lt(record)
+    w.load_core()
+    assert w.call("report") == before
+
+    record["v"] = 2
+    w.W.site[KEY] = w.lt(record)
+    for name, args in (("report", ()), ("look", (False,))):
+        result = w.call(name, *args)
+        assert result["ok"] is False and result["rejected"] and result["error"] == "a newer record", result
+    assert w.core_record() == record
+
+
+if __name__ == "__main__":
+    sys.exit(finish())

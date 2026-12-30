@@ -233,7 +233,7 @@ function GAME.steps(starts, most, blocked)
             local k = g.key(x, y, z)
             if steps[k] or (n > 0 and stop[k]) then return end
             local t = g.T(x, y, z)
-            if not t or not t.walk or t.hidden then return end
+            if not t or n > 0 and not t.walk or t.hidden then return end      -- (a raised bridge's own tiles)
             steps[k] = {n = n, start = start}
             queue[#queue + 1] = {x = x, y = y, z = z, t = t, n = n, start = start}
         end
@@ -295,6 +295,13 @@ end
 
 function GAME.stock(b, kind) return try(function() return D().GAME.stock(b, kind) end) end
 function GAME.fill(rec, rows) return try(function() return reqscript('ai-defence-audit').fill(rec, rows, false) end) end
+-- (switched off: the piles stay, what feeds them ends)
+function GAME.shut()
+    for _, spec in ipairs({{'drink', 'DRINK'}, {'meals', 'FOOD'}}) do
+        local b = GAME.pile('AI refuge core ' .. spec[1])
+        if b then reqscript('ai-defence-audit').FILL.shut(b, spec[2]) end
+    end
+end
 function GAME.alarm()
     return try(function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end)
 end
@@ -392,6 +399,7 @@ function set_switches(t, dry)
     if not dry and #changed > 0 then
         if not save(d) then return rejected('the switches could not be saved') end
         if not d.switches.on and not d.switches.alarm then S = nil end
+        if not d.switches.on then try(GAME.shut) end
     end
     return {ok = true, changed = changed, dry_run = dry and true or nil}
 end
@@ -495,7 +503,7 @@ local function alarm_report(s, gates, inner)
             local at = point(u)
             local inside = at ~= nil and s.core.has(u.x, u.y, u.z) == true
             local step = at and not inside and steps[key(u.x, u.y, u.z)] or nil
-            f.folk[#f.folk + 1] = {id = u.id, name = u.name, inside = inside, stays = u.stays,
+            f.folk[#f.folk + 1] = {id = u.id, name = u.name, inside = inside, stays = not not u.stays,
                 steps = step and step.n, last = step and from[step.start]}
         end
         return plain(P().alarm(f))
@@ -521,7 +529,7 @@ function look(dry)
     local inner, first = try(GAME.inner)
     if not inner then S = nil; return rejected(text(first) or 'the inner bridges can\'t be read') end
     local ids = signature(gates, inner)
-    if S and (not recent(now, S.tick, DAY) or S.ids ~= ids) then S = nil end
+    if S and (not recent(now, S.tick, FRESH) or S.ids ~= ids) then S = nil end
 
     if not S then
         local starts = try(GAME.starts)
@@ -671,7 +679,8 @@ function store(want, dry)
         local b, n = piles[spec.n], want[spec.n]
         local have = try(GAME.stock, b, spec.kind)
         if type(have) ~= 'number' then return rejected('the ' .. spec.n .. ' pile can\'t be counted') end
-        if have < n then rows[#rows + 1] = {n = 'core ' .. spec.n, kind = spec.kind, b = b, want = n} end
+        local rec = tab(d.store.fill['core ' .. spec.n])
+        if have < n or rec.linked then rows[#rows + 1] = {n = 'core ' .. spec.n, kind = spec.kind, b = b, want = n} end
     end
     if #rows == 0 then
         if changed and not dry and not save(d) then return rejected('the store targets could not be saved') end
@@ -765,6 +774,14 @@ function lever(id, dry)
     return {ok = true, id = id, at = at}
 end
 
+-- The AI's own second lever for a gate bridge, inside the last bridge: ai-gates' pick_levers takes it before one outside the core.
+function prefers(l)
+    local d = load()
+    if not d or not d.switches.alarm then return false end
+    for _, v in pairs(d.levers) do if v.linked and v.x == l.x and v.y == l.y and v.z == l.z then return true end end
+    return false
+end
+
 function report()
     local d, why = load()
     if not d then return rejected(why) end
@@ -772,6 +789,7 @@ function report()
     for _, spec in ipairs(PILES) do
         local b = try(GAME.pile, spec.name)
         stores[spec.n] = {stands = b ~= nil, has = b and try(GAME.stock, b, spec.kind) or 0}
+        if tab(d.store.fill['core ' .. spec.n]).linked then stores.linked = true end
     end
     stores.drink.want = d.store.want.drink
     local n = 0

@@ -194,6 +194,9 @@ def _store(s: dict, report: dict, core: dict, ctx, book: dict, now: int, citizen
         on, since = want_on, now
     book["store"] = {"on": on, "since": since}
     if not on or want <= 0 or young_fort(s, cfg):
+        if report.get("linked") is True and _due(now, book.get("store_asked"), TICKS_PER_DAY):
+            book["store_asked"] = now                        # (full, or not wanted any more: its links end)
+            return Proposal("inner_core", {"type": "inner_core", "op": "store", "drink": 0, "meals": 0}, "the emergency store is full: its links end", 5)
         return None
 
     stocks = _d(s.get("stocks"))
@@ -258,7 +261,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if sec.get("looking") is True or tick is None or not 0 <= now - tick < age_limit:
         tries = _int(pending.get("tries")) or 0
         if tries < 20 or _due(now, pending.get("asked"), TICKS_PER_DAY):
-            book["look"] = {"tick": tick, "tries": tries + 1, "asked": now}
+            book["look"] = {"tick": tick, "tries": 1 if tries >= 20 else tries + 1, "asked": now}
             proposals.append(Proposal("inner_core", {"type": "inner_core", "op": "look"}, "look behind the last bridge", 5))
         return
 

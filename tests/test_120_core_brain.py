@@ -170,7 +170,8 @@ def _():
         ctx.now += TICKS_PER_DAY - 1
         assert ask(P.rule, s, ctx) == ([], [])
         ctx.now += 1
-        assert actions(ask(P.rule, s, ctx)[0]) == [LOOK]
+        for _ in range(20):                                  # (a look takes several calls: the day's go is a whole one)
+            assert actions(ask(P.rule, s, ctx)[0]) == [LOOK]
         assert ask(P.rule, s, ctx) == ([], [])
         sec["look"]["tick"] += 1
         assert actions(ask(P.rule, s, ctx)[0]) == [LOOK]
@@ -206,6 +207,19 @@ def _():
         ctx.now += 1
         assert actions(ask(P.rule, s, ctx)[0])[0]["op"] == "store"
         assert book["store"] == {"on": True, "since": ctx.now}
+
+
+@test("a full store that is still linked is asked once a day with nothing wanted, so that its links end")
+def _():
+    ctx = Ctx()
+    sec = report(look=reading(days=200))
+    s = fort(inner_core=sec)
+    end = {"type": "inner_core", "op": "store", "drink": 0, "meals": 0}
+    with lane_quiet(), patch.object(P, "young_fort", return_value=False):
+        assert ask(P.rule, s, ctx) == ([], [])
+        sec["store"]["linked"] = True
+        assert actions(ask(P.rule, s, ctx)[0]) == [end]
+        assert ask(P.rule, s, ctx) == ([], [])
 
 
 @test("low care wants no store and high care raises the target")

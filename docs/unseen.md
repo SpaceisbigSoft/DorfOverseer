@@ -396,3 +396,12 @@ Any War-hold or Hermit hold of 50 dwarves, or a fort with Fortification 50 and 5
 - A wide stair's landing in a Merchant city: its four corners stay rock, and `hall_lost` does not mark them.
 
 - `bridge` true (Fortification 40 or more): an open way until a bridge stands at the neck of a hall it joins; then it gets one of the same set (`inner_bridges`, who `link:..`), and the two rise together.
+
+## (0.120, package 8b) The inner core and the alarm test: built and on, never seen
+
+- Check that `AI refuge core drink` and `AI refuge core meals` stand inside the core and fill in peacetime.
+- Look for the season's alarm line in the journal.
+- When nobody inside can reach the first gate lever, check that a second one is placed inside.
+- Check that both levers work the same gate without conflicting jobs.
+- When the core lacks something, check that new levels are laid out inside.
+- Look for `water not judged` when water safety is unknown.
