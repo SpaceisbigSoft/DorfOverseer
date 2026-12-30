@@ -621,5 +621,27 @@ def _():
         assert passage_open(w)
 
 
+@test("a danger near one bridge of a set only: one of ours on his way to the other keeps both down, home they both rise")
+def _():
+    with fort() as w:
+        w.W.set(46, 58, 54, 56, 100, "FLOOR")
+        w.W.set(66, 75, 45, 55, 100, "FLOOR")
+        w.W.changed()
+        ids = [w.ask(set="s", x=57), w.ask(set="s", y=55)]
+        for _ in range(12):
+            for i in ids:
+                w.do("step", i, {"gates": 0})
+            w.W.work()
+            w.pass_(300)
+        assert [w.do("state", i) for i in ids] == ["ready", "ready"], w.do("report")
+        who = w.W.dwarf(54, 55, 100)
+        w.foe(75, 50, 100)
+        w.pass_(200)
+        assert [w.do("state", i) for i in ids] == ["ready", "ready"]
+        w.W.move(who, 40, 47, 100)
+        w.pass_(200)
+        assert [w.do("state", i) for i in ids] == ["up", "up"], w.do("report")
+
+
 if __name__ == "__main__":
     sys.exit(finish())

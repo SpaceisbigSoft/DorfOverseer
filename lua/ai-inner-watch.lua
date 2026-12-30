@@ -147,7 +147,7 @@ local function normal_want(c, r)
     if r.up and w.order and w.order.up == false then return false, w.order.why end
 
     local breaches = read_list(c, 'breaches') or {}
-    if not r.up and #c.dangers == 0 and not w.order then
+    if not r.up and not r.full and #c.dangers == 0 and not w.order then
         local possible
         for _, p in ipairs(breaches) do
             local at = w.seen_breach and w.seen_breach[key(p)]
@@ -172,10 +172,10 @@ local function normal_want(c, r)
     mem.no_sides = nil
     if round_now(c, r, sides) then return false, 'there is another way round' end
     local breach = breach_on_far_side(c, w, sides, breaches)
-    if not r.up and #c.dangers == 0 and not w.order and not breach then return end
+    if not r.up and not r.full and #c.dangers == 0 and not w.order and not breach then return end
 
     local home, far = rows(r)
-    if not r.up and not w.order and not breach then       -- (a danger far off, for weeks: nobody is looked at)
+    if not r.up and not r.full and not w.order and not breach then       -- (a danger far off, for weeks: nobody is looked at)
         local close_by
         for _, p in ipairs(c.dangers) do close_by = close_by or least(p, far) <= c.plan.RAISE_NEAR end
         if not close_by then return end
@@ -186,7 +186,7 @@ local function normal_want(c, r)
         sides = c.gm.sides(c.d, w, true) or sides
         dangers = danger_rows(c, r, sides, home, far)
     end
-    if not r.up and #dangers == 0 and not w.order and not breach then return end
+    if not r.up and not r.full and #dangers == 0 and not w.order and not breach then return end
     local dist = paths(c, r, far, 80)
     local folk, home_folk, starving = {}, 0, false
     for _, p in ipairs(read_list(c, 'folk') or {}) do
@@ -435,6 +435,14 @@ local function look_once()
                 end
                 if r.reach and not r.up then group.blocked = true end          -- (one of a set waits: all wait)
             end, c, r)
+        end
+    end
+    -- (one of a set rises for a danger the others are far from: is somebody still on his way to THEM?)
+    for _, r in ipairs(bridges) do
+        if r.watched and r.group.want == true and not r.testing and not r.up and r.reach == nil then
+            r.full = true
+            protect(normal_want, c, r)
+            if r.reach ~= false then r.group.blocked = true end
         end
     end
     for _, r in ipairs(bridges) do

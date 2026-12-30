@@ -247,8 +247,14 @@ local function open_neck(d, w, dry)
             if t.shape == 'WALL' and (t.designated or game.job(p)) then designated = true
             elseif t.shape == 'WALL' then
                 local why, err = try(function()
-                    return game.forbid(p.x, p.y, p.z)
-                        or reqscript('ai-defence-plans').rock_fault(t, game.read(p.x, p.y, p.z + 1) or false)
+                    local rock = reqscript('ai-defence-plans').rock_fault
+                    local fault = game.forbid(p.x, p.y, p.z) or rock(t, game.read(p.x, p.y, p.z + 1) or false)
+                    -- what lies behind it stays whole: water, a room or a cavern there would be opened
+                    local ox, oy = p.x - neck.door.x, p.y - neck.door.y
+                    local dx, dy = w.site.dx, w.site.dy
+                    for k = 0, 1 do fault = fault or rock(game.read(p.x + ox + k * dx, p.y + oy + k * dy, p.z)) end
+                    local corner = game.read(p.x + ox - dx, p.y + oy - dy, p.z)         -- (the landing's: open is no matter, wet is)
+                    return fault or (not corner or corner.liquid or corner.magma) and 'water beside it' or nil
                 end)
                 if err then return wait('its neck rock cannot be checked', 'neck') end
                 if why then result = tostring(why); break end
