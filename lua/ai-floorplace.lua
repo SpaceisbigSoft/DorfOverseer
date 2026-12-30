@@ -279,37 +279,6 @@ end
 
 -- ---------------------------------------------------------------- clearance
 
--- (0.120 p6) The strips straight ahead of the halls' ends that meet another hall of the floor within `most` tiles: kept
--- free of rooms, so that the ring (or the cut between two ways) can be closed later (ai-hallforms.ring_gap finds it).
-local function lanes_of(S, most)
-    if S.lane_ver == S.ver then return S.lanes end
-    local out = {}
-    for _, r in ipairs(S.runs) do
-        if r.len > 0 and r.h > 0 and r.closed ~= 'terminus' then
-            local x, y = tile(r, run_end(r), 0)
-            local near
-            for _, o in ipairs(S.fixed) do
-                if o.run ~= r.id and not o.off then
-                    local d
-                    if r.dx ~= 0 then
-                        if o.y1 <= y and o.y2 >= y then d = r.dx > 0 and o.x1 - x or x - o.x2 end
-                    elseif o.x1 <= x and o.x2 >= x then
-                        d = r.dy > 0 and o.y1 - y or y - o.y2
-                    end
-                    if d and d > 0 and (not near or d < near) then near = d end
-                end
-            end
-            if near and near > 1 and near - 1 <= most then
-                local b = {run = r.id}
-                b.x1, b.y1, b.x2, b.y2 = box_uv(r, run_end(r) + 1, -1, run_end(r) + near - 1, 1)
-                table.insert(out, b)
-            end
-        end
-    end
-    S.lanes, S.lane_ver = out, S.ver
-    return out
-end
-
 -- May a slot's box (wall row and rooms) stand here? One tile of rock from
 -- everything but the run's own hall and the core of its starting node.
 local function slot_clear(S, run, x1, y1, x2, y2)
@@ -317,7 +286,8 @@ local function slot_clear(S, run, x1, y1, x2, y2)
     local c = run.core
     local own = run.hall
     if S.keep_lanes then
-        for _, o in ipairs(lanes_of(S, S.keep_lanes)) do
+        if S.lane_ver ~= S.ver then S.lanes, S.lane_ver = S.keep_lanes.strips(S, S.keep_lanes.lanes), S.ver end
+        for _, o in ipairs(S.lanes) do      -- (a ring's last gap stays free of rooms: ai-hallforms.strips)
             if o.run ~= run.id and o.x1 <= ex2 and o.x2 >= ex1 and o.y1 <= ey2 and o.y2 >= ey1 then return false end
         end
     end
@@ -671,7 +641,7 @@ local function grow_arm(C, S, item, spill)
             local nobs = #S.fixed
             local run = add_run(S, {id = S.next_id, key = 'arm:' .. n .. (half ~= 1 and ':h' .. half or ''), parent = 0, ox = 0, oy = 0,
                                     dx = DIRS[n][1], dy = DIRS[n][2], len = 0, len0 = 0, new = true, half = half,
-                                    tag = C.req.tag, neck = false, walked = 0, far = spill and F and F.sight and true or nil})
+                                    tag = C.req.tag, neck = false, walked = 0, far = (spill or C.far) and F and F.sight and true or nil})
             if G.neck and not C.necked and column_state(C.env, run, run.u0) == 'rock' then run.neck = true end
             local ok = reach(C, S, run) >= run.u0 + (spill and 1 or G.run_min) - 1
             if ok then
@@ -725,7 +695,7 @@ local function turn_off(C, S, item, p, way)
                 local run = add_run(S, {id = S.next_id, key = key, half = way.half, court = way.court,
                                         parent = p.id, ox = ox, oy = oy, dx = side * p.px, dy = side * p.py,
                                         len = 0, len0 = 0, new = true, tag = C.req.tag, node = node,
-                                        neck = false, walked = 0})
+                                        neck = false, walked = 0, far = C.far})
                 local ok = true
                 if node == 5 then
                     if sib and sib.node == 5 then
@@ -858,6 +828,12 @@ local function place_item(C, S, item)
     if C.G.spill == true and #S.runs > 0 and not C.late then
         if grow_arm(C, S, item, true) then return true end
     end
+    if C.F and C.F.sight and #S.runs > 0 and not C.late then     -- the short lines of sight give way last
+        C.far = true
+        local ok = grow_turn(C, S, item)
+        C.far = nil
+        return ok
+    end
     return false
 end
 
@@ -902,7 +878,7 @@ end
 
 local function plan(C)
     local S = shadow(C.floor, C.G.run_max, C.dmax)
-    S.keep_lanes = C.F and C.F.lanes
+    S.keep_lanes = C.F and C.F.lanes and C.F.strips and C.F or nil
     C.puts = {}
     C.prev = nil
     C.necked = false

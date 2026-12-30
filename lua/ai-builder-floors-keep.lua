@@ -337,6 +337,10 @@ function floor_habit(c, floor, room_of)
     end
     G.spill = c.G.spill
     -- (0.120 p6) the hall's form made real: widths, spurs, courts, landings (ai-hallforms), where the brain says so
-    if c.hint.forms == true and habit.form then G.forms = reqscript('ai-hallforms').rules(habit.form, G.run_max) end
+    if c.hint.forms == true and habit.form then
+        local HF = reqscript('ai-hallforms')
+        G.forms = HF.rules(habit.form, G.run_max)
+        if G.forms then G.forms.strips = HF.strips end
+    end
     return G, hint, habit, how
 end

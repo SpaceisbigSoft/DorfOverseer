@@ -310,6 +310,7 @@ BRIDGE_MODULES = {
     'ai-training-squad',   -- (0.105.47) the training squad
     'ai-welfare',   -- (0.105.47, I7b) the unreachable dead, coffins anywhere, a cook trained
     'ai-floorhabit',
+    'ai-hallforms',   -- (0.120 p6) the six hall forms' rules, wide halls' shoulders, a ring's last gap
     'ai-floorplace',   -- (layout B) where halls and rooms go on a floor
     'ai-well-safety',   -- (0.105.47) cavern wells made safe
     'ai-shaft-reach', 'ai-lake-cistern', 'ai-lake-cistern-seal',   -- (0.110 2.1) the shaft's hatch by reach; the sealed cistern beside a cavern lake

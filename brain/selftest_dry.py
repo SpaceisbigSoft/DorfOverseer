@@ -664,6 +664,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "reuse_mode": lambda f: [{"on": True}, {"on": False}],
     "level_cut": lambda f: {"project_id": MISSING_ID},
     "stair_sides": lambda f: {},
+    "widen_hall": lambda f: [{}, {"floor": 1}],
     "second_stair": lambda f: [{"form": "row", "reason": "crowd"}, {"form": "block", "reason": "style"}],
     "pieces_drop": lambda f: {"ids": [f.building]},
     "hall_work": lambda f: [{"zone_id": f.zone, "step": "smooth"}, {"zone_id": f.zone, "step": "engrave"}],
