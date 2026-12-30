@@ -254,6 +254,7 @@ end
 function W.dwarf(x, y, z) table.insert(W.folk, {pos = P(x, y, z), military = {squad_id = -1}}); return #W.folk end
 function W.move(i, x, y, z) W.folk[i].pos = P(x, y, z) end
 function W.foe(x, y, z) W.dangers = x and {P(x, y, z)} or {} end
+W.load, W.mods, W.dfh, W.df, W.U = load_, mods, dfh, dff, U      -- (0.120) more modules on the same fort (tests/inner_world.py)
 W.siege, W.KZ = mods['ai-siege'], mods['ai-killzone']
 W.SW, W.WK, W.BR, W.FE, W.G, W.A, W.PL = SW, WK, BR, FE, G, mods['ai-defence-audit'], mods['ai-defence-plans']
 -- (0.114) the way left open in a siege: the hatch is W.gate, booked as shut while W.booked; W.foes: what stands about

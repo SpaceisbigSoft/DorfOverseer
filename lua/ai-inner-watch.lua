@@ -360,7 +360,7 @@ local function pull(c, r)
     w.moved, w.recent, w.moves = now, recent, (w.moves or 0) + 1
     LAST = {id = w.id, up = want, why = r.reason, tick = now}
     save(c)
-    if not want or (not r.testing and r.group.danger) then
+    if not r.testing and (not want or r.group.danger) then
         local verb = want and 'raised' or 'lowered'
         c.game.say('a bridge inside the fort is ' .. verb .. ': ' .. r.reason)
     end
