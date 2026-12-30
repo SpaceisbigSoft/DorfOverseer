@@ -84,10 +84,10 @@ def _() -> None:
 @test("Two stores equally near the shop differ by their restocking walks")
 def _() -> None:
     run("""
-        local shops = {{shop = 'Masons', box = tile(0)}}
-        local stair = tile(4)
-        local near, near_loads = store_cost('stone', line(4), shops, nil, stair)
-        local far, far_loads = store_cost('stone', line(-4), shops, nil, stair)
+        local shops = {{shop = 'Masons', box = tile(2048)}}
+        local stair = tile(2052)
+        local near, near_loads = store_cost('stone', line(2052), shops, nil, stair)
+        local far, far_loads = store_cost('stone', line(2044), shops, nil, stair)
         assert(near == 30 * 2 * 3 and near_loads == 30 and far_loads == 30)
         assert(far == near + RESTOCK * 30 * 2 * 7)
     """)
@@ -96,9 +96,9 @@ def _() -> None:
 @test("The busier pair decides between two workshop sites")
 def _() -> None:
     run("""
-        local stores = {stone = {tile(-1)}, finished_goods = {tile(11)}}
-        local west, west_loads = shop_cost('Craftsdwarfs', line(0), stores)
-        local east, east_loads = shop_cost('Craftsdwarfs', line(10), stores)
+        local stores = {stone = {tile(2047)}, finished_goods = {tile(2059)}}
+        local west, west_loads = shop_cost('Craftsdwarfs', line(2048), stores)
+        local east, east_loads = shop_cost('Craftsdwarfs', line(2058), stores)
         assert(west == 380 and east == 580 and west_loads == 40 and east_loads == 40)
         assert(mean(west, west_loads) < mean(east, east_loads))
     """)
@@ -135,14 +135,14 @@ def _() -> None:
 @test("A kitchen between the food store and the hall saves serving walks")
 def _() -> None:
     run("""
-        local stores, eat = {food = {tile(0)}}, {tile(12)}
-        local between, loads = shop_cost('Kitchen', line(4), stores, eat, tile(100))
-        local away, away_loads = shop_cost('Kitchen', line(-4), stores, eat)
+        local stores, eat = {food = {tile(2048)}}, {tile(2060)}
+        local between, loads = shop_cost('Kitchen', line(2052), stores, eat, tile(2148))
+        local away, away_loads = shop_cost('Kitchen', line(2044), stores, eat)
         local served = 25 * KITCHEN_SERVES
         local hauling = 65 * 2 * 4
         assert(between == hauling + served * 2 * 7 and loads == 65 + served)
         assert(away == hauling + served * 2 * 15 and away_loads == loads)
-        local total, plain_loads = shop_cost('Kitchen', line(4), stores, {})
+        local total, plain_loads = shop_cost('Kitchen', line(2052), stores, {})
         assert(total == hauling and plain_loads == 65)
     """)
 
@@ -177,11 +177,11 @@ def _() -> None:
 @test("The tile and late caps leave partial floods and the cost cap finishes")
 def _() -> None:
     run("""
-        local start = {x = 0, y = 0, z = 0}
+        local start = {x = 2048, y = 0, z = 0}
         local env = {pass = function(_, y, z) return y == 0 and z == 0 end}
         local at, seen, complete = flood({start, start}, env, {tiles = 3})
-        assert(seen == 3 and not complete and at(0, 0, 0) == 0)
-        assert(at(-1, 0, 0) == 1 and at(1, 0, 0) == 1 and at(2, 0, 0) == nil)
+        assert(seen == 3 and not complete and at(2048, 0, 0) == 0)
+        assert(at(2047, 0, 0) == 1 and at(2049, 0, 0) == 1 and at(2050, 0, 0) == nil)
         local calls = 0
         at, seen, complete = flood({start}, {pass = function(_, _, z) return z == 0 end}, {
             late = function()
@@ -189,9 +189,104 @@ def _() -> None:
                 return calls == 2
             end,
         })
-        assert(calls == 2 and seen == 512 and not complete and at(0, 0, 0) == 0)
+        assert(calls == 2 and seen == 512 and not complete and at(2048, 0, 0) == 0)
         at, seen, complete = flood({start}, env, {max = 2})
-        assert(seen == 5 and complete and at(2, 0, 0) == 2 and at(3, 0, 0) == nil)
+        assert(seen == 5 and complete and at(2050, 0, 0) == 2 and at(2051, 0, 0) == nil)
+    """)
+
+
+@test("Goals settle far fewer tiles and preserve workshop and storage costs")
+def _() -> None:
+    run("""
+        local stores = {
+            food = {tile(36, 32), tile(50, 32), tile(22, 32)},
+            stone = {tile(31, 35), tile(54, 42)},
+        }
+        local eat, stair = {tile(36, 36), tile(50, 50)}, tile(35, 28)
+        local shops = {
+            {shop = 'Kitchen', box = tile(32, 32)},
+            {shop = 'Still', box = tile(42, 32)},
+            {shop = 'Masons', box = tile(43, 43)},
+        }
+        local q = ask({on = true, serve = 10})
+        local env = {pass = function(x, y, z) return x <= 64 and y <= 64 and z == 0 end}
+        local function walks(start, goals)
+            local full, full_seen, full_complete = flood(start, env)
+            local early, early_seen, early_complete = flood(start, env, {goals = goals})
+            assert(full_complete and early_complete and full_seen == 65 * 65)
+            assert(early_seen * 10 < full_seen)
+            return early, full
+        end
+
+        local early, full = walks(shops[1].box, shop_goals('Kitchen', stores, eat, q))
+        local total, loads = shop_cost('Kitchen', early, stores, eat, stair, q)
+        local full_total, full_loads = shop_cost('Kitchen', full, stores, eat, stair, q)
+        assert(total == full_total and loads == full_loads and loads > 65)
+        assert(early(50, 32, 0) == nil and box_steps(early, stores.food[1], true) == 4)
+
+        early, full = walks(stores.food[1], store_goals('food', shops, eat, stair, q))
+        total, loads = store_cost('food', early, shops, eat, stair, q)
+        full_total, full_loads = store_cost('food', full, shops, eat, stair, q)
+        assert(total == full_total and loads == full_loads and loads == 155)
+    """)
+
+
+@test("A goal finishes its cost bucket so the first box still wins a tie")
+def _() -> None:
+    run("""
+        local boxes = {tile(9, 8), tile(7, 8)}
+        local at, seen, complete = flood({{x = 8, y = 8, z = 0}}, {
+            pass = function(_, _, z) return z == 0 end,
+        }, {goals = {{{box = boxes[1], own = true}, {box = boxes[2], own = true}}, {{box = 'bad'}}}})
+        local steps, index = nearest(at, boxes, true)
+        assert(complete and seen == 9 and steps == 1 and index == 1)
+        assert(at(9, 9, 0) == 1 and at(10, 8, 0) == nil)
+    """)
+
+
+@test("A goal behind a wall keeps the flood going to its cost cap")
+def _() -> None:
+    run("""
+        local at, seen, complete = flood({{x = 8, y = 0, z = 0}}, {
+            pass = function(x, y, z) return x ~= 5 and x <= 200 and y == 0 and z == 0 end,
+        }, {goals = {{{box = tile(3), own = true}}}})
+        assert(complete and seen == MAX + 3)
+        assert(at(3, 0, 0) == nil and at(6, 0, 0) == 2)
+        assert(at(8 + MAX, 0, 0) == MAX and at(9 + MAX, 0, 0) == nil)
+    """)
+
+
+@test("A pass error leaves the settled distances available")
+def _() -> None:
+    run("""
+        local at, seen, complete = flood({{x = 4, y = 4, z = 0}}, {
+            pass = function(x, y, z)
+                if x == 6 and y == 4 then error('unreadable') end
+                return y == 4 and z == 0
+            end,
+        })
+        assert(seen == 3 and not complete and at(4, 4, 0) == 0)
+        assert(at(3, 4, 0) == 1 and at(5, 4, 0) == 1 and at(2, 4, 0) == nil)
+    """)
+
+
+@test("The flood asks about each in-range tile at most once, including refusals")
+def _() -> None:
+    run("""
+        local asked = {}
+        local at, seen, complete = flood({
+            {x = 4095, y = 0, z = 0}, {x = 4096, y = 0, z = 0}, {x = -1, y = 1, z = 0},
+        }, {
+            pass = function(x, y, z)
+                assert(x >= 0 and x < 4096 and y >= 0 and y < 4096 and z >= 0 and z < 4096)
+                local key = (z * 4096 + y) * 4096 + x
+                assert(not asked[key])
+                asked[key] = true
+                return y == 0
+            end,
+        }, {max = 4})
+        assert(complete and seen == 5 and at(4091, 0, 0) == 4)
+        assert(at(4096, 0, 0) == nil and at(-1, 1, 0) == nil and at(0, 1, 0) == nil)
     """)
 
 
@@ -229,7 +324,7 @@ def _() -> None:
         assert(seen == 0 and complete and at(0, 0, 0) == nil)
         at, seen, complete = flood({'bad', {x = 0 / 0, y = 0, z = 0}, {x = 2, y = 0, z = 0}},
             {pass = fail, climb = fail}, {level = false, tiles = {}, max = 0 / 0, late = 'bad'})
-        assert(seen == 1 and complete and at(2, 0, 0) == 0 and at({}, 0, 0) == nil)
+        assert(seen == 1 and not complete and at(2, 0, 0) == 0 and at({}, 0, 0) == nil)
         assert(box_steps(fail, tile(0)) == nil and box_steps(at, junk) == nil)
         assert(nearest(at, {false, junk}) == nil and #pairs_of(junk) == 0 and #pairs_of('bad') == 0)
         local total, loads = shop_cost('Masons', false, {stone = {junk}}, junk, junk, junk)

@@ -400,6 +400,7 @@ function quiet_classic(params, data, site, L, stairs, reserved, plan, ceil_z)
             if ctx.work then work_weigh(ctx, second, s2, L) end
         end
     end
+    if ctx.work then work_settle(ctx) end
     local got = ctx.cands[Q.best(ctx.cands) or 1]
     if ctx.role ~= 'none' then got.site.quiet = {points = got.points, why = got.why, looked = #ctx.cands} end
     got.site.work = ctx.work and work_note(got, ctx.work.ask.limit) or nil

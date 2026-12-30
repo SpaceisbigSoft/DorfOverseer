@@ -74,6 +74,7 @@ local function pile_units(params, hint, has_flag)
     for _, name in ipairs(params.shops) do
         if type(name) == 'string' and known[name] and #shops < cap then table.insert(shops, name) end
     end
+    if type(params.work) == 'table' and type(work_busiest) == 'function' then shops = work_busiest(shops, params) end      -- (0.120 p5) the food beside the kitchen before the mason's stone
     local ore = has_custom(params, 'ore_piles')
     local standing = {}
     local function have(flag)

@@ -1,7 +1,7 @@
 if not PART_VERSIONS then qerror('ai-builder-workplace is a part of ai-builder; run ai-builder') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-workplace'] = '0.110.0'   -- bumped with BRIDGE_VERSION
 
-WORK_SECONDS = 0.8 -- A guess for the time to spend on one order's walks.
+WORK_SECONDS = 1.2 -- A guess for the time to spend on one order's walks.
 WORK_TRIES = 2
 WORK_GOOD = 12 -- A guess for a walk short enough to stop looking.
 
@@ -10,6 +10,7 @@ local EMPTY = {}
 local PLANNED = {dig = true, furnish = true, decorate = true}
 local FINISHED = {done = true, decorate = true}
 local CELL_KINDS = {'build', 'place'}
+local SIDE = 4096
 
 local function work_table(v)
     return type(v) == 'table' and v or EMPTY
@@ -87,7 +88,7 @@ local function work_empty_things()
 end
 
 local function work_buildings(name, visit, late)
-    -- The vector, iterator, and individual buildings can fail independently.
+    -- The vector and its buildings can fail independently.
     pcall(function()
         for _, b in ipairs(df.global.world.buildings.other[name] or EMPTY) do
             if late and late() then return end
@@ -171,7 +172,7 @@ end
 function work_things(data)
     if data == nil then data = work_read(load_projects) end
     local things, keys = work_standing(), work_cell_keys()
-    -- no pile and no shop to be read in the game: what the finished levels were drawn with
+    -- Fall back to drawings when the standing buildings cannot be read.
     local blind = #things.shops == 0 and next(things.stores) == nil
     for _, value in ipairs(work_table(work_table(data).list)) do
         local p = work_table(value)
@@ -184,13 +185,34 @@ function work_things(data)
     return things
 end
 
-local function work_group(x, y, z)
-    if not (x and y and z) then return 0 end
-    local group = work_int(work_read(walk_group, x, y, z))
-    return group and group > 0 and group or 0
+local function work_tile_key(x, y, z)
+    if x and y and z and x >= 0 and x < SIDE and y >= 0 and y < SIDE and z >= 0 and z < SIDE then
+        return (z * SIDE + y) * SIDE + x
+    end
 end
 
-function work_env(site, L, stair_group)
+local function work_memo(memo, stair_group)
+    local cache = rawget(memo, stair_group)
+    if type(cache) ~= 'table' or type(rawget(cache, 'groups')) ~= 'table' or type(rawget(cache, 'info')) ~= 'table' then
+        cache = {groups = {}, info = {}}
+        rawset(memo, stair_group, cache)
+    end
+    return cache
+end
+
+local function work_group(x, y, z, groups, key)
+    key = key or work_tile_key(x, y, z)
+    if not key then return 0 end
+    local group = groups[key]
+    if group == nil then
+        group = work_int(walk_group(x, y, z))
+        group = group and group > 0 and group or 0
+        groups[key] = group
+    end
+    return group
+end
+
+function work_env(site, L, stair_group, memo)
     site, L = work_table(site), work_table(L)
     local ax, ay = work_xy(site.anchor)
     local sz = work_int(site.z)
@@ -200,6 +222,8 @@ function work_env(site, L, stair_group)
     local tiles, extra, links = work_table(L.tiles), work_table(site.extra), {}
     local passed = {}
     stair_group = work_int(stair_group) or 0
+    local cache = work_memo(type(memo) == 'table' and memo or {}, stair_group)
+    local groups, known = cache.groups, cache.info
 
     for _, link in ipairs(work_table(site.links)) do
         local x, y = work_xy(link)
@@ -210,37 +234,56 @@ function work_env(site, L, stair_group)
         return extend and x == sx and y == sy and z >= sz and z <= bottom
     end
 
-    local function pass(x, y, z)
-        x, y, z = work_int(x), work_int(y), work_int(z)
-        if not (x and y and z) then return false end
-        local key = x .. ',' .. y .. ',' .. z
-        if passed[key] == nil then
-            local own = false
-            if z == sz and ax and ay then
-                local dx, dy = x - ax, y - ay
-                own = work_read(has, tiles, dx, dy) or work_read(has, extra, dx, dy) or has(links, dx, dy)
-            end
-            passed[key] = not not (own or on_column(x, y, z)
-                or (stair_group ~= 0 and work_group(x, y, z) == stair_group)
-                or work_table(work_read(info, x, y, z)).designated == true)
+    local function read_tile(x, y, z, key)
+        local t = known[key]
+        if t == nil then
+            t = work_table(info(x, y, z))
+            known[key] = t
         end
-        return passed[key]
+        return t
     end
 
-    local function stair_end(x, y, z, shape, dig)
-        local t = work_table(work_read(info, x, y, z))
-        local standing = work_read(stair_shape, x, y, z) or t.shape
+    local function pass_tile(x, y, z, key)
+        local answer = passed[key]
+        if answer ~= nil then return answer end
+
+        -- The layout can open a tile that the standing map refuses.
+        local own = false
+        if z == sz and ax and ay then
+            local dx, dy = x - ax, y - ay
+            own = has(tiles, dx, dy) or has(extra, dx, dy) or has(links, dx, dy)
+        end
+        answer = not not (own or on_column(x, y, z)
+            or (stair_group ~= 0 and work_group(x, y, z, groups, key) == stair_group)
+            or read_tile(x, y, z, key).designated == true)
+        passed[key] = answer
+        return answer
+    end
+
+    local function pass(x, y, z)
+        x, y, z = work_int(x), work_int(y), work_int(z)
+        local key = work_tile_key(x, y, z)
+        return key ~= nil and pass_tile(x, y, z, key)
+    end
+
+    local function stair_end(x, y, z, key, shape, dig)
+        local t = read_tile(x, y, z, key)
+        local standing = stair_shape(x, y, z) or t.shape
         return standing == shape or standing == 'STAIR_UPDOWN'
             or (t.designated == true and (t.dig == dig or t.dig == 'UpDownStair'))
     end
 
     local function climb(x, y, z)
         x, y, z = work_int(x), work_int(y), work_int(z)
-        if not (x and y and z) or z == math.maxinteger then return false end
-        if not (pass(x, y, z) and pass(x, y, z + 1)) then return false end
+        local lower = work_tile_key(x, y, z)
+        if not lower or z >= SIDE - 1 then return false end
+        local upper = lower + SIDE * SIDE
         if on_column(x, y, z) and z < bottom then return true end
-        return stair_end(x, y, z, 'STAIR_UP', 'UpStair')
-            and stair_end(x, y, z + 1, 'STAIR_DOWN', 'DownStair')
+        -- most tiles are no stair: asked first, and of the tile just walked before the rock under it
+        local above = passed[upper] == true
+        if not (above and stair_end(x, y, z + 1, upper, 'STAIR_DOWN', 'DownStair') or not above and stair_end(x, y, z, lower, 'STAIR_UP', 'UpStair')) then return false end
+        return stair_end(x, y, z, lower, 'STAIR_UP', 'UpStair') and stair_end(x, y, z + 1, upper, 'STAIR_DOWN', 'DownStair')
+            and pass_tile(x, y, z, lower) and pass_tile(x, y, z + 1, upper)
     end
 
     return {pass = pass, climb = climb}
@@ -256,31 +299,35 @@ function work_context(params, data, ctx)
         local things = work_things(data)
         if not next(things.stores) and #things.shops == 0 then return ctx end
         local out = ctx or {role = 'none', beds = {}, cuts = {}, q = {}, cands = {}, kind = params.kind, tries = 0}
-        out.work = {ask = A, things = things, left = WORK_SECONDS}
+        out.work = {ask = A, things = things, left = WORK_SECONDS, memo = {}}
         return out
     end)
     if ok then return result end
     return ctx
 end
 
-local function work_flood(W, box, env, A, late)
-    local starts = {}
-    for y = box.y1, box.y2 do
-        for x = box.x1, box.x2 do
-            if late() then return nil, nil, false end
-            starts[#starts + 1] = {x = x, y = y, z = box.z}
-        end
-    end
-    return W.flood(starts, env, {level = A.level, max = W.MAX, tiles = W.TILES, late = late})
+local function work_flood(W, box, env, A, late, goals)
+    if late() then return nil, nil, false end
+    return W.flood(box, env, {level = A.level, max = W.MAX, tiles = W.TILES, late = late, goals = goals})
 end
 
-local function work_candidate_stair(site)
+local function work_candidate_stair(site, groups)
     local sx, sy = work_xy(site.stair)
     local z = work_int(site.z)
     local bottom = work_int(work_table(site.stair).z_bottom)
-    local group = work_group(sx, sy, site.extend and bottom or z)
-    if group == 0 then group = work_group(sx, sy, site.extend and z or bottom) end
+    local group = work_group(sx, sy, site.extend and bottom or z, groups)
+    if group == 0 then group = work_group(sx, sy, site.extend and z or bottom, groups) end
     return work_box(sx, sy, sx, sy, z), group
+end
+
+local function work_store_goals(stores)
+    local goals = {}
+    for _, boxes in pairs(stores) do
+        local group = {}
+        for _, box in ipairs(boxes) do group[#group + 1] = {box = box} end
+        goals[#goals + 1] = group
+    end
+    return goals
 end
 
 function work_weigh(ctx, cand, site, L)
@@ -298,12 +345,13 @@ function work_weigh(ctx, cand, site, L)
         local own = work_empty_things()
         work_cells(own, site.anchor, site.z, work_table(L), work_cell_keys(), false, late)
         if late() then return end
-        local stair, group = work_candidate_stair(site)
-        local env = work_env(site, L, group)
+        if type(w.memo) ~= 'table' then w.memo = {} end
+        local stair, group = work_candidate_stair(site, work_memo(w.memo, 0).groups)
+        local env = work_env(site, L, group, w.memo)
         local total, loads = 0, 0
 
         if ctx.kind == 'workshops' then
-            -- Copy the lists so this candidate's piles stay out of later candidates.
+            -- Keep this candidate's piles out of later candidates.
             local stores = {}
             for flag, boxes in pairs(things.stores) do stores[flag] = boxes end
             for flag, boxes in pairs(own.stores) do
@@ -313,14 +361,16 @@ function work_weigh(ctx, cand, site, L)
                 stores[flag] = merged
             end
             for _, entry in ipairs(own.shops) do
-                local at = work_flood(W, entry.box, env, A, late)
+                local goals = W.shop_goals(entry.shop, stores, things.eat, A)
+                local at = work_flood(W, entry.box, env, A, late, goals)
                 if late() then return end
                 local t, n = W.shop_cost(entry.shop, at, stores, things.eat, stair, A)
                 total, loads = total + t, loads + n
             end
         elseif ctx.kind == 'storage' then
             for flag, boxes in pairs(own.stores) do
-                local at = work_flood(W, boxes[1], env, A, late)
+                local goals = W.store_goals(flag, things.shops, things.eat, stair, A)
+                local at = work_flood(W, boxes[1], env, A, late, goals)
                 if late() then return end
                 local t, n = W.store_cost(flag, at, things.shops, things.eat, stair, A)
                 total, loads = total + t, loads + n
@@ -392,6 +442,37 @@ function work_done(ctx)
     return Q ~= nil and points ~= nil and score ~= nil and points <= Q.TOLERATE and score <= WORK_GOOD
 end
 
+-- Before the best is taken: a walk known for one place and not for another can't be compared. The first unknown: none is
+-- used (and without beds to weigh the first place stands, as before); a later one unknown: that one is left out.
+function work_settle(ctx)
+    if type(ctx.work) ~= 'table' or not ctx.cands[1] then return end
+    local first = ctx.cands[1].work
+    for i = #ctx.cands, 1, -1 do
+        if not first then ctx.cands[i].work = nil end
+        if i > 1 and (first and not ctx.cands[i].work or not first and ctx.role == 'none') then table.remove(ctx.cands, i) end
+    end
+end
+
+-- The shops of a level, the one that is carried the most to first (ties as asked): its pile room is given first.
+function work_busiest(shops, params)
+    local ok, out = pcall(function()
+        local W = reqscript('ai-worksteps')
+        local A = W.ask(params.work)
+        if not A then return shops end
+        local rows = {}
+        for i, shop in ipairs(shops) do
+            local n = 0
+            for _, pair in ipairs(W.pairs_of(shop, A)) do if pair.way == 'in' then n = n + pair.loads end end
+            rows[i] = {shop = shop, n = n, i = i}
+        end
+        table.sort(rows, function(a, b) return a.n > b.n or a.n == b.n and a.i < b.i end)
+        local list = {}
+        for i, r in ipairs(rows) do list[i] = r.shop end
+        return list
+    end)
+    return ok and out or shops
+end
+
 function work_note(cand, limit)
     cand = work_table(cand)
     local walk, weighed = work_number(cand.walk), work_number(cand.work)
@@ -421,6 +502,8 @@ function work_near_first(cands, params)
         end
         if not next(known) then return 0 end
 
+        local goals, memo = work_store_goals(known), {}
+        local groups = work_memo(memo, 0).groups
         local near, far = {}, {}
         for i, value in ipairs(cands) do
             local is_far = false
@@ -431,13 +514,13 @@ function work_near_first(cands, params)
                     local anchor = work_read(anchor_of, p)
                     local sx, sy = work_xy(p.stair)
                     local ax, ay = work_xy(anchor)
-                    local group = work_group(sx, sy, box.z)
-                    if group == 0 then group = work_group(ax, ay, box.z) end
-                    local env = work_env({z = box.z, anchor = anchor, stair = p.stair}, nil, group)
-                    local at = work_flood(W, box, env, A, late)
+                    local group = work_group(sx, sy, box.z, groups)
+                    if group == 0 then group = work_group(ax, ay, box.z, groups) end
+                    local env = work_env({z = box.z, anchor = anchor, stair = p.stair}, nil, group, memo)
+                    local at = work_flood(W, box, env, A, late, goals)
                     if not late() then
                         for _, boxes in pairs(known) do
-                            local steps = W.nearest(at, boxes, box)
+                            local steps = W.nearest(at, boxes)
                             if steps == nil or steps > A.limit then
                                 is_far = true
                                 break
@@ -458,11 +541,11 @@ function work_near_first(cands, params)
     return ok and moved or 0
 end
 
-local function work_shop_group(box, late)
+local function work_shop_group(box, late, groups)
     for y = box.y1, box.y2 do
         for x = box.x1, box.x2 do
             if late() then return 0 end
-            local group = work_group(x, y, box.z)
+            local group = work_group(x, y, box.z, groups)
             if group ~= 0 then return group end
         end
     end
@@ -471,7 +554,7 @@ local function work_shop_group(box, late)
         for x = box.x1 - 1, box.x2 + 1 do
             if late() then return 0 end
             if x < box.x1 or x > box.x2 or y < box.y1 or y > box.y2 then
-                local group = work_group(x, y, box.z)
+                local group = work_group(x, y, box.z, groups)
                 if group ~= 0 then return group end
             end
         end
@@ -496,16 +579,20 @@ function work_steps(o, dry_run)
             for _, value in ipairs(work_table(data.list)) do
                 if late() then return end
                 local p = work_table(value)
-                if FINISHED[p.phase] then work_project_cells(things, p, keys, false, late) end
+                if FINISHED[p.phase] then work_project_cells(things, p, keys, next(work_table(data.list)) ~= nil, late) end
             end
         end
 
+        local memo = {}
+        local groups = work_memo(memo, 0).groups
         for _, entry in ipairs(things.shops) do
             if late() then return end
             local box, at = entry.box, nil
             local x, y = work_middle(box)
-            for _, pair in ipairs(W.pairs_of(entry.shop, A)) do
-                local boxes = things.stores[pair.flag]
+            local shop_pairs, stores = W.pairs_of(entry.shop, A), {}
+            for _, pair in ipairs(shop_pairs) do stores[pair.flag] = things.stores[pair.flag] end
+            for _, pair in ipairs(shop_pairs) do
+                local boxes = stores[pair.flag]
                 if boxes then
                     if #pairs_out >= 60 then
                         answer.partial = true
@@ -513,14 +600,14 @@ function work_steps(o, dry_run)
                     end
                     if late() then return end
                     if not at then
-                        local group = work_shop_group(box, late)
-                        local env = work_env(nil, nil, group)
+                        local group = work_shop_group(box, late, groups)
+                        local env = work_env(nil, nil, group, memo)
                         local _, complete
-                        at, _, complete = work_flood(W, box, env, A, late)
+                        at, _, complete = work_flood(W, box, env, A, late, work_store_goals(stores))
                         if late() then return end
                         if complete == false then answer.partial = true end
                     end
-                    local steps = W.nearest(at, boxes, box) or W.MAX
+                    local steps = W.nearest(at, boxes) or W.MAX
                     if late() then return end
                     pairs_out[#pairs_out + 1] = {shop = entry.shop, x = x, y = y, z = box.z,
                                                  flag = pair.flag, way = pair.way, steps = steps}

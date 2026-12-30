@@ -312,6 +312,7 @@ function quiet_floor(search, c, stair, z, extend, floor, is_new, site, L2)
 end
 function quiet_best(c)
     local Q = reqscript('ai-quiet')
+    if c.quiet and c.quiet.work then work_settle(c.quiet) end
     local i = c.quiet and Q.best(c.quiet.cands)
     if not i then return nil end
     local got = c.quiet.cands[i]
