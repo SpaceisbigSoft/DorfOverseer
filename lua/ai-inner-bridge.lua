@@ -146,9 +146,12 @@ function search(floors_only_dry)
         -- (a hall with links that want a bridge closes with them alone: one set)
         local links, j = {}, plan.judge(context(game), site, {})
         if j.closes == false then
-            local ties, others = hall_ties(site), {}
-            for _, l in ipairs(ties or {}) do others[#others + 1] = l.site end
-            if not ties then j = {why = 'a link of the hall has no place for a bridge'}
+            local ties, others, bad_link = hall_ties(site), {}, nil
+            for _, l in ipairs(ties or {}) do
+                bad_link = bad_link or plan.fault(game.read, l.site)
+                others[#others + 1] = l.site
+            end
+            if not ties or bad_link then j = {why = 'a link of the hall has no place for a bridge' .. (bad_link and ': ' .. bad_link or '')}
             elseif #others > 0 then links, j = ties, plan.judge(context(game), site, others) end
         end
         if j.closes == true and not j.parted then

@@ -326,6 +326,15 @@ def _():
     link["state"] = "open"
     w.W.floors = w.lt([floor])
     assert w.do("ask_links").get("nothing_to_do"), "no bridge stands at a hall of its yet"
+    for y in range(52, 57):                               # (its rows spoilt: the hall is not begun alone)
+        w.W.raw(57, y, 100).shape = "FORTIFICATION"
+    for _ in range(9):
+        r = w.do("search", True)
+        if not r.get("searching"):
+            break
+    assert r.get("refused") and "a link of the hall has no place" in r["error"], r
+    for y in range(52, 57):
+        w.W.raw(57, y, 100).shape = "WALL"
     for _ in range(9):
         r = w.do("search")
         if not r.get("searching"):
