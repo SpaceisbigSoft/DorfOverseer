@@ -222,6 +222,18 @@ def _():
         assert ask(P.rule, s, ctx) == ([], [])
 
 
+@test("with a pile still to come the next look is due after four days, not twenty-eight")
+def _():
+    ctx = Ctx()
+    sec = report(look=reading(START - 4 * TICKS_PER_DAY, days=0), store={"drink": {"stands": True}, "meals": {"stands": False}})
+    s = fort(inner_core=sec)
+    ctx.memory.ext["inner_core"] = {"store": {"on": True, "since": START - 1}}
+    with lane_quiet(), patch.object(P, "young_fort", return_value=False):
+        assert actions(ask(P.rule, s, ctx)[0]) == [LOOK]
+        sec["store"]["meals"]["stands"] = True
+        assert LOOK not in actions(ask(P.rule, s, ctx)[0])
+
+
 @test("low care wants no store and high care raises the target")
 def _():
     low = {"caution": -100, "fortification": -20}

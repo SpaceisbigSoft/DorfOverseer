@@ -634,7 +634,11 @@ local function store_spot(core, levels, spec, want)
             end
         end
         local w, h = 2, math.ceil(math.max(spec.low, math.min(spec.high, math.ceil(want / spec.each))) / 2)
-        local court = GAME.court()
+        local court = {table.unpack(GAME.court())}
+        for _, other in ipairs(PILES) do                     -- (never over its own other pile)
+            local b = try(GAME.pile, other.name)
+            if b and b.x1 and b.x2 then court[#court + 1] = {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z} end
+        end
         local function free(x, y, z)
             if type(x) == 'table' then x, y, z = x.x, x.y, x.z end
             return allowed[z] and core.has(x, y, z) and GAME.free(x, y, z, court)

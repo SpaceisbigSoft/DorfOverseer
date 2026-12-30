@@ -260,6 +260,12 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     clock = _int(sec.get("now"))                             # (the look is dated by the game's own clock)
     clock = now if clock is None else clock
     age_limit = _limit(cfg, "inner_core_look_days") * TICKS_PER_DAY
+    # (a pile or a lever is placed by a look of five days at most: with one still to come it looks sooner)
+    piles = _d(sec.get("store"))
+    to_come = core_on and _d(book.get("store")).get("on") is True and not piles.get("no") and any(
+        _d(piles.get(k)).get("stands") is False for k in ("drink", "meals"))
+    if to_come or alarm and any(_d(b).get("what") == "gate" for b in _ordered(_d(look.get("alarm")).get("bad"))):
+        age_limit = min(age_limit, 4 * TICKS_PER_DAY)
     if sec.get("looking") is True or tick is None or not 0 <= clock - tick < age_limit:
         tries = _int(pending.get("tries")) or 0
         if tries < 20 or _due(now, pending.get("asked"), TICKS_PER_DAY):
