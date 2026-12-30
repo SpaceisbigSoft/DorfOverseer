@@ -310,7 +310,7 @@ function step(kind, opts)
         if wk.shut_open and g and g.built and g.closed and wk.lever_id
                 and (wk.stage == 'filling' or wk.stage == 'done')
                 and (p.style ~= 'hall' or wk.breached_at) then          -- (0.109 u3) before the breach the proof opens it itself
-            local w8 = p.style == 'hall' and forge_open(p, wk)
+            local w8 = p.style == 'hall' and forge_open(p, wk) or works_flood(p, dry)
             if w8 then return wait('the gate waits: ' .. w8) end
             if p.style ~= 'hall' and pull(wk.lever_id, false) == false then return wait('the lever could not be pulled to open the floodgate again') end
             opened = true
@@ -557,6 +557,8 @@ function step(kind, opts)
             if not dry and wk.plug_block_from then wk.plug_block_from = nil end
             local bad = works_trial_bad(p)          -- (0.111) once more, over what was really dug
             if bad then return hold(bad) end
+            local floods = works_flood(p, dry)
+            if floods then return wait('the plug waits: ' .. floods) end
             -- (0.105.40b fix) a plug the dig guard refuses: the work held with its
             -- reason (not 'dig-now did not dig it' for ever), counted once
             local gwhy = dig_guard_why(p.plug.x, p.plug.y, p.plug.z, (not dry) and 'waterworks_plug' or nil)

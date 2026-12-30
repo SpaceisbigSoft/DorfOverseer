@@ -26,6 +26,11 @@ local function swim_ask(what, a)
 end
 
 -- (0.118y) ice where the water stood: it thaws in spring, and is no source gone
+-- (0.120, package 7) may water be let in, by the real tiles? nil: yes, or no checker beside it
+local function flood_ask(p, dry)
+    local ok, why = pcall(function() return reqscript('ai-water-safe-works').ask('cistern', p, {dry_run = dry}) end)
+    return ok and why or nil
+end
 local function iced(t) return t ~= nil and t.material == 'FROZEN_LIQUID' end
 
 -- (0.118y) the floodgate and the lever, each placed only where it does not stand yet (one placed, the other refused: every
@@ -498,6 +503,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             local safe, unsafe = water_body_safe(p.water.x, p.water.y, zi)
             if not safe then return wait(unsafe .. ': the plug waits') end
         end
+        local floods = flood_ask(p, dry_run)
+        if floods then return wait('the plug waits: ' .. floods) end
         if dry_run then return {ok = true, dry_run = true, stage = 'plug'} end
         if zi == z then
             forbid_items_on(inside, z)
@@ -662,6 +669,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                         if not dry_run then d.unsealed = where; save_cistern(d) end
                         return cistern_close_gaps(d, p, gaps, dry_run, save_cistern)
                     end
+                    local floods = flood_ask(p, dry_run)
+                    if floods then return wait('not opened again: ' .. floods) end
                     d.unsealed, d.sealing, d.unsealed_why = nil, nil, nil
                     -- (0.118y) at once: a dwarf's pull dropped three times counted as three floods, and it stayed shut for good
                     local ok, out = pull(d.lever_id, true)
@@ -813,6 +822,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             if not dry_run and (d.unsealed or d.sealing or d.unsealed_why) then
                 d.unsealed, d.sealing, d.unsealed_why = nil, nil, nil; save_cistern(d)
             end
+            local floods = flood_ask(p, dry_run)
+            if floods then return wait('not refilled: ' .. floods) end
             if dry_run then return {ok = true, dry_run = true, refill = true, instant = instant and true or nil} end
             local ok, out, pending, cancelled = top_up_pull(d.lever_id, instant)
             return {ok = ok, stage = 'done', refill = true, depth = st.depth, pending = pending,
