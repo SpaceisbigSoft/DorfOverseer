@@ -72,7 +72,8 @@ function floor_keep_boxes(params, stairs)
                 if live then
                     local why = ('kept for the main hall of floor %s (elevation %d)'):format(tostring(f.id), ez(z))
                     done[sx .. ',' .. sy .. ',' .. z] = true
-                    put(sx, sy, z, -1, -1, 1, 1, why)
+                    local h = M.plan and type(M.plan.hub_half) == 'function' and M.plan.hub_half(f) or 1
+                    put(sx, sy, z, -h, -h, h, h, why)
                     local kids, used = {}, {}
                     for _, r in ipairs(runs) do
                         if type(r) == 'table' and r.parent ~= nil and r.parent ~= 0 then kids[r.parent] = true end
@@ -82,7 +83,7 @@ function floor_keep_boxes(params, stairs)
                         if dx and dy and (dx ~= 0 or dy ~= 0) then
                             local hub_run = r.parent == nil or r.parent == 0
                             if hub_run then used[compass(dx, dy)] = true end
-                            local u0 = (math.tointeger(r.node) == 5 and not hub_run) and 3 or 2
+                            local u0 = (math.tointeger(r.node) == 5 and (not hub_run or h == 2)) and 3 or 2
                             local len = math.tointeger(r.len) or 0
                             if not kids[r.id] and r.closed ~= 'terminus' then len = math.max(len, run_max) end
                             if len > 0 then
@@ -93,7 +94,7 @@ function floor_keep_boxes(params, stairs)
                     end
                     for name, d in pairs(KEEP_DIRS) do
                         if not used[name] and arm > 0 then
-                            run_box(sx, sy, z, 0, 0, d[1], d[2], 2, 1 + arm, -1, 1, why)
+                            run_box(sx, sy, z, 0, 0, d[1], d[2], h + 1, h + arm, -1, 1, why)
                         end
                     end
                 end

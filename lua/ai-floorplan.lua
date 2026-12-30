@@ -77,6 +77,27 @@ local function list_of(t)
     return type(t) == 'table' and t or {}
 end
 
+function hub_half(floor)
+    local steps = type(floor) == 'table' and floor.steps
+    if type(steps) == 'table' then
+        for _, step in ipairs(steps) do
+            if type(step) == 'table' and (step[1] ~= 0 or step[2] ~= 0) then return 2 end
+        end
+    end
+    return 1
+end
+
+function is_step(floor, x, y)
+    if x == 0 and y == 0 then return true end
+    local steps = type(floor) == 'table' and floor.steps
+    if type(steps) == 'table' then
+        for _, step in ipairs(steps) do
+            if type(step) == 'table' and step[1] == x and step[2] == y then return true end
+        end
+    end
+    return false
+end
+
 local function u0_of(run)
     return (run.node == 5) and 3 or 2
 end
@@ -218,6 +239,28 @@ local function dense(t)
     return out, true
 end
 
+-- Keep a dense list of coordinate pairs, adding the stair origin if needed.
+local function clean_steps(steps)
+    if type(steps) ~= 'table' then return nil end
+    local n, count, origin = #steps, 0, false
+    for i, step in pairs(steps) do
+        if type(i) ~= 'number' or i % 1 ~= 0 or i < 1 or i > n or type(step) ~= 'table' then return nil end
+        local x, y = step[1], step[2]
+        if not (x == -1 or x == 0 or x == 1) or not (y == -1 or y == 0 or y == 1) then return nil end
+        for k in pairs(step) do
+            if k ~= 1 and k ~= 2 then return nil end
+        end
+        count = count + 1
+        origin = origin or (x == 0 and y == 0)
+    end
+    if count ~= n then return nil end
+    if origin then return steps end
+    local out = {}
+    for i, step in ipairs(steps) do out[i] = step end
+    out[n + 1] = {0, 0}
+    return out
+end
+
 -- (F2, S3) One floor's runs, slots, marks and free run mended in place: a
 -- numeric string becomes its number; a run with no id or no direction, a
 -- second run with the same id, a slot with no run, no side or no place (and
@@ -233,6 +276,9 @@ local function mend_floor(f)
     if type(f.runs) ~= 'table' then set('runs', {}) end
     if type(f.slots) ~= 'table' then set('slots', {}) end
     if type(f.full) ~= 'table' then set('full', {}) end
+    local steps = clean_steps(f.steps)
+    if steps ~= f.steps then set('steps', steps) end
+    local wide = hub_half(f) == 2
     local runs, c1 = dense(f.runs)
     local slots, c2 = dense(f.slots)
     changed = changed or c1 or c2
@@ -245,6 +291,7 @@ local function mend_floor(f)
             changed = changed or c
             if not junk and compass(r.dx, r.dy) and not ids[r.id] then
                 ok = true
+                if wide and is_hub_run(r) and r.node ~= 5 then r.node = 5; changed = true end
                 if r.len == nil then r.len = 0; changed = true end
                 if r.walked == nil then r.walked = 0; changed = true end
                 if r.grew ~= nil then
@@ -475,10 +522,12 @@ end
 
 -- A floor's empty record. NOT inserted and store.next not moved: commit (or
 -- mark_full) does both, so a placement that fails leaves no trace.
-function new_floor(store, z, sx, sy, tick)
+function new_floor(store, z, sx, sy, tick, steps)
     local id = (type(store) == 'table' and is_num(store.next)) and store.next or 1
-    return {id = id, z = z, stair = {x = sx, y = sy}, made = tick, hub = 'found',
-            runs = {}, slots = {}, full = {}}
+    local floor = {id = id, z = z, stair = {x = sx, y = sy}, made = tick, hub = 'found',
+                   runs = {}, slots = {}, full = {}, steps = clean_steps(steps)}
+    if hub_half(floor) == 1 then floor.steps = nil end
+    return floor
 end
 
 -- ---------------------------------------------------------------- the grammar
@@ -602,12 +651,14 @@ function commit(store, floor, placement, pid, tick)
     if type(rec.full) ~= 'table' then rec.full = {} end
 
     local key = tostring(pid)
+    local h = hub_half(rec)
     for _, r in ipairs(prun) do
         local run = find_run(rec, r.id)
         local before
         if run then
             before = is_num(r.len_before) and r.len_before or (run.len or 0)
             if is_num(r.len) and r.len > (run.len or 0) then run.len = r.len end
+            if h == 2 and is_hub_run(run) then run.node = 5 end
             -- (B16) a released run (its project cancelled) that a new placement uses is open again
             if run.closed == 'released' and r.closed ~= 'released' then run.closed = r.closed end
         else
@@ -617,7 +668,7 @@ function commit(store, floor, placement, pid, tick)
             run.ox, run.oy = is_num(r.ox) and r.ox or 0, is_num(r.oy) and r.oy or 0
             run.len = is_num(r.len) and r.len or 0
             run.walked = is_num(r.walked) and r.walked or 0
-            run.node = (r.node == 5 and run.parent ~= 0) and 5 or 3
+            run.node = (run.parent == 0 and h == 2 or run.parent ~= 0 and r.node == 5) and 5 or 3
             run.neck = (r.neck == true)
             run.pid = pid
             before = is_num(r.len_before) and r.len_before or 0
@@ -647,7 +698,7 @@ function commit(store, floor, placement, pid, tick)
 
     for _, t in ipairs(list_of(placement.hall)) do
         if type(t) == 'table' and is_num(t.x) and is_num(t.y)
-            and math.abs(t.x) <= 1 and math.abs(t.y) <= 1 then
+            and math.abs(t.x) <= h and math.abs(t.y) <= h then
             rec.hub = 'dug'
         end
     end
@@ -832,19 +883,19 @@ end
 
 -- ---------------------------------------------------------------- claims
 
--- Every tile the floor holds, stair-relative: tiles[x][y] = true. The hub
--- (the 8 tiles round the stair, never the stair), every run's node and hall,
--- every slot's wall row and rooms (the dead ones too).
+-- Every tile the floor holds, stair-relative: the hub, runs and slots
+-- (including dead slots), with the stair tiles omitted. tiles[x][y] = true.
 function claims(floor)
     local tiles = {}
     if type(floor) ~= 'table' then return tiles end
+    local hub = hub_half(floor)
     local function add(x, y)
-        if x == 0 and y == 0 then return end
+        if is_step(floor, x, y) then return end
         if not tiles[x] then tiles[x] = {} end
         tiles[x][y] = true
     end
-    for x = -1, 1 do
-        for y = -1, 1 do add(x, y) end
+    for x = -hub, hub do
+        for y = -hub, hub do add(x, y) end
     end
     local by_id = {}
     for _, run in ipairs(list_of(floor.runs)) do
@@ -853,7 +904,10 @@ function claims(floor)
             local ox, oy, dx, dy = run.ox or 0, run.oy or 0, run.dx, run.dy
             local px, py = -dy, dx
             local h, u0 = half_of(run), u0_of(run)
-            if is_hub_run(run) then h = 1 end
+            if is_hub_run(run) then
+                h = hub
+                if h == 2 then u0 = 3 end
+            end
             for u = -h, h do
                 for v = -h, h do add(ox + u * dx + v * px, oy + u * dy + v * py) end
             end

@@ -19,12 +19,14 @@ Time is Lua instructions, not the clock (LUA_PER_S a second), so a busy PC gives
 
 from __future__ import annotations
 
+import base64
 import json
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-for _p in (ROOT / "tests", ROOT / "brain"):
+for _p in (ROOT / "tools", ROOT / "tests", ROOT / "brain"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
@@ -32,8 +34,9 @@ MAPS = ("brook_sand", "volcano", "aquifer_light", "aquifer_heavy", "shore", "gla
         "deep_soil", "winter", "cliff", "evil")
 
 ENGINE = r"""
-local NAMES, DIR, MAP, PER_S = ...
-local W = {errors = {}, idx = {}, persist = {}, buildings = {}, placed = {}, log = {}, X = 144, Y = 144, Z = 90, now = 0, ids = 100, items = {}}
+local NAMES, DIR, MAP, PER_S, _, GROUND = ...
+local W = {errors = {}, idx = {}, persist = {}, buildings = {}, placed = {}, log = {}, now = 0, ids = 100, items = {},
+  X = GROUND and GROUND.X or 144, Y = GROUND and GROUND.Y or 144, Z = GROUND and GROUND.Z or 90}
 local X, Y, Z = W.X, W.Y, W.Z
 local real_ipairs, real_pcall, real_xpcall = ipairs, pcall, xpcall
 
@@ -184,6 +187,23 @@ local function col(x, y)
   if not c then c = COL[MAP](x, y); cols[k] = c end
   return c
 end
+local function ground_code(x, y, z)
+  local byte = GROUND.planes:byte((z * Y + y) * X + x + 1)
+  return byte and GROUND.codes[byte + 1]
+end
+if GROUND then
+  local top = {trunk = 'tree', brook = 'brook', brookbed = 'brook', poolbed = 'pool', water = 'pool', pipe = 'magma', msea = 'magma'}
+  col = function(x, y)
+    local k = y * X + x
+    local c = cols[k]
+    if not c then
+      local h = GROUND.ground:byte(k + 1)
+      c = {h = h, top = top[ground_code(x, y, h)] or 'grass'}
+      cols[k] = c
+    end
+    return c
+  end
+end
 W.col = col
 local R = {}                            -- the shared records of untouched ground
 local function rec(shape, mat, f)
@@ -226,6 +246,24 @@ shared('cave', 'EMPTY', 'AIR', {hidden = true, fg = true})
 shared('lake', 'EMPTY', 'AIR', {hidden = true, fg = true, water = 7})
 shared('lakebed', 'FLOOR', 'STONE', {hidden = true, fg = true, water = 7})
 shared('msea', 'EMPTY', 'AIR', {hidden = true, fg = true, water = 7, magma = true, warm = true})
+if GROUND then
+  for _, r in real_ipairs{
+    {'dugfloor', 'FLOOR', 'STONE'}, {'dugsoil', 'FLOOR', 'SOIL'},
+    {'dugup', 'STAIR_UP', 'STONE'}, {'dugdown', 'STAIR_DOWN', 'STONE'}, {'dugupdown', 'STAIR_UPDOWN', 'STONE'},
+    {'dugramp', 'RAMP', 'STONE'}, {'dugramptop', 'RAMP_TOP', 'AIR'}, {'dugopen', 'EMPTY', 'AIR'},
+    {'fort', 'FORTIFICATION', 'STONE'}, {'seenstone', 'WALL', 'STONE'}, {'seensoil', 'WALL', 'SOIL'},
+  } do shared(r[1], r[2], r[3], {hidden = false, sub = true}) end
+  for _, r in real_ipairs{
+    {'cwall', 'WALL'}, {'cfloor', 'FLOOR'}, {'cstairs', 'STAIR_UPDOWN'}, {'cramp', 'RAMP'}, {'cfort', 'FORTIFICATION'},
+  } do
+    shared(r[1], r[2], 'CONSTRUCTION', {hidden = false, sub = true})
+    shared(r[1] .. 'o', r[2], 'CONSTRUCTION', {hidden = false, outside = true, light = true, sub = false})
+  end
+  shared('smoothwall', 'WALL', 'STONE', {hidden = false, sub = true, special = 'SMOOTH'})
+  shared('shade', 'FLOOR', 'GRASS_LIGHT', {hidden = false, outside = false, light = false, sub = false})
+  shared('water', 'EMPTY', 'AIR', {hidden = false, outside = true, light = true, sub = false, water = 7})
+  shared('caveramp', 'RAMP', 'STONE', {hidden = true, fg = true})
+end
 local CAVES = {{38, 41}, {20, 23}}
 W.CAVES = CAVES
 local function slope(x, y, h)           -- a natural ramp at the foot of a step up, so that hills can be climbed
@@ -280,6 +318,12 @@ local function untouched(x, y, z)
   if (x // 5 * 3 + y // 7 * 5 + z * 11) % 23 == 0 and (x + y) % 3 == 0 then return R.ore end
   return R.stone
 end
+if GROUND then
+  untouched = function(x, y, z)
+    local code = ground_code(x, y, z)
+    return code and R[code]
+  end
+end
 local function peek(x, y, z)
   if x < 0 or y < 0 or z < 0 or x >= X or y >= Y or z >= Z then return nil end
   return W.idx[(z * Y + y) * X + x] or untouched(x, y, z)
@@ -325,11 +369,21 @@ local function block(bx, by, z)
   local k = (z * 64 + by) * 64 + bx
   if blocks[k] then return blocks[k] end
   local ox, oy = bx * 16, by * 16
-  local pipe, deep = false, nil
-  for i = 0, 255 do local t = peek(ox + i % 16, oy + i // 16, z) if t.fl then pipe = true end
-    if t.fg then deep = z < 8 and 2 or z < 30 and 1 or 0 end end
+  local pipe, deep, global = false, nil, nil
+  if GROUND then
+    local layer = GROUND.deep[z + 1]
+    for i = 0, 255 do
+      local t = peek(ox + i % 16, oy + i // 16, z)
+      if t and t.fl then pipe = true end
+      if t and t.fg and layer and layer >= 0 then global, deep = layer, math.min(layer, 2) end
+    end
+  else
+    for i = 0, 255 do local t = peek(ox + i % 16, oy + i // 16, z) if t.fl then pipe = true end
+      if t.fg then deep = z < 8 and 2 or z < 30 and 1 or 0 end end
+  end
   local ores = {}
-  local b = {map_pos = {x = ox, y = oy, z = z}, region_pos = {x = 5, y = 5}, local_feature = pipe and 0 or -1, global_feature = deep or -1, layer_depth = deep or -1,
+  local b = {map_pos = {x = ox, y = oy, z = z}, region_pos = {x = 5, y = 5}, local_feature = pipe and 0 or -1,
+    global_feature = global or deep or -1, layer_depth = deep or -1,
     designation = grid(function(i, j) return setmetatable({ox + i, oy + j, z}, DES) end), occupancy = grid(function(i, j) return setmetatable({ox + i, oy + j, z}, OCC) end),
     tiletype = grid(function(i, j) return peek(ox + i, oy + j, z).tt end), temperature_1 = grid(function(i, j) return peek(ox + i, oy + j, z).warm and 10080 or 10015 end),
     temperature_2 = grid(function() return 10015 end), walkable = grid(function(i, j) return W.group(ox + i, oy + j, z) end),
@@ -437,8 +491,40 @@ function W.building(kind, x1, y1, x2, y2, z, f)
   function b.isSettingOccupancy() return true end
   function b.getUsers() return vec{} end
   W.buildings[#W.buildings + 1] = b
-  if kind ~= 'Civzone' and kind ~= 'Stockpile' then for x = x1, x2 do for y = y1, y2 do own(x, y, z).bocc = df.tile_building_occ.Planned end end end
+  if kind ~= 'Civzone' and kind ~= 'Stockpile' then
+    for x = x1, x2 do for y = y1, y2 do
+      if not GROUND or peek(x, y, z) then
+        local t = own(x, y, z)
+        if not GROUND or kind ~= 'Wagon' or not t.bocc then t.bocc = df.tile_building_occ.Planned end
+      end
+    end end
+  end
   return b
+end
+if GROUND then
+  W.unknown_buildings = 0
+  for _, b in real_ipairs(GROUND.buildings) do
+    if b.kind ~= 'Wagon' then
+      if rawget(df.building_type, b.kind) ~= nil then
+        local made = W.building(b.kind, b.x1, b.y1, b.x2, b.y2, b.z, {built_ = true})
+        made.sub = b.sub
+      else
+        W.unknown_buildings = W.unknown_buildings + 1
+      end
+    end
+  end
+  local impassable = df.tile_building_occ.Impassable
+  for _, b in real_ipairs(W.buildings) do
+    local solid = b.kind_ == 'Floodgate' or b.kind_ == 'Statue'
+    local occ = solid and impassable or df.tile_building_occ.Passable
+    if b.kind_ == 'Floodgate' then b.gate_flags.closed = true end
+    for x = math.max(0, b.x1), math.min(X - 1, b.x2) do
+      for y = math.max(0, b.y1), math.min(Y - 1, b.y2) do
+        local t = own(x, y, b.z)
+        if t.bocc ~= impassable then t.bocc = occ end
+      end
+    end
+  end
 end
 
 -- quickfort: what it takes and refuses --------------------------------------------------------------------
@@ -569,7 +655,11 @@ local function inorg(id, f) local r = {id = id, flags = setmetatable(f or {}, {_
   thread_metal = {mat_index = vec{}}, economic_uses = vec{}, environment = {}, environment_spec = {mat_index = vec{}},
   material = {id = id, flags = setmetatable({IS_STONE = not (f and f.SOIL_ANY) or nil, ITEMS_HARD = true}, {__index = function() return false end}), state_name = {Solid = id:lower()}, state_adj = {Solid = id:lower()}, reaction_class = vec{}, reaction_product = {id = vec{}}, heat = {melting_point = 11000}, solid_density = 2600, strength = {}, prefix = ''}}
   return r end
-W.sandy = MAP == 'brook_sand' or MAP == 'winter' or MAP == 'shore' or MAP == 'dunes'
+if GROUND then
+  W.sandy = GROUND.sand
+else
+  W.sandy = MAP == 'brook_sand' or MAP == 'winter' or MAP == 'shore' or MAP == 'dunes'
+end
 local RAWS = vec{inorg(W.sandy and 'SAND_TAN' or 'CLAY_LOAM', {SOIL = true, SOIL_ANY = true, SOIL_SAND = W.sandy or nil, AQUIFER = true}), inorg(MAP == 'volcano' and 'BASALT' or 'DIORITE', {IGNEOUS_EXTRUSIVE = MAP == 'volcano' or nil}), inorg('OBSIDIAN', {LAVA = true}), inorg('HEMATITE', {METAL_ORE = true}), inorg('IRON', {})}
 local function minfo(t, i) if type(t) == 'table' then t, i = t.mat_type or 0, t.mat_index or 1 end
   local r = t == 0 and i and i >= 0 and i < 5 and RAWS[i] or nil
@@ -601,6 +691,10 @@ for y = 1, Y - 2 do for x = 1, X - 2 do if col(x, y).top == 'tree' then
   PLANTS[#PLANTS + 1], W.plants_at[y * X + x] = p, p end end end
 W.trees = #PLANTS
 W.gfeat = {[0] = {_t = 'feature_init_subterranean_from_layerst', start_depth = 0, flags = {Discovered = false}}, [1] = {_t = 'feature_init_subterranean_from_layerst', start_depth = 1, flags = {Discovered = false}}, [2] = {_t = 'feature_init_magma_core_from_layerst', start_depth = 3, flags = {Discovered = false}}}
+if GROUND then
+  W.gfeat[3] = W.gfeat[2]
+  W.gfeat[2] = {_t = 'feature_init_subterranean_from_layerst', start_depth = 2, flags = {Discovered = false}}
+end
 W.pipe_feature = {_t = 'feature_init_volcanost', start_depth = -1, flags = {Discovered = false}}
 local FT = {feature_init_subterranean_from_layerst = 'subterranean_from_layer', feature_init_magma_core_from_layerst = 'magma_core_from_layer', feature_init_volcanost = 'volcano'}
 for _, f in pairs(W.gfeat) do f.getType = function() return df.feature_type[FT[f._t]] end end
@@ -609,11 +703,16 @@ W.pipe_feature.getType = function() return df.feature_type.volcano end
 local empties = setmetatable({}, {__index = function(t, k) local v = vec{} rawset(t, k, v) return v end})
 local WHICH = {ANY_ZONE = 'Civzone', TRADE_DEPOT = 'TradeDepot', WELL = 'Well', TRAP = 'Trap', STOCKPILE = 'Stockpile', BED = 'Bed', FLOODGATE = 'Floodgate', BRIDGE = 'Bridge', FARM_PLOT = 'FarmPlot', DOOR = 'Door', HATCH = 'Hatch', WAGON = 'Wagon'}
 local map_blocks
+local map_features, global_indices, local_indices, feature_xy = {}, {}, {}, {}
+for i = 0, GROUND and 3 or 2 do
+  map_features[i + 1], global_indices[i + 1], local_indices[i + 1], feature_xy[i + 1] = W.gfeat[i], i, -1, 5
+end
 local world = {cur_savegame = {save_dir = 'madeup', map_header = {}}, world_data = {name = {}, active_site = vec{{id = 1, pos = {x = 5, y = 5}}}, region_details = vec{}, geo_biomes = vec{}, world_width = 33, world_height = 33, regions = vec{{evil = MAP == 'evil', good = false, type = 0, plants = vec{}}}},
   items = {all = vec{}, other = empties}, units = {active = vec(units), all = vec(units), other = empties}, plants = {all = vec(PLANTS), tree_dry = vec{}, tree_wet = vec{}, shrub_dry = vec{}, shrub_wet = vec{}},
   jobs = {list = {next = nil}, postings = vec{}}, raws = {inorganics = {all = RAWS}, plants = {all = vec{}}, creatures = {all = vec{}}, itemdefs = {all = vec{}}, reactions = {reactions = vec{}}, buildings = {all = vec{}}},
   map = {x_count = X, y_count = Y, z_count = Z, x_count_block = X // 16, y_count_block = Y // 16, z_count_block = Z, region_x = 0, region_y = 0, region_z = 100},
-  features = {map_features = vec{W.gfeat[0], W.gfeat[1], W.gfeat[2]}, feature_global_idx = vec{0, 1, 2}, feature_local_idx = vec{-1, -1, -1}, feature_x = vec{5, 5, 5}, feature_y = vec{5, 5, 5}},
+  features = {map_features = vec(map_features), feature_global_idx = vec(global_indices), feature_local_idx = vec(local_indices),
+    feature_x = vec(feature_xy), feature_y = vec(feature_xy)},
   status = {announcements = vec{}, reports = vec{}, popups = vec{}}, manager_orders = {all = vec{}}, activities = {all = vec{}}, squads = {all = vec{}}, artifacts = {all = vec{}}, incidents = {all = vec{}}, entities = {all = vec{}}, projectiles = {all = vec{}}, vermin = {all = vec{}, colonies = vec{}},
   nemesis = {all = vec{}}, armies = {all = vec{}}, army_controllers = {all = vec{}}, constructions = vec{}, crimes = {all = vec{}}, engravings = vec{}, event = {dirty_waters = vec{}}, veg_layers = nil}
 world.buildings = setmetatable({}, {__index = function(_, k) if k == 'all' then return vec(W.buildings) end
@@ -751,8 +850,31 @@ function W.danger()
 end
 function W.wagon(x, y)
   local z = col(x, y).h
-  W.building('Wagon', x - 1, y - 1, x + 1, y + 1, z, {built_ = true})
-  for i, u in real_ipairs(units) do u.pos = {x = x - 4 + i, y = y + 3, z = col(x - 4 + i, y + 3).h} end
+  if not GROUND then
+    W.building('Wagon', x - 1, y - 1, x + 1, y + 1, z, {built_ = true})
+    for i, u in real_ipairs(units) do u.pos = {x = x - 4 + i, y = y + 3, z = col(x - 4 + i, y + 3).h} end
+    return
+  end
+  local spots = {}
+  for b = 0, Y - 1 do for a = 0, X - 1 do
+    local h = col(a, b).h
+    if walkable(a, b, h) then
+      local dx, dy = a - x, b - y
+      spots[#spots + 1] = {x = a, y = b, z = h, distance = dx * dx + dy * dy}
+    end
+  end end
+  table.sort(spots, function(a, b)
+    if a.distance ~= b.distance then return a.distance < b.distance end
+    if a.y ~= b.y then return a.y < b.y end
+    return a.x < b.x
+  end)
+  assert(#spots >= #units, 'EMBARK: fewer than seven walkable ground tiles')
+  W.building('Wagon', math.max(0, x - 1), math.max(0, y - 1), math.min(X - 1, x + 1), math.min(Y - 1, y + 1), z, {built_ = true})
+  for i, u in real_ipairs(units) do
+    local p = spots[i]
+    u.pos = {x = p.x, y = p.y, z = p.z}
+  end
+  df.global.window_z = z
 end
 function W.people(x, y, z) for _, u in real_ipairs(units) do u.pos = {x = x, y = y, z = z} end end
 return W
@@ -776,16 +898,42 @@ def plain(v, depth=0):
 
 
 class Embark:
-    def __init__(self, name: str, wagon=None):
+    def __init__(self, name: str | Path | dict, wagon=None):
         from lupa.lua53 import LuaRuntime
-        assert name in MAPS, name
-        self.name = name
-        self.lua = LuaRuntime(unpack_returned_tuples=True)
+
+        packed = None
+        if isinstance(name, dict):
+            packed = name
+        elif isinstance(name, (str, Path)) and str(name).endswith(".embark.json.gz"):
+            from pack_ground import load
+
+            packed = load(name)
+
+        ground = None
+        if packed is None:
+            assert name in MAPS, name
+            self.name = map_name = name
+            start = WAGON.get(name, (72, 72))
+        else:
+            if packed["format"] != 1:
+                raise ValueError("unknown packed embark format")
+            x, y, z = (packed[k] for k in ("x", "y", "z"))
+            planes, heights = (zlib.decompress(base64.b64decode(packed[k])) for k in ("planes", "ground"))
+            if len(planes) != x * y * z or len(heights) != x * y:
+                raise ValueError("packed embark sizes do not match its tile data")
+            self.name, map_name = packed["name"], "real"
+            start = packed["wagon"]
+            ground = {
+                "X": x, "Y": y, "Z": z, "codes": packed["codes"], "planes": planes, "ground": heights,
+                "deep": packed["deep"], "sand": packed["sand"], "buildings": packed["buildings"],
+            }
+
+        # Lupa passes bytes as raw Lua strings and uses UTF-8 for text.
+        self.lua = LuaRuntime(encoding="utf-8", unpack_returned_tuples=True)
         types = json.loads((ROOT / "tests/fixtures/df-names.json").read_text(encoding="utf-8"))["types"]
         enums = {k: v["v"] for k, v in types.items() if v.get("k") == "enum" and k != "tiletype"}
-        t = self.lua.table_from
-        self.W = self.lua.execute(ENGINE, t({k: t(v) for k, v in enums.items()}), str(ROOT / "lua"), name, LUA_PER_S)
-        self.W.wagon(*(wagon or WAGON.get(name, (72, 72))))
+        self.W = self.lua.execute(ENGINE, self.table(enums), str(ROOT / "lua"), map_name, LUA_PER_S, None, self.table(ground))
+        self.W.wagon(*(wagon or start))
         self.g = self.lua.globals()
 
     def table(self, v):
@@ -847,8 +995,10 @@ class Embark:
     def placed(self, kind=None) -> list[dict]:
         return [d for d in (plain(p) for p in self.W.placed.values()) if kind is None or d["kind"] == kind]
 
-    def look(self, z, x1=0, y1=0, x2=143, y2=143) -> str:
+    def look(self, z, x1=0, y1=0, x2=None, y2=None) -> str:
         """A level as text: # wall, . floor, ~ water, % magma, < > X stairs, T tree, a aquifer, * marked, B building."""
+        x2 = self.W.X - 1 if x2 is None else x2
+        y2 = self.W.Y - 1 if y2 is None else y2
         out = []
         for y in range(y1, y2 + 1):
             row = ""

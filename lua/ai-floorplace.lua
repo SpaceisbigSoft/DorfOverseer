@@ -10,18 +10,18 @@
 -- ai-floorplan.commit writes a placement into the record; ai-floorunits turns
 -- it into dig cells.
 --
--- Everything is in stair-relative tiles: (0, 0) the stair, +x east, +y south.
+-- Everything is in stair-relative tiles: (0, 0) the stair's origin, +x east, +y south.
 --   run    {id, parent, ox, oy, dx, dy, len, tag, node, neck, closed, walked}
 --          (u, v) -> (ox + u*dx + v*px, oy + u*dy + v*py), p = (-dy, dx);
 --          the hall is u = u0 .. u0 + len - 1, v = -1 .. 1 (u0 = 2; 3 after a
---          5x5 node); the node is the 3x3 round the origin
+--          5x5 node or hub)
 --   slot   {run, side, u, w, d}: columns u .. u + w - 1, the wall row
 --          v = 2*side, the room v = 3*side .. (2 + d)*side. An axial slot
 --          (side = 0) closes a run's end: wall row u = E + 1, rooms beyond
 --
 -- What is kept apart (the bookkeeping, before the map is asked):
 --   a slot keeps one tile of rock from everything of the floor except its own
---   run's hall and the 3x3 node that hall starts from; new hall keeps one
+--   run's hall and the core of its starting node; new hall keeps one
 --   tile from every slot that is not its own run's, and from other halls
 --   except round its own node.
 --
@@ -47,6 +47,27 @@ local function dir_name(dx, dy)
 end
 
 -- ---------------------------------------------------------------- geometry
+
+local function hub_half(floor)
+    local steps = type(floor) == 'table' and floor.steps
+    if type(steps) == 'table' then
+        for _, step in ipairs(steps) do
+            if type(step) == 'table' and (step[1] ~= 0 or step[2] ~= 0) then return 2 end
+        end
+    end
+    return 1
+end
+
+local function is_step(floor, x, y)
+    if x == 0 and y == 0 then return true end
+    local steps = type(floor) == 'table' and floor.steps
+    if type(steps) == 'table' then
+        for _, step in ipairs(steps) do
+            if type(step) == 'table' and step[1] == x and step[2] == y then return true end
+        end
+    end
+    return false
+end
 
 local function tile(run, u, v)
     return run.ox + u * run.dx + v * run.px, run.oy + u * run.dy + v * run.py
@@ -84,10 +105,10 @@ end
 
 -- ---------------------------------------------------------------- survey
 
-local function survey_dir(env, dx, dy)
+local function survey_dir(env, dx, dy, u0)
     local run = {ox = 0, oy = 0, dx = dx, dy = dy, px = -dy, py = dx}
     local n = 0
-    for u = 2, 1 + SURVEY_MAX do
+    for u = u0, u0 + SURVEY_MAX - 1 do
         local x1, y1, x2, y2 = box_uv(run, u, -1, u, 1)
         if not in_bounds(env, x1, y1, x2, y2) then break end
         if not column_state(env, run, u) then break end
@@ -97,12 +118,11 @@ local function survey_dir(env, dx, dy)
     return n
 end
 
--- The free run each way from the stair's hub: the hall columns (u = 2 on)
--- whose three tiles are each 'rock' or 'open' and whose 3-wide column is not
--- env.blocked (nor outside env.bounds), to the first that fails.
+-- The free run each way from the stair's hub: successive hall columns past
+-- the hub whose three tiles are 'rock' or 'open', in bounds and clear of env.blocked.
 function survey(floor, G, env)
-    local free = {}
-    for _, n in ipairs(DIR_ORDER) do free[n] = survey_dir(env, DIRS[n][1], DIRS[n][2]) end
+    local free, u0 = {}, hub_half(floor) + 1
+    for _, n in ipairs(DIR_ORDER) do free[n] = survey_dir(env, DIRS[n][1], DIRS[n][2], u0) end
     return free
 end
 
@@ -123,17 +143,20 @@ local function set_hall(run)
 end
 
 local function add_run(S, r)
+    local hub_run = r.parent == 0 and not r.orphan
+    local h = hub_run and S.hub_half or 1
+    if hub_run then r.node = 2 * h + 1 end
     r.px, r.py = -r.dy, r.dx
     r.u0 = (r.node == 5) and 3 or 2
     r.ss = {[-1] = {}, [1] = {}}
     r.kids = {}
     r.nkids = 0
     r.core = {}
-    r.core.x1, r.core.y1, r.core.x2, r.core.y2 = r.ox - 1, r.oy - 1, r.ox + 1, r.oy + 1
+    r.core.x1, r.core.y1, r.core.x2, r.core.y2 = r.ox - h, r.oy - h, r.ox + h, r.oy + h
     r.hall = {t = 'hall', run = r.id}
     set_hall(r)
     table.insert(S.fixed, r.hall)
-    if r.node == 5 then
+    if r.node == 5 and not hub_run then
         r.nodeob = {t = 'node', run = r.id, x1 = r.ox - 2, y1 = r.oy - 2, x2 = r.ox + 2, y2 = r.oy + 2}
         table.insert(S.fixed, r.nodeob)
     end
@@ -196,9 +219,10 @@ local function add_slot(S, run, s)
 end
 
 local function shadow(floor, run_max, dmax)
+    local h = hub_half(floor)
     local S = {runs = {}, byid = {}, slots = {}, fixed = {}, ver = 0, hub_runs = 0, dir_used = {}, next_id = 1,
-               run_max = run_max, dmax = dmax}
-    table.insert(S.fixed, {t = 'hub', x1 = -1, y1 = -1, x2 = 1, y2 = 1})
+               run_max = run_max, dmax = dmax, hub_half = h}
+    table.insert(S.fixed, {t = 'hub', x1 = -h, y1 = -h, x2 = h, y2 = h})
     local runs = type(floor.runs) == 'table' and floor.runs or {}
     local slots = type(floor.slots) == 'table' and floor.slots or {}
     -- parents before children, whatever the record's order
@@ -211,7 +235,6 @@ local function shadow(floor, run_max, dmax)
         moved = false
         for i, r in ipairs(todo) do
             if r and ((r.parent or 0) == 0 or S.byid[r.parent]) then
-                local turning = (r.parent or 0) ~= 0
                 -- (B16) a run ai-floorplan.release closed ('released': its project was cancelled, nothing
                 -- live on it) is open again: its direction (and its place on the parent) is not lost for
                 -- good; its dead slots stay where they are, and new slots go past them
@@ -219,7 +242,7 @@ local function shadow(floor, run_max, dmax)
                 if closed == 'released' then closed = nil end
                 add_run(S, {id = r.id, key = tostring(r.id), parent = r.parent or 0, ox = r.ox or 0, oy = r.oy or 0,
                             dx = r.dx or 1, dy = r.dy or 0, len = r.len or 0, len0 = r.len or 0, new = false,
-                            tag = r.tag, node = (turning and r.node == 5) and 5 or 3,
+                            tag = r.tag, node = r.node == 5 and 5 or 3,
                             neck = r.neck and true or false, closed = closed, closed0 = closed,
                             walked = r.walked or 0})
                 todo[i] = false
@@ -250,7 +273,7 @@ end
 -- ---------------------------------------------------------------- clearance
 
 -- May a slot's box (wall row and rooms) stand here? One tile of rock from
--- everything but the run's own hall and the 3x3 node it starts from.
+-- everything but the run's own hall and the core of its starting node.
 local function slot_clear(S, run, x1, y1, x2, y2)
     local ex1, ey1, ex2, ey2 = x1 - 1, y1 - 1, x2 + 1, y2 + 1
     local c = run.core
@@ -581,7 +604,7 @@ local function grow_arm(C, S, item, spill)
         local nobs = #S.fixed
         local run = add_run(S, {id = S.next_id, key = 'arm:' .. n, parent = 0, ox = 0, oy = 0,
                                 dx = DIRS[n][1], dy = DIRS[n][2], len = 0, len0 = 0, new = true,
-                                tag = C.req.tag, node = 3, neck = false, walked = 0})
+                                tag = C.req.tag, neck = false, walked = 0})
         if G.neck and not C.necked and column_state(C.env, run, run.u0) == 'rock' then run.neck = true end
         local ok = reach(C, S, run) >= run.u0 + (spill and 1 or G.run_min) - 1
         if ok then
@@ -883,12 +906,12 @@ local function hall_tiles(C, run, a, b, out, seen)
     out = out or {}
     seen = seen or {}
     local function add(x, y)
-        if x == 0 and y == 0 then return end
+        if is_step(C.floor, x, y) then return end
         if seen[x] and seen[x][y] then return end
         mark(seen, x, y)
         if env.open(x, y) == 'rock' then table.insert(out, {x = x, y = y}) end
     end
-    if run.new and run.node == 5 and not run.node_shared then
+    if run.new and run.nodeob and not run.node_shared then
         for r = 0, 2 do                         -- the square, from its middle outward
             for du = -r, r do
                 for dv = -r, r do
@@ -911,9 +934,10 @@ end
 
 local function hub_tiles(C, out, seen)
     out = out or {}
-    for y = -1, 1 do
-        for x = -1, 1 do
-            if not (x == 0 and y == 0) then
+    local h = hub_half(C.floor)
+    for y = -h, h do
+        for x = -h, h do
+            if not is_step(C.floor, x, y) then
                 if seen then mark(seen, x, y) end
                 if C.env.open(x, y) == 'rock' then table.insert(out, {x = x, y = y}) end
             end
@@ -1044,7 +1068,7 @@ local function build(C, S)
         if touched and not run.orphan then
             if run.new or b >= a then
                 hall_tiles(C, run, a, b, P.hall, seen)
-                if run.new and run.node == 5 and not run.node_shared then
+                if run.new and run.nodeob and not run.node_shared then
                     table.insert(P.hall_rects, {x = run.ox - 2, y = run.oy - 2, w = 5, h = 5})
                     for _, c in ipairs({{-2, -2}, {2, -2}, {-2, 2}, {2, 2}}) do
                         table.insert(P.statues, {x = run.ox + c[1], y = run.oy + c[2]})
@@ -1175,9 +1199,10 @@ function place(floor, req, G, env)
         C.clusters = list
     end
     if C.new_hub then
-        for y = -1, 1 do
-            for x = -1, 1 do
-                if not (x == 0 and y == 0) then
+        local h = hub_half(floor)
+        for y = -h, h do
+            for x = -h, h do
+                if not is_step(floor, x, y) then
                     local s = env.open(x, y)
                     if s ~= 'rock' and s ~= 'open' then return nil, "refused: the stair's hub" end
                 end
