@@ -635,7 +635,7 @@ def _():
             w.pass_(300)
         assert [w.do("state", i) for i in ids] == ["ready", "ready"], w.do("report")
         who = w.W.dwarf(49, 55, 100)            # (nearer to the first bridge is the danger; to the second, he)
-        w.foe(75, 50, 100)
+        w.foe(74, 50, 100)
         w.pass_(200)
         assert [w.do("state", i) for i in ids] == ["ready", "ready"]
         w.W.move(who, 40, 47, 100)
