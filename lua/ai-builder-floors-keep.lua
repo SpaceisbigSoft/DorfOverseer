@@ -290,14 +290,21 @@ QUIET_MORE = 2
 function quiet_floor(search, c, stair, z, extend, floor, is_new, site, L2)
     local Q = reqscript('ai-quiet')
     c.quiet_z = c.quiet_z or z
-    Q.weigh(c.quiet, site, c.quiet_z).extra = L2
-    if c.quiet.cands[#c.quiet.cands].points <= Q.TOLERATE then return true end
+    local function weigh(s, L)
+        local cand, t0 = Q.weigh(c.quiet, s, c.quiet_z), os.clock()
+        cand.extra = L
+        if c.quiet.work then work_weigh(c.quiet, cand, s, L); c.deadline = c.deadline + os.clock() - t0 end      -- (0.120 p5) in a time of its own
+    end
+    weigh(site, L2)
+    if c.quiet.work then
+        if work_done(c.quiet) then return true end
+    elseif c.quiet.cands[#c.quiet.cands].points <= Q.TOLERATE then return true end
     local tried, looked, big = c.tried, c.looked, c.big
     if os.clock() < c.deadline then
-        c.strict = Q.strict
+        c.strict = c.quiet.work and work_other or Q.strict
         local ok, s2, L3 = pcall(search, c, stair, z, extend, floor, is_new)
         c.strict = nil
-        if ok and s2 then Q.weigh(c.quiet, s2, c.quiet_z).extra = L3 end
+        if ok and s2 then weigh(s2, L3) end
     end
     c.tried, c.looked, c.big = tried, looked, big
     c.quiet.tries = c.quiet.tries + 1
@@ -308,7 +315,8 @@ function quiet_best(c)
     local i = c.quiet and Q.best(c.quiet.cands)
     if not i then return nil end
     local got = c.quiet.cands[i]
-    got.site.quiet = {points = got.points, why = got.why, looked = #c.quiet.cands}
+    if c.quiet.role ~= 'none' then got.site.quiet = {points = got.points, why = got.why, looked = #c.quiet.cands} end
+    got.site.work = c.quiet.work and work_note(got, c.quiet.work.ask.limit) or nil
     if type(got.site._commit) == 'table' then got.site._commit.marks = c.marks end      -- (floors found full after it was looked at)
     return got.site, got.extra
 end
@@ -320,7 +328,7 @@ function quiet_context(params, data)
             floors = function() return load_floors().floors end,
             ore = function() return reqscript('ai-industry').ore_rows() end})
     end)
-    return ok and ctx or nil
+    return work_context(params, data, ok and ctx or nil)      -- (0.120 p5) and the walks between shops and stores
 end
 
 -- (0.120 p3) The grammar of this level on this floor: grammar, hint, habit, how (lua/ai-floorhabit.lua). A floor begun

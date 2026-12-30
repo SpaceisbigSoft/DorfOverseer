@@ -86,7 +86,8 @@ def facts(s, memory, cfg, traits) -> dict:
 def quiet_action(action, s, memory, cfg=PLANNER_CONFIG):
     """The order as it is sent: `_quiet`'s, and before it what the halls' bays and the giving way say (0.120, mends)."""
     from planner_bays import sent
-    return _quiet(sent(action, s, cfg), s, memory, cfg)
+    from planner_work_places import work_action      # (0.120 p5) and the loads between shops and stores
+    return work_action(_quiet(sent(action, s, cfg), s, memory, cfg), s, memory, cfg)
 
 
 def _quiet(action, s, memory, cfg):

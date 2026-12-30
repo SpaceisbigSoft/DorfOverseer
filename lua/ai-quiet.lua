@@ -344,7 +344,7 @@ function best(cands)
     local index, lowest
     for i, cand in ipairs(as_table(cands)) do
         if type(cand) == 'table' then
-            local value = score(cand.points, cand.steps, cand.levels)
+            local value = score(cand.points, cand.work or cand.steps, cand.work and 0 or cand.levels)      -- (0.120 p5) the loads' real walk instead of the guess
             if lowest == nil or value < lowest then index, lowest = i, value end
         end
     end

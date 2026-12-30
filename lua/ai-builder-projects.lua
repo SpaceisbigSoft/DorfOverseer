@@ -751,6 +751,7 @@ function join_workshop_level(params, data, now, dry_run, open, ceil_z)
     end
     -- the newest first (nearest where the fort grows now)
     table.sort(cands, function(x, y) return (x.id or 0) > (y.id or 0) end)
+    if type(work_near_first) == 'function' then work_near_first(cands, params) end      -- (0.120 p5) those too far to carry to last
     local whys = {}
     local made = {}
     local function layout_of(p)
