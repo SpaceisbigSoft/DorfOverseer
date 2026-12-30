@@ -176,6 +176,15 @@ function works_trial_bad(p)
     return why
 end
 
+-- (0.120, package 7) the one check of all water works, on the real tiles: why not, or nil (magma: not asked)
+function works_flood(p, dry)
+    if p.kind == 'magma' or p.kind == 'power' then return nil end
+    local ok, S = pcall(reqscript, 'ai-water-safe-works')
+    if not ok or type(S) ~= 'table' or not S.ask then return nil end
+    local ran, why = pcall(S.ask, p.kind, p, {dry_run = dry})
+    return not ran and 'the water check broke: ' .. tostring(why):sub(1, 120) or why and 'no water is let in: ' .. why or nil
+end
+
 ---------------------------------------------------------------------------
 -- The gate
 ---------------------------------------------------------------------------

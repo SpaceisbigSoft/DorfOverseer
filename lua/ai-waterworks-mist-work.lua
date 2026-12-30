@@ -245,6 +245,8 @@ function mist_step(opts)
         if state == 'late' then return hold('the water\'s last trial, over what was dug, came to no end') end
         if state ~= 'done' then return wait('the water\'s last trial, over what was dug, is being run') end
         if bad then return hold(bad) end
+        local floods = works_flood(p, dry)
+        if floods then return wait(floods) end
         if dry then return {ok = true, dry_run = true, stage = 'filling', plug = true} end
         if mist_shut(wk) then return wait('both floodgates are shut before the plug is dug') end
         local gwhy = dig_guard_why(p.plug.x, p.plug.y, p.plug.z, 'waterworks_plug')
@@ -273,6 +275,8 @@ function mist_step(opts)
         end
         if a.closed then
             if not wk.gate_b_held and not dry_side() then return wait('the last water runs off') end
+            local floods = works_flood(p, dry)          -- (0.120) every reopening too
+            if floods then return wait(floods) end
             open_gate(a, wk.lever2_id)
             wk.open_from = wk.open_from or now()
             save()

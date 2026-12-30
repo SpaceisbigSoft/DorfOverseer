@@ -191,7 +191,9 @@ local function may_open(d)
     local b, p = B(), d.plan
     if b.CISTERN_HOLD or d.leak or b.cistern_leak_at(p) or b.citizens_in_deep_water() > 0 then return false end
     local t = b.tile_info(p.well.x, p.well.y, p.cistern.z)
-    return (t and t.liquid and t.depth or 0) < b.CISTERN_FULL and b.cistern_sealed(p, d.stage) == true
+    if (t and t.liquid and t.depth or 0) >= b.CISTERN_FULL or b.cistern_sealed(p, d.stage) ~= true then return false end
+    local ok, floods = pcall(function() return reqscript('ai-water-safe-works').ask('cistern', p, {}) end)      -- (0.120, package 7)
+    return not (ok and floods)
 end
 
 -- true: goes on looking

@@ -162,6 +162,8 @@ function step(opts)
         if leak then return wait(leak .. ': no water is let in', {open_at = leak}) end
         local why = danger_at(p, not gate.closed)
         if why then return wait('no water is let in: ' .. why, {danger = why}) end
+        local ok, floods = pcall(function() return reqscript('ai-water-safe-works').ask('reserve', p, {dry_run = dry}) end)      -- (0.120, package 7)
+        if ok and floods then return wait('no water is let in: ' .. floods) end
         return nil
     end
     -- its well placed when it is not there (nil: it stands)

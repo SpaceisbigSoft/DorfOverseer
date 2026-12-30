@@ -268,6 +268,7 @@ WAITS = {
     "mood_guard": ("settled", "mode message only", "109_moodguard"),
     "mood_opts": ("settled", "mode message only", "106_moods"),
     "stages_mode": ("settled", "mode message only", "120_stages_feature"),
+    "water_safe_mode": ("settled", "mode message only", "120_water_safe_brain"),
     "necro_corpses": ("occasion", "a necromancer siege; none", "captives"),
     "pair_chairs": ("settled", "0 lone chairs left in the taverns with chairs (4 and 20); A's oldest tavern has no chair at all", "item39_refusals"),
     "paper_pile": ("settled", "a sheet pile exists (feeder made it)", "item5_sheets"),
