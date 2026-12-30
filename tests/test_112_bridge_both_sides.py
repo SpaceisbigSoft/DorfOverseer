@@ -71,6 +71,7 @@ ELSEWHERE = {
     ("buildings", "Construction"): "",      # (the game's own name of a building)
     ("stone_use", "OBSIDIAN"): "",        # (a stone's name)
     ("settings", "activity"): "",          # (an older panel's)
+    ("links", "beds_lost food_lost"): "ai-builder-halllinks",      # (a level's row: WEAK[i])
     ("arrivals", "alarm_why gates_why recall_why surface_tick"): "ai-feat-arrivals",
     ("shelter_plan", "civ_exposed civ_reached civ_unreached d_inside walkable"): "ai-shelter-plan",
     ("water", "considered"): "ai-builder-cistern",

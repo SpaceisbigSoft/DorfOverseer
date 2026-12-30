@@ -200,7 +200,9 @@ function spots(floors)
                         local u = u0 + offset
                         local site = tile_at(anchor, u, 0)
                         if site then
-                            site.dx, site.dy, site.half = anchor.dx, anchor.dy, anchor.half
+                            -- (a street's bare shoulders are rock yet: the bridge spans the three dug tiles, its box keeps the rest)
+                            local bare = anchor.half == 2 and run.shoulder == true and u > (whole(run.wide_to) or 0)
+                            site.dx, site.dy, site.half = anchor.dx, anchor.dy, bare and 1 or anchor.half
                             site.floor, site.run, site.u = id, entry.id, u
                             site.neck, site.pid = anchor.neck, anchor.pid
                             sites[#sites + 1] = site

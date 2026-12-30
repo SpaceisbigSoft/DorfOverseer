@@ -312,14 +312,14 @@ BRIDGE_MODULES = {
     'ai-training-squad',   -- (0.105.47)
     'ai-welfare',   -- (0.105.47, I7b)
     'ai-floorhabit', 'ai-hallforms', 'ai-floorlinks', 'ai-floorlinks-find',
-    'ai-floorplace',   -- (layout B)
+    'ai-floorplace',   -- (layout B) where halls and rooms go on a floor
     'ai-well-safety',   -- (0.105.47)
     'ai-shaft-reach', 'ai-lake-cistern', 'ai-lake-cistern-seal',   -- (0.110 2.1)
     'ai-near-gates', 'ai-ice',   -- (0.105.47, I7d)
     'ai-descent',   -- (0.105.47)
     'ai-herd',   -- (0.105.47)
     'ai-raids',   -- (0.105.47, J17)
-    'ai-floorunits',   -- (layout B)
+    'ai-floorunits',   -- (layout B) a level cut into room units for a floor
     'ai-nobles-swap',   -- (r11 n1)
     'ai-memorials',   -- (item7)
     'ai-spawn',   -- (item1)

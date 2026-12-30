@@ -213,7 +213,10 @@ function rungs(params, own_elevs, ceil)
             copy.floor = shallow_copy(floor)
             copy.floor.elevs = shallow_copy(elevs)
         end
-        if plain then copy.style = shallow_copy(candidate.style) end
+        if plain then
+            copy.style = shallow_copy(candidate.style)
+            if has_floor then copy.floor.forms = false end      -- (forms_plainer has tried the wide halls' own way down already)
+        end
 
         local gave = {}
         if more_levels then gave[#gave + 1] = 'level' end

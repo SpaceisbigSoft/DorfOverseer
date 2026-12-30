@@ -18,7 +18,7 @@ import planner  # noqa: E402,F401
 import masterplan_floors as MF  # noqa: E402
 
 lua_test = make_test(before=have_lua)
-SRC = whole_src("ai-builder-floors.lua")
+SRC = whole_src("ai-builder-floors.lua") + whole_src("ai-builder-floors-levels.lua")
 
 
 def lua_of(body, tail):

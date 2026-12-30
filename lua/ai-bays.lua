@@ -211,6 +211,11 @@ function walls(hall, floor, used, bay)
     local budget = math.floor(#tiles * SHARE)
     if budget < 2 then return result end
     local occupied, occupied_tiles = index_set(used, bounds, true)
+    -- the hall's way in, where no door stands: the floor just outside it is reached from inside too
+    local _, halo = index_set(floor, bounds, true)
+    for _, tile in ipairs(halo) do
+        if tile.a < 0 or tile.a >= bounds.w or tile.b < 0 or tile.b >= bounds.h then occupied_tiles[#occupied_tiles + 1] = tile end
+    end
     local groups = access_groups(columns, occupied, occupied_tiles)
     connected(columns, tiles, true)
 

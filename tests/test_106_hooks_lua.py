@@ -26,11 +26,12 @@ from lupa.lua53 import LuaRuntime  # noqa: E402
 LUA_DIR = ROOT / "lua"
 HUB = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
 VERSION = re.search(r"^BRIDGE_VERSION = '([^']+)'", HUB, re.M).group(1)
-NAMES = ("upkeep, squadown, alarm, weres, gates, caverns, arrivals, gear, muster, moods, safety, trade, benches, "
-         "wood, built, homes, missions, speed, farms, saga, sixpage, seasons, artifacts, drop, fps, scenario, "
-         "firstyear, siege, years, bait, naming, renewal, depot, ambush, grandplan, donow, tree, marks, smooth, "
-         "decor, parley, health, seal, defence, water, stores, crafts, bees, potash, cartline, zoo, ruler-stance, showhalls, showpieces, "
-         "mansions, dig_crew, finished, bench_crew, idle, works_finish, court, way_back, taverns, reuse, asdug, world, friends, freetime, repairs, lone_builder, beastgate, stages, stairs").split(", ")
+NAMES = ("upkeep, squadown, alarm, weres, gates, caverns, arrivals, gear, muster, moods, safety, trade, benches, wood, "
+         "built, homes, missions, speed, farms, saga, sixpage, seasons, artifacts, drop, fps, scenario, firstyear, siege, "
+         "years, bait, naming, renewal, depot, ambush, grandplan, donow, tree, marks, smooth, decor, parley, health, "
+         "seal, defence, water, stores, crafts, bees, potash, cartline, zoo, ruler-stance, showhalls, showpieces, "
+         "mansions, dig_crew, finished, bench_crew, idle, works_finish, court, way_back, taverns, reuse, asdug, world, "
+         "friends, freetime, repairs, lone_builder, beastgate, stages, stairs, halls_forms, links, inner_bridge").split(", ")
 
 GAME = r"""
 local dir = ...

@@ -299,7 +299,7 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
     if ok:
         book["nos"] = 0
         if second:
-            book[until] = now + book.get("rest_days", CONFIG["stairs_rest_days"]) * TICKS_PER_DAY
+            book[until] = now + (_int(book.get("rest_days")) or CONFIG["stairs_rest_days"]) * TICKS_PER_DAY
             book["crowded"] = False
             book.pop("since", None)
             _say(book, "digging begun on a second staircase")

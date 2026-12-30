@@ -220,7 +220,7 @@ def _note_still(s, own, now):
 
 def pace(memory, cfg):
     measured = _own(memory).get("pace")
-    return _setting(cfg, "pace") if measured is None else min(12.0, max(1.5, measured))
+    return _setting(cfg, "pace") if type(measured) not in (int, float) else min(12.0, max(1.5, measured))
 
 
 def _hand_work(tiles, pieces, cfg):
@@ -261,6 +261,15 @@ def load(b, tiles, pieces, cfg):
         (b["dig_open"] + tiles) / max(1, b["dig_room"]),
         (b["hand_open"] + _hand_work(tiles, pieces, cfg)) / max(1, b["hand_room"]),
     )
+
+
+def full(s, memory, cfg, tiles: int) -> bool:
+    """(0.120 w2) Would this many more tiles be over the budget? False with the budget off or without its figures."""
+    cfg = {**CONFIG, **_d(cfg)}
+    if cfg["dig_budget_on"] is False:
+        return False
+    b = budget(s, memory, cfg)
+    return b is not None and load(b, tiles, 0, cfg) > cfg["dig_budget_over"]
 
 
 def _rooms_short(wanted, free, waiting):

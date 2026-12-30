@@ -60,10 +60,10 @@ function give_way_site(params, c)
         return site and {site = site, L = L, rung = rung}
     end
     FLOOR_SECONDS, FLOOR_LAST_SECONDS, SEARCH_SECONDS = GIVE_FLOOR_SECONDS, GIVE_FLOOR_SECONDS, GIVE_CLASSIC_SECONDS
-    local ok, got, i = pcall(W.walk, list, try, os.clock, W.recall(params.kind, tick), nil)
+    local ok, got, i = pcall(W.walk, list, try, os.clock, W.recall(params.kind, tick), c.seconds)
     FLOOR_SECONDS, FLOOR_LAST_SECONDS, SEARCH_SECONDS = floor_s, last_s, search_s
     if not ok then return nil end
-    W.remember(params.kind, not got and i or nil, tick)
+    if not c.dry_run then W.remember(params.kind, not got and i or nil, tick) end
     if not got then return nil end
     -- only what the place really takes gives way
     local cells, words, gave = dug_cells(got.L, got.site), {}, {shafts = {}, plans = {}}

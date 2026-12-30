@@ -143,7 +143,8 @@ def rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
             if n < count:
                 why = f"{used} of {limit} tiles of open ore" if cap_limited else "what the fort can use"
                 changes.append((p, dict(action, count=n), p.reason + f" ({n} of {count} tiles: {why})"))
-        elif p.rule != "prospect" and need(s) and _need_due(s, memory, cfg):
+        elif (p.rule != "prospect" and (need(s) or p.rule == "gear_ore" or action.get("urgent") is True)     # (bars of gold arm nobody)
+                and _need_due(s, memory, cfg)):
             changes.append((p, dict(action, count=min(count, least)), p.reason))
         else:
             if note is None:

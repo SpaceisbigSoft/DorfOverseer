@@ -175,7 +175,8 @@ def bedroom_ladder():
         assert rung["kept"] is (index <= 5)
         assert rung["steps"] is (index <= 9)
         request = rung["params"]
-        assert request["floor"] == {"elevs": [172, 170, 171, 173, 174], "anchor": "west"}
+        plain = {"forms": False} if index in (5, 11) else {}      # (the wide halls' own way down was tried before)
+        assert request["floor"] == {"elevs": [172, 170, 171, 173, 174], "anchor": "west", **plain}
         if index in (5, 11):
             assert request["style"] == {"hall": "plain", "smooth": True}
             assert "customs" not in request

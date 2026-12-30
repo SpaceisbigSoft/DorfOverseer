@@ -260,7 +260,7 @@ local function open_neck(d, w, dry)
     local game, result = GM().GAME
     local neck = game.neck(w)
     if not neck then result = 'not found'
-    elseif w.site.pid and game.project_open(w.site.pid) then return wait('its project is still open', 'neck')
+    elseif game.project_open(w.site.pid, w.site.z) then return wait('its project is still open', 'neck')
     else
         local cells, designated = {}, false
         for _, p in ipairs(neck.sides) do

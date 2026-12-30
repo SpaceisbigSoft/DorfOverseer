@@ -10,6 +10,7 @@ local ez, stair_cells, site_dig_cells, extra_list, plain_rooms = PROJECTS_START_
 -- params: kind + layout params (rooms, room_size, tables, piles, shops).
 -- dry_run: find the site and check it with Quickfort, but change nothing.
 function start_project(params, now, dry_run)
+    local began = os.clock()
     OFFSET = elevation_offset()
     local kind = params.kind
     -- (0.105.54) a workshops level is planned for several shops (workshop_spares)
@@ -200,7 +201,8 @@ function start_project(params, now, dry_run)
     -- (0.120, mends) nor so: size, form, the second staircase's ground, last the planned side steps (ai-builder-giveway)
     if not site and params.giveway ~= false and type(give_way_site) == 'function' then
         local okw, s3, L3, p3 = pcall(give_way_site, params, {stairs = stairs, reserved = give or reserved, open = reserved_open, data = data, plan = plan,
-                                                          ceil_z = ceil and (ceil - OFFSET) or nil, floors_on = floors_on})
+                                                          ceil_z = ceil and (ceil - OFFSET) or nil, floors_on = floors_on, dry_run = dry_run,
+                                                          seconds = math.max(0.8, math.min(2.0, 9.0 - (os.clock() - began)))})
         if okw and s3 then site, L, params = s3, L3, p3 end
     end
     -- (0.120) nor anywhere clear of the second staircase's ground: that gives way, and the record says so

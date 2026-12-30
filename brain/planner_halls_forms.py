@@ -27,6 +27,7 @@ def _say(book: dict, text: str) -> None:
     book["say"] = [*_l(book.get("say")), {"kind": "halls", "text": text}][-6:]
 
 
+# (r6 c2) kept local: unlike util's helpers (a float that is whole counts)
 def _whole(value) -> int | None:
     if type(value) is int:
         return value
@@ -105,6 +106,10 @@ def rule(s, ctx, proposals: list, notes: list) -> None:
         project = _d(project)
         if project.get("phase") == "dig" and project.get("kind") in ("bedrooms", "dining", "hospital"):
             return
+
+    import planner_dig_budget
+    if planner_dig_budget.full(s, memory, cfg, 24):
+        return
 
     reason = f"the bare shoulders of a hall can be dug ({why})"
     if forms.get("what") == "court":

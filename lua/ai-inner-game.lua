@@ -290,11 +290,14 @@ function GAME.neck_open(w)
     end)
 end
 
-function GAME.project_open(pid)
+-- The hall's own project, or (z given) any digging on that level: a widening, a link, a stair's sides change the ground there.
+function GAME.project_open(pid, z)
     return try(function()
-        if pid == nil then return false end
         for _, p in ipairs(B().load_projects().list or {}) do
-            if p.id == pid then return p.phase ~= 'done' and p.phase ~= 'cancelled' end
+            if p.phase ~= 'done' and p.phase ~= 'cancelled' then
+                if pid ~= nil and p.id == pid then return true end
+                if z ~= nil and p.phase == 'dig' and (p.z == z or p.stair_work) then return true end
+            end
         end
         return false
     end) == true
