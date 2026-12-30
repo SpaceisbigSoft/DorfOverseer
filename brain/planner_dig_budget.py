@@ -142,6 +142,7 @@ def _trim_memory(own):
         return
 
     # Keep hold and rest history ahead of per-project pace samples.
+    own.pop("still", None)
     seen = _d(own.get("seen"))
     dug = _d(seen.get("dug"))
     if dug:
@@ -190,7 +191,31 @@ def note_pace(s, memory, cfg):
                 old = own.get("pace") or _setting(cfg, "pace")
                 own["pace"] = 0.8 * old + 0.2 * rate
         own["seen"] = {"t": now, "dug": dug}
+    _note_still(s, own, now)
     _trim_memory(own)
+
+
+def _left(project):
+    """[tiles still to dig, pieces still to place] of an open level."""
+    tiles = 0
+    if project.get("phase") == "dig":
+        dig = _record(project.get("dig"))
+        tiles = max(0, _whole(dig.get("total")) - _whole(dig.get("dug")))
+    waiting = _record(_record(project.get("furnish")).get("waiting"))
+    return [tiles, sum(_whole(count) for count in waiting.values())]
+
+
+def _note_still(s, own, now):
+    """Since when nothing has moved on each open level: one that stands still for good is no work the fort is doing."""
+    old = _d(own.get("still"))
+    own["still"] = still = {}
+    for project in _projects(s)[:40]:
+        if "id" not in project:
+            continue
+        key, left = str(project["id"]), _left(project)
+        row = old.get(key)
+        same = isinstance(row, list) and len(row) == 3 and row[:2] == left and type(row[2]) is int and row[2] <= now
+        still[key] = row if same else [*left, now]
 
 
 def pace(memory, cfg):
@@ -210,15 +235,19 @@ def budget(s, memory, cfg):
     if type(miners) is not int or type(adults) is not int or miners < 1:
         return None
 
-    dig_tiles = pieces = 0
-    for project in _projects(s):
-        if project.get("phase") == "dig":
-            dig = _record(project.get("dig"))
-            dig_tiles += _whole(dig.get("total")) - _whole(dig.get("dug"))
-        waiting = _record(_record(project.get("furnish")).get("waiting"))
-        pieces += sum(_whole(count) for count in waiting.values())
-    dig_open = max(_whole(labor.get("dig")), dig_tiles)
     days = _setting(cfg, "days")
+    now, still = stamp_tick(_section(s, "date")), _d(_own(memory).get("still"))
+    dig_tiles = pieces = stuck = 0
+    for project in _projects(s):
+        tiles, waiting = _left(project)
+        row = still.get(str(project.get("id")))
+        if now is not None and isinstance(row, list) and len(row) == 3 and row[:2] == [tiles, waiting] \
+                and type(row[2]) is int and now - row[2] >= days * TICKS_PER_DAY:
+            stuck += tiles
+            continue
+        dig_tiles += tiles
+        pieces += waiting
+    dig_open = max(_whole(labor.get("dig")) - stuck, dig_tiles)
     return {
         "dig_room": miners * pace(memory, cfg) * days,
         "dig_open": dig_open,

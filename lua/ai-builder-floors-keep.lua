@@ -302,6 +302,7 @@ function quiet_best(c)
     if not i then return nil end
     local got = c.quiet.cands[i]
     got.site.quiet = {points = got.points, why = got.why, looked = #c.quiet.cands}
+    if type(got.site._commit) == 'table' then got.site._commit.marks = c.marks end      -- (floors found full after it was looked at)
     return got.site, got.extra
 end
 -- the context of a level that is weighed, or nil (no word of beds in the order, an urgent level, no beds yet)

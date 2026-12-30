@@ -158,7 +158,12 @@ def wait(s, memory, cfg, proposals: list[Proposal], notes: list[str]):
     open_rows = _d(s.get("projects")).get("open")
     projects = _levels(open_rows)
     open_ids = {str(project_id) for project_id in projects}
-    holds = memory.ext.setdefault("quiet_beds", {}).setdefault("holds", {})
+    book = memory.ext.get("quiet_beds")
+    if not isinstance(book, dict):
+        book = memory.ext["quiet_beds"] = {}
+    holds = book.get("holds")
+    if not isinstance(holds, dict):
+        holds = book["holds"] = {}
     for key, first in list(holds.items()):
         if type(first) is not int or first > now or (isinstance(open_rows, list) and key not in open_ids):
             del holds[key]

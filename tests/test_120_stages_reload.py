@@ -512,6 +512,19 @@ def _():
     """)
 
 
+@test("a stair work's steps and landing are nobody's orphans: a cancelled level under them takes no mark off, nor does one begun mid-pass")
+def _():
+    run("""
+        project(1, {cell(0, 'd'), cell(1, 'd')}, {phase = 'cancelled', cancelled_tick = now_tick()})
+        project(2, {}, {kind = 'way_in', stair_work = 'sides', shaft_stairs = {{x = 20, y = 30, z = 10, key = 'i'}}, gallery = {{x = 21, y = 30, z = 10}}})
+        seed(20, 30, 10, 'WALL', 'Default')
+        seed(21, 30, 10, 'WALL', 'Default')
+        local r = run_pass()
+        assert(r.orphan == 0 and r.errors == 0 and #calls == 0, r.orphan)
+        mark_is(21, 30, 10, 'Default')
+    """)
+
+
 @test("another kind of mark on a claimed tile, one the AI never puts there, is the player's and stays")
 def _():
     run("""

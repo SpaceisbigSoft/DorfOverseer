@@ -67,6 +67,14 @@ local function claim_project(pass, stages, p, live)
     for _, c in ipairs(not later_phases[p.phase] and p.stairs or {}) do
         add_claim(pass, p.stair.x + (c.dx or 0), p.stair.y + (c.dy or 0), c.z, stair_ops[c.text], owner)
     end
+    -- a stair work's or a well's own steps and way: its keeper (dig_progress) sets them again; here they are only kept from others
+    if not later_phases[p.phase] and live then
+        local own = {id = p.id, live = live, skip = true}
+        for _, c in ipairs(type(p.shaft_stairs) == 'table' and p.shaft_stairs or {}) do
+            if stair_ops[c.key] then add_claim(pass, c.x, c.y, c.z, stair_ops[c.key], own) end
+        end
+        for _, g in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do add_claim(pass, g.x, g.y, g.z or p.z, 'dig', own) end
+    end
 end
 
 local function shaft_tiles(module, s, visit)
@@ -86,7 +94,7 @@ local function start_pass(pass)
     row.tick = now_tick()
     pass.started = row.tick
     pass.claims, pass.items, pass.i = {}, {}, 0
-    pass.holds, pass.marked_shafts = {}, {}
+    pass.holds, pass.marked_shafts, pass.seen, pass.gen = {}, {}, {}, PROJECTS_GEN
 
     local stages = reqscript('ai-stages')
     for _, p in ipairs(load_projects().list) do
@@ -95,6 +103,7 @@ local function start_pass(pass)
             p.cancelled_tick >= row.tick - 403200 and p.cancelled_tick <= row.tick
         if live or recent then
             claim_project(pass, stages, p, live)
+            pass.seen[p.id] = true
             row.projects = row.projects + 1
         end
     end
@@ -367,12 +376,25 @@ local function save_holds(pass)
     if changed then return save_projects(data, true) end
 end
 
+-- a project begun while the pass still runs (a stair work, a level): its tiles are claimed too, so nothing of it reads as an orphan
+local function join_new(pass)
+    if pass.gen == PROJECTS_GEN then return end
+    pass.gen = PROJECTS_GEN
+    for _, p in ipairs(load_projects().list) do
+        if p.phase == 'dig' and not pass.seen[p.id] then
+            pass.seen[p.id] = true
+            claim_project(pass, reqscript('ai-stages'), p, true)
+        end
+    end
+end
+
 local function run_slice(pass, ms)
     if not stages_on('reload') then return false end
     local deadline = os.clock() + (ms or 15) / 1000
     if pass.started == nil then start_pass(pass) end
 
     local row = pass.result
+    attempt(row, join_new, pass)
     while pass.i < #pass.items do
         pass.i = pass.i + 1
         row.looked = pass.i

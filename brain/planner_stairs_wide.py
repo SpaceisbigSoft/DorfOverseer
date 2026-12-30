@@ -32,7 +32,10 @@ CONFIG = {
 
 
 def _book(memory) -> dict:
-    return memory.ext.setdefault(BOOK, {})
+    book = memory.ext.get(BOOK)
+    if not isinstance(book, dict):
+        book = memory.ext[BOOK] = {}
+    return book
 
 
 def _say(book: dict, text: str) -> None:

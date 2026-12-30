@@ -347,6 +347,22 @@ def _():
         assert len(got) == 1, (bad, got)
 
 
+@test("a level where nothing has moved for 28 days is no open work any more; one that moves again is")
+def _():
+    s, m = _fort(dig=100), SimpleNamespace(ext={})
+    s["projects"] = {"open": [_dig(1, 0)]}
+    b.note_pace(s, m, CFG)
+    assert b.budget(s, m, CFG)["dig_open"] == 100
+    start = json.loads(json.dumps(m.ext["dig_budget"]["still"]))
+    for days, want in ((27, 100), (29, 0)):
+        m.ext["dig_budget"]["still"] = {k: [r[0], r[1], r[2] - days * TICKS_PER_DAY] for k, r in start.items()}
+        assert b.budget(s, m, CFG)["dig_open"] == want, (days, b.budget(s, m, CFG))
+    s["projects"]["open"][0]["dig"]["dug"] = 5
+    s["labor"]["dig"] = 95
+    b.note_pace(s, m, CFG)
+    assert b.budget(s, m, CFG)["dig_open"] == 95
+
+
 @test("no bay in the first year, a bay after it")
 def _():
     s = _fort()
