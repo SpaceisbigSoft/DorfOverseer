@@ -125,7 +125,7 @@ function after(K)
     if not K.leave then return K.wait('its water waits for leave to open the cavern', {asks_cavern = true}) end
     r = K.mend()
     if r then return r end
-    if not K.gate.closed or K.gate.opening then
+    if not K.gate.closed or K.gate.opening or K.second_open then
         if not dry then K.shut() end
         return K.wait('its gate is shut first')
     end
@@ -193,7 +193,7 @@ function step(K)
         if not (gate and gate.type == 'Floodgate') then return close_up(up and 'done' or 'capping', 'its gate is gone') end
     elseif up then return K.go('done')
     elseif not (gate and gate.type == 'Floodgate') then return K.go('capping', {why = 'its gate is gone'}) end
-    if not gate.closed or gate.opening then
+    if not gate.closed or gate.opening or K.second_open then
         if not dry then K.shut() end
         if stage ~= 'drain' then return close_up(up and 'done' or 'drain', 'its gate is open') end
         local since = d.shut_since or K.now()

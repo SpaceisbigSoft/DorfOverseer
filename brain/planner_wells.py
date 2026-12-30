@@ -514,7 +514,7 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
         return
     if isinstance(st, dict):
         if cfg.get("water_second_gate_on") is not False or st.get("second_gate") == "building":
-            from planner_wells_water import second_gate_parts
+            from planner_lake_cistern import second_gate_parts
             second_gate_parts(s, st, proposals, "cistern_parts")
         # (0.104.145) open and no longer closed all round (a dig beside the
         # shaft or tunnel): shut at once
@@ -659,6 +659,9 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
             proposals.append(Proposal("cistern", dict(step),
                                       f"the cistern: {CISTERN_WORDS.get(st.get('stage'), 'next step')}: the next step", 4))
             _cistern_parts(s, st, proposals, notes)
+        elif (st.get("feed_blocked") and st.get("gate") == "open" and st.get("lever_linked") is not False
+              and (st.get("depth") or 0) < 3):
+            proposals.append(Proposal("cistern", dict(step), "finish opening both cistern gates to refill it", 4))
         elif st.get("lever_linked") is False and ((st.get("gate") == "shut" and (st.get("depth") or 0) < 3)
                                                  or (st.get("gate") == "open" and (st.get("depth") or 0) >= 6)):
             # (fix148 W3) the bridge pulls only a lever linked to the floodgate

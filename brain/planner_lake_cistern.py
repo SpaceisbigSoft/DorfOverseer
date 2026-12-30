@@ -42,6 +42,16 @@ FULL_STAGES = ("filling", "drain", "down", "wall", "unwall", "floor", "done")
 HOLDS = 3                                    # sevenths a well draws from
 
 
+def second_gate_parts(s: dict, status: dict, proposals: list, rule: str) -> None:
+    short = status.get("second_need")
+    if isinstance(short, int) and short > 0 and not queued(s, {"mechanisms"}):
+        proposals.append(Proposal(rule, {"type": "work_order", "recipe": "mechanisms", "amount": short},
+                                  "the second floodgate and its own lever need mechanisms", 3, is_order=True))
+    if status.get("second_floodgate") and not queued(s, {"stone_floodgate"}):
+        proposals.append(Proposal(rule, {"type": "work_order", "recipe": "stone_floodgate", "amount": 1},
+                                  "the high water intake needs a second floodgate", 3, is_order=True))
+
+
 def _on(cfg) -> bool:
     from util import conf_soft
     return conf_soft(cfg, "water_reserve_on") is True and conf_soft(cfg, "water_on") is not False
@@ -200,7 +210,6 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if cfg.get("water_second_gate_on") is False:
         step["second_gate"] = False
     if "second_gate" not in step or r.get("second_gate") == "building":
-        from planner_wells_water import second_gate_parts
         second_gate_parts(s, r, proposals, "water_reserve_parts")
     seal = conf_soft(cfg, "water_reserve_seal_on") is not False
     if seal:

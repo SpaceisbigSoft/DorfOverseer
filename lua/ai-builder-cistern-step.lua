@@ -251,8 +251,8 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
     -- well) nothing more is done; an open floodgate is shut
     if CISTERN_HOLD and d.stage ~= 'dig' and d.stage ~= 'building' and d.stage ~= 'linking' then
         local g = building_info(p.floodgate.x, p.floodgate.y, zi, 'Floodgate')
-        if not dry_run and g and g.built and not g.closed and d.lever_id and not lever_pull_pending(d.lever_id) then
-            cistern_feed_pull(d, true, false)
+        if not dry_run and cistern_gate_states(p, g) and (p.gate2 or d.lever_id and not lever_pull_pending(d.lever_id)) then
+            cistern_feed_pull(d, true, p.gate2 ~= nil)
             return {ok = true, held = true, shut = true, error = CISTERN_HOLD_WHY}
         end
         return {ok = false, rejected = true, held = true, error = CISTERN_HOLD_WHY}
@@ -368,6 +368,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
         return advance('building')
     end
     local gate = building_info(p.floodgate.x, p.floodgate.y, zi, 'Floodgate')
+    local any_open, feed_blocked = cistern_gate_states(p, gate)
     local lever = p.lever and building_info(p.lever.x, p.lever.y, zw, 'Trap')
     if d.stage == 'building' then
         if not gate or not lever then          -- (0.118y) placed again, as in the linking stage: it was refused for ever
@@ -495,8 +496,10 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
             local why = reqscript('ai-water-second-gate').before_plug('cistern', _ENV, d, dry_run)
             if not dry_run then save_cistern(d) end
             if why then return wait(why) end
+            gate = building_info(p.floodgate.x, p.floodgate.y, zi, 'Floodgate')
+            any_open, feed_blocked = cistern_gate_states(p, gate)
         end
-        if gate and gate.closed and d.plug_by_hand then
+        if gate and feed_blocked and d.plug_by_hand then
             local floods = flood_ask(p, dry_run)
             if floods then return wait('the plug waits: ' .. floods) end
             if not dry_run and not lever_pull_pending(d.lever_id) then cistern_feed_pull(d, false, false) end      -- (0.118y) the job dropped or refused: it was waited for, for ever
@@ -504,7 +507,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
         end
         -- (0.105.33 L5) the gate open before the plug is dug (the player opened
         -- it, or a late pull did): shut at once, the plug dug with it shut
-        if not d.plug_by_hand and gate and gate.built and not gate.closed and d.lever_id then
+        if not d.plug_by_hand and any_open and (d.lever_id or p.gate2) then
             if dry_run then return {ok = true, dry_run = true, stage = 'shut'} end
             cancel_lever_pulls(d.lever_id)
             local ok, out = cistern_feed_pull(d, true, true)
@@ -630,7 +633,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
     -- shut at once and the player told
     if d.stage ~= 'dig' and d.stage ~= 'digging' and d.stage ~= 'building' and d.stage ~= 'linking' then
         local leak = cistern_leak_at(p)      -- (0.109.2) shared with the report (ai-builder-cistern-status)
-        if not leak and d.leak and gate and gate.closed then
+        if not leak and d.leak and gate and not any_open then
             -- the water gone from over it and it is closed again: tried once
             -- more (a second leak keeps it shut for good)
             local ok_, where, gaps = cistern_sealed(p, d.stage)
@@ -655,7 +658,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
                         .. 'all round again'}
         end
         if leak then
-            if gate and gate.built and not gate.closed and d.lever_id and not dry_run then cistern_feed_pull(d, true, true) end
+            if any_open and (d.lever_id or p.gate2) and not dry_run then cistern_feed_pull(d, true, true) end
             -- (v35 fix) one leak is counted once, not on every step while the water stands over it
             if not d.leak then d.leaks = (d.leaks or 0) + 1 end
             d.leak = leak
@@ -676,16 +679,16 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
             if dry_run then return wait(('the cistern is filling: %d/7%s'):format(st.depth, why)) end
             -- (0.119) days with the gate shut, ice or no water by the plug are no days it took none
             local by = d.woken_at and tile_info(p.water.x, p.water.y, zi)
-            if d.woken_at and not (gate and gate.built and not gate.closed and by and by.liquid and not iced(by)) then
+            if d.woken_at and not (gate and gate.built and not feed_blocked and by and by.liquid and not iced(by)) then
                 d.woken_at = nil
                 save_cistern(d)
             end
             -- (0.104.100) the gate shut (the flood rule, while dwarves stood in deep
             -- water): reopened after CISTERN_REOPEN_DAYS with nobody in deep water
             -- (Teacheroar sat at 5/7 behind a shut gate from 03:18 all night)
-            local swims = gate and gate.closed and swim_ask('held', d)      -- (0.116) ai-cistern-swim opens what it shut
+            local swims = gate and feed_blocked and swim_ask('held', d)      -- (0.116) ai-cistern-swim opens what it shut
             if swims then return wait(('the cistern is filling: %d/7; %s'):format(st.depth, swims)) end
-            if gate and gate.built and gate.closed and d.lever_id then
+            if gate and gate.built and feed_blocked and d.lever_id then
                 local now_t = game_tick()
                 local wet = citizens_in_deep_water()
                 if wet > 0 or not d.shut_seen then
@@ -744,7 +747,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
                 save_cistern(d)
                 if now_t - d.dry_since >= CISTERN_DRY_DAYS * 1200 then
                     -- (0.118y) at once, and not forgotten while it stands open: nothing looks after a retired one's gate
-                    if gate and gate.built and not gate.closed and d.lever_id then
+                    if any_open and (d.lever_id or p.gate2) then
                         local ok, out = cistern_feed_pull(d, true, true)
                         if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
                     end
@@ -797,7 +800,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
             local still = (now_t - (math.tointeger(d.depth_tick) or now_t)) // 1200
             if not (st.depth >= CISTERN_LEVEL_MIN and still >= CISTERN_LEVEL_DAYS) then
                 -- (0.119) the gate open and still filling: the game is told again that the water may flow
-                if gate and gate.built and not gate.closed and src and src.liquid and not frozen then
+                if gate and gate.built and not feed_blocked and src and src.liquid and not frozen then
                     cistern_wake(p)
                     if not d.woken_at then d.woken_at = now_t; save_cistern(d) end
                 end
@@ -806,7 +809,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
         end
         if dry_run then return {ok = true, dry_run = true, stage = 'hole'} end
         -- (0.118y) at once: nothing asked again for a dwarf's pull that was dropped, and hole and well were made over running water
-        if gate and not gate.closed then
+        if any_open then
             local ok, out = cistern_feed_pull(d, true, true)
             if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
         end
@@ -849,13 +852,13 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
     end
     local lever_ok = cistern_lever_link(d, gate).linked      -- (0.109.2) the link itself, not the saved id
     if gate and gate.built and lever_ok then
-        if drain_on ~= false and gate.closed and st.drain_pending then
+        if drain_on ~= false and not any_open and st.drain_pending then
             local previous = d.drain.state
             local draining = drain_step()
             if draining then return draining end
             if d.drain.state ~= previous then return {ok = true, stage = 'done', drain = d.drain.state} end
         end
-        if gate.closed and st.depth < CISTERN_LOW and not CISTERN_HOLD then
+        if feed_blocked and st.depth < CISTERN_LOW and not CISTERN_HOLD then
             local swims = swim_ask('held', d)
             if swims then return wait('not refilled yet: ' .. swims) end
             local sealed, where, gaps = cistern_sealed(p, d.stage)
@@ -874,7 +877,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
             return {ok = ok, stage = 'done', refill = true, depth = st.depth, pending = pending,
                     instant = instant and true or nil, cancelled_pulls = cancelled,
                     error = not ok and out or nil}
-        elseif not gate.closed and st.depth >= CISTERN_FULL then
+        elseif any_open and st.depth >= CISTERN_FULL then
             if dry_run then return {ok = true, dry_run = true, shut = true, instant = instant and true or nil} end
             local ok, out, pending, cancelled = top_up_pull(true, instant)
             return {ok = ok, stage = 'done', shut = true, depth = st.depth, pending = pending,
@@ -885,7 +888,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
     -- (fix148 W3) a refill or a shut wanted and no lever the AI can pull: said
     -- so (it said "built and full enough", and the brain asked again for ever)
     if gate and gate.built and not lever_ok
-            and ((gate.closed and st.depth < CISTERN_LOW) or (not gate.closed and st.depth >= CISTERN_FULL)) then
+            and ((feed_blocked and st.depth < CISTERN_LOW) or (any_open and st.depth >= CISTERN_FULL)) then
         return {ok = false, rejected = true, done = true, stage = 'done', depth = st.depth, no_lever = true,
                 error = 'the cistern\'s floodgate has no lever linked to it: the AI can\'t '
                         .. (gate.closed and 'open it to refill' or 'shut it')}

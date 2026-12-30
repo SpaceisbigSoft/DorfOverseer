@@ -192,7 +192,10 @@ local function may_open(d)
     if b.CISTERN_HOLD or d.leak or b.cistern_leak_at(p) or b.citizens_in_deep_water() > 0 then return false end
     local t = b.tile_info(p.well.x, p.well.y, p.cistern.z)
     if (t and t.liquid and t.depth or 0) >= b.CISTERN_FULL or b.cistern_sealed(p, d.stage) ~= true then return false end
-    local ok, floods = pcall(function() return reqscript('ai-water-safe-works').ask('cistern', p, {}) end)      -- (0.120, package 7)
+    local ok, floods, extra = pcall(function()
+        return reqscript('ai-water-safe-works').ask('cistern', p, {required = p.gate2 or p.check_stuck})
+    end)
+    if (p.gate2 or p.check_stuck) and (not ok or (extra and extra.broken)) then return false end
     return not (ok and floods)
 end
 
@@ -200,22 +203,24 @@ end
 function look()
     local b, m, now = B(), mode(), GAME.now()
     local d = b.cistern_data()
-    if not d or not d.plan or not STAGES[d.stage] or not d.lever_id then return false end
+    if not d or not d.plan or not STAGES[d.stage] or not (d.lever_id or d.plan.gate2) then return false end
     local p, gate = d.plan, GAME.gate(d.plan)
-    if not gate or not gate.built then return false end
-    if gate.closed and not gate.moving and not d.swim then return false end
-    if gate.moving or GAME.halted() then return true end
+    if not p.gate2 and (not gate or not gate.built) then return false end
+    local any_open = p.gate2 and b.cistern_gate_states(p, gate) or (gate and gate.built and not gate.closed)
+    local moving = gate and gate.moving
+    if not any_open and not moving and not d.swim then return false end
+    if moving or GAME.halted() then return true end
     if not m.on and not d.swim then return false end
-    local okd, hit = pcall(danger, p, gate.closed)
+    local okd, hit = pcall(danger, p, not any_open)
     if not okd then                      -- not to be read: nothing new is shut for it, and what is shut still opens in its time
         WATCH.unread, WATCH.seen = tostring(hit):sub(1, 160), now
-        if not gate.closed then return true end
+        if any_open then return true end
         hit = nil
     else WATCH.unread = nil end
     if hit then WATCH.seen = now end
     local seen = WATCH.seen
     if not seen or seen > now then seen = now; WATCH.seen = now end
-    if gate.closed then
+    if not any_open then
         local for_ = now >= d.swim.at and now - d.swim.at or CAP
         local why = not m.on and 'switched off' or m.dry and 'the fort is short of water'
             or not m.hold and for_ >= CAP and 'shut long enough'
@@ -243,7 +248,7 @@ function look()
     end
     if not hit or m.dry then return true end
     if b.units_on_tiles(b.cistern_way(p), p.intake_z or p.cistern.z, true) > 0
-            or not b.cistern_lever_link(d, gate).linked then return true end
+            or (not p.gate2 and not b.cistern_lever_link(d, gate).linked) then return true end
     local function close()
         if p.gate2 then return b.cistern_feed_pull(d, true, true) end
         return b.pull(d.lever_id, true)
@@ -268,7 +273,8 @@ function ensure()
     local d = B().cistern_data()
     if not d or not d.plan or not STAGES[d.stage] then return end
     local g = GAME.gate(d.plan)
-    if g and g.built and (d.swim or not g.closed or g.moving) and (mode().on or d.swim) then
+    local open = d.plan.gate2 and B().cistern_gate_states(d.plan, g) or (g and g.built and not g.closed)
+    if (open or (g and g.built and (d.swim or g.moving))) and (mode().on or d.swim) then
         WATCH.timer = dfhack.timeout(LOOK, 'ticks', tick)
     end
 end

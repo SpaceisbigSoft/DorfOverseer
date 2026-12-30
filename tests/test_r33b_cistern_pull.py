@@ -156,19 +156,21 @@ def _():
 @test("lua: the done step's instant top-up pull takes the queued pulls away first; the bridge passes it")
 def _():
     step = (LUA / "ai-builder-cistern-step.lua").read_text(encoding="utf-8")
-    assert "function cistern_step(dry_run, prefs, tunnel, instant)" in step
-    assert "local cancelled = lever_pull_pending(lever_id) and cancel_lever_pulls(lever_id) or nil" in step
-    assert "local ok, out = pull(lever_id, true)" in step
-    assert step.count("top_up_pull(d.lever_id, instant)") == 2
+    assert "function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)" in step
+    i = step.index("local function top_up_pull(shut, now_)")
+    body = step[i:step.index("\n    end", i)]
+    assert body.index("cancel_lever_pulls(d.lever_id)") < body.index("cistern_feed_pull(d, shut, true)")
+    assert "top_up_pull(false, instant)" in step and "top_up_pull(true, instant)" in step
     act = (LUA / "ai-bridge-actions-trade.lua").read_text(encoding="utf-8")
-    assert "a.instant == true)" in act
+    assert "a.instant == true, a.drain ~= false, a.second_gate ~= false)" in act
     assert "if a.shut == true then return reqscript('ai-builder').cistern_shut(a.dry_run == true) end" in act
     status = (LUA / "ai-builder-cistern-status.lua").read_text(encoding="utf-8")
     assert "if d.stage == 'done' and d.lever_id and gate and gate.built then" in status
     # cistern_shut (the stuck shut) cancels before its instant pull
     i = status.index("function cistern_shut(")
     body = status[i:status.index("\nend", i)]
-    assert body.index("cancel_lever_pulls") < body.index("pull(d.lever_id, true)")
+    assert body.index("cancel_lever_pulls") < body.index("cistern_feed_pull(d, true, true)")
+    assert "if not d.plan.gate2 then return pull(d.lever_id, instant) end" in status
 
 
 if __name__ == "__main__":

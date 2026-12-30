@@ -21,6 +21,14 @@ function prepare(ctx, state, dry)
         if not dry then state.phase = 'single' end
         return
     end
+    local gate, lever = ctx.choose()
+    if not gate or not lever then
+        if not dry then
+            state.phase, state.need, state.waived = 'single', nil, true
+            state.why = 'the dry intake has no separated gate or free lever site'
+        end
+        return
+    end
     local available = ctx.count()
     if available < EXTRA_MECHANISMS then
         if not dry then state.phase, state.need = 'parts', EXTRA_MECHANISMS - available end
@@ -29,14 +37,6 @@ function prepare(ctx, state, dry)
             return
         end
         return 'the second floodgate wants 4 free mechanisms'
-    end
-    local gate, lever = ctx.choose()
-    if not gate or not lever then
-        if ctx.urgent() then
-            if not dry then state.phase, state.need, state.waived = 'single', nil, true end
-            return
-        end
-        return 'the high intake needs a separated floodgate and its own dry lever'
     end
     if dry then return 'a second floodgate and its lever would be placed' end
     state.gate, state.lever, state.phase, state.need = gate, lever, 'building', nil
@@ -130,7 +130,8 @@ local function lowest(B, well)
     local groups = B.citizen_groups()
     local floors = B.load_floors()
     for _, floor in ipairs(floors and floors.floors or {}) do
-        if floor.z < z and groups[B.walk_group(floor.sx, floor.sy, floor.z)] then z = floor.z end
+        local stair = floor.stair
+        if stair and floor.z < z and groups[B.walk_group(stair.x, stair.y, floor.z)] then z = floor.z end
     end
     return z
 end
@@ -201,10 +202,18 @@ function before_plug(kind, B, d, dry)
         if why or not state.gate then return why end
     end
     local plug = B.tile_info(p.plug.x, p.plug.y, src.z)
-    if not plug or plug.shape ~= 'WALL' or plug.liquid or B.units_on_tiles(path, src.z) > 0 then
-        return 'the intake must be dry and empty and its plug in place while the gates are tried'
+    if not plug or plug.shape ~= 'WALL' or plug.liquid then
+        return 'the intake plug must stay in place while the gates are tried'
     end
     local gate, lever = building(W, state.gate, 'Floodgate'), building(W, state.lever, 'Trap')
+    local ctx = controls(B, d, first, state.gate, state.lever, true)
+    for _, cell in ipairs(path) do
+        local tile = B.tile_info(cell.x, cell.y, src.z)
+        if not tile or tile.liquid then
+            if not dry then move(ctx, true) end
+            return 'the intake must be dry while the gates are tried'
+        end
+    end
     if state.phase == 'removing' then
         if gate then
             if not dry and gate.id == state.gate_id then W.remove_building(gate.id) end
@@ -212,6 +221,14 @@ function before_plug(kind, B, d, dry)
         end
         if not dry then state.phase, state.need, p.check_stuck = 'single', nil, true end
         return
+    end
+    local needs_access = not (gate and gate.built and lever and lever.built and ctx.linked(gate.id, lever.id))
+    if needs_access then
+        local main, lever_id = ctx.read(1)
+        if not main or main.closed ~= false or main.moving then
+            if not dry then change(ctx, main, lever_id, false) end
+            return 'opening the intake for the workers who build and link the second gate'
+        end
     end
     for _, part in ipairs({{lever, state.lever, 'Tl'}, {gate, state.gate, 'x'}}) do
         if not part[1] then
@@ -229,7 +246,6 @@ function before_plug(kind, B, d, dry)
         end
         if not part[1].built then return 'the second floodgate and its lever are being built' end
     end
-    local ctx = controls(B, d, first, state.gate, state.lever, true)
     if not ctx.linked(gate.id, lever.id) then
         if not dry then
             local link = G.link_lever(lever.id, gate.id, false)
@@ -244,6 +260,7 @@ function before_plug(kind, B, d, dry)
         end
         return 'linking the second floodgate to its own lever'
     end
+    if B.units_on_tiles(path, src.z) > 0 then return 'waiting for everyone to leave the intake before testing the gates' end
     local why = prove(ctx, state, dry)
     if not why and not dry then
         p.gate2, p.lever2, state.phase, state.need = state.gate, state.lever, 'proved', nil
@@ -253,7 +270,7 @@ end
 
 function report(B, d, out)
     local state = d.second
-    out.second_gate, out.second_need = state.phase, state.need
+    out.second_gate, out.second_need, out.second_why = state.phase, state.need, state.why
     if state.phase == 'building' and state.gate then
         local at = state.gate
         local g = reqscript('ai-waterworks').building(at.x, at.y, at.z, 'Floodgate')
@@ -270,8 +287,14 @@ function operate(kind, B, d, shut, instant)
     return move(controls(B, d, first, p.gate2, p.lever2, instant), shut)
 end
 
-function open_or_moving(p)
+function state_of(p)
     local W = reqscript('ai-waterworks')
     local b = building(W, p.gate2, 'Floodgate')
-    return b and b.built and (b.closed ~= true or b.moving == 'opening') or false
+    if not b or not b.built or b.closed == nil then return 'missing' end
+    return b.moving or (b.closed and 'shut' or 'open')
+end
+
+function open_or_moving(p)
+    local state = state_of(p)
+    return state == 'open' or state == 'opening' or state == 'closing'
 end

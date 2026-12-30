@@ -12,16 +12,6 @@ from planner_core import *  # noqa: F401,F403
 from planner_slots import need_slots_free  # noqa: E402  (R2 h3) the small needs' pool
 from planner_wells_caverns import *  # noqa: F401,F403  (r7 d4: split out by theme)
 
-
-def second_gate_parts(s: dict, status: dict, proposals: list, rule: str) -> None:
-    short = status.get("second_need")
-    if isinstance(short, int) and short > 0 and not queued(s, {"mechanisms"}):
-        proposals.append(Proposal(rule, {"type": "work_order", "recipe": "mechanisms", "amount": short},
-                                  "the second floodgate and its own lever need mechanisms", 3, is_order=True))
-    if status.get("second_floodgate") and not queued(s, {"stone_floodgate"}):
-        proposals.append(Proposal(rule, {"type": "work_order", "recipe": "stone_floodgate", "amount": 1},
-                                  "the high water intake needs a second floodgate", 3, is_order=True))
-
 __all__ = ["_well_lid_rule", "_water_zone_rule", "_water_traffic_rule", "cistern_pop", "WATER_WORDS", "magma_access", "water_summary", "_water_rules"]
 
 

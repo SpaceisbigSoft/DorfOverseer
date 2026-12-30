@@ -166,8 +166,14 @@ function cistern_feed_pull(d, shut, instant)
     return reqscript('ai-water-second-gate').operate('cistern', _ENV, d, shut, instant)
 end
 
-local function second_open(p)
-    return p.gate2 and reqscript('ai-water-second-gate').open_or_moving(p)
+function cistern_gate_states(p, first)
+    local first_open = first and first.built and not first.closed
+    if not p.gate2 then return first_open, first and first.closed end
+    local moving = first and first.built and (first.moving or reqscript('ai-waterworks').gate_moving(first.id))
+    local second = reqscript('ai-water-second-gate').state_of(p)
+    local second_open = second == 'open' or second == 'opening' or second == 'closing'
+    return first_open or moving == 'opening' or moving == 'closing' or second_open,
+           not (first_open and not moving and second == 'open'), second
 end
 
 -- Items of a kind the fort has: free (no building, job or trader holds them,
@@ -393,6 +399,11 @@ function cistern_status()
             unsealed_why = d.unsealed and d.unsealed_why or nil, sealing = nil,
             -- (R29 W3) the emergency gate shown to work (seen open, then shut by its lever)
             gate_proven = type(d.gate_proven) == 'table' and d.gate_proven or nil}
+    local open_feed, blocked, second = cistern_gate_states(p, gate)
+    if second then
+        out.gate2, out.feed_blocked = second, blocked or nil
+        if open_feed then out.gate = 'open' end
+    end
     -- (0.118y) an old gate that only slows the water: shut, it goes round it over the corner
     if gate and gate.built then
         pcall(function()
@@ -431,7 +442,7 @@ function cistern_status()
     end
     -- (0.104.145, review) every report while water can come in: still closed?
     -- (a dig beside the shaft or tunnel later floods that level)
-    if gate and gate.built and not gate.closed then
+    if open_feed then
         local oks, sealed, where = pcall(cistern_sealed, p, d.stage)
         if oks then
             out.sealed_now = sealed == true
@@ -605,9 +616,9 @@ function cistern_retire(dry_run, why)
     local gate = building_info(p.floodgate.x, p.floodgate.y, p.intake_z or p.cistern.z, 'Floodgate')
     if by_ai >= CISTERN_RETIRE_MAX then
         -- (v35 nit) its floodgate shut, as said (not on a dry run)
-        local shut = gate and gate.built and gate.closed
-        if not dry_run and gate and gate.built and not gate.closed and d.lever_id then
-            if lever_pull_pending(d.lever_id) then cancel_lever_pulls(d.lever_id) end
+        local shut = gate and gate.built and not cistern_gate_states(p, gate)
+        if not dry_run and cistern_gate_states(p, gate) and (d.lever_id or p.gate2) then
+            if d.lever_id and lever_pull_pending(d.lever_id) then cancel_lever_pulls(d.lever_id) end
             shut = cistern_feed_pull(d, true, true) and true or false
         end
         return {ok = false, rejected = true,
@@ -622,11 +633,11 @@ function cistern_retire(dry_run, why)
                         .. 'is not retired (it keeps watching it); shut it by hand'}
     end
     if dry_run then return {ok = true, dry_run = true, retire = true} end
-    if gate and gate.built and (not gate.closed or second_open(p)) then
-        if lever_pull_pending(d.lever_id) then cancel_lever_pulls(d.lever_id) end
+    if cistern_gate_states(p, gate) then
+        if d.lever_id and lever_pull_pending(d.lever_id) then cancel_lever_pulls(d.lever_id) end
         local okp, out = cistern_feed_pull(d, true, true)
         local g2 = building_info(p.floodgate.x, p.floodgate.y, p.intake_z or p.cistern.z, 'Floodgate')
-        if (not okp and not (g2 and g2.closed)) or second_open(p) then
+        if cistern_gate_states(p, g2) or (not okp and not (g2 and g2.closed)) then
             return {ok = false, error = 'the cistern\'s floodgate would not shut (lever pull failed: '
                         .. tostring(out) .. '): it is not retired until it is shut'}
         end

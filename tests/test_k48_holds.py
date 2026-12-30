@@ -82,6 +82,8 @@ def planner_rules() -> set:
                      ("planner_locations.py", "'quick_' + kind"), ("planner_water.py", "f'waterworks_{kind}'"),
                      ("planner_select.py", "p.rule"), ("planner_fuel_now.py", "p.rule"), ("planner_holdfast.py", "first.rule"),
                      ("planner_industry.py", "p.rule"), ("review.py", "rule"),
+                     # The shared second gate orders use cistern_parts or water_reserve_parts.
+                     ("planner_lake_cistern.py", "rule"),
                      ("planner_muster.py", "str(r.get('rule') or key)"),
                      # (0.110) every name of these stands in its feature's `classes`
                      ("planner_crafts.py", "f'crafts_{kind}'"), ("planner_defence.py", "rule"), ("planner_slider_shows.py", "rule_")}

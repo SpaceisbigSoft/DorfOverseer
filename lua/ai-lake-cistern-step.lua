@@ -73,17 +73,16 @@ function step(opts)
     end
     local p = d.plan
     local gate, lever = gate_of(p), lever_of(p)
-    local function backup_open() return p.gate2 and LAKE_PART_LOCALS.backup_open(p) end
+    local function second_stands_open() return p.gate2 and LAKE_PART_LOCALS.backup_open(p) end
     local function open_feed()
         if p.gate2 then return reqscript('ai-water-second-gate').operate('reserve', B(), d, false, true) end
         return B().pull(d.lever_id, true)
     end
-    if gate and backup_open() then gate.closed = false end
     -- the gate gone once the plug is dug: the shaft is a way up: the well down, a built floor over it
     local wall_up = p.seal and S().walled(_ENV, p)
     if (d.stage == 'filling' or d.stage == 'done') and not wall_up and not (gate and gate.type == 'Floodgate') then
         if dry then return out{ok = true, dry_run = true, cap = true} end
-        if backup_open() then shut_now(p, d); watch_start() end
+        if second_stands_open() then shut_now(p, d); watch_start() end
         log('its gate is gone: the well is closed')
         return go('capping', {why = 'the gate is gone'})
     end
@@ -206,7 +205,14 @@ function step(opts)
                 return wait('water in its tunnel: its gate is shut', {open_at = 'its tunnel'})
             end
             local left = walls_left(way(p, 2), p.zr)
-            if left == 0 then return go('try_shut') end
+            if left == 0 then
+                if d.second and not p.gate2 and (opts.second_gate ~= false or d.second.gate) then
+                    local why = reqscript('ai-water-second-gate').before_plug('reserve', B(), d, dry)
+                    if not dry then save_state(d); watch_start() end
+                    if why then return wait(why) end
+                end
+                return go('try_shut')
+            end
             local held = try(false)
             if held then return held end
             if not dry then
@@ -331,12 +337,10 @@ function step(opts)
         local r = mend()
         if r then return r end
         if not d.proven then return go('try_open') end
-        if d.second and not p.gate2 and (opts.second_gate ~= false or d.second.gate) then
-            local why = reqscript('ai-water-second-gate').before_plug('reserve', B(), d, dry)
-            if not dry then save_state(d) end
-            if why then return wait(why) end
+        if d.second and not p.gate2 and d.second.phase ~= 'single' and (opts.second_gate ~= false or d.second.gate) then
+            return wait('the second gate must finish its test while the dry tunnel is accessible')
         end
-        if not gate.closed or gate.opening or backup_open() then
+        if not gate.closed or gate.opening or second_stands_open() then
             if not dry then shut_now(p, d) end
             return wait('its gate is shut first')
         end
@@ -358,13 +362,35 @@ function step(opts)
     local depth = depth_of(p)
     if p.seal and (S().STAGES[d.stage] or wall_up or d.stage == 'done' and opts.seal == true) then
         local r = S().after({L = _ENV, d = d, p = p, dry = dry, wait = wait, go = go, refused = refused, gate = gate, now = now, depth = depth,
+                             second_open = second_stands_open(),
                              seal = opts.seal == true, leave = opts.open_caverns == true, up = wall_up, mend = mend, well_up = well_up, LOW = LOW,
                              shut = function() shut_now(p, d); watch_start() end, danger = function() return opts.close and 'switched off' or danger_at(p, false) end})
         r.depth = depth
         return r
     end
-    if not gate.closed or gate.opening then
-        local why = d.stage == 'done' and 'full' or must_shut(p, d)
+    if not gate.closed or gate.opening or second_stands_open() then
+        local partial = p.gate2 and (gate.closed or reqscript('ai-water-second-gate').state_of(p) ~= 'open')
+        local why
+        if d.stage == 'done' then
+            if not partial or depth >= LOW then why = 'full' end
+        else
+            why = must_shut(p, d)
+        end
+        if not why and partial then
+            local held = opts.open_caverns ~= true and wait('its water waits for leave to open the cavern', {asks_cavern = true}) or may_open()
+            if held then
+                if not dry then shut_now(p, d); watch_start() end
+                return held
+            end
+            if dry then return out{ok = true, dry_run = true, open = true, depth = depth} end
+            if d.stage == 'done' then
+                d.open_since = now()
+                go('filling')
+            end
+            watch_start()
+            local ok, error_ = open_feed()
+            return wait(ok and 'both floodgates are being opened to fill the reserve' or tostring(error_), {depth = depth})
+        end
         if not why and now() - (d.open_since or now()) > FILL_DAYS * 1200 then
             why = 'it does not fill'
             if not dry then d.slow, d.low_at = now(), now(); go('done') end

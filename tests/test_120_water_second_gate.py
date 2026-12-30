@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from test_120_water_safe_join import LUA
+from test_120_water_safe_join import B, LUA
 from harness import finish, test
 
 
@@ -40,6 +40,7 @@ def _():
         local ctx = {
             eligible = function() return true end,
             count = function() return 3 end,
+            choose = function() return {x = 4}, {x = 1} end,
             urgent = function() return false end,
         }
         assert(G.prepare(ctx, state, false):match('4'))
@@ -47,6 +48,33 @@ def _():
         ctx.urgent = function() return true end
         assert(G.prepare(ctx, state, false) == nil)
         assert(state.phase == 'single')
+    """)
+
+
+@test("a short high intake can keep one gate only with a stuck-open check")
+def _():
+    run("""
+        local p = {
+            cistern = {z = 7}, well = {x = 0, y = 50, z = 8},
+            floodgate = {x = 1, y = 50}, lever = {x = 0, y = 52},
+            tunnel_path = line(4), plug = {x = 4, y = 50}, water = {x = 5, y = 50},
+        }
+        G.reqscript = function(name)
+            if name == 'ai-water-safe-works' then return {body = function() return {top = 9} end} end
+            if name == 'ai-gates' then return {free_mechanisms = function() return {} end} end
+            return {urgent = function() return false end}
+        end
+        local B = {
+            citizen_positions = function() return {} end,
+            citizen_groups = function() return {} end,
+            load_floors = function() return {} end,
+            cistern_lever_spot = function() return {x = 1, y = 52} end,
+        }
+        local d = {plan = p, second = {}}
+        assert(G.before_plug('cistern', B, d, true) == nil)
+        assert(not p.check_stuck and not next(d.second))
+        assert(G.before_plug('cistern', B, d, false) == nil)
+        assert(d.second.phase == 'single' and p.check_stuck and not p.gate2)
     """)
 
 
@@ -112,7 +140,7 @@ def _():
             }
             local function key(x, y, z) return ('%d,%d,%d'):format(x, y, z) end
             buildings[key(3, 50, 10)] = {id = 1, built = true, closed = true}
-            local available, dry = 3, true
+            local available, dry, occupied = 3, true, true
             G.reqscript = function(name)
                 if name == 'ai-water-safe-works' then return {body = function() return {top = 11} end} end
                 if name == 'ai-cistern-drain' then return {urgent = function() return false end} end
@@ -129,18 +157,19 @@ def _():
                 }
             end
             local B = {
-                citizen_positions = function() return {{x = 0, y = 50, z = 8}} end,
+                citizen_positions = function() return {{x = 0, y = 50, z = 12}} end,
                 citizen_groups = function() return {[1] = true} end,
-                load_floors = function() return {floors = {}} end,
+                load_floors = function() return {floors = {{stair = {x = 0, y = 50}, z = 8}}} end,
+                walk_group = function(x, y, z) return x == 0 and y == 50 and z == 8 and 1 or 0 end,
                 cistern_gate_holds = function(_, i) return i > 2 end,
                 cistern_lever_spot = function(_, _, z, used)
                     assert(used.x == 0 and used.y == 52)
                     return {x = 0, y = 53, z = z}
                 end,
                 tile_info = function(x) return x == 10 and {shape = 'WALL'} or {shape = 'FLOOR'} end,
-                units_on_tiles = function() return 0 end,
+                units_on_tiles = function() return occupied and 1 or 0 end,
                 designate = function(tiles, z)
-                    assert(not dry)
+                    assert(not dry and not buildings[key(3, 50, 10)].closed)
                     local at = tiles[1]
                     if at.text == 'x' then
                         buildings[key(at.x, at.y, z)] = {id = 2, built = true, closed = true}
@@ -163,16 +192,64 @@ def _():
             dry = false
             assert(G.before_plug(kind, B, d, false):match('4') and d.second.need == 1)
             available = 4
-            for _ = 1, 15 do
-                if not G.before_plug(kind, B, d, false) then break end
+            for _ = 1, 20 do
+                local wait = G.before_plug(kind, B, d, false)
+                if not wait then break end
+                if wait:match('everyone to leave') then
+                    assert(#started == 1 and links[2][1] == 12)
+                    occupied = false
+                end
             end
-            assert(p.gate2.x == 6 and p.lever2.y == 53 and d.second.proven and #started == 4)
-            assert(G.operate(kind, B, d, false, true) and #started == 6)
-            assert(started[5][1] == 12 and started[6][1] == 11)
-            assert(G.operate(kind, B, d, true, true) and #started == 8)
-            assert(started[7][2] and started[8][2])
+            assert(not occupied and p.gate2.x == 6 and p.lever2.y == 53 and d.second.proven and #started == 6)
+            assert(G.operate(kind, B, d, false, true) and #started == 8)
+            assert(started[7][1] == 12 and started[8][1] == 11)
+            assert(G.operate(kind, B, d, true, true) and #started == 10)
+            assert(started[9][2] and started[10][2])
         end
     """)
+
+
+@test("a cistern with only one gate open needs a shutoff and still cannot fill")
+def _():
+    run("""
+        local g = {id = 2, closed = false, built = true}
+        local motion
+        G.reqscript = function()
+            return {
+                building = function() return g end,
+                gate_moving = function() return motion end,
+            }
+        end
+        second_test_gate = g
+        second_test_motion = function(value) motion = value end
+    """)
+    LUA.execute("""
+        local B = ...
+        local old = B.reqscript
+        B.reqscript = function(name)
+            if name == 'ai-water-second-gate' then return G end
+            if name == 'ai-waterworks' then return {gate_moving = function() end} end
+            return old(name)
+        end
+        local ok, why = pcall(function()
+            local p = {gate2 = {x = 6, y = 50, z = 10}}
+            local first = {id = 1, closed = true, built = true}
+            local any, blocked = B.cistern_gate_states(p, first)
+            assert(any and blocked)
+            first.closed = false
+            any, blocked = B.cistern_gate_states(p, first)
+            assert(any and not blocked)
+            second_test_motion('closing')
+            any, blocked = B.cistern_gate_states(p, first)
+            assert(any and blocked)
+            second_test_motion(nil)
+            second_test_gate.closed = true
+            any, blocked = B.cistern_gate_states(p, first)
+            assert(any and blocked)
+        end)
+        B.reqscript = old
+        assert(ok, why)
+    """, B)
 
 
 @test("the simulator refuses one stuck gate and accepts either stuck gate in a pair")
@@ -233,7 +310,7 @@ def _():
 def _():
     from planner_config import PLANNER_CONFIG
     from planner_wells_winter import _survey_cistern
-    from planner_wells_water import second_gate_parts
+    from planner_lake_cistern import second_gate_parts
 
     assert PLANNER_CONFIG["water_second_gate_on"] is True
     for enabled in (True, False):
