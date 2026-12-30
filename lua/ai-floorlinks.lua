@@ -154,7 +154,9 @@ local function room_tile(slot, x, y)
     return u - slot.u < slot.w and row >= wall and row - wall <= slot.d
 end
 
-local function build_grid(floor, look)
+local function build_grid(floor, look, opts)
+    local link_set = tiles_of(floor)
+    local shoulders = field(opts, 'shoulders') == true
     local hub, stairs, step_set = 1, {{0, 0}}, {}
     put(step_set, 0, 0, true)
     for _, tile in ipairs(points(field(floor, 'steps'))) do
@@ -202,8 +204,13 @@ local function build_grid(floor, look)
                     break
                 end
             end
-            -- a hall's own ground that is no way: undug shoulders and the notches in them, a court's undug ring, pillars
+            local seen
+            if not kind and get(link_set, x, y) then
+                seen = call(look, x, y) or false
+                if seen == 'open' then kind = 'hall' end
+            end
             local claimed = math.abs(x) <= hub and math.abs(y) <= hub
+            local shoulder = false
             if not kind then
                 for _, run in ipairs(runs) do
                     local u, v = local_point(run, x, y)
@@ -211,18 +218,27 @@ local function build_grid(floor, look)
                         local au, av = math.abs(u), math.abs(v)
                         local in_node = au <= run.court and av <= run.court
                         local in_hall = u > run.n and u <= run.last and av <= run.h
-                        if (in_hall and av > dug_half(run, u))
-                            or (in_node and run.court == 3 and not run.court_dug and (au == 3 or av == 3) and not (in_hall and av <= dug_half(run, u))) then
+                        local dug = in_hall and av <= dug_half(run, u)
+                        local undug_ring = in_node and run.court == 3 and not run.court_dug and (au == 3 or av == 3)
+                        if undug_ring and not dug then
                             kind = 'bad'
                             break
                         end
-                        if in_node or in_hall then claimed = true end
+                        if in_hall and not dug then
+                            if not (shoulders and run.h == 2 and run.shoulder and not (run.neck and u == run.n + 1)) then
+                                kind = 'bad'
+                                break
+                            end
+                            shoulder = true
+                        elseif in_node or in_hall then
+                            claimed = true
+                        end
                     end
                 end
             end
             if not kind then
-                local seen = call(look, x, y)
-                kind = seen == 'open' and 'hall' or (seen == 'rock' and not claimed and 'rock' or 'bad')
+                if seen == nil then seen = call(look, x, y) end
+                kind = seen == 'open' and not shoulder and 'hall' or (seen == 'rock' and not claimed and 'rock' or 'bad')
             end
         end
         put(memo, x, y, kind)
@@ -260,8 +276,8 @@ local function build_grid(floor, look)
     return g, runs, slots, by_id, hub, step_set
 end
 
-function grid(floor, look)
-    local g = build_grid(floor, look)
+function grid(floor, look, opts)
+    local g = build_grid(floor, look, opts)
     return g
 end
 
@@ -332,7 +348,7 @@ local function touches(seen, tiles)
 end
 
 function loss(floor, look, opts)
-    local g, runs, slots, by_id, hub, step_set = build_grid(floor, look)
+    local g, runs, slots, by_id, hub, step_set = build_grid(floor, look, opts)
     local starts = points(field(opts, 'starts'))
     for _, tile in ipairs(g.stairs) do starts[#starts + 1] = tile end
     local least = field(opts, 'least')

@@ -10,10 +10,15 @@ from util import int_or_none as _int
 BOOK = "links"
 CONFIG = {
     "links_on": True,
+    "links_long_on": True,
     # These numbers are guesses.
     "links_from_pop": 20,
     "links_rest_days": 56,
     "links_none_days": 84,
+    "links_rest_free": 3,
+    "links_rest_step": 3,
+    "links_rest_most": 5,
+    "links_paced_least": 8,
     "links_tiles": 40,
     "links_guard": 40,
 }
@@ -60,6 +65,14 @@ def _days(value, default: int) -> int:
     return default if days is None or days < 0 else days
 
 
+def _whole(value) -> int | None:
+    value = _number(value, None)
+    if value is None or value < 0:
+        return None
+    whole = int(value)
+    return whole if whole == value else None
+
+
 def character(traits, memory) -> dict:
     try:
         from planner_habits import parts
@@ -82,14 +95,34 @@ def character(traits, memory) -> dict:
     return {"kinds": list(_KINDS), "first": "ring" if ring else None, "who": who}
 
 
+def _paced(s, memory) -> bool:
+    book = _d(_d(getattr(memory, "ext", None)).get(BOOK))
+    until = _whole(book.get("round_until"))
+    if until is None:
+        return False
+    try:
+        return 0 < until - abs_tick(s) <= 1400 * TICKS_PER_DAY
+    except Exception:
+        return False
+
+
 def ask(s, memory, cfg, traits) -> dict:
+    cfg = _d(cfg)
     style = character(traits, memory)
-    action = {"type": "hall_link", "kinds": style["kinds"]}
-    if style["first"] is not None:
+    paced = len(style["kinds"]) > 1 and _paced(s, memory)
+    action = {"type": "hall_link", "kinds": ["second"] if paced else style["kinds"]}
+    if paced:
+        action["least"] = _days(cfg.get("links_paced_least"), CONFIG["links_paced_least"])
+    elif style["first"] is not None:
         action["first"] = style["first"]
-    guard = _number(_d(cfg).get("links_guard"), CONFIG["links_guard"])
+    guard = _number(cfg.get("links_guard"), CONFIG["links_guard"])
     if _number(_d(traits).get("fortification")) >= guard:
         action["guard"] = True
+    if cfg.get("links_long_on") is not False:
+        action["shoulders"] = True
+        who = style["who"]
+        if who != "solitude" and (who != "war" or action.get("guard") is True):
+            action["long"] = True
     return action
 
 
@@ -155,6 +188,14 @@ def note(s, memory, cfg) -> None:
         cfg = _d(cfg)
         book["rest_days"] = _days(cfg.get("links_rest_days"), CONFIG["links_rest_days"])
         book["none_days"] = _days(cfg.get("links_none_days"), CONFIG["links_none_days"])
+        book["rest_free"] = _days(cfg.get("links_rest_free"), CONFIG["links_rest_free"])
+        book["rest_step"] = max(1, _days(cfg.get("links_rest_step"), CONFIG["links_rest_step"]))
+        book["rest_most"] = max(1, _days(cfg.get("links_rest_most"), CONFIG["links_rest_most"]))
+
+        links = _d(_d(s).get("links"))
+        standing = _whole(links.get("open"))
+        if "error" not in links and standing is not None:
+            book["standing"] = standing
 
 
 def _lines(value) -> list[dict]:
@@ -206,12 +247,35 @@ def record(action, reply, memory, now) -> None:
 
     if reply.get("ok") is True:
         days = _days(book.get("rest_days"), CONFIG["links_rest_days"])
+        n = (_whole(book.get("standing")) or 0) + 1
+        free = _days(book.get("rest_free"), CONFIG["links_rest_free"])
+        step = max(1, _days(book.get("rest_step"), CONFIG["links_rest_step"]))
+        most = max(1, _days(book.get("rest_most"), CONFIG["links_rest_most"]))
+        # Keep the factor as a fraction until converting to whole ticks.
+        numerator = min(most * step, step + max(0, n - free))
+        # (a second way dug meanwhile doesn't put the rings off again: with one found each time they would never come)
+        until = _whole(book.get("round_until"))
+        if until is None or not 0 < until - now <= 1400 * TICKS_PER_DAY:
+            book["round_until"] = now + days * TICKS_PER_DAY * numerator // step
+        book["standing"] = n
+        book["nones"] = 0
         book["nos"] = 0
         book["say"] = [*_lines(book.get("say")), {"kind": BOOK, "text": _link_text(reply)}][-6:]
     elif any(reply.get(flag) is True for flag in ("searching", "timed_out", "waiting")):
         days = 1
     elif reply.get("none") is True:
         days = _days(book.get("none_days"), CONFIG["links_none_days"])
+        nones = _days(book.get("nones"), 0)
+        book["nones"] = nones + 1
+        if nones:
+            days *= 2
+        rest_until = now + days * TICKS_PER_DAY
+        round_until = _whole(book.get("round_until"))
+        if round_until is not None and round_until > now:
+            rest_days = _days(book.get("rest_days"), CONFIG["links_rest_days"])
+            rest_until = min(rest_until, max(round_until, now + rest_days * TICKS_PER_DAY))
+        book["rest_until"] = rest_until
+        return
     elif reply.get("rejected") is True or reply.get("ok") is False:
         nos = _days(book.get("nos"), 0)
         days = 14 * 2 ** min(nos, 3)

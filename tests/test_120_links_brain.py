@@ -302,14 +302,14 @@ def _():
 
     m.ext["links"] = ["old book"]
     L.note(None, m, None)
-    assert m.ext["links"] == {"rest_days": 56, "none_days": 84}
+    assert m.ext["links"] == {"rest_days": 56, "none_days": 84, "rest_free": 3, "rest_step": 3, "rest_most": 5}
     book = m.ext["links"]
     book.update(rest_until={}, rest_days=[], nos="bad", told=[{}, False], say=[None, {"text": 4}])
     s["projects"]["open"] = [None, {"summary": []}]
     s["links"].update(marked=[], weak=[None, {"floor": [], "meeting": False}, {"floor": "bad", "meeting": False}])
     with patch("planner_habits.parts", return_value=[None, ("prayer", []), ("life", 1), ("prayer", float("nan"))]):
         p, = _proposals(s, m, traits={"fortification": []})
-        assert p.action == {"type": "hall_link", "kinds": KINDS}
+        assert p.action == {"type": "hall_link", "kinds": KINDS, "shoulders": True, "long": True}
     now = abs_tick(s)
     L.record(LINK, {"rejected": True}, m, now)
     assert book["rest_until"] == now + 14 * TICKS_PER_DAY

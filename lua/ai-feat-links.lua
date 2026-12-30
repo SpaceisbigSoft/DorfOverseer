@@ -12,6 +12,7 @@ FEATURE = {
         hall_link = function(a)
             local answer = reqscript('ai-builder').hall_link({
                 kinds = a.kinds, first = a.first, guard = a.guard, reason = a.reason,
+                long = a.long, shoulders = a.shoulders, least = a.least,
             }, a.dry_run == true)
             if type(answer) ~= 'table' then
                 return {ok = false, error = 'hall_link returned a non-table answer'}
