@@ -362,7 +362,7 @@ def _():
     assert a["kind"] == "workshops" and a["shops"] == ["Masons"]
     assert a["floor"] == dict(HINT, tag="industry", group="crafts"), a
     assert isinstance(a.get("spare"), int) and isinstance(a.get("spare_for"), list), a      # shop_level_action's
-    own = {k: v for k, v in a.items() if k not in ("floor", "spare", "spare_for")}
+    own = {k: v for k, v in a.items() if k not in ("floor", "work", "spare", "spare_for")}
     assert "style" in own                                           # review.py's own additions are the proposal's
     assert journal[0]["action"] == own == recorded[0][0].action, (journal[0]["action"], own)
     assert journal[0]["reason"].startswith("strategist:") and journal[0]["rule"] == "build"
