@@ -275,8 +275,18 @@ def _():
     result = w.call("look", True)
     assert result["ok"] and result.get("dry_run"), result
     assert w.core_record() == record
-    assert w.call("report") == report
+    assert {**w.call("report"), "now": 0} == {**report, "now": 0}
     assert w.calls("flood") == floods
+
+
+@test("The store's pile may lie turned along a wall that runs the other way")
+def _():
+    w = CoreFort()
+    w.survey()
+    core = w.lua.eval("""function(M) local P = M['ai-core-plan']; local real = P.spots
+        P.spots = function(t, ok, a, b, n) local r = real(t, ok, b, a, n); return r end end""")
+    core(w.W.mods)
+    assert w.call("store", {"drink": 60, "meals": 30})["ok"]
 
 
 @test("Look requires a switch and can survey the core with the alarm off")

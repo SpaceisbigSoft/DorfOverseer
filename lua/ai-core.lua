@@ -639,8 +639,15 @@ local function store_spot(core, levels, spec, want)
             if type(x) == 'table' then x, y, z = x.x, x.y, x.z end
             return allowed[z] and core.has(x, y, z) and GAME.free(x, y, z, court)
         end
-        local at = point(P().spots(tiles, free, w, h, core.near))
+        table.sort(tiles, function(a, b)
+            if a.z ~= b.z then return a.z > b.z end
+            if a.y ~= b.y then return a.y < b.y end
+            return a.x < b.x
+        end)
+        local box = P().spots(tiles, free, w, h, core.near)
+        local at = point(box)
         if not at then return nil end
+        w, h = whole(box.w) or w, whole(box.h) or h          -- (it may lie turned)
         for y = at.y, at.y + h - 1 do
             for x = at.x, at.x + w - 1 do if not free(x, y, at.z) then return nil end end
         end
