@@ -390,3 +390,50 @@ function strips(S, most)
     end
     return out
 end
+
+-- Long streets keep room on both shoulders for later links.
+local MIN_STREET, INTERVAL, LINK_GAP = 24, 20, 4      -- guesses for where a link is worth leaving room
+GAPS = {}
+
+local function gap_occupied(run, first, last)
+    for _, side in ipairs({-1, 1}) do
+        for _, slot in ipairs(run.ss[side]) do
+            if slot.u <= last and slot.e >= first then return true end
+        end
+    end
+    return false
+end
+
+function GAPS.after(run, first, last, cap)
+    if cap - run.u0 + 1 <= MIN_STREET or run.h == 0 then return nil end
+    for u = run.u0 + INTERVAL - 2, last, INTERVAL do
+        local ending = u + LINK_GAP - 1
+        if first <= ending and not gap_occupied(run, u, ending) then return ending + 1 end
+    end
+end
+
+function GAPS.tail(run, last_room, need, reach)
+    if run.closed or run.nkids > 0 or run.h == 0 or need - run.u0 + 1 <= MIN_STREET then return need end
+    local wanted = math.max(need, last_room + LINK_GAP)
+    return wanted <= reach and wanted or need
+end
+
+local function long_street(floor, placement)
+    local long = {}
+    for _, runs in ipairs({floor.runs or {}, placement.runs}) do
+        for _, run in ipairs(runs) do long[run.id] = run.len > MIN_STREET end
+    end
+    for _, put in ipairs(placement.puts) do
+        if not put.axial and long[put.run] then return true end
+    end
+    return false
+end
+
+function GAPS.place(place, floor, req, G, env)
+    local plain = {}
+    for k, v in pairs(G) do plain[k] = v end
+    plain.gaps = nil
+    local before, why = place(floor, req, plain, env)
+    if not before or env.late() or not long_street(floor, before) then return before, why end
+    return place(floor, req, G, env) or before
+end

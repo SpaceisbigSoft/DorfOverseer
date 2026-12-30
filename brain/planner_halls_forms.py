@@ -65,6 +65,19 @@ def hint_keys(cfg) -> dict:
     return {"forms": True} if on(cfg) else {}
 
 
+def gaps_hint(s, traits, cfg) -> dict:
+    if _d(cfg).get("floor_gaps_on", True) is False:
+        return {}
+    from design_rules import PRESET_SLIDERS, nearest_preset
+
+    preset = _d(_d(s).get("settings")).get("preset")
+    fort = preset if isinstance(preset, str) and preset in PRESET_SLIDERS else nearest_preset(traits)
+    fortification = _d(traits).get("fortification", 0)
+    if fort == "Hermit hold" or (fort == "War-hold" and not (type(fortification) in (int, float) and fortification < 40)):
+        return {}
+    return {"gaps": True}
+
+
 def grown(s, traits, cfg) -> tuple[bool, str]:
     cfg = _d(cfg)
     pop = _whole(_d(_d(s).get("dwarves")).get("total")) or 0

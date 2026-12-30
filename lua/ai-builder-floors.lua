@@ -343,6 +343,7 @@ end
 local function on_floor(c, stair, z, extend, floor, is_new)
     local M, params = c.M, c.params
     local G, hint, habit, habit_how = floor_habit(c, floor, shop_room)     -- (0.120 p3) begun with
+    if hint.gaps == true then G.gaps = reqscript('ai-hallforms').GAPS end
     local sx, sy = stair.x, stair.y
     c.looked = c.looked + 1
     if extend then

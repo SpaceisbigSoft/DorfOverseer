@@ -590,5 +590,29 @@ def preserve_links():
     assert linked <= claimed_tiles(player.floor)
 
 
+@test("long streets keep a common four-column gap and room to link at a blind end")
+def _():
+    style = {"run_min": 26, "run_max": 55, "arms_max": 1, "dirs": ["east"], "sides": "balance"}
+    player = Player(style, forms=False)
+    player.grammar.gaps = HF.GAPS or LUA.table()
+    player.play(16)
+    run, = player.runs().values()
+    slots = player.slots(run.id)
+    assert {slot.side for slot in slots} == {-1, 1}
+    occupied = {u for slot in slots for u in range(slot.u, slot.u + slot.w)}
+    assert occupied.isdisjoint(range(20, 24)), sorted(occupied)
+    assert min(occupied) < 20 and max(occupied) >= 24
+    assert run.len + 1 - max(occupied) >= 4
+    assert len(slots) == 16
+
+
+@test("a long room keeps its original place if a link gap would displace it")
+def _():
+    style = {"run_min": 26, "run_max": 30, "arms_max": 1, "dirs": ["east"], "sides": "one", "grow": []}
+    plain, with_gaps = Player(style, forms=False), Player(style, forms=False)
+    with_gaps.grammar.gaps = HF.GAPS or LUA.table()
+    assert snapshot(with_gaps.play(1, w=23)) == snapshot(plain.play(1, w=23))
+
+
 if __name__ == "__main__":
     sys.exit(finish())

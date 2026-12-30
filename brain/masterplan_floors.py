@@ -664,6 +664,9 @@ def hint(memory, action: dict, s: dict, traits: dict, cfg: dict) -> dict | bool 
         out = _grammar_keys(memory, action, traits, cfg)
         for k in ("elevs", "tag", "group", "zone", "spine", "dirs"):
             out.pop(k, None)
+        from planner_halls_forms import gaps_hint
+
+        out.update(gaps_hint(s, traits, cfg))
         habit = _habit(memory, kind, action, traits, cfg, _dirs(action, district), out)      # (0.120 p3) the fort's character
         if habit:
             out["habit"] = habit

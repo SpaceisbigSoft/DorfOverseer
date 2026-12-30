@@ -92,6 +92,18 @@ def _():
     assert H.hint_keys(None) == {"forms": True}
 
 
+@test("long streets keep gaps except in hermit holds and well fortified war-holds")
+def _():
+    def fort(preset):
+        return {"settings": {"preset": preset}}
+
+    assert H.gaps_hint(fort("Merchant city"), {}, {}) == {"gaps": True}
+    assert H.gaps_hint(fort("Merchant city"), {}, {"floor_gaps_on": False}) == {}
+    assert H.gaps_hint(fort("Hermit hold"), {"fortification": 20}, {}) == {}
+    assert H.gaps_hint(fort("War-hold"), {"fortification": 39}, {}) == {"gaps": True}
+    assert H.gaps_hint(fort("War-hold"), {"fortification": 40}, {}) == {}
+
+
 @test("widening needs shoulders due and no widening under way")
 def _():
     s, ctx = _report(), _ctx(_memory())

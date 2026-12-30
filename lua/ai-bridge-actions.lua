@@ -344,7 +344,7 @@ local FLOOR_LISTS = {    -- key = {the words, the most of them}: a list of disti
     dirs = {{'north', 'south', 'east', 'west'}, 4},
     grow = {{'arm', 'turn'}, 2},
 }
-local FLOOR_BOOLS = {'balance', 'forms', 'axial', 'neck', 'spill', 'lasting'}   -- (r3 g2) spill: false keeps a full floor to its arms_max
+local FLOOR_BOOLS = {'balance', 'forms', 'gaps', 'axial', 'neck', 'spill', 'lasting'}   -- (r3 g2) spill: false keeps a full floor to its arms_max
 local FLOOR_NAMES = {'tag', 'group'}
 
 local function floor_has(words, v)

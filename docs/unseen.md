@@ -393,6 +393,7 @@ Any War-hold or Hermit hold of 50 dwarves, or a fort with Fortification 50 and 5
 
 ## (0.120, package 6, halls) The hall forms: built and on, never seen
 
+- `floor_gaps_on`: check that a long street leaves room for later links on both sides and at its blind end, without losing any beds.
 - `halls_forms_on`: a new floor of a Merchant city: `floor.form` "street" in the level's answer, its hall dug 3 wide, one tile of notch before each door.
   From 50 dwarves (30 with high Trade) `widen_hall` ok every 28 days: 16 to 24 tiles dug, pillars left standing, the journal (halls) "a hall is widened on
   elevation N". To be watched: whether the short project ends by itself, and that haulers don't choke at the notches before then.

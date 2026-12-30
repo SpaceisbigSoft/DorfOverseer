@@ -423,6 +423,8 @@ local function fits(C, S, run, side, u, item, cap)
     end
     local ue = at - 1
     if ue + G.ahead > cap then return nil, math.huge end
+    local after = G.gaps and G.gaps.after(run, u, ue, cap)
+    if after then return nil, after end
     -- its neighbours on the side
     local first_beat = beat(before + 1)
     for _, s in ipairs(list) do
@@ -483,6 +485,7 @@ local function take(C, S, run, side, pos, ue, item)
         if C.clusters then C.prev = s end   -- (a cluster request's next item goes on from here first)
     end
     local need = ue + C.G.ahead
+    if C.G.gaps and need >= run_end(run) then need = C.G.gaps.tail(run, ue, need, reach(C, S, run)) end
     if need > run_end(run) then set_len(S, run, need - run.u0 + 1) end
 end
 
@@ -1249,7 +1252,7 @@ end
 -- this level), 'no room' (the floor is full), 'refused: ...' (the map said
 -- no), 'out of time' (env.late() or G.tries), 'floor record full',
 -- 'bad request'.
-function place(floor, req, G, env)
+local function place_once(floor, req, G, env)
     if type(floor) ~= 'table' or type(req) ~= 'table' or type(G) ~= 'table' or type(env) ~= 'table' then
         return nil, 'bad request'
     end
@@ -1346,6 +1349,11 @@ function place(floor, req, G, env)
         if C.fatal then return nil, C.fatal end
     end
     return nil, 'out of time'
+end
+
+function place(floor, req, G, env)
+    if type(G) == 'table' and G.gaps then return G.gaps.place(place_once, floor, req, G, env) end
+    return place_once(floor, req, G, env)
 end
 
 -- (V3) Could the request go onto ONE empty run of this grammar? `place` on a
