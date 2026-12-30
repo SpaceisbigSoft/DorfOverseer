@@ -260,9 +260,9 @@ def hub_gaps():
 
 @test("a gap can meet a finished shoulder or an opened court")
 def dug_targets():
-    floor = to_lua({"runs": [run(1, oy=3, len=2), run(2, ox=6, oy=1, half=2, shoulder=True, wide_to=9)]})
+    floor = to_lua({"runs": [run(1, oy=3, len=2), run(2, ox=6, oy=1, half=2, shoulder=True)]})
     assert HALL.ring_gap(floor, 1) == (None, "nothing ahead")
-    floor.runs[2].shoulder = None
+    floor.runs[2].wide_to = 9
     gap = HALL.ring_gap(floor, 1)
     assert (gap.b, gap.gap) == (2, 4)
 

@@ -6,7 +6,6 @@ if not PART_VERSIONS then qerror('ai-builder-halls-wide is a part of ai-builder;
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-halls-wide'] = '0.110.0'   -- bumped with BRIDGE_VERSION
 
 local HALL_SECONDS = 0.4
-local HALL_PIECES = 12
 local HALL_REPORT_TICKS = 1200
 local HALL_FORM_OPTIONS = {most = 12, pillar = 4}
 local hall_report
@@ -61,7 +60,7 @@ end
 
 local function probe_hall_tiles(env, known, tiles, deadline)
     if env.probe(tiles, known, 'hall') then return tiles end
-    local safe, why = {}, nil
+    local safe, why, held = {}, nil, false
     for _, cell in ipairs(tiles) do
         if os.clock() >= deadline then return nil end
         local ok, reason = env.probe({cell}, known, 'hall')
@@ -69,16 +68,17 @@ local function probe_hall_tiles(env, known, tiles, deadline)
             safe[#safe + 1] = cell
         else
             why = why or reason
+            if tostring(reason):find('^overlaps') then held = true end
         end
     end
-    return safe, why
+    return safe, why, held
 end
 
 local function floor_hall_work(floor, HF, FP, data, reserved, jobs, deadline)
     local trial, skipped = copy_record(floor), {}
     local stair, z = floor.stair, floor.z
     local env, known
-    for _ = 1, HALL_PIECES do
+    while true do
         if os.clock() >= deadline then return nil end
         local work = HF.work(trial, HALL_FORM_OPTIONS)
         if not work then return nil end
@@ -90,8 +90,9 @@ local function floor_hall_work(floor, HF, FP, data, reserved, jobs, deadline)
                 env = floor_env(floor, stair, z, data, reserved, known, deadline)
             end
             if os.clock() >= deadline then return nil end
-            local safe, why = probe_hall_tiles(env, known, uncut, deadline)
+            local safe, why, held = probe_hall_tiles(env, known, uncut, deadline)
             if not safe or os.clock() >= deadline then return nil end
+            if #safe == 0 and held then return nil end      -- (an open project's ground: asked again when it is done)
             if #safe > 0 then
                 local tiles = {}
                 for _, cell in ipairs(safe) do
@@ -203,19 +204,25 @@ function widen_hall(a, dry_run)
     return {ok = false, error = 'the hall could not be widened'}
 end
 
-local function update_hall_floor(HF, floor, work, gallery)
+local function update_hall_floor(HF, floor, work, gallery, id)
+    local run
+    for _, r in ipairs(floor.runs) do if r.id == work.run then run = r end end
+    if not run then return false end
     for _, piece in ipairs(work.skipped or {}) do
         if not HF.widened(floor, piece) then return false end
     end
     for _, tile in ipairs(gallery) do
         local t = tile_info(tile.x, tile.y, tile.z)
-        if t and t.shape ~= 'WALL' then return HF.widened(floor, hall_piece(work)) end
+        if t and t.shape ~= 'WALL' then
+            run.wide_tries, run.wide_id = nil, nil
+            return HF.widened(floor, hall_piece(work))
+        end
     end
-    local run
-    for _, r in ipairs(floor.runs) do if r.id == work.run then run = r end end
-    if not run then return false end
-    run.wide_tries = (run.wide_tries or 0) + 1
-    return run.wide_tries < 2 or HF.widened(floor, hall_piece(work))
+    if run.wide_id == id then return true end      -- (told twice of one project)
+    run.wide_tries, run.wide_id = (run.wide_tries or 0) + 1, id
+    if run.wide_tries < 2 then return true end
+    run.wide_tries = nil
+    return HF.widened(floor, hall_piece(work))
 end
 
 local function record_hall_end(p)
@@ -226,7 +233,7 @@ local function record_hall_end(p)
     for i, floor in ipairs(store.floors) do
         if floor.id == work.floor then
             local updated = copy_record(floor)
-            if not update_hall_floor(reqscript('ai-hallforms'), updated, work, p.gallery) then return false end
+            if not update_hall_floor(reqscript('ai-hallforms'), updated, work, p.gallery, p.id) then return false end
             store.floors[i] = updated
             local ok, saved = pcall(save_floors, store)
             if ok and saved then return true end

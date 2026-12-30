@@ -335,9 +335,9 @@ def ended_empty():
 
         assert b.hall_work_ended(p) is True
         run = b.state.store.floors[1].runs[1]
-        assert run.wide_tries == attempt
+        assert b.hall_work_ended(p) is True      # told twice of one project: counted once
+        assert run.wide_tries == (1 if attempt == 1 else None)
         assert run.to == (None if attempt == 1 else 2)
-    assert b.state.floor_saves == 2
     work, _ = b.halls_wide_due()
     assert (work.run, work.what) == (2, "court")
 

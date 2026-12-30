@@ -231,7 +231,7 @@ function widened(floor, w)
         local e = last_column(run)
         if last and e then
             local old = integer(get(run, 'wide_to')) or last
-            local wide_to = math.max(old, last)
+            local wide_to = math.min(e, math.max(old, last))      -- (the run may have been cut back meanwhile)
             rawset(run, 'wide_to', wide_to)
             if wide_to >= e then
                 rawset(run, 'shoulder', nil)
@@ -260,7 +260,9 @@ local function target_at(floor, id, x, y, radius)
                 node_radius = 3
             end
             local core = core_of(run)
-            if in_square(u, v, node_radius) or (e and u >= u0 and u <= e and v >= -core and v <= core) then
+            if core == 1 and half_of(run) == 2 and u <= (integer(get(run, 'wide_to')) or 0) then core = 2 end
+            local corner = node_radius == 3 and math.abs(u) == 3 and math.abs(v) == 3
+            if in_square(u, v, node_radius) and not corner or (e and u >= u0 and u <= e and v >= -core and v <= core) then
                 return other
             end
         end

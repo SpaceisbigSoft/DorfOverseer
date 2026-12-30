@@ -798,7 +798,9 @@ function release(store, pid, tick)
                     end
                     if is_num(run.low) then back = math.min(back, run.low) end
                     run.len = math.min(len, math.max(back, need, run.walked or 0))
-                    if is_num(run.wide_to) then run.wide_to = math.min(run.wide_to, u0 + run.len - 1) end
+                    if is_num(run.wide_to) and run.wide_to >= u0 + run.len - 1 then      -- (all that is left of it is widened)
+                        run.wide_to, run.shoulder = u0 + run.len - 1, nil
+                    end
                     if same_pid(run.pid, pid) and not live and run.closed ~= 'terminus' then
                         run.closed = 'released'
                     end

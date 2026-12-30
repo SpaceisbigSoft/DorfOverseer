@@ -142,7 +142,7 @@ def record(action, reply, memory, now: int) -> None:
         _say(book, text)
     elif reply.get("waiting") or reply.get("searching") or reply.get("timed_out"):
         _book(memory)["until"] = now + TICKS_PER_DAY
-    elif reply.get("ok") is False or reply.get("rejected"):
+    else:
         book = _book(memory)
         nos = max(0, _whole(book.get("nos")) or 0)
         book["until"] = now + 14 * 2 ** min(nos, 3) * TICKS_PER_DAY
