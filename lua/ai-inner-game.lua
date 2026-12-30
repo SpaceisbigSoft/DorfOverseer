@@ -35,7 +35,14 @@ function GAME.tick() return try(function() return U().abs_tick() end) or 0 end
 function GAME.load() return try(function() return U().site_get(KEY, {}) end) end
 function GAME.save(d) return U().site_put(KEY, d, true) end
 function GAME.halted() return try(function() return G().ai_halted() end) == true end
-function GAME.read(...) return try(defence, 'read', ...) end
+-- (the builder's tile says its shape, not whether one can walk there)
+local WALK = {FLOOR = true, BOULDER = true, PEBBLES = true, STAIR_UP = true, STAIR_DOWN = true, STAIR_UPDOWN = true, RAMP = true,
+              SHRUB = true, SAPLING = true, TWIG = true}
+function GAME.read(...)
+    local t = try(defence, 'read', ...)
+    if t and t.walk == nil then t.walk = WALK[t.shape] == true end
+    return t
+end
 function GAME.forbid(...) return try(defence, 'forbid', ...) end
 function GAME.look(...) return try(defence, 'look', ...) end
 function GAME.build(...) return defence('build', ...) end

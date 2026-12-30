@@ -341,6 +341,8 @@ local function read_verdict(ctx, s, others)
         home = far_whole and 'far' or 'near'
     elseif unstocked(near) ~= unstocked(far) then
         home = unstocked(near) and 'far' or 'near'
+    elseif unstocked(near) then
+        return {closes = true, parted = true, why = 'no beds, food and drink on either side yet'}
     else
         return {closes = true, parted = true, why = 'it would part the beds from the food'}
     end
