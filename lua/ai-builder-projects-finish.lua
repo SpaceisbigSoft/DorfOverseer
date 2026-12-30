@@ -155,7 +155,7 @@ function way_tiles(p)
         if want then add(c.x, c.y, c.z, c.key, function(sh) return sh == want or sh == 'STAIR_UPDOWN' end, true) end
     end
     for _, g in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do
-        add(g.x, g.y, p.z, 'd', function(sh) return sh ~= 'WALL' end, true)
+        add(g.x, g.y, g.z or p.z, 'd', function(sh) return sh ~= 'WALL' end, true)
     end
     -- (0.109.5) the shaft's channels under the well's own (that one is renew_well_dig's)
     for _, zk in ipairs(type(p.shaft) == 'table' and p.shaft or {}) do
@@ -391,7 +391,7 @@ function unmark_project_dig(id, dry_run)
     for _, c in ipairs(type(p.shaft_stairs) == 'table' and p.shaft_stairs or {}) do
         table.insert(spots, {c.x, c.y, c.z})
     end
-    for _, g in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do table.insert(spots, {g.x, g.y, p.z}) end
+    for _, g in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do table.insert(spots, {g.x, g.y, g.z or p.z}) end
     for _, c in ipairs(type(p.chamber) == 'table' and p.chamber or {}) do table.insert(spots, {c.x, c.y, c.z}) end   -- (r2 h2)
     local marked = {}
     for _, q in ipairs(spots) do
@@ -792,6 +792,7 @@ function finish_project(id, decor_only, stalled, give_up, drop, leave_planned)
     if p and p.kind == 'way_in' and p.phase == 'dig' then
         p.phase = 'done'
         save_projects(data, true)
+        if p.stair_work then pcall(stair_work_ended, p) end      -- (0.120 p2b)
         return {ok = true, project_id = id, phase = 'done'}
     end
     if not p or p.phase ~= 'furnish' then

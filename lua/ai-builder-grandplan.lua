@@ -189,6 +189,8 @@ function grand_compose(ask, now, dry_run)
     local stairs, why = find_stairs(1)
     if not stairs then return {ok = false, error = why} end
     local st = stairs[1]
+    -- (0.120 p2b) its heart hall is drawn round one tile
+    if st.steps or stair_plan(st.x, st.y) then return {ok = false, rejected = true, error = 'no place for a plan: the main staircase is a wide one'} end
     ask = clean_ask(ask)
     -- the fort's own seed, the same while it searches and after
     local seed = ask.seed or math.tointeger(d.seed)

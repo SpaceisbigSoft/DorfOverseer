@@ -111,7 +111,8 @@ function floor_keep_boxes(params, stairs)
                     local f = M.plan.find_floor(store, z, st.x, st.y)
                     local no_hall = f and type(f.full) == 'table' and f.full['*'] ~= nil
                     if not no_hall then
-                        put(st.x, st.y, z, -1, -1, 1, 1, ('kept for a floor\'s hub (elevation %d)'):format(ez(z)))
+                        local h = steps_on(st, z) and 2 or 1      -- (p2b) a wide stair's hub
+                        put(st.x, st.y, z, -h, -h, h, h, ('kept for a floor\'s hub (elevation %d)'):format(ez(z)))
                     end
                 end
             end
@@ -163,6 +164,7 @@ function hall_lost(p, jobs)
         local k = x .. ',' .. y
         if seen[k] or #out >= HALL_LOST_MAX then return end
         seen[k] = true
+        if FP.is_step(rec, x - st.x, y - st.y) then return end      -- (p2b) rock kept for a side step of the stair
         if type(p.redug) == 'table' and (tonumber(p.redug[k .. ',' .. p.z]) or 0) >= REDIG_MAX then return end      -- (put back often enough: no place among the 60)
         if not dig_job(jobs[k .. ',' .. p.z]) and natural_wall(tile_info(x, y, p.z)) and hall_sound(x, y, p.z) then
             table.insert(out, {x = math.tointeger(x), y = math.tointeger(y)})

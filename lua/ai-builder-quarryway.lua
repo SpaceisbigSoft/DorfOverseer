@@ -228,11 +228,13 @@ end
 function stair_block(stair)
     for z = stair.z_bottom - 1, math.max(1, stair.z_bottom - WAY_BLOCK_DEPTH), -1 do
         local dug
-        for dx = -1, 1 do
-            for dy = -1, 1 do
-                local t = info(stair.x + dx, stair.y + dy, z)
-                if bad_ground(t) or t.outside then return nil, 'its way down is shut by water, warm stone or a cavern' end
-                if t.shape ~= 'WALL' and not stair_shape(stair.x + dx, stair.y + dy, z) then dug = true end
+        for _, s in ipairs(foot_steps(stair)) do          -- (0.120 p2b) round every step that goes down
+            for dx = s[1] - 1, s[1] + 1 do
+                for dy = s[2] - 1, s[2] + 1 do
+                    local t = info(stair.x + dx, stair.y + dy, z)
+                    if bad_ground(t) or t.outside then return nil, 'its way down is shut by water, warm stone or a cavern' end
+                    if t.shape ~= 'WALL' and not stair_shape(stair.x + dx, stair.y + dy, z) then dug = true end
+                end
             end
         end
         if dug then return z end

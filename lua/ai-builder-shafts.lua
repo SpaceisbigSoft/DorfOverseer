@@ -102,6 +102,51 @@ function stair_holds(st, x, y)
     return false
 end
 
+-- (package 2b) The steps beside the middle of a staircase that a level on z hung on it leaves alone: set[dx][dy], or nil for
+-- one tile. From the record, dug or only planned. Asked for every place a search looks at: kept while its tile cache lives.
+function steps_here(x, y, z)
+    local key = ('steps %s,%s,%s'):format(tostring(x), tostring(y), tostring(z))
+    if CACHE and CACHE[key] ~= nil then return CACHE[key] or nil end
+    local ok, out = pcall(function()
+        local set, S = {}, shafts()
+        for _, s in ipairs(S.load().list) do
+            if s.x == x and s.y == y and (s.state == 'open' or s.state == 'marked') and (s.plan or #s.steps > 1) then
+                local zt, zb = z, z
+                for zz = s.z_top, s.z_bottom, -1 do if stair_shape(x, y, zz) then zt, zb = stair_run(x, y, zz) break end end
+                for _, d in ipairs(steps_on({x = x, y = y, z_top = zt, z_bottom = zb, steps = s.steps}, z) or {}) do
+                    if d[1] ~= 0 or d[2] ~= 0 then add(set, d[1], d[2]) end
+                end
+            end
+        end
+        return next(set) and set or false
+    end)
+    if CACHE then CACHE[key] = ok and out or false end
+    return ok and out or nil
+end
+
+-- A level given up takes its marks off: the record goes no deeper than the stair stands, or than another live level still marks.
+function shaft_cut_back(p, data)
+    return pcall(function()
+        if type(p.stair) ~= 'table' or type(p.stairs) ~= 'table' or #p.stairs == 0 then return end
+        local S = shafts(); local rec = S.load()
+        local s = S.at(rec, p.stair.x, p.stair.y)
+        if not s then return end
+        local low
+        for z = s.z_top, s.z_bottom, -1 do
+            if stair_shape(s.x, s.y, z) then local _, zb = stair_run(s.x, s.y, z); low = zb break end
+        end
+        if not low then return end
+        for _, q in ipairs(data.list) do
+            if q ~= p and q.phase == 'dig' and type(q.stair) == 'table' and q.stair.x == p.stair.x and q.stair.y == p.stair.y then
+                for _, c in ipairs(type(q.stairs) == 'table' and q.stairs or {}) do low = math.min(low, c.z) end
+            end
+        end
+        if low <= s.z_bottom then return end
+        for _, o in ipairs(rec.list) do if o.id == s.id then o.z_bottom = low end end
+        S.save(rec)
+    end)
+end
+
 -- Writes a shaft into the record (never fails the caller).
 function shaft_put(s)
     return pcall(function()

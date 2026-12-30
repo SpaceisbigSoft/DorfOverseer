@@ -217,6 +217,12 @@ function start_project(params, now, dry_run)
     if own_place then dig = ruler_dig(dig) end      -- (0.109) after the fort's own digging
     local expected = count(L.tiles) + count(site.extra)
     local a, stair = site.anchor, site.stair
+    -- (p2b) centred on a wide staircase: its steps, dug or planned, are no floor of the level's
+    local own_steps = a.x == stair.x and a.y == stair.y and steps_here(a.x, a.y, site.z) or nil
+    if own_steps then
+        dig = floor_cells_without(dig, own_steps)
+        for x, col in pairs(own_steps) do for y in pairs(col) do if has(L.tiles, x, y) or has(site.extra, x, y) then expected = expected - 1 end end end
+    end
     local dry = quickfort_apply('dig', dig, site.z, a.x, a.y, 'run', true)
     if stat(dry, 'dig_designated') ~= expected or stat(dry, 'dig_invalid_tiles') > 0
             or stat(dry, 'out_of_bounds') > 0 or stat(dry, 'invalid_keys') > 0 then
