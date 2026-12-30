@@ -25,6 +25,7 @@ from util import as_dict as _d
 __all__ = ["CONFIG", "WANT", "want", "ask_filter"]
 
 CONFIG = {
+    "stairsite_shaft_on": True,      # (0.120) rock for a second staircase is kept from the founding day
     "stairsite_on": True,       # False: the first fit beside the wagon, as before
     "stairsite_seed": 0,        # 0: the fort's own seed (brain/fort_seed.py); else forts with the same number choose alike
     "stairsite_rough": True,    # hillsides and woods judged as they are (0.109 u4); False: any slope or tree counts against

@@ -806,7 +806,7 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
             action = {"type": "found_fort", "wide": True} if wide else {"type": "found_fort"}
             if cfg.get("stairsite_on") is False and cfg.get("stairsite_ice_on") is False:
                 action["ice"] = False           # (0.112) no `site` to carry it (brain/stairsite.py)
-            if cfg.get("shaft_keep_on", True):
+            if cfg.get("stairsite_shaft_on", True):
                 action["keep_shaft"] = True     # (0.120) rock for a second staircase, kept from the first day
             proposals.append(Proposal("found", action,
                                       f"a new fort with no staircase: dig the first stair shaft down from beside "

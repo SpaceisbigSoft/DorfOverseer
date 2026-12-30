@@ -330,11 +330,11 @@ local function peek(x, y, z)
   return W.idx[(z * Y + y) * X + x] or untouched(x, y, z)
 end
 W.peek = peek
-local function own(x, y, z)
+local function own(x, y, z, quiet)      -- quiet: a mark that changes nobody's way, the walking areas stand
   local n = (z * Y + y) * X + x
   local t = W.idx[n]
   if not t then t = {} for k, v in pairs(untouched(x, y, z)) do t[k] = v end t.x, t.y, t.z = x, y, z; W.idx[n] = t end
-  W.groups = nil
+  if not quiet then W.groups = nil end
   return t
 end
 W.own = own
@@ -356,13 +356,13 @@ local READ = {dig = function(t) return t.dig or 0 end, smooth = function(t) retu
   biome = function() return 0 end}
 local WROTE = {dig = 'dig', smooth = 'smooth', traffic = 'traffic', hidden = 'hidden', pile = 'pile', flow_size = 'water', liquid_type = 'magma'}
 local DES = {__index = function(p, k) local f = READ[k] if not f then error('EMBARK: no designation.' .. tostring(k), 2) end return f(peek(p[1], p[2], p[3])) end,
-             __newindex = function(p, k, v) local n = WROTE[k] if not n then error('EMBARK: write designation.' .. tostring(k), 2) end own(p[1], p[2], p[3])[n] = v end}
+             __newindex = function(p, k, v) local n = WROTE[k] if not n then error('EMBARK: write designation.' .. tostring(k), 2) end own(p[1], p[2], p[3], n ~= 'water' and n ~= 'magma')[n] = v end}
 local ORD = {building = function(t) return t.bocc or 0 end, dig_marked = function(t) return t.marked == true end, item = function() return false end, unit = function() return false end,
   heavy_aquifer = function(t) return t.heavy == true end, no_grow = function() return false end, carve_track_north = function() return false end, carve_track_south = function() return false end,
   carve_track_east = function() return false end, carve_track_west = function() return false end, dig_auto = function() return false end, unit_grounded = function() return false end,
   monster_lair = function() return false end, spoor = function() return false end}
 local OCC = {__index = function(p, k) local f = ORD[k] if not f then error('EMBARK: no occupancy.' .. tostring(k), 2) end return f(peek(p[1], p[2], p[3])) end,
-             __newindex = function(p, k, v) if k == 'dig_marked' then own(p[1], p[2], p[3]).marked = v elseif k ~= 'no_grow' and k ~= 'dig_auto' then error('EMBARK: write occupancy.' .. tostring(k), 2) end end}
+             __newindex = function(p, k, v) if k == 'dig_marked' then own(p[1], p[2], p[3], true).marked = v elseif k ~= 'no_grow' and k ~= 'dig_auto' then error('EMBARK: write occupancy.' .. tostring(k), 2) end end}
 local function xyz(a, b, c) if type(a) == 'table' then return a.x, a.y, a.z end return a, b, c end
 local function grid(f) return setmetatable({}, {__index = function(_, i) return setmetatable({}, {__index = function(_, j) return f(i, j) end}) end}) end
 local blocks = {}
@@ -563,7 +563,7 @@ function quickfort.apply_blueprint(p)
           if ok then
             S.dig_designated.value = S.dig_designated.value + 1
             if not p.dry_run then
-              local o = own(x, y, z)
+              local o = own(x, y, z, true)
               if p.command == 'undo' then o.dig, o.smooth = nil, nil
               elseif key == 's' or key == 'e' or key == 'F' then o.smooth = 1
               else o.dig, o.digkey = df.tile_dig_designation[DIG[key]], key end
@@ -771,7 +771,7 @@ function W.dig(x, y, z, key)
     if u and u.shape == 'WALL' then W.set(x, y, z - 1, 'RAMP', {hidden = false, outside = t.outside, sub = t.sub}) end
     if t.outside then t.light = true end
   end
-  for _, d in real_ipairs(STEP) do local n = peek(x + d[1], y + d[2], z) if n and n.hidden then own(x + d[1], y + d[2], z).hidden = false end end
+  for _, d in real_ipairs(STEP) do local n = peek(x + d[1], y + d[2], z) if n and n.hidden then own(x + d[1], y + d[2], z, true).hidden = false end end
   W.dug = (W.dug or 0) + 1
 end
 function W.marked()
@@ -800,7 +800,22 @@ function W.work(only_dig)
       if not ok and (t.digkey == 'j' or t.digkey == 'i') and dn and (dn.shape == 'STAIR_UP' or dn.shape == 'STAIR_UPDOWN') and mine(x, y, z - 1) then ok = true end
       if ok and not t.warm_stop then todo[#todo + 1] = t end
     end
-    for _, t in real_ipairs(todo) do W.dig(t.x, t.y, t.z, t.digkey); dug = dug + 1; moved = true end
+    -- a dug tile joins the dwarves' area; the whole land is walked again only where that is not all (a hole, another area met)
+    local keep, whole = W.groups, false
+    for _, t in real_ipairs(todo) do
+      local x, y, z = t.x, t.y, t.z
+      if t.digkey == 'h' then whole = true end
+      W.dig(x, y, z, t.digkey); dug = dug + 1; moved = true
+      if keep and not whole then
+        for c = z - 1, z + 1 do for b = y - 1, y + 1 do for a = x - 1, x + 1 do
+          local n = keep[(c * Y + b) * X + a]
+          if n and n ~= g then whole = true end
+        end end end
+        if not whole and walkable(x, y, z) and not keep[(z * Y + y) * X + x] then W.flood(x, y, z, g, keep) end
+        -- (a stair cut later at its foot or head joins what was flooded before it stood: seen from the tile itself)
+      end
+    end
+    W.groups = not whole and keep or nil
     if not moved then break end
   end
   if not only_dig then for _, b in real_ipairs(W.buildings) do if not b.built_ then b.built_ = true

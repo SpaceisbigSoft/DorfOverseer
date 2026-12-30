@@ -280,30 +280,6 @@ end
 
 -- site (0.109): {want = {..}, seed}: the stair's place chosen from the whole embark
 -- (ai-builder-stairsite.lua); without it, or with no good place found, the first fit by the wagon.
--- (0.120, package 2a) The ground of a second staircase, 3x3 with its walls, kept from the first day beside a hall's line
--- (ai-shafts find_reserve). nil and why when no such rock stands.
-SHAFT_KEEP_S = 1.5
-function keep_second_shaft(main_x, main_y, z_top, z_bottom)
-    local S = shafts()
-    local rec = S.load()
-    local main = S.at(rec, main_x, main_y) or {x = main_x, y = main_y}
-    local okt, tick = pcall(now_tick)
-    local seed = math.tointeger(tonumber((site_get(SITE_SEED_KEY or 'ai-overseer/found_seed') or {}).seed)) or 1
-    local w, h = map_size()
-    local function sound(x1, y1, x2, y2, z)
-        if x1 < 2 or y1 < 2 or x2 > w - 3 or y2 > h - 3 then return false end
-        for x = x1, x2 do for y = y1, y2 do if not natural_wall(info(x, y, z)) then return false end end end
-        return true
-    end
-    local till = os.clock() + SHAFT_KEEP_S
-    local found, why = S.find_reserve(main, seed, sound, {z_hi = z_top - 1, z_lo = math.max(1, z_bottom - MAX_LEVELS_BELOW),
-                                                          late = function() return os.clock() > till end})
-    if not found then return nil, why end
-    local kept = S.reserve(rec, main, found, okt and tick or nil)
-    S.save(rec)
-    return kept
-end
-
 function found_fort(dry_run, wide, site_ask, keep_shaft)
     if has_staircase() then return {ok = false, rejected = true, error = 'the fort already has a staircase'} end
     -- a shaft already designated (by the AI earlier, or by you) that the miners

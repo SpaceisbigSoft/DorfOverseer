@@ -29,7 +29,7 @@ function check_site(L, extra, ax, ay, z, reserved, skip, exempt)
     if area.x1 < 1 or area.y1 < 1 or area.x2 > w - 2 or area.y2 > h - 2 then
         return false, 'too close to the map edge'
     end
-    -- (0.120) the ground of the second staircase is asked tile by tile: a level's whole box may reach over it
+    -- (0.120) by tile: a level's box may reach over it
     local function on_kept(r)
         for x = r.x1 - ax, r.x2 - ax do
             for y = r.y1 - ay, r.y2 - ay do if has(L.tiles, x, y) or has(extra, x, y) then return true end end
@@ -164,113 +164,6 @@ end
 -- staircase itself may cross. The Garden fort of 28 Dec hung a suite off a well's stair two tiles away, across that column at
 -- elevation 33: its main stair ended at 34 for good, and in year four 9 levels and 10 quarries found no rock. None where the
 -- way down is shut already (dug, wet, refused by the game), nor below that.
--- (0.120, package 2a) The record of each shaft (ai-shafts.lua), and what the rest of the builder asks of it. A stair of one
--- tile has no `steps` and reads as it always did.
-function shafts() return reqscript('ai-shafts') end
-
--- the steps of a stair that reach its foot: those are dug deeper together (the middle's alone when it went down first)
-function foot_steps(stair)
-    if type(stair.steps) ~= 'table' or not stair.z_bottom then return {{0, 0}} end
-    local out = {{0, 0}}
-    for _, s in ipairs(stair.steps) do
-        if (s[1] ~= 0 or s[2] ~= 0) and stair_shape(stair.x + s[1], stair.y + s[2], stair.z_bottom) then table.insert(out, s) end
-    end
-    return out
-end
-
--- The cells that take a stair down to z: 'i' on an up-only bottom, 'i' between, 'u' on z; dx, dy for a step beside the anchor.
-function extension_cells_of(stair, z)
-    local steps, cells = foot_steps(stair), {}
-    local function put(zz, text)
-        for _, s in ipairs(steps) do
-            table.insert(cells, {z = zz, text = text, dx = s[1] ~= 0 and s[1] or nil, dy = s[2] ~= 0 and s[2] or nil})
-        end
-    end
-    for _, s in ipairs(steps) do
-        local up = stair.bottom_shape == 'STAIR_UP'
-        if s[1] ~= 0 or s[2] ~= 0 then up = stair_shape(stair.x + s[1], stair.y + s[2], stair.z_bottom) == 'STAIR_UP' end
-        if up then
-            table.insert(cells, {z = stair.z_bottom, text = 'i', dx = s[1] ~= 0 and s[1] or nil, dy = s[2] ~= 0 and s[2] or nil})
-        end
-    end
-    for zz = stair.z_bottom - 1, z + 1, -1 do put(zz, 'i') end
-    put(z, 'u')
-    return cells
-end
-
--- Stairs side by side read as one; the column its levels already hang on stays the anchor of an old one.
-function one_stair_each(list)
-    -- a column nobody stands beside is not in the list: the 8 round each stair are looked at
-    local touch, all, have, given = false, {}, {}, list
-    for _, st in ipairs(list) do table.insert(all, st); have[st.x * 100000 + st.y] = true end
-    for i = 1, math.min(#list, STAIR_SAMPLE_LEVELS) do
-        local st = list[i]
-        for dx = -1, 1 do
-            for dy = -1, 1 do
-                local x, y = st.x + dx, st.y + dy
-                if not have[x * 100000 + y] and st.z_top and st.z_bottom then
-                    for z = st.z_top, st.z_bottom, -1 do
-                        if stair_shape(x, y, z) then
-                            local zt, zb = stair_run(x, y, z)
-                            if zt - zb >= 1 then
-                                have[x * 100000 + y] = true
-                                table.insert(all, {x = x, y = y, z_top = zt, z_bottom = zb, count = 0, len = zt - zb, k = x * 100000 + y, beside = true,
-                                                   citizen_z = st.citizen_z, bottom_shape = stair_shape(x, y, zb)})
-                                break
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end
-    list = all
-    for i, a in ipairs(list) do
-        for j = i + 1, #list do
-            if math.max(math.abs(a.x - list[j].x), math.abs(a.y - list[j].y)) <= 1 then touch = true break end
-        end
-    end
-    if not touch then return given end
-    local ok, out = pcall(function()
-        local S = shafts()
-        local rec = S.load()
-        if type(rec.list) ~= 'table' then return given end
-        local known = {list = {}}
-        for _, s in ipairs(rec.list) do table.insert(known.list, s) end
-        local okf, store = pcall(load_floors)
-        for _, f in ipairs(okf and type(store) == 'table' and type(store.floors) == 'table' and store.floors or {}) do
-            local st = type(f.stair) == 'table' and f.stair or {}
-            if math.tointeger(st.x) and math.tointeger(st.y) and math.tointeger(f.z) and not S.at(known, st.x, st.y) then
-                table.insert(known.list, {id = -1, x = st.x, y = st.y, steps = {{0, 0}}, z_top = f.z, z_bottom = f.z, state = 'open'})
-            end
-        end
-        local got = {}
-        for _, st in ipairs(S.group(list, known)) do if not st.beside or st.steps then st.beside = nil; table.insert(got, st) end end
-        return got
-    end)
-    if ok and type(out) == 'table' then return out end
-    return given
-end
-
--- does the stair hold a column at (x, y)?
-function stair_holds(st, x, y)
-    if st.x == x and st.y == y then return true end
-    for _, s in ipairs(type(st.steps) == 'table' and st.steps or {}) do if st.x + s[1] == x and st.y + s[2] == y then return true end end
-    return false
-end
-
--- Writes a shaft into the record (never fails the caller).
-function shaft_put(s)
-    return pcall(function()
-        local S = shafts()
-        local rec = S.load()
-        local okt, now = pcall(now_tick)
-        s.made = s.made or (okt and now) or nil
-        S.put(rec, s)
-        S.save(rec)
-    end)
-end
-
 function stair_column(stair)
     local out = {}
     if not stair or bad_extension(stair.x, stair.y) then return out end
@@ -288,7 +181,7 @@ end
 -- Each new stair tile and its 8 neighbours must be untouched natural wall.
 -- (0.105.33) all_last: the 8 neighbours on z are read too (a new stairwell
 -- has no hub check on its bottom level to cover them)
-function check_extension(sx, sy, zb, z, all_last, steps)      -- steps (0.120): a wide stair's (foot_steps)
+function check_extension(sx, sy, zb, z, all_last, steps)
     -- (r35a, 0.105.134) a staircase the game refused before, for every caller (the floors'
     -- and landmarks' searches too: D chose x128 y149 again 13 minutes after it was booked)
     local bad = bad_extension(sx, sy)
@@ -440,7 +333,7 @@ function find_stairs(n)
         return a.k < b.k
     end)
     local out = {}
-    stairs = one_stair_each(stairs)       -- (0.120)
+    stairs = one_stair_each(stairs)
     for i = 1, math.min(n or STAIRS_TO_TRY, #stairs) do out[i] = stairs[i] end
     return out
 end
@@ -1183,7 +1076,7 @@ function survey()
         if #list > 0 then out.stairs = list end
         local okw, nw = pcall(stairwell_count)        -- (0.104.82)
         if okw then out.stairwells = nw end
-        pcall(function() local r = shafts().rows(shafts().load()); if #r > 0 then out.shafts = r end end)     -- (0.120)
+        pcall(function() local r = shafts().rows(shafts().load()); if #r > 0 then out.shafts = r end end)
     end
     local ok2, cz = pcall(busiest_level)
     if not ok2 then out.citizen_error = tostring(cz)

@@ -1,6 +1,5 @@
 --@ module = true
 -- Site records for stair shafts and reserved stairwells.
-VERSION_MARK = '0.110.0'
 
 local KEY = 'ai-overseer/shafts'
 local STATES = {marked = true, open = true, kept = true, given = true}
@@ -273,11 +272,9 @@ local function group_column(members, recorded)
 
     local anchor, rank
     local x1, y1, x2, y2 = best.x, best.y, best.x, best.y
-    local count = best.count
     for _, node in ipairs(members) do
         x1, y1 = math.min(x1, node.x), math.min(y1, node.y)
         x2, y2 = math.max(x2, node.x), math.max(y2, node.y)
-        count = math.max(count, node.count)
         local r = cell(recorded, node.x, node.y)
         if r and (not rank or r < rank or (r == rank and node.index < anchor.index)) then
             anchor, rank = node, r
@@ -300,10 +297,10 @@ local function group_column(members, recorded)
     end
     anchor = anchor or best
 
-    local steps, rest, out = {}, {}, {}
+    local steps, rest, out, count = {}, {}, {}, 0
     for _, node in ipairs(members) do
         local dx, dy = node.x - anchor.x, node.y - anchor.y
-        if math.max(math.abs(dx), math.abs(dy)) <= 1 then steps[#steps + 1] = {dx, dy} else rest[#rest + 1] = node end
+        if math.max(math.abs(dx), math.abs(dy)) <= 1 then steps[#steps + 1] = {dx, dy}; count = math.max(count, node.count) else rest[#rest + 1] = node end
     end
     for key, value in next, anchor.column do out[key] = value end
     out.steps = steps_of({steps = steps})

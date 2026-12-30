@@ -87,7 +87,6 @@ def test_newer() -> None:
 def test_persistence() -> None:
     check("""
         local key = 'ai-overseer/shafts'
-        assert(VERSION_MARK == '0.110.0')
         local rec, changed = load()
         assert(changed == true and #rec.list == 0)
         local shaft = put(rec, {x = 4, y = 8, z_top = 9, z_bottom = 3})
@@ -212,8 +211,9 @@ def test_group_anchor_and_overlap() -> None:
             {x = 10, y = 10, z_top = 4, z_bottom = 1, state = 'marked'},
         }})
         local result = group({d, c, b, a}, rec)
-        assert(#result == 2 and result[1] == d)
-        assert(result[2].x == 10 and result[2].count == 3 and #result[2].steps == 2)
+        -- (each pair shares half its levels; the third is two tiles off the recorded one: a stair of its own)
+        assert(#result == 3 and result[1] == d and result[3] == c)
+        assert(result[2].x == 10 and result[2].count == 2 and #result[2].steps == 2)
         assert(result[2].steps[2][1] == 1)
 
         local long = col(20, 20, 1, 6, 6, 8)
@@ -225,8 +225,8 @@ def test_group_anchor_and_overlap() -> None:
         local chain = {col(43, 40, 1, 4, 4, 1), col(40, 40, 1, 4, 4, 2),
                        col(41, 40, 1, 4, 4, 3), col(42, 40, 1, 4, 4, 4)}
         result = group(chain)
-        assert(#result == 1 and result[1].x == 43 and #result[1].steps == 2 and result[1].count == 4)
-        assert(result[1].steps[2][1] == -1)
+        assert(#result == 2 and result[1].x == 43 and #result[1].steps == 2 and result[1].count == 4)
+        assert(result[1].steps[2][1] == -1 and #result[2].steps == 2)
     """)
 
 

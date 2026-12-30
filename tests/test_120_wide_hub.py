@@ -100,7 +100,7 @@ def wide_hub_placement():
         assert(#first.runs == 1)
         local run = first.runs[1]
         assert(run.parent == 0 and run.node == 5 and run.dx == 1 and run.dy == 0)
-        assert(first.puts[1].u == 3)
+        assert(first.puts[1].u == 4)      -- (a room's corner never meets the hub's)
         assert(#first.statues == 0 and #first.hall_rects == 1)
         local rect = first.hall_rects[1]
         assert(rect.x == 3 and rect.y == -1 and rect.w == run.len and rect.h == 3)
