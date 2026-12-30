@@ -1,13 +1,10 @@
 """(0.120, wave 3) Keep count of days without a farm and put the first field ahead of other levels in an emergency."""
 from __future__ import annotations
 
+from digest import _d
 from planner_core import TICKS_PER_DAY
 
 KEY = "nofarm"
-
-
-def _d(v):
-    return v if isinstance(v, dict) else {}
 
 
 def _is_number(v) -> bool:
