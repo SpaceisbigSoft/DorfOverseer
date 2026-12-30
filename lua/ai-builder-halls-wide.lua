@@ -208,8 +208,10 @@ local function update_hall_floor(HF, floor, work, gallery, id)
     local run
     for _, r in ipairs(floor.runs) do if r.id == work.run then run = r end end
     if not run then return false end
+    if run.wide_id == id then return true end      -- (told twice of one project)
     for _, piece in ipairs(work.skipped or {}) do
         if not HF.widened(floor, piece) then return false end
+        for _, r in ipairs(floor.runs) do if r.id == piece.run then r.wide_tries, r.wide_id = nil, nil end end
     end
     for _, tile in ipairs(gallery) do
         local t = tile_info(tile.x, tile.y, tile.z)
@@ -218,7 +220,6 @@ local function update_hall_floor(HF, floor, work, gallery, id)
             return HF.widened(floor, hall_piece(work))
         end
     end
-    if run.wide_id == id then return true end      -- (told twice of one project)
     run.wide_tries, run.wide_id = (run.wide_tries or 0) + 1, id
     if run.wide_tries < 2 then return true end
     run.wide_tries = nil

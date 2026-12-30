@@ -351,7 +351,8 @@ function forms_env(env, sx, sy, z)
     local boxes, real = {}, env.blocked
     for _, r in ipairs(env.others or {}) do
         if r.shaft_kept and (r.z == nil or r.z == z) and r.x1 and r.y1 and r.x2 and r.y2 then
-            boxes[#boxes + 1] = {x1 = r.x1 - sx, y1 = r.y1 - sy, x2 = r.x2 - sx, y2 = r.y2 - sy}
+            -- (one tile in: a room is asked for with the ring round it, and only what is dug may not lie there. The probe has the last word)
+            boxes[#boxes + 1] = {x1 = r.x1 - sx + 1, y1 = r.y1 - sy + 1, x2 = r.x2 - sx - 1, y2 = r.y2 - sy - 1}
         end
     end
     if #boxes == 0 then return end
