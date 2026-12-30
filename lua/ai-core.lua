@@ -136,11 +136,11 @@ function GAME.home(first)
     end)
 end
 
-local function count_buildings(side, kind, only_built)
+local function count_buildings(side, kind)
     return try(function()
         local n = 0
         for _, b in ipairs(df.global.world.buildings.other[kind]) do
-            if side.has((b.x1 + b.x2) // 2, (b.y1 + b.y2) // 2, b.z) and (not only_built or built(b)) then n = n + 1 end
+            if side.has((b.x1 + b.x2) // 2, (b.y1 + b.y2) // 2, b.z) and built(b) then n = n + 1 end
         end
         return n
     end) or 0
@@ -201,17 +201,11 @@ local function count_zones(side, kind)
 end
 
 function GAME.count(side)
-    local base = try(function() return I().GAME.count(side) end)
+    local base = try(function() return I().GAME.count(side, true) end)
     if not base then return nil end
-    local all_wells = count_buildings(side, 'WELL', false)
-    -- (a well stands over its shaft, where nobody walks: one beside it will do)
-    local beside = {has = function(x, y, z)
-        for dx = -1, 1 do for dy = -1, 1 do if side.has(x + dx, y + dy, z) then return true end end end
-        return false
-    end}
-    return {beds = base.beds, food = base.food, drink = math.max(0, base.drink - 20 * all_wells),
-        seats = count_seats(side), field = count_buildings(side, 'FARM_PLOT', true),
-        wells = count_buildings(beside, 'WELL', true), prayer = count_zones(side, 'TEMPLE'),
+    return {beds = base.beds, food = base.food, drink = base.drink,
+        seats = count_seats(side), field = count_buildings(side, 'FARM_PLOT'),
+        wells = base.wells or 0, prayer = count_zones(side, 'TEMPLE'),
         hospital = count_zones(side, 'HOSPITAL')}
 end
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from inner_world import FAR, HOME, SITE, Inner  # noqa: E402
+from inner_world import FAR, HOME, ROOT, SITE, Inner  # noqa: E402
 from harness import finish, test  # noqa: E402
 
 
@@ -77,6 +77,30 @@ def set_run(w, stair_x, *, neck=False):
     if neck:
         run["neck"] = True
     w.W.floors = w.lt([{"id": 1, "z": 100, "stair": {"x": stair_x, "y": 50}, "runs": [run]}])
+
+
+@test("inner bridge supply counts a finished well reached from beside its shaft")
+def _():
+    w = Inner()
+    game = w.W.load("ai-inner-game", (ROOT / "lua" / "ai-inner-game.lua").read_text(encoding="utf-8"))
+    side = w.lua.eval("""
+    function(W)
+        local function well(x, y, z, stage)
+            return {x1 = x, x2 = x, y1 = y, y2 = y, z = z,
+                    getBuildStage = function() return stage end, getMaxBuildStage = function() return 2 end}
+        end
+        local world = W.df.global.world
+        world.buildings.other.WELL = {well(44, 51, 100, 2), well(43, 51, 100, 1),
+                                      well(62, 50, 100, 2), well(42, 51, 99, 2)}
+        world.items.other.DRINK = {{x = 42, y = 50, z = 100, flags = {}, stack_size = 7}}
+        W.dfh.items = {getPosition = function(it) return it.x, it.y, it.z end}
+        return {has = function(x, y, z) return z == 100 and y == 50 and x >= 40 and x <= 43 end}
+    end
+    """)(w.W)
+    assert game.GAME.count(side).drink == 27
+    core = w.W.load("ai-core", (ROOT / "lua" / "ai-core.lua").read_text(encoding="utf-8"))
+    counts = core.GAME.count(side)
+    assert (counts.drink, counts.wells) == (7, 1)
 
 
 @test("the bridge is ready only after it raises and lowers once")

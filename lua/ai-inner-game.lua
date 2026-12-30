@@ -91,11 +91,11 @@ function GAME.flood(starts, blocked)
     end)
 end
 
-local function count_buildings(side, kind, built)
+local function count_buildings(side, kind)
     local n = 0
     try(function()
         for _, b in ipairs(df.global.world.buildings.other[kind]) do
-            if side.has(b.x1, b.y1, b.z) and (not built or b:getBuildStage() >= b:getMaxBuildStage()) then
+            if side.has(b.x1, b.y1, b.z) and b:getBuildStage() >= b:getMaxBuildStage() then
                 n = n + 1
             end
         end
@@ -117,16 +117,26 @@ local function count_items(side, kind)
     return n
 end
 
-function GAME.count(side)
-    local beds, wells = count_buildings(side, 'BED', true), count_buildings(side, 'WELL', false)
-    local drink, food, folk = count_items(side, 'DRINK') + 20 * wells, 0, 0
+function GAME.count(side, stock_only)
+    -- The well stands over its shaft. A walkable tile next to it gives access.
+    local beside = {has = function(x, y, z)
+        for dx = -1, 1 do
+            for dy = -1, 1 do
+                if side.has(x + dx, y + dy, z) then return true end
+            end
+        end
+        return false
+    end}
+    local beds, wells = count_buildings(side, 'BED'), count_buildings(beside, 'WELL')
+    local drink, food, folk = count_items(side, 'DRINK'), 0, 0
+    if not stock_only then drink = drink + 20 * wells end        -- a guess for the bridge's supply check
     for _, kind in ipairs({'FOOD', 'MEAT', 'FISH', 'CHEESE', 'PLANT'}) do
         food = food + count_items(side, kind)
     end
     for _, u in ipairs(citizens(false)) do
         if try(function() return side.has(u.pos.x, u.pos.y, u.pos.z) end) then folk = folk + 1 end
     end
-    return {beds = beds, food = food, drink = drink, folk = folk}
+    return {beds = beds, food = food, drink = drink, folk = folk, wells = wells}
 end
 
 function GAME.floors()
