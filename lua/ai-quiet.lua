@@ -1,6 +1,5 @@
 --@ module = true
 -- Weigh sleep disturbed by digging and felling against the walk to a place.
-VERSION_MARK = '0.110.0'
 local U = reqscript('ai-util')
 
 REACH = 8
