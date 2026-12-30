@@ -427,6 +427,21 @@ def _():
     assert intent(home_folk=1, order=dict(up=True, why="close now")) == (True, "close now")
 
 
+@test("an unread court falls back to the usual quiet wait")
+def _():
+    court = {"outer_shut": True, "folk": [{"dist": 1}]}
+    assert intent(up=True, age=PLAN.HOLD_UP - 1, court=court) == (None, None)
+    assert intent(up=True, age=PLAN.HOLD_UP, court=court) == (False, NO_DANGER)
+
+
+@test("a starving dwarf still gets the usual emergency release at the court")
+def _():
+    court = {"outer_shut": True, "folk": [{"dist": 1}], "enemy": True}
+    assert intent(up=True, age=PLAN.HOLD_UP, court=court, starving=True, dangers=[danger(18)]) == (
+        False, "somebody shut in is dying of thirst or hunger"
+    )
+
+
 @test("wants handles breaches, starvation, hold times, and the move limit")
 def _():
     assert intent(home_folk=1, breach=True) == (True, "a cavern lies open on its far side")

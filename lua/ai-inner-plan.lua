@@ -504,13 +504,11 @@ function wants(f)
 
     if f.up == true then
         local court = record(f.court)
-        if court.outer_shut == true and #record(court.folk) > 0 then
-            if court.enemy == false then return false, 'the outer gate is shut and our people can leave the hall' end
-            return nil, nil
-        end
+        local court_folk = court.outer_shut == true and #record(court.folk) > 0
+        if court_folk and court.enemy == false then return false, 'the outer gate is shut and our people can leave the hall' end
         if starving and not close and not (age and age < HOLD_UP) then return false, 'somebody shut in is dying of thirst or hunger' end
-        if can_come(f.folk, near, LET_IN) then return false, can_reach end
-        if breach or ordered_up or (near and near <= LOWER_FAR) then return nil, nil end
+        if not court_folk and can_come(f.folk, near, LET_IN) then return false, can_reach end
+        if breach or ordered_up or (near and near <= LOWER_FAR) or (court_folk and court.enemy == true) then return nil, nil end
         if age and age < HOLD_UP then return nil, nil end
         return false, no_danger
     end
