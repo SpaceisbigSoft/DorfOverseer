@@ -386,6 +386,8 @@ Any War-hold or Hermit hold of 50 dwarves, or a fort with Fortification 50 and 5
 - `links_on`: a quiet fort of 20: `hall_link` ok with its `kind`, a project of kind `way_in` with 6 to 36 tiles, dug within two weeks; the journal (links) "a link of N tiles begun
   between two halls"; `links.list` `open`; dwarves walking through it. A Monastery `ring` first; Hermit hold and War-hold only `second`.
 - To be watched: a link still `marked` after a month (a damp tile called off: the project is cancelled and the link leaves the record); `links.weak` rows with `meeting` false.
+- `links_long_on`: a street of a Merchant city joined to the next one by a way ONE tile wide, up to 24 long (`links.list` `wide` 1): do dwarves use it in both directions without a jam? Its first tiles lie in the
+  hall's undug shoulder: `widen_hall` must later leave them open and stop at nothing. From the fourth link on a Monastery's rings come more slowly (112 days at 6 links), second ways for 8 rooms still after 56.
 - `bridge` true (Fortification 40 or more): no bridge stands there until the bridge works take the place up.
 
 ## (0.120, package 6, halls) The hall forms: built and on, never seen

@@ -3,6 +3,7 @@
 VERSION_MARK = '0.110.0'
 
 local directions = {{1, 0, 'east'}, {0, 1, 'south'}, {-1, 0, 'west'}, {0, -1, 'north'}}
+local LONG_REACH = 24 -- guess
 local empty = {}
 
 local function tab(value)
@@ -92,13 +93,15 @@ local function setup(floor, look, opts)
     floor, opts = tab(floor), tab(opts)
     if type(look) ~= 'function' then look = function() return 'bad' end end
     local m = reqscript('ai-floorlinks')
-    local g = m.grid(floor, look)
+    local g = m.grid(floor, look, opts)
     local runs, xmin, ymin, xmax, ymax = geometry(floor, tab(g.stairs))
     local kinds = type(opts.kinds) == 'table' and opts.kinds or {ring = true, short = true, second = true}
+    local long = opts.long == true
     local ring_limit = kinds.ring and integer(opts.ring_reach, 8) or 0
     local reach_limit = (kinds.short or kinds.second) and integer(opts.reach, 12) or 0
     local most = integer(opts.most, 12)
-    if xmin > xmax or ymin > ymax or most <= 0 or math.max(ring_limit, reach_limit) < 2 then
+    if xmin > xmax or ymin > ymax or most <= 0
+        or (math.max(ring_limit, reach_limit) < 2 and not (long and kinds.second)) then
         return {answer = {}}
     end
 
@@ -112,8 +115,8 @@ local function setup(floor, look, opts)
             end
         end
     end
-    if kinds.second and reach_limit >= 2 then
-        local loss_opts = {least = integer(opts.least, 4), starts = extra_starts}
+    if kinds.second and (reach_limit >= 2 or long) then
+        local loss_opts = {least = integer(opts.least, 4), starts = extra_starts, shoulders = opts.shoulders}
         local loss = tab(m.loss(floor, look, loss_opts))
         for _, entry in ipairs(tab(loss.weak)) do
             local piece, gone = tab(entry), {}
@@ -134,7 +137,7 @@ local function setup(floor, look, opts)
     end
     return {
         g = g, reach = m.reach, served = m.reach(g, starts, {}), losses = losses, runs = runs,
-        kinds = kinds, ring_limit = ring_limit, reach_limit = reach_limit, guard = opts.guard == true,
+        kinds = kinds, ring_limit = ring_limit, reach_limit = reach_limit, guard = opts.guard == true, long = long,
         ring_walk = integer(opts.ring_walk, 12), saved = integer(opts.saved, 25), first = opts.first, most = most,
         xmin = xmin, xmax = xmax, ymax = ymax, x = xmin, y = ymin, ymin = ymin, d = 1,
         k = ring_limit >= 3 and 3 or 2, fit = {}, candidates = {}, groups = {},
@@ -182,8 +185,8 @@ end
 local function source(st)
     while true do
         if st.y > st.ymax then
-            if st.k == 2 then return end
-            st.k, st.x, st.y, st.d, st.fit = 2, st.xmin, st.ymin, 1, {}
+            if st.k == 1 or (st.k == 2 and not (st.long and st.kinds.second and #st.losses > 0)) then return end
+            st.k, st.x, st.y, st.d, st.fit = st.k - 1, st.xmin, st.ymin, 1, {}
         end
         local x, y, d = st.x, st.y, st.d
         st.d = d % 4 + 1
@@ -218,6 +221,7 @@ local function offer(st, src, distances, p, d, q, x, y)
     local sx, sy, sd = src[1], src[2], src[3]
     local ax, ay = row(k, sx, sy, sd, -1)
     local bx, by = row(k, x, y, d, k)
+    if not cell(st.served, bx, by) then return end        -- (a dug pocket nobody can walk to is no hall: its 'way round' of 200 steps won every time)
     local a, b = g.run_at(ax, ay) or 0, g.run_at(bx, by) or 0
     local ra, rb = st.runs[a], st.runs[b]
     local length, walk = k + p + q, cell(distances, bx, by) or 200
@@ -228,7 +232,7 @@ local function offer(st, src, distances, p, d, q, x, y)
         local busy = math.min(a == 0 and 2 or rooms(g, a), b == 0 and 2 or rooms(g, b))
         if busy >= 2 then kind, worth = 'short', math.min(saved, 90) + 3*math.min(busy, 20) end
     end
-    if st.kinds.ring and length <= st.ring_limit and walk >= st.ring_walk then
+    if k >= 2 and st.kinds.ring and length <= st.ring_limit and walk >= st.ring_walk then
         local ar, br = blind_at(ra, ax, ay), blind_at(rb, bx, by)
         if ar or br then
             local count = math.max(ar and rooms(g, a) or 0, br and rooms(g, b) or 0)
@@ -236,15 +240,18 @@ local function offer(st, src, distances, p, d, q, x, y)
             if not worth or value >= worth then kind, worth = 'ring', value end
         end
     end
-    if k == 2 and st.kinds.second and length <= st.reach_limit and walk >= st.ring_walk then      -- (a bypass beside the lost place is no second way: a guess)
+    -- A bypass beside the lost place is no second way (guess).
+    if k <= 2 and st.kinds.second and walk >= st.ring_walk then
         for _, loss in ipairs(st.losses) do
             if not cell(loss.gone, ax, ay) and not cell(loss.gone, bx, by) then
                 local ar, br = not not cell(loss.reach, ax, ay), not not cell(loss.reach, bx, by)
                 if ar ~= br then lost = math.max(lost or loss.n, loss.n) end
             end
         end
-        if lost then
+        local allowed = st.long and lost and math.min(LONG_REACH, st.reach_limit + lost) or st.reach_limit
+        if lost and length <= allowed then
             local value = 40 + 5*math.min(lost, 30) + math.max(0, math.min(saved, 30))
+            if k == 1 then value = value // 2 end -- guess
             if not worth or value >= worth then kind, worth = 'second', value end
         end
     end
@@ -320,10 +327,17 @@ local function finish(st)
         if ap[1] ~= bp[1] then return ap[1] < bp[1] end
         return a.order < b.order
     end)
+    local wide_loss
+    for _, c in ipairs(st.candidates) do
+        if c.kind == 'second' and c.wide == 2 then
+            wide_loss = math.max(wide_loss or c.lost, c.lost)
+        end
+    end
     local answer = {}
     for _, c in ipairs(st.candidates) do
         local pair = c.pair
-        if not (c.kind == 'ring' and c.wide == 2 and pair.wide_ring) then
+        if not (c.kind == 'ring' and c.wide == 2 and pair.wide_ring)
+            and not (c.wide == 1 and wide_loss and wide_loss >= c.lost) then
             local close = false
             for _, kept in ipairs(pair.kept) do
                 local a, b = c.tiles, kept.tiles
@@ -351,7 +365,8 @@ local function work(st, n)
         local src = st.next
         if not src then return finish(st) end
         local x, y, d = src[1], src[2], src[3]
-        local limit = st.k == 3 and st.ring_limit or math.max(st.ring_limit, st.reach_limit)
+        local long_reach = st.long and #st.losses > 0 and LONG_REACH or 0
+        local limit = st.k == 3 and st.ring_limit or math.max(st.ring_limit, st.reach_limit, long_reach)
         local distances = st.reach(st.g, {{row(st.k, x, y, d, -1)}}, {})
         trace(st, src, distances, x, y, d, limit - st.k)
         st.next = source(st)

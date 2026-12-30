@@ -53,10 +53,23 @@ local function link_params(params)
     if params.guard ~= nil and type(params.guard) ~= 'boolean' then
         return nil, 'guard must be a boolean'
     end
+    if params.long ~= nil and type(params.long) ~= 'boolean' then
+        return nil, 'long must be a boolean'
+    end
+    if params.shoulders ~= nil and type(params.shoulders) ~= 'boolean' then
+        return nil, 'shoulders must be a boolean'
+    end
+    local least = params.least
+    if least ~= nil and (type(least) ~= 'number' or least % 1 ~= 0 or least < 1 or least > 60) then
+        return nil, 'least must be a whole number from 1 to 60'
+    end
     if params.reason ~= nil and type(params.reason) ~= 'string' then
         return nil, 'reason must be text'
     end
-    return {kinds = kinds, first = params.first, guard = params.guard, reason = (params.reason or ''):sub(1, 80)}
+    return {
+        kinds = kinds, first = params.first, guard = params.guard, reason = (params.reason or ''):sub(1, 80),
+        long = params.long, shoulders = params.shoulders, least = least and math.tointeger(least),
+    }
 end
 
 local function find_floor(store, id)
@@ -274,7 +287,10 @@ local function begin_floor(links, job, floor, data, params)
     local beds_lost, food_lost = #c.beds_lost, #c.food_lost
     local kinds = {}
     for _, k in ipairs(params.kinds) do kinds[k] = true end
-    local opts = {kinds = kinds, first = params.first, guard = params.guard, starts = starts}
+    local opts = {
+        kinds = kinds, first = params.first, guard = params.guard, starts = starts,
+        long = params.long, shoulders = params.shoulders, least = params.least,
+    }
     if not c.ok then opts.extra = {{gone = c.gone, reach = c.reach, n = beds_lost + food_lost}} end
 
     local loss = links.loss(floor, env.open, opts)
@@ -478,7 +494,8 @@ local function order_link(params, dry_run)
     end
 
     local key = table.concat({
-        table.concat(params.kinds, ','), params.first or '', tostring(params.guard), params.reason,
+        table.concat(params.kinds, ','), params.first or '', tostring(params.guard),
+        tostring(params.long), tostring(params.shoulders), tostring(params.least), params.reason,
     }, '|')
     local now = now_tick()
     if not JOB or key ~= JOB.key or now < JOB.at or now - JOB.at > 28 * 1200 then      -- (new projects don't end a search: see ai-builder-stairs-second)
