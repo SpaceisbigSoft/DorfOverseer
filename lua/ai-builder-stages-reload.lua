@@ -60,14 +60,15 @@ local function claim_project(pass, stages, p, live)
         local stair = stairs[xy_key(c.x - a.x, c.y - a.y)]
         add_claim(pass, c.x, c.y, c.z, stair_ops[stair] or c.op, owner)
     end
-    for _, c in ipairs(p.stairs or {}) do
+    -- a finished level's stair is the shaft's: the next level takes its foot deeper
+    for _, c in ipairs(not later_phases[p.phase] and p.stairs or {}) do
         add_claim(pass, p.stair.x + (c.dx or 0), p.stair.y + (c.dy or 0), c.z, stair_ops[c.text], owner)
     end
 end
 
 local function shaft_tiles(module, s, visit)
     for _, step in ipairs(module.steps_of(s)) do
-        local x, y = s.x + step.dx, s.y + step.dy
+        local x, y = s.x + step[1], s.y + step[2]
         for z = s.z_top, s.z_bottom, -1 do
             local op = z == s.z_top and 'down' or (z == s.z_bottom and 'up' or 'updown')
             if visit(x, y, z, op) == false then return false end
@@ -121,7 +122,7 @@ local function agree(a, b)
     if stair_shapes[a] and stair_shapes[b] then return 'updown' end
 end
 
-local function live_wants(item)
+local function live_wants(item, open)
     local projects, shafts_here, by_id = {}, {}, {}
     local marked_shaft
     for _, c in ipairs(item.claims) do
@@ -137,6 +138,21 @@ local function live_wants(item)
                 want = {id = c.id, op = c.op, urgent = c.urgent, marks = {[marks[c.op]] = true}}
                 by_id[c.id] = want
                 projects[#projects + 1] = want
+            end
+        end
+    end
+    -- a level centred on the staircase draws a floor over it: the stair is what is wanted there
+    local stair = #shafts_here > 0
+    for _, w in ipairs(projects) do stair = stair or open and stair_shapes[w.op] ~= nil end
+    if stair then
+        for i = #projects, 1, -1 do
+            if projects[i].op == 'dig' then
+                if #projects == 1 and shafts_here[1] then
+                    projects[1].op = shafts_here[1].op
+                    projects[1].marks[marks[shafts_here[1].op]] = true
+                else
+                    table.remove(projects, i)
+                end
             end
         end
     end
@@ -235,7 +251,7 @@ local function reconcile_tile(pass, item)
     end
 
     local job = job_tiles()[item.key]
-    local projects, shafts_here, marked_shaft = live_wants(item)
+    local projects, shafts_here, marked_shaft = live_wants(item, t.shape ~= 'WALL')
     local first = projects[1] or marked_shaft
     if not first then
         if #shafts_here == 0 then clear_orphan(row, item, t, job) end

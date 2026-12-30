@@ -1,8 +1,10 @@
+"""(0.120, package 1) Safe stages: the bridge's switches, the season's word on refused places, each level's reason kept
+for the works' book (lua/ai-feat-stages.lua, ai-stages.lua, ai-builder-stages.lua, ai-stages-book.lua)."""
 from __future__ import annotations
 
-from digest import _d, _l
-from planner_core import Proposal, abs_tick
-
+from digest import _d
+from planner_core import Proposal
+from stages_why import with_why  # noqa: F401
 
 CONFIG = {
     "stages_check_on": True,  # Check each dig stage before ordering it.
@@ -85,20 +87,6 @@ def why_filter(s, ctx, proposals, notes):
         stages = _d(ext.get("stages"))
         stages["why"] = why
         ext["stages"] = stages
-
-
-def with_why(action, memory):
-    try:
-        if action.get("type") == "start_project" and "why" not in action:
-            kind = action.get("kind")
-            if isinstance(kind, str):
-                ext = _d(getattr(memory, "ext", None))
-                why = _d(_d(ext.get("stages")).get("why")).get(kind)
-                if isinstance(why, str):
-                    return {**action, "why": why}
-    except Exception:
-        return action
-    return action
 
 
 FEATURE = {

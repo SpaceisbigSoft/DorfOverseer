@@ -30,7 +30,7 @@ import cycle_calls   # (0.111) the steps in few calls
 from planner_never import never_step   # (F2d) the player's "never" rules, read last before dispatch
 from planner_floors import floor_action, floor_outcome, not_on_floor_words
 from planner_floors import journal_hint as floor_journal_hint
-from features.f_stages import with_why   # (0.120) a level's reason sent along, for the works' book
+from stages_why import with_why   # (0.120) a level's reason sent along, for the works' book
 from planner_floors import forget_sent as floor_forget_sent
 from planner_meetings import meeting_report_lines
 from planner_threats import note_intrusions

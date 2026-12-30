@@ -40,7 +40,8 @@ function stage_stairs(more)
             end
         end
     end
-    for _, s in ipairs(attempt(find_stairs, 5) or {}) do
+    -- (the caller names the stair it digs from: the search over the map is for those who don't)
+    for _, s in ipairs(#(more or {}) == 0 and attempt(find_stairs, 5) or {}) do
         if not recorded[s.x .. ',' .. s.y] then
             stairs[#stairs + 1] = s
         end
@@ -147,6 +148,14 @@ local function check_cut(kind, cells, how)
     end
 end
 
+-- The Quickfort cells of one level as the checker's, added to `into`, which is returned. Never fails the caller.
+function stage_cells(into, list, z, ax, ay)
+    if not stages_on('check') then return into end
+    local checker = attempt(reqscript, 'ai-stages')
+    for _, c in ipairs(checker and attempt(checker.cells_of, list, z, ax, ay) or {}) do into[#into + 1] = c end
+    return into
+end
+
 local function record_refusal(kind, code, words, x, y, z)
     refusals = refusals + 1
     last = {kind = kind, code = code, words = words, x = x, y = y, z = z, tick = attempt(now_tick)}
@@ -170,7 +179,7 @@ function stage_refusal(kind, cells, how)
         return
     end
 
-    local code = result.code or 'WATER'
+    local code = result.code or type(result.unknown) == 'table' and not result.unknown.WATER and next(result.unknown) or 'WATER'
     words = words or result.words or code
     local x, y, z = result.x, result.y, result.z
     record_refusal(kind, code, words, x, y, z)

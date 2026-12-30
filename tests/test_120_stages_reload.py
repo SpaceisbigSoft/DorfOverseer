@@ -59,7 +59,7 @@ end
 
 function shaft(id, x, y, top, bottom, steps, state)
     local s = {id = id, x = x, y = y, z_top = top, z_bottom = bottom,
-        steps = steps or {{dx = 0, dy = 0}}, state = state or 'marked'}
+        steps = steps or {{0, 0}}, state = state or 'marked'}
     shaft_data.list[#shaft_data.list + 1] = s
     return s
 end
@@ -259,7 +259,7 @@ def _():
 @test("a three-step shaft regains marks along its partly dug column")
 def _():
     run("""
-        shaft(1, 40, 50, 12, 10, {{dx = 0, dy = 0}, {dx = 1, dy = 0}, {dx = 1, dy = 1}})
+        shaft(1, 40, 50, 12, 10, {{0, 0}, {1, 0}, {1, 1}})
         for _, pos in ipairs({{40, 50}, {41, 51}}) do
             seed(pos[1], pos[2], 12, 'WALL', 'DownStair')
             seed(pos[1], pos[2], 11, 'WALL', 'UpDownStair')
@@ -474,7 +474,7 @@ def _():
 @test("only a fully dug marked shaft is opened and the record is saved once")
 def _():
     run("""
-        shaft(1, 40, 50, 12, 10, {{dx = 0, dy = 0}, {dx = 1, dy = 1}})
+        shaft(1, 40, 50, 12, 10, {{0, 0}, {1, 1}})
         for _, pos in ipairs({{40, 50}, {41, 51}}) do
             seed(pos[1], pos[2], 12, 'STAIR_DOWN')
             seed(pos[1], pos[2], 11, 'STAIR_UPDOWN')

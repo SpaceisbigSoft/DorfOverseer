@@ -256,7 +256,7 @@ def _():
 @test("recorded shafts keep all their steps and discovered anchors fill gaps")
 def _():
     check("""
-        local steps = {{dx = 0, dy = 0}, {dx = 1, dy = 0}, {dx = 1, dy = 1}}
+        local steps = {{0, 0}, {1, 0}, {1, 1}}
         local more = {x = 8, y = 9, z_top = 7, z_bottom = 5}
         w.shafts = {
             {x = 1, y = 2, state = 'marked', z_top = 9, z_bottom = 7, steps = steps},
@@ -266,12 +266,14 @@ def _():
         w.found = {{x = 1, y = 2}, {x = 5, y = 6, z_top = 9, z_bottom = 8}}
         assert(stage_refusal('rooms', w.cut, {more_stairs = {more}}) == nil)
         local stairs = w.opts.stairs
-        assert(#stairs == 4 and stairs[1].steps == steps and stairs[2].steps == steps)
-        assert(stairs[1].steps[3].dy == 1 and stairs[1].z_bottom == 7 and stairs[2].z_top == 8)
-        assert(stairs[3] == w.found[2] and stairs[4] == more)
+        assert(#stairs == 3 and stairs[1].steps == steps and stairs[2].steps == steps)
+        assert(stairs[1].steps[3][2] == 1 and stairs[1].z_bottom == 7 and stairs[2].z_top == 8)
+        assert(stairs[3] == more)                       -- (the stair it digs from is named: no search over the map)
+        stairs = stage_stairs()
+        assert(#stairs == 3 and stairs[3] == w.found[2])
         shafts = function() error('could not read shafts') end
-        stairs = stage_stairs({more})
-        assert(#stairs == 3 and stairs[1] == w.found[1] and stairs[3] == more)
+        stairs = stage_stairs()
+        assert(#stairs == 2 and stairs[1] == w.found[1])
     """)
 
 
