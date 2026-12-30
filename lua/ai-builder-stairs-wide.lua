@@ -290,7 +290,7 @@ end
 
 local function append_stair_project(data, what, z, x, y, cells, gallery, extra)
     local id = stair_project_data(data)
-    if not id or (what ~= 'sides' and what ~= 'second') or not (integer(z) and integer(x) and integer(y))
+    if not id or (what ~= 'sides' and what ~= 'second' and what ~= 'hall') or not (integer(z) and integer(x) and integer(y))
             or (extra ~= nil and type(extra) ~= 'table') then
         return nil
     end
@@ -475,6 +475,7 @@ end
 
 -- Its record once it ended, dug or given up.
 function stair_work_ended(p)
+    if p.stair_work == 'hall' then return hall_work_ended(p) end      -- (p6)
     if p.stair_work == 'second' then return second_done(p) end
     return sides_done(p.stair.x, p.stair.y)
 end

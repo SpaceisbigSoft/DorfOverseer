@@ -91,7 +91,7 @@ function floor_keep_boxes(params, stairs)
                             if not kids[r.id] and r.closed ~= 'terminus' then len = math.max(len, run_max) end
                             if len > 0 then
                                 run_box(sx, sy, z, math.tointeger(r.ox) or 0, math.tointeger(r.oy) or 0, dx, dy,
-                                        u0, u0 + len, -1 - side, 1 + side, why)
+                                        u0, u0 + len, -(r.half == 2 and 2 or 1) - side, (r.half == 2 and 2 or 1) + side, why)
                             end
                         end
                     end
@@ -126,8 +126,9 @@ function floor_keep_boxes(params, stairs)
 end
 
 -- Half the width of a floor's run at its column u (n: its node's half): a neck's first column is its middle tile alone.
+-- (0.120 p6) Of a 5 wide hall the 3 that are dug first; its shoulders are a work of their own (widen_hall).
 local function hall_half(r, u, n)
-    return u <= n and n or (r.neck and u == n + 1) and 0 or 1
+    return u <= n and n or (r.neck and u == n + 1 or r.half == 0) and 0 or 1
 end
 
 -- (0.117) The rock of a floor level's hall that is neither open nor marked any more, between the stair and the halls that
@@ -167,6 +168,7 @@ function hall_lost(p, jobs)
         local k = x .. ',' .. y
         if seen[k] or #out >= HALL_LOST_MAX then return end
         seen[k] = true
+        if rec.landing == 'pillars' and FP.hub_half(rec) == 2 and math.abs(x - st.x) == 2 and math.abs(y - st.y) == 2 then return end      -- (p6) the landing's pillars
         if FP.is_step(rec, x - st.x, y - st.y) then return end      -- (p2b) rock kept for a side step of the stair
         if type(p.redug) == 'table' and (tonumber(p.redug[k .. ',' .. p.z]) or 0) >= REDIG_MAX then return end      -- (put back often enough: no place among the 60)
         if not dig_job(jobs[k .. ',' .. p.z]) and natural_wall(tile_info(x, y, p.z)) and hall_sound(x, y, p.z) then
@@ -179,6 +181,11 @@ function hall_lost(p, jobs)
             for u = -n, n + (r.len or 0) do
                 local w = hall_half(r, u, n)
                 for v = -w, w do look(r, u, v) end
+            end
+            for _, s in ipairs(r.half == 2 and rec.slots or {}) do      -- (the doors' notches through its shoulders)
+                if s.run == r.id and not s.dead and type(s.gate) == 'table' then
+                    for u = s.gate[1], s.gate[2] do look(r, u, 2 * s.side) end
+                end
             end
         end
     end
@@ -329,5 +336,48 @@ function floor_habit(c, floor, room_of)
         if G.lead > 0 then G.lead = G.lead - 1 else G.ahead = G.ahead - 1 end
     end
     G.spill = c.G.spill
+    -- (0.120 p6) the hall's form made real: widths, spurs, courts, landings (ai-hallforms), where the brain says so
+    if c.hint.forms == true and habit.form and (how == 'new' or type(floor) == 'table' and floor.forms == true) then
+        local HF = reqscript('ai-hallforms')
+        G.forms = HF.rules(habit.form, G.run_max)
+        if G.forms then G.forms.strips = HF.strips end
+    end
     return G, hint, habit, how
+end
+
+-- (0.120 p6) The ground kept for another staircase, for env.blocked: found by the probes alone it cost a level of twelve
+-- rooms all its tries (a War-hold, 30 Dec: its beds went the classic way, beside the farms).
+function forms_env(env, sx, sy, z)
+    local boxes, real = {}, env.blocked
+    for _, r in ipairs(env.others or {}) do
+        if r.shaft_kept and (r.z == nil or r.z == z) and r.x1 and r.y1 and r.x2 and r.y2 then
+            -- (one tile in: a room is asked for with the ring round it, and only what is dug may not lie there. The probe has the last word)
+            boxes[#boxes + 1] = {x1 = r.x1 - sx + 1, y1 = r.y1 - sy + 1, x2 = r.x2 - sx - 1, y2 = r.y2 - sy - 1}
+        end
+    end
+    if #boxes == 0 then return end
+    function env.blocked(x1, y1, x2, y2)
+        if type(x1) == 'number' and y1 and x2 and y2 then
+            for _, b in ipairs(boxes) do
+                if math.min(x1, x2) <= b.x2 and math.max(x1, x2) >= b.x1 and math.min(y1, y2) <= b.y2 and math.max(y1, y2) >= b.y1 then return true end
+            end
+        end
+        return real(x1, y1, x2, y2)
+    end
+end
+
+-- A level that found no place by its form's widths: the size gave way inside the search already, now the form does. The
+-- plain 3 wide hall once, told as given way; never where no hall can start or the map refuses the hub.
+function forms_plainer(M, floor, req, G, env, why)
+    local w = tostring(why)
+    if env.late() or not (w:find('^no room') or w:find('^refused') or w:find('^out of time')) or w:find("the stair's hub", 1, true) then
+        return nil, why
+    end
+    local plain = {}
+    for k, v in pairs(G) do plain[k] = v end
+    plain.forms = nil
+    local placement, why2 = M.place.place(floor, req, plain, env)
+    if type(placement) ~= 'table' then return nil, why2 end
+    placement.gave, placement.forms = {form = 'a plain hall 3 wide (' .. w:sub(1, 60) .. ')'}, true
+    return placement
 end

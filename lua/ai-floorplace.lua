@@ -15,6 +15,9 @@
 --          (u, v) -> (ox + u*dx + v*px, oy + u*dy + v*py), p = (-dy, dx);
 --          the hall is u = u0 .. u0 + len - 1, v = -1 .. 1 (u0 = 2; 3 after a
 --          5x5 node or hub)
+--          (0.120 p6) half 0 or 2: the hall is v = -half .. half and the rooms' rows move with it; a 5 wide hall
+--          is claimed whole and dug 3 wide, each door reached through a notch in the shoulder. G.forms = the
+--          rules of the fort's hall form (ai-hallforms.rules), nil: 3 wide, as before.
 --   slot   {run, side, u, w, d}: columns u .. u + w - 1, the wall row
 --          v = 2*side, the room v = 3*side .. (2 + d)*side. An axial slot
 --          (side = 0) closes a run's end: wall row u = E + 1, rooms beyond
@@ -90,11 +93,12 @@ local function in_bounds(env, x1, y1, x2, y2)
     return x1 >= b.x1 and y1 >= b.y1 and x2 <= b.x2 and y2 <= b.y2
 end
 
--- a hall column's three tiles: 'rock' (all to dig), 'open' (all the fort's
+-- a hall column's tiles (three, or as many as the run is wide; h: its half): 'rock' (all to dig), 'open' (all the fort's
 -- own floor), 'mixed' (some of each), or nil when one is 'bad'
-local function column_state(env, run, u)
+local function column_state(env, run, u, h)
     local rock, open = 0, 0
-    for v = -1, 1 do
+    h = h or run.h or 1
+    for v = -h, h do
         local x, y = tile(run, u, v)
         local s = env.open(x, y)
         if s == 'rock' then rock = rock + 1 elseif s == 'open' then open = open + 1 else return nil end
@@ -138,7 +142,7 @@ local function set_hall(run)
         h.off = true
     else
         h.off = false
-        h.x1, h.y1, h.x2, h.y2 = box_uv(run, run.u0, -1, run_end(run), 1)
+        h.x1, h.y1, h.x2, h.y2 = box_uv(run, run.u0, -run.h, run_end(run), run.h)
     end
 end
 
@@ -146,6 +150,8 @@ local function add_run(S, r)
     local hub_run = r.parent == 0 and not r.orphan
     local h = hub_run and S.hub_half or 1
     if hub_run then r.node = 2 * h + 1 end
+    r.h = (r.half == 0 or r.half == 2) and r.half or 1
+    if r.node ~= 5 or hub_run then r.court = nil end
     r.px, r.py = -r.dy, r.dx
     r.u0 = (r.node == 5) and 3 or 2
     r.ss = {[-1] = {}, [1] = {}}
@@ -157,12 +163,13 @@ local function add_run(S, r)
     set_hall(r)
     table.insert(S.fixed, r.hall)
     if r.node == 5 and not hub_run then
-        r.nodeob = {t = 'node', run = r.id, x1 = r.ox - 2, y1 = r.oy - 2, x2 = r.ox + 2, y2 = r.oy + 2}
+        local n = r.court == 7 and 3 or 2
+        r.nodeob = {t = 'node', run = r.id, x1 = r.ox - n, y1 = r.oy - n, x2 = r.ox + n, y2 = r.oy + n}
         table.insert(S.fixed, r.nodeob)
     end
     -- the slots that can matter to this run: those within its band (kept as slots are added)
     local far = r.u0 + math.max(r.len, S.run_max) + TURN_REACH + S.dmax + 6
-    local wide = S.dmax + 5
+    local wide = S.dmax + 6
     local b = {}
     b.x1, b.y1, b.x2, b.y2 = box_uv(r, -5, -wide, far, wide)
     r.band = b
@@ -203,7 +210,7 @@ local function add_slot(S, run, s)
         run.axial = s
     else
         s.e = s.u + s.w - 1
-        s.x1, s.y1, s.x2, s.y2 = box_uv(run, s.u, 2 * s.side, s.e, (2 + s.d) * s.side)
+        s.x1, s.y1, s.x2, s.y2 = box_uv(run, s.u, (run.h + 1) * s.side, s.e, (run.h + 1 + s.d) * s.side)
         table.insert(run.ss[s.side], s)
         run.last_side = s.side
     end
@@ -244,7 +251,7 @@ local function shadow(floor, run_max, dmax)
                             dx = r.dx or 1, dy = r.dy or 0, len = r.len or 0, len0 = r.len or 0, new = false,
                             tag = r.tag, node = r.node == 5 and 5 or 3,
                             neck = r.neck and true or false, closed = closed, closed0 = closed,
-                            walked = r.walked or 0})
+                            walked = r.walked or 0, half = r.half, court = r.court})
                 todo[i] = false
                 left = left - 1
                 moved = true
@@ -256,7 +263,7 @@ local function shadow(floor, run_max, dmax)
             add_run(S, {id = r.id, key = tostring(r.id), parent = 0, ox = r.ox or 0, oy = r.oy or 0,
                         dx = r.dx or 1, dy = r.dy or 0, len = r.len or 0, len0 = r.len or 0, new = false,
                         tag = r.tag, node = 3, neck = r.neck and true or false, closed = r.closed or 'orphan',
-                        closed0 = r.closed, walked = r.walked or 0, orphan = true})
+                        closed0 = r.closed, walked = r.walked or 0, orphan = true, half = r.half})
         end
     end
     for _, s in ipairs(slots) do
@@ -278,6 +285,12 @@ local function slot_clear(S, run, x1, y1, x2, y2)
     local ex1, ey1, ex2, ey2 = x1 - 1, y1 - 1, x2 + 1, y2 + 1
     local c = run.core
     local own = run.hall
+    if S.keep_lanes then
+        if S.lane_ver ~= S.ver then S.lanes, S.lane_ver = S.keep_lanes.strips(S, S.keep_lanes.lanes), S.ver end
+        for _, o in ipairs(S.lanes) do      -- (a ring's last gap stays free of rooms: ai-hallforms.strips)
+            if o.run ~= run.id and o.x1 <= ex2 and o.x2 >= ex1 and o.y1 <= ey2 and o.y2 >= ey1 then return false end
+        end
+    end
     for _, o in ipairs(run.near) do
         if o.x1 <= ex2 and o.x2 >= ex1 and o.y1 <= ey2 and o.y2 >= ey1 then return false end
     end
@@ -325,18 +338,32 @@ local function col_ok(C, S, run, u)
     local lim = C.limit[run.key]
     if lim and u > lim then return false end
     local env = C.env
-    local x1, y1, x2, y2 = box_uv(run, u, -1, u, 1)
+    local x1, y1, x2, y2 = box_uv(run, u, -run.h, u, run.h)
     if not in_bounds(env, x1, y1, x2, y2) then return false end
-    if not hall_clear(S, run, x1, y1, x2, y2, run.node == 5 and 3 or 2) then return false end
+    if not hall_clear(S, run, x1, y1, x2, y2, math.max(run.node == 5 and 3 or 2, run.h + 1)) then return false end
     if not column_state(env, run, u) then return false end
     if env.blocked(x1, y1, x2, y2) then return false end
     return true
 end
 
-local function cap_of(C, run)
+-- the length of the hall that runs on straight from the other side of this one's node (0: none)
+local function opposite(S, run)
+    local n = 0
+    for _, r in ipairs(S.runs) do
+        if r ~= run and r.ox == run.ox and r.oy == run.oy and r.dx == -run.dx and r.dy == -run.dy then n = math.max(n, r.len) end
+    end
+    return n
+end
+
+local function cap_of(C, run, S)
     local e = run_end(run)
     if run.nkids > 0 or run.closed then return e end      -- a run something turns off, or a closed one, has its length
     local cap = run.u0 + C.G.run_max - 1
+    local F = C.F
+    if F then
+        if F.sight and not run.far then cap = math.min(cap, run.u0 + F.sight - opposite(S, run) - 1) end
+        if run.parent == 0 and C.G.lead < F.landing_gap then cap = cap + F.landing_gap - C.G.lead end
+    end
     if cap < e then cap = e end
     return cap
 end
@@ -344,7 +371,7 @@ end
 -- The farthest column the run's hall can be lengthened to.
 local function reach(C, S, run)
     if run.reach_ver == S.ver then return run.reach end
-    local cap = cap_of(C, run)
+    local cap = cap_of(C, run, S)
     local c = run_end(run)
     while c < cap and col_ok(C, S, run, c + 1) do c = c + 1 end
     run.reach, run.reach_ver = c, S.ver
@@ -370,7 +397,7 @@ end
 -- side) is untouched rock: a room touches nothing open but its own hall
 local function rock_box(env, run, side, ua, ub, d)
     for u = ua - 1, ub + 1 do
-        for r = 2, 3 + d do
+        for r = run.h + 1, run.h + 2 + d do
             local x, y = tile(run, u, r * side)
             if env.open(x, y) ~= 'rock' then return false end
         end
@@ -409,7 +436,7 @@ local function fits(C, S, run, side, u, item, cap)
     if C.refused[refused_key(run, side, u, item)] then return nil end
     local min_u = C.req.min_u or 0
     for j, unit in ipairs(item.units) do
-        local x1, y1, x2, y2 = box_uv(run, pos[j], 2 * side, pos[j] + unit.w - 1, (2 + unit.d) * side)
+        local x1, y1, x2, y2 = box_uv(run, pos[j], (run.h + 1) * side, pos[j] + unit.w - 1, (run.h + 1 + unit.d) * side)
         if min_u > 0 then            -- no tile nearer the stair than this
             local nx = (x1 > 0 and x1) or (x2 < 0 and -x2) or 0
             local ny = (y1 > 0 and y1) or (y2 < 0 and -y2) or 0
@@ -420,7 +447,7 @@ local function fits(C, S, run, side, u, item, cap)
     end
     if ue + G.ahead > reach(C, S, run) then return nil, math.huge end
     for j, unit in ipairs(item.units) do
-        local x1, y1, x2, y2 = box_uv(run, pos[j], 2 * side, pos[j] + unit.w - 1, (2 + unit.d) * side)
+        local x1, y1, x2, y2 = box_uv(run, pos[j], (run.h + 1) * side, pos[j] + unit.w - 1, (run.h + 1 + unit.d) * side)
         if env.blocked(x1 - 1, y1 - 1, x2 + 1, y2 + 1) then return nil end
         if not rock_box(env, run, side, pos[j], pos[j] + unit.w - 1, unit.d) then return nil end
     end
@@ -429,7 +456,7 @@ end
 
 local function scan(C, S, run, side, start, item)
     if C.env.late() then C.late = true; return nil end
-    local cap = cap_of(C, run)
+    local cap = cap_of(C, run, S)
     local u = start
     while u + item.wmin - 1 + C.G.ahead <= cap do
         local pos, nxt = fits(C, S, run, side, u, item, cap)
@@ -472,7 +499,9 @@ end
 
 local function first_col(C, run, side)
     local G = C.G
-    local u = run.u0 + G.lead + (run.neck and 1 or 0)
+    local lead = G.lead
+    if C.F and run.parent == 0 and lead < C.F.landing_gap then lead = C.F.landing_gap end      -- no door at the landing
+    local u = run.u0 + lead + (run.neck and 1 or 0)
     if side == 1 then u = u + G.stagger end
     return u
 end
@@ -527,9 +556,16 @@ local function try_run_now(C, S, run, item)
     return false
 end
 
+-- (0.120 p6) A spur one tile wide takes a few private doors and nothing else (his word, #28498).
+local function spur_takes(C, run, item)
+    local r = C.F and C.F.spur
+    return r ~= nil and r.kinds[C.req.kind] == true and #item.units == 1 and #run.ss[1] + #run.ss[-1] < r.rooms
+end
+
 local function try_run(C, S, run, item)
     -- a run that had no place for such an item has none later in the plan: the floor only fills
     if run.full and run.full[item.sig] then return false end
+    if run.h == 0 and not spur_takes(C, run, item) then return false end
     local ok = try_run_now(C, S, run, item)
     if not ok and not C.late then
         run.full = run.full or {}
@@ -584,7 +620,7 @@ end
 -- spill: (r3 g2) the floor is full by its grammar: an arm past arms_max (up to one each way out of
 -- the hub), begun wherever the survey's free run holds the item (not only run_min columns)
 local function grow_arm(C, S, item, spill)
-    local G = C.G
+    local G, F = C.G, C.F
     if spill then
         if S.hub_runs >= #DIR_ORDER then return false end
     elseif S.hub_runs >= G.arms_max and #S.runs > 0 then
@@ -600,21 +636,23 @@ local function grow_arm(C, S, item, spill)
         local C1 = setmetatable({G = G1}, {__index = C})
         dirs = arm_dirs(C1, S)
     end
-    for _, n in ipairs(dirs) do
-        local nobs = #S.fixed
-        local run = add_run(S, {id = S.next_id, key = 'arm:' .. n, parent = 0, ox = 0, oy = 0,
-                                dx = DIRS[n][1], dy = DIRS[n][2], len = 0, len0 = 0, new = true,
-                                tag = C.req.tag, neck = false, walked = 0})
-        if G.neck and not C.necked and column_state(C.env, run, run.u0) == 'rock' then run.neck = true end
-        local ok = reach(C, S, run) >= run.u0 + (spill and 1 or G.run_min) - 1
-        if ok then
-            if run.neck then C.necked = true end
-            ok = try_run(C, S, run, item)
-            if not ok and run.neck then C.necked = false end
+    for _, half in ipairs(F and F.halves or {1}) do          -- the form's width first, 3 wide where it finds no place
+        for _, n in ipairs(dirs) do
+            local nobs = #S.fixed
+            local run = add_run(S, {id = S.next_id, key = 'arm:' .. n .. (half ~= 1 and ':h' .. half or ''), parent = 0, ox = 0, oy = 0,
+                                    dx = DIRS[n][1], dy = DIRS[n][2], len = 0, len0 = 0, new = true, half = half,
+                                    tag = C.req.tag, neck = false, walked = 0, far = (spill or C.far) and F and F.sight and true or nil})
+            if G.neck and not C.necked and column_state(C.env, run, run.u0) == 'rock' then run.neck = true end
+            local ok = reach(C, S, run) >= run.u0 + (spill and 1 or G.run_min) - 1
+            if ok then
+                if run.neck then C.necked = true end
+                ok = try_run(C, S, run, item)
+                if not ok and run.neck then C.necked = false end
+            end
+            if ok then return true end
+            drop_run(S, run, nobs)
+            if C.late then return false end
         end
-        if ok then return true end
-        drop_run(S, run, nobs)
-        if C.late then return false end
     end
     return false
 end
@@ -630,8 +668,73 @@ local function turn_sides(C, parent)
     return {-1, 1}
 end
 
+-- one way of turning off the run `p`, on either side; true when the item went onto it
+local function turn_off(C, S, item, p, way)
+    local G, env, F = C.G, C.env, C.F
+    for _, side in ipairs(turn_sides(C, p)) do
+        local sib = p.kids[-side]
+        local can = not p.kids[side] and p.len >= 3
+        if way.spur then can = can and sib ~= nil and sib.h > 0      -- (never the first way on, never two)
+        else can = can and (G.turns == 'both' or p.nkids == 0) end
+        if can then
+            local e0, len0 = run_end(p), p.len
+            local kmax = (p.nkids > 0) and 0 or TURN_REACH
+            for k = 0, kmax do
+                local e = e0 + k
+                if k > 0 then
+                    if F and F.sight and not p.far and len0 + k + opposite(S, p) > F.sight then break end
+                    if not col_ok(C, S, p, e) then break end
+                    set_len(S, p, e - p.u0 + 1)
+                end
+                local ox, oy = tile(p, e - 1, 0)
+                local nobs = #S.fixed
+                local node = way.node
+                local key = 'turn:' .. p.key .. ':' .. side .. ':' .. e
+                if way.half ~= 1 then key = key .. ':h' .. way.half end
+                if way.court then key = key .. ':c' .. way.court end
+                local run = add_run(S, {id = S.next_id, key = key, half = way.half, court = way.court,
+                                        parent = p.id, ox = ox, oy = oy, dx = side * p.px, dy = side * p.py,
+                                        len = 0, len0 = 0, new = true, tag = C.req.tag, node = node,
+                                        neck = false, walked = 0, far = C.far})
+                local ok = true
+                if node == 5 then
+                    if sib and sib.node == 5 then
+                        run.node_shared = true            -- the square is its sibling's
+                        run.court = nil
+                        run.nodeob.x1, run.nodeob.y1, run.nodeob.x2, run.nodeob.y2 = ox - 2, oy - 2, ox + 2, oy + 2
+                    else
+                        -- the 5x5 square (7x7 where a court may grow): clear of every slot and of other halls, on the map, diggable
+                        local o = run.nodeob
+                        ok = in_bounds(env, o.x1, o.y1, o.x2, o.y2)
+                            and hall_clear(S, run, o.x1, o.y1, o.x2, o.y2, 0, p.hall)
+                            and not env.blocked(o.x1, o.y1, o.x2, o.y2)
+                        if ok then
+                            for x = o.x1, o.x2 do
+                                for y = o.y1, o.y2 do
+                                    local s = env.open(x, y)
+                                    if s ~= 'rock' and s ~= 'open' then ok = false end
+                                end
+                            end
+                        end
+                    end
+                end
+                if ok then ok = reach(C, S, run) >= run.u0 + G.run_min - 1 end
+                if ok then ok = try_run(C, S, run, item) end
+                if ok then return true end
+                drop_run(S, run, nobs)
+                if C.late then
+                    if p.len ~= len0 then set_len(S, p, len0) end
+                    return false
+                end
+            end
+            if p.len ~= len0 then set_len(S, p, len0) end
+        end
+    end
+    return false
+end
+
 local function grow_turn(C, S, item)
-    local G, env = C.G, C.env
+    local G = C.G
     if #S.runs == 0 then return false end
     if #S.runs >= RUNS_MAX then C.record_full = true; return false end
     -- off the tag's runs, the newest first (a fort that forks both ways: the
@@ -650,57 +753,18 @@ local function grow_turn(C, S, item)
             if not r.closed and r.len > 0 then table.insert(parents, r) end
         end
     end
-    for _, p in ipairs(parents) do
-        for _, side in ipairs(turn_sides(C, p)) do
-            local can = not p.kids[side] and (G.turns == 'both' or p.nkids == 0) and p.len >= 3
-            if can then
-                local e0, len0 = run_end(p), p.len
-                local kmax = (p.nkids > 0) and 0 or TURN_REACH
-                for k = 0, kmax do
-                    local e = e0 + k
-                    if k > 0 then
-                        if not col_ok(C, S, p, e) then break end
-                        set_len(S, p, e - p.u0 + 1)
-                    end
-                    local ox, oy = tile(p, e - 1, 0)
-                    local nobs = #S.fixed
-                    local node = G.node == 5 and 5 or 3
-                    local sib = p.kids[-side]
-                    local run = add_run(S, {id = S.next_id, key = 'turn:' .. p.key .. ':' .. side .. ':' .. e,
-                                            parent = p.id, ox = ox, oy = oy, dx = side * p.px, dy = side * p.py,
-                                            len = 0, len0 = 0, new = true, tag = C.req.tag, node = node,
-                                            neck = false, walked = 0})
-                    local ok = true
-                    if node == 5 then
-                        if sib and sib.node == 5 then
-                            run.node_shared = true            -- the square is its sibling's
-                        else
-                            -- the 5x5 square: clear of every slot and of other halls, on the map, diggable
-                            local o = run.nodeob
-                            ok = in_bounds(env, o.x1, o.y1, o.x2, o.y2)
-                                and hall_clear(S, run, o.x1, o.y1, o.x2, o.y2, 0, p.hall)
-                                and not env.blocked(o.x1, o.y1, o.x2, o.y2)
-                            if ok then
-                                for x = o.x1, o.x2 do
-                                    for y = o.y1, o.y2 do
-                                        local s = env.open(x, y)
-                                        if s ~= 'rock' and s ~= 'open' then ok = false end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                    if ok then ok = reach(C, S, run) >= run.u0 + G.run_min - 1 end
-                    if ok then ok = try_run(C, S, run, item) end
-                    if ok then return true end
-                    drop_run(S, run, nobs)
-                    if C.late then
-                        if p.len ~= len0 then set_len(S, p, len0) end
-                        return false
-                    end
-                end
-                if p.len ~= len0 then set_len(S, p, len0) end
-            end
+    -- what to try, in order: a quiet spur beside a turning that stands; then the form's width and court; then plainer ones
+    local ways, F = {}, C.F
+    if F and F.spur and F.spur.kinds[C.req.kind] and #item.units == 1 then table.insert(ways, {half = 0, node = 3, spur = true}) end
+    for _, half in ipairs(F and F.halves or {1}) do
+        for _, court in ipairs(G.node == 5 and F and F.courts[1] == 7 and {7, false} or {false}) do
+            table.insert(ways, {half = half, node = G.node == 5 and 5 or 3, court = court or nil})
+        end
+    end
+    for _, way in ipairs(ways) do
+        for _, p in ipairs(parents) do
+            if p.h > 0 and turn_off(C, S, item, p, way) then return true end
+            if C.late then return false end
         end
     end
     return false
@@ -764,6 +828,12 @@ local function place_item(C, S, item)
     if C.G.spill == true and #S.runs > 0 and not C.late then
         if grow_arm(C, S, item, true) then return true end
     end
+    if C.F and C.F.sight and #S.runs > 0 and not C.late then     -- the short lines of sight give way last
+        C.far = true
+        local ok = grow_turn(C, S, item)
+        C.far = nil
+        return ok
+    end
     return false
 end
 
@@ -773,7 +843,7 @@ local function try_axial(C, S, unit)
     if C.no_axial then return false end
     local best
     for _, r in ipairs(S.runs) do
-        if not r.closed and r.tag == q.tag and r.nkids == 0 and (not best or r.len > best.len) then best = r end
+        if not r.closed and r.tag == q.tag and r.nkids == 0 and r.h > 0 and (not best or r.len > best.len) then best = r end
     end
     if not best or best.len * 2 < G.run_max then return false end
     local run = best
@@ -793,7 +863,7 @@ local function try_axial(C, S, unit)
         end
     end
     for v = va - 1, vb + 1 do           -- beside the hall's last column: rock too
-        if v < -1 or v > 1 then
+        if v < -run.h or v > run.h then
             local x, y = tile(run, e, v)
             if env.open(x, y) ~= 'rock' then return false end
         end
@@ -808,6 +878,7 @@ end
 
 local function plan(C)
     local S = shadow(C.floor, C.G.run_max, C.dmax)
+    S.keep_lanes = C.F and C.F.lanes and C.F.strips and C.F or nil
     C.puts = {}
     C.prev = nil
     C.necked = false
@@ -875,8 +946,9 @@ local function put_T(C, run, s)
     local G = C.G
     local mirror = not (G.stagger == 0 and G.sides == 'both') and ((C.env.seed or 0) + s.index) % 2 == 1
     local side = s.side
-    local tx = run.ox + s.u * run.dx + 2 * side * run.px
-    local ty = run.oy + s.u * run.dy + 2 * side * run.py
+    local wall = (run.h + 1) * side
+    local tx = run.ox + s.u * run.dx + wall * run.px
+    local ty = run.oy + s.u * run.dy + wall * run.py
     if mirror then
         return {a = -run.dx, b = side * run.px, c = -run.dy, d = side * run.py,
                 tx = tx + (unit.w - 1) * run.dx, ty = ty + (unit.w - 1) * run.dy}, true
@@ -884,10 +956,25 @@ local function put_T(C, run, s)
     return {a = run.dx, b = side * run.px, c = run.dy, d = side * run.py, tx = tx, ty = ty}, false
 end
 
+-- the door's columns of a slot, as columns of its run
+local function gate_of(s)
+    local a, b = s.unit.open[1], s.unit.open[2]
+    if s.mirror then a, b = s.w - 1 - b, s.w - 1 - a end
+    return s.u + a, s.u + b
+end
+
 -- a unit's tiles to dig, as far as this module knows them: the whole room
--- and the opening on the wall row
-local function put_tiles(T, unit, out)
+-- and the opening on the wall row (and through the bare shoulder of a wide hall)
+local function put_tiles(C, S, s, out)
     out = out or {}
+    local T, unit, run = s.T, s.unit, S.byid[s.runid]
+    if run.h == 2 and not s.axial then
+        local a, b = gate_of(s)
+        for u = a, b do
+            local x, y = tile(run, u, 2 * s.side)
+            if C.env.open(x, y) == 'rock' then table.insert(out, {x = x, y = y}) end
+        end
+    end
     for bx = unit.open[1], unit.open[2] do
         table.insert(out, {x = T.a * bx + T.tx, y = T.c * bx + T.ty})
     end
@@ -900,8 +987,9 @@ local function put_tiles(T, unit, out)
 end
 
 -- the rock tiles of a run's new hall columns a .. b (a neck's column: its
--- middle tile only), and of a new 5x5 node
-local function hall_tiles(C, run, a, b, out, seen)
+-- middle tile only), and of a new 5x5 node; whole: all that is claimed (a wide
+-- hall's shoulders, a court's outer ring), not only what is dug now
+local function hall_tiles(C, run, a, b, out, seen, whole)
     local env = C.env
     out = out or {}
     seen = seen or {}
@@ -912,7 +1000,7 @@ local function hall_tiles(C, run, a, b, out, seen)
         if env.open(x, y) == 'rock' then table.insert(out, {x = x, y = y}) end
     end
     if run.new and run.nodeob and not run.node_shared then
-        for r = 0, 2 do                         -- the square, from its middle outward
+        for r = 0, whole and run.court == 7 and 3 or 2 do      -- the square, from its middle outward
             for du = -r, r do
                 for dv = -r, r do
                     if math.max(math.abs(du), math.abs(dv)) == r then add(run.ox + du, run.oy + dv) end
@@ -925,8 +1013,10 @@ local function hall_tiles(C, run, a, b, out, seen)
             add(tile(run, u, 0))
         else
             add(tile(run, u, 0))
-            add(tile(run, u, -1))
-            add(tile(run, u, 1))
+            for v = 1, whole and run.h or math.min(run.h, 1) do
+                add(tile(run, u, -v))
+                add(tile(run, u, v))
+            end
         end
     end
     return out
@@ -935,9 +1025,10 @@ end
 local function hub_tiles(C, out, seen)
     out = out or {}
     local h = hub_half(C.floor)
+    local pillars = h == 2 and C.F and C.F.landing == 'pillars'       -- the corners stay rock: every way in is 3 wide beside them
     for y = -h, h do
         for x = -h, h do
-            if not is_step(C.floor, x, y) then
+            if not is_step(C.floor, x, y) and not (pillars and math.abs(x) == 2 and math.abs(y) == 2) then
                 if seen then mark(seen, x, y) end
                 if C.env.open(x, y) == 'rock' then table.insert(out, {x = x, y = y}) end
             end
@@ -970,7 +1061,7 @@ local function verify(C, S)
         if run.new or b >= a then
             local function key(to) return 'h|' .. run.key .. '|' .. a .. '|' .. to end
             if not C.good[key(b)] then
-                local ok = ask(C, hall_tiles(C, run, a, b), known, 'hall')
+                local ok = ask(C, hall_tiles(C, run, a, b, nil, nil, true), known, 'hall')
                 if ok == nil then return false end
                 if ok then
                     C.good[key(b)] = true
@@ -980,7 +1071,7 @@ local function verify(C, S)
                     local lo, hi = a - 1, b
                     while hi - lo > 1 do
                         local mid = (lo + hi) // 2
-                        local ok2 = ask(C, hall_tiles(C, run, a, mid), known, 'hall')
+                        local ok2 = ask(C, hall_tiles(C, run, a, mid, nil, nil, true), known, 'hall')
                         if ok2 == nil then return false end
                         if ok2 then lo = mid; C.good[key(mid)] = true else hi = mid end
                     end
@@ -999,7 +1090,7 @@ local function verify(C, S)
     end
     if #pending == 0 then return true end
     local all = {}
-    for _, s in ipairs(pending) do put_tiles(s.T, s.unit, all) end
+    for _, s in ipairs(pending) do put_tiles(C, S, s, all) end
     local ok = ask(C, all, known, 'room')
     if ok == nil then return false end
     if ok then
@@ -1039,7 +1130,7 @@ local function verify(C, S)
     local bad = 0
     for _, it in ipairs(order) do
         local tiles = {}
-        for _, s in ipairs(items[it]) do put_tiles(s.T, s.unit, tiles) end
+        for _, s in ipairs(items[it]) do put_tiles(C, S, s, tiles) end
         local ok1 = ask(C, tiles, known, 'room')
         if ok1 == nil then return false end
         if ok1 then
@@ -1057,11 +1148,15 @@ end
 
 local function build(C, S)
     local req, env = C.req, C.env
-    local P = {floor_id = C.floor.id, new_floor = C.new_floor,
+    local P = {forms = C.F and true or nil, floor_id = C.floor.id, new_floor = C.new_floor,
                req = {kind = req.kind, tag = req.tag, group = req.group},
                puts = {}, hall = {}, hall_rects = {}, runs = {}, statues = {}}
     local seen = {}
-    if C.new_hub then hub_tiles(C, P.hall, seen) end
+    if C.new_hub then
+        hub_tiles(C, P.hall, seen)
+        if C.F and hub_half(C.floor) == 2 then P.landing = C.F.landing end
+    end
+    local gave = {}
     for _, run in ipairs(S.runs) do
         local a, b = run.u0 + run.len0, run_end(run)
         local touched = run.new or b >= a or run.closed ~= run.closed0
@@ -1081,7 +1176,7 @@ local function build(C, S)
                     P.neck = {x = nx, y = ny}
                 end
                 if b >= from then
-                    local x1, y1, x2, y2 = box_uv(run, from, -1, b, 1)
+                    local x1, y1, x2, y2 = box_uv(run, from, -math.min(run.h, 1), b, math.min(run.h, 1))
                     table.insert(P.hall_rects, {x = x1, y = y1, w = x2 - x1 + 1, h = y2 - y1 + 1})
                 end
             end
@@ -1089,22 +1184,44 @@ local function build(C, S)
             if run.new then
                 walked = 0
                 for u = run.u0, b do
-                    if column_state(env, run, u) ~= 'open' then break end
+                    if column_state(env, run, u, math.min(run.h, 1)) ~= 'open' then break end
                     walked = walked + 1
                 end
             end
             table.insert(P.runs, {id = run.id, new = run.new, parent = run.parent, ox = run.ox, oy = run.oy,
                                   dx = run.dx, dy = run.dy, len_before = run.len0, len = run.len, walked = walked,
-                                  tag = run.tag, node = run.node, neck = run.neck, closed = run.closed})
+                                  tag = run.tag, node = run.node, neck = run.neck, closed = run.closed,
+                                  half = run.h ~= 1 and run.h or nil, shoulder = run.new and run.h == 2 or nil, court = run.court})
+            if run.new and C.F then
+                -- what the ground did not give: the size first, then the form
+                if run.h == 1 and C.F.halves[1] == 2 then gave.size = 'a hall 3 wide, not 5' end
+                if run.node == 5 and run.parent ~= 0 and not run.node_shared and C.F.courts[1] == 7 and not run.court then
+                    gave.size = 'a court of 5, not 7'
+                end
+                if run.far and opposite(S, run) + run.len > C.F.sight then gave.form = 'a longer line of sight' end
+            end
         end
     end
+    if next(gave) then P.gave = gave end
     local room_tiles = 0
     table.sort(C.puts, function(p, q) return p.index < q.index end)
     for _, s in ipairs(C.puts) do
         local run = S.byid[s.runid]
         local unit = s.unit
         if not s.T then s.T, s.mirror = put_T(C, run, s) end
-        table.insert(P.puts, {unit = s.index, run = run.id, side = s.side, u = s.u, w = s.w, d = s.d,
+        local gate
+        if run.h == 2 and not s.axial then
+            local a, b = gate_of(s)
+            gate = {a, b}
+            for u = a, b do
+                local x, y = tile(run, u, 2 * s.side)
+                if env.open(x, y) == 'rock' and not (seen[x] and seen[x][y]) then
+                    mark(seen, x, y)
+                    table.insert(P.hall, {x = x, y = y})
+                end
+            end
+        end
+        table.insert(P.puts, {gate = gate, unit = s.index, run = run.id, side = s.side, u = s.u, w = s.w, d = s.d,
                               axial = s.axial and true or false, mirror = s.mirror and true or false,
                               role = unit.role, flag = unit.flag, T = s.T,
                               rect = {x1 = s.x1, y1 = s.y1, x2 = s.x2, y2 = s.y2}})
@@ -1169,7 +1286,7 @@ function place(floor, req, G, env)
         local r = floor.runs[i]
         if type(r) == 'table' and (r.len or 0) > 0 then no_hall = false end
     end
-    local C = {floor = floor, req = req, G = G, env = env, units = units, dmax = dmax,
+    local C = {F = type(G.forms) == 'table' and G.forms or nil, floor = floor, req = req, G = G, env = env, units = units, dmax = dmax,
                refused = {}, limit = {}, good = {}, probes = 0, refusals = 0, late = false,
                new_hub = no_hall,
                new_floor = floor.hub == nil and nruns == 0 and nslots == 0}

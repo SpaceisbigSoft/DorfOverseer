@@ -371,3 +371,13 @@ With `--switches-off alarm_relief_on` it must fail: that is its own proof, worth
   between two halls"; `links.list` `open`; dwarves walking through it. A Monastery `ring` first; Hermit hold and War-hold only `second`.
 - To be watched: a link still `marked` after a month (a damp tile called off: the project is cancelled and the link leaves the record); `links.weak` rows with `meeting` false.
 - `bridge` true (Fortification 40 or more): no bridge stands there until the bridge works take the place up.
+
+## (0.120, package 6, halls) The hall forms: built and on, never seen
+
+- `halls_forms_on`: a new floor of a Merchant city: `floor.form` "street" in the level's answer, its hall dug 3 wide, one tile of notch before each door.
+  From 50 dwarves (30 with high Trade) `widen_hall` ok every 28 days: 16 to 24 tiles dug, pillars left standing, the journal (halls) "a hall is widened on
+  elevation N". To be watched: whether the short project ends by itself, and that haulers don't choke at the notches before then.
+- A Hermit hold: from the second turning on a spur 1 wide with four bedrooms, never more; do dwarves crawl in it?
+- A Garden fort: a court's 5x5 at a turning, its outer ring dug later (`what` "court"), rounded corners.
+- A level that says `gave` (journal: "the ground gave no more"): 3 wide where 5 found no place, a longer line of sight in a War-hold that was full.
+- A wide stair's landing in a Merchant city: its four corners stay rock, and `hall_lost` does not mark them.

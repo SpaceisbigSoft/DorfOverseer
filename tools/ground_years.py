@@ -35,8 +35,8 @@ import first_years as FY  # noqa: E402
 LAND = ("found_fort", "start_project", "farm_plots", "cavern_farm", "place_well", "well_shaft", "survey_water", "make_pasture", "gather_plants",
         "quarry", "sand_zone", "clay_zone", "water_work", "cavern_way", "lake_cistern", "place_surface", "explore_dig", "mine_ore", "fell_near",
         "fruit_zone", "dig_stairwell", "build_gatehouse", "build_wings", "scan_entrances", "water_zone", "deep_depot", "build_killzone", "place_hall",
-        "stair_sides", "second_stair", "hall_link")
-SECTIONS = ("water", "forestry", "founding", "deep", "waterworks", "map", "stairs", "links")
+        "stair_sides", "second_stair", "widen_hall", "hall_link")
+SECTIONS = ("water", "forestry", "founding", "deep", "waterworks", "map", "stairs", "halls_forms", "links")
 WOODEN = ("bed", "barrel", "bin", "bucket", "wooden", "wood_", "training", "crutch", "splint", "charcoal")
 ROCKY = ("stone", "rock", "mechanisms", "block", "_mugs", "slab", "large_pot")
 LIVE = ("prepared_meals", "plants", "fish", "meat")
@@ -120,6 +120,8 @@ class Fort(FY.Fort):
                 level = r.get("level") if isinstance(r.get("level"), dict) else {}
                 if level.get("ok"):                          # (a level dug for it: its fields come when it is dug)
                     self.fields.append((self.day + FIELD_TAKES, _n((level.get("summary") or {}).get("farm_tiles")) or _n(a.get("tiles"))))
+            if kind == "widen_hall" and r.get("project_id"):      # (dug above: the bridge's own end writes it into the hall's record)
+                self.E.act("finish_project", project_id=r["project_id"])
             if kind in ("found_fort", "start_project"):
                 self.E.inside(4)
             if kind in ("found_fort", "start_project", "place_well", "hall_link"):

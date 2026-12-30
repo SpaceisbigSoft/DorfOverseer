@@ -305,8 +305,9 @@ local function keep_run_tiles(set, r)
     for u = -n, n do
         for v = -n, n do add(set, ox + u * dx + v * px, oy + u * dy + v * py) end
     end
+    local h = r.half == 0 and 0 or 1            -- (0.120 p6) a spur's own row; a wide hall's shoulders are nobody's way
     for u = n + 1, n + len do
-        for v = -1, 1 do add(set, ox + u * dx + v * px, oy + u * dy + v * py) end
+        for v = -h, h do add(set, ox + u * dx + v * px, oy + u * dy + v * py) end
     end
 end
 

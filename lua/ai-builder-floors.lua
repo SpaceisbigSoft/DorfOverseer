@@ -138,11 +138,12 @@ local function run_tiles(set, r)
     if not (ox and oy and dx and dy) then return end
     local px, py = -dy, dx
     local n = (math.tointeger(r.node) == 5) and 2 or 1
-    for u = -n, n do
-        for v = -n, n do add(set, ox + u * dx + v * px, oy + u * dy + v * py) end
+    local c, h = (n == 2 and r.court == 7) and 3 or n, (r.half == 0 or r.half == 2) and r.half or 1      -- (0.120 p6)
+    for u = -c, c do
+        for v = -c, c do add(set, ox + u * dx + v * px, oy + u * dy + v * py) end
     end
     for u = n + 1, n + len do
-        for v = -1, 1 do add(set, ox + u * dx + v * px, oy + u * dy + v * py) end
+        for v = -h, h do add(set, ox + u * dx + v * px, oy + u * dy + v * py) end
     end
 end
 
@@ -497,6 +498,7 @@ local function on_floor(c, stair, z, extend, floor, is_new)
         claims = M.plan.claims(floor)
         env = floor_env(floor, stair, z, c.data, c.reserved, claims, c.deadline)
     end
+    if G.forms then forms_env(env, sx, sy, z) end      -- (0.120 p6) the kept shafts seen at once, not found probe by probe
     if c.strict then env = c.strict(c.quiet, env, sx, sy, z) end      -- (0.120) no noisy room this time (quiet_floor)
 
     -- the request: a workshops level's pile rooms first, then the level's own units
@@ -629,6 +631,7 @@ local function on_floor(c, stair, z, extend, floor, is_new)
     free.tick = now_tick()
     c.tried = c.tried + 1
     local placement, why = M.place.place(floor, req, G, env)
+    if type(placement) ~= 'table' and G.forms then placement, why = forms_plainer(M, floor, req, G, env, why) end
     if type(placement) ~= 'table' then
         why = tostring(why or 'no place')
         if why:sub(1, 7) == 'no hall' then
@@ -801,7 +804,7 @@ local function on_floor(c, stair, z, extend, floor, is_new)
         floor_result = {id = floor.id, elevation = ez(z), stair = {x = sx, y = sy}, arm = arm, side = side,
                         u = first.u, hall_new = hall_new, new_floor = is_new and true or false,
                         piles = #pile_flags > 0 and pile_flags or nil, units = #puts,
-                        gap = G.gap, lead = G.lead, run_max = G.run_max, habit = habit and habit.who or nil},
+                        gap = G.gap, lead = G.lead, run_max = G.run_max, form = G.forms and G.forms.name, gave = placement.gave, habit = habit and habit.who or nil},
         _commit = {habit = habit_how == 'new' and habit or nil, store = c.store, floor = floor, placement = placement, free = free, marks = marks},
     }
     if band then site.in_district = z >= band.lo and z <= band.hi end

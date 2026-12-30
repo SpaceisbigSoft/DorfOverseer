@@ -241,114 +241,115 @@ end
 -- (0.105.26) Every module the AI's Lua is made of (lua/*.lua with
 -- `--@ module = true`, but this one and the parts, which are no modules);
 -- `modules` loads each. tests/test_fix26_bridge.py keeps it in step with lua/.
+-- (what each is for: docs/code-map.md and the head of its file)
 BRIDGE_MODULES = {
     'ai-trade-feel',   -- (0.110.0)
     'ai-goods-piles', 'ai-goods-jobs', 'ai-full-hands', 'ai-minds-ledger',   -- (0.110.0)
-    'ai-archers',   -- (0.118) what the range teaches a crossbow squad, and its scene
-    'ai-field-clothes',   -- (0.118q) the clothes armies leave, past what the fort can use
-    'ai-bodies-own',   -- (0.118) the fort's own dead lying about, their burials first
-    'ai-bush-leaves',   -- (0.117) the bushes a farmer's workshop threshes, and their leaves
+    'ai-archers',   -- (0.118)
+    'ai-field-clothes',   -- (0.118q)
+    'ai-bodies-own',   -- (0.118)
+    'ai-bush-leaves',   -- (0.117)
     'ai-scenario-beyond', 'ai-meal-stacks',   -- (0.116)
-    'ai-magma-orders',   -- (0.118e) an order that burns fuel, given to the magma shop of its kind
+    'ai-magma-orders',   -- (0.118e)
     'ai-thrower', 'ai-thrower-feed', 'ai-thrower-fire', 'ai-thrower-hand', 'ai-bolt-store', 'ai-gate-first', 'ai-gate-were', 'ai-scenario-thrower', 'ai-scenario-lane',
-    'ai-scenario-waited', 'ai-scenario-brook', 'ai-scenario-prey',   -- (0.118) the bench's scenes for switches that waited for luck
+    'ai-scenario-waited', 'ai-scenario-brook', 'ai-scenario-prey',   -- (0.118)
     'ai-scenario-fetch',
     'ai-scenario-dry', 'ai-scenario-stair', 'ai-scenario-short',   -- (0.119)
     'ai-dig-stale', 'ai-minds-moves', 'ai-store-watch',   -- (0.114)
-    'ai-refuge-alarm',   -- (0.116) the refuge's links and loads put away under the alarm
-    'ai-children',   -- (0.115) no child hauls bodies or refuse
-    'ai-build-hours',   -- (0.115) where a building's days go; the guarding pieces asked for in the game
+    'ai-refuge-alarm',   -- (0.116)
+    'ai-children',   -- (0.115)
+    'ai-build-hours',   -- (0.115)
     'ai-soldiers',   -- (0.111)
     'ai-gate-race',   -- (0.111)
     'ai-stair-wall',   -- (0.119)
-    'ai-gate-soldier',   -- (0.118) a soldier shut out alone called to the gate
-    'ai-span-safe',   -- (0.115) a bridge from the pull until it has moved
-    'ai-lying-clear',   -- (0.116) one of ours lying on a gate's drawbridge
+    'ai-gate-soldier',   -- (0.118)
+    'ai-span-safe',   -- (0.115)
+    'ai-lying-clear',   -- (0.116)
     'ai-society-study',   -- (0.111)
     'ai-muster-call',   -- (0.111)
     'ai-muster-march',   -- (0.113)
     'ai-army', 'ai-leash', 'ai-action-book', 'ai-cartline-plan',   -- (0.110.0)
-    'ai-bodies', 'ai-wounded', 'ai-mood-keep', 'ai-minds-why', 'ai-stock-word', 'ai-stone-way',   -- (0.110) ore and gems in reach
-    'ai-spare-melt',   -- (0.110 3.2) arms nobody takes, melted
-    'ai-shop-first', 'ai-carry',   -- (0.109.2) a marked job stands first in its shop; goods promised to locations carried first
+    'ai-bodies', 'ai-wounded', 'ai-mood-keep', 'ai-minds-why', 'ai-stock-word', 'ai-stone-way',   -- (0.110)
+    'ai-spare-melt',   -- (0.110 3.2)
+    'ai-shop-first', 'ai-carry',   -- (0.109.2)
     'ai-artifacts', 'ai-bans', 'ai-benches', 'ai-blueprints', 'ai-builder', 'ai-camera', 'ai-captives', 'ai-census',
     'ai-cleanup', 'ai-constructions', 'ai-diplomacy', 'ai-disposal', 'ai-food-store', 'ai-forestry', 'ai-gates',
     'ai-guests', 'ai-hauling', 'ai-hazards', 'ai-health', 'ai-homes', 'ai-hunt', 'ai-leather-gear',
     'ai-industry', 'ai-industry-explore', 'ai-insane', 'ai-joins', 'ai-killer-kind', 'ai-killers', 'ai-killzone', 'ai-labor', 'ai-layouts', 'ai-military', 'ai-military-gear',
     'ai-mission-send', 'ai-missions', 'ai-moods', 'ai-noble-demands', 'ai-nobles', 'ai-overlay',
-    'ai-mandates', 'ai-court-rooms', 'ai-barony', 'ai-depot-spot', 'ai-agreements',   -- (0.110) mandates' orders; the barony
+    'ai-mandates', 'ai-court-rooms', 'ai-barony', 'ai-depot-spot', 'ai-agreements',   -- (0.110)
     'ai-overseer-settings', 'ai-paper', 'ai-pile-links', 'ai-ping', 'ai-provisions', 'ai-reports', 'ai-siege',
     'ai-shelter-plan', 'ai-society', 'ai-society-burrows', 'ai-status', 'ai-syndromes', 'ai-threats', 'ai-title', 'ai-trade', 'ai-traffic',
     'ai-stuck',   -- (0.105.45)
-    'ai-werecells',   -- (0.105.115 item24) the werebeast cells behind drawbridges
+    'ai-werecells',   -- (0.105.115 item24)
     'ai-util', 'ai-water', 'ai-waterworks', 'gui/ai-overseer',
     'ai-threat-facts',          -- (0.105.45) a threat's facts for the matchup (called from the report)
     'ai-lure',   -- (0.105.45)
-    'ai-cavern-way', 'ai-cavern-site', 'ai-cavern-open', 'ai-cavern-apart', 'ai-stair-plug', 'ai-stair-cut', 'ai-far-rescue', 'ai-tree-stair',   -- (item3) the guarded cavern way; (0.110) where it fits
-    'ai-thirst',   -- (0.105.46, I2) the thirst watch
-    'ai-secrets',   -- (0.105.95) the secrets of life and death
+    'ai-cavern-way', 'ai-cavern-site', 'ai-cavern-open', 'ai-cavern-apart', 'ai-stair-plug', 'ai-stair-cut', 'ai-far-rescue', 'ai-tree-stair',   -- (item3)
+    'ai-thirst',   -- (0.105.46, I2)
+    'ai-secrets',   -- (0.105.95)
     'ai-recovery',   -- (0.105.46, I4)
     'ai-shafts', 'ai-stages', 'ai-stages-ways', 'ai-stages-book',
     'ai-floorplan',   -- (layout B)
-    'ai-slices', 'ai-cavern-scan',   -- (0.105.46, I6) walks spread over several reports; the caverns' seen samples
-    'ai-cavern-feet', 'ai-cavern-ways', 'ai-cavern-lids', 'ai-breach-lids', 'ai-cavern-news', 'ai-cavern-garden',   -- (0.106) the caverns' ways
+    'ai-slices', 'ai-cavern-scan',   -- (0.105.46, I6)
+    'ai-cavern-feet', 'ai-cavern-ways', 'ai-cavern-lids', 'ai-breach-lids', 'ai-cavern-news', 'ai-cavern-garden',   -- (0.106)
     'ai-mood-animals', 'ai-quiet',
-    'ai-cavern-junctions',   -- (0.105.138 G3) every way from the fort into a cavern, stairs included
-    'ai-cavern-recall',   -- (fb-round) the dwarves below called up before the cavern seal locks
-    'ai-way-guard',   -- (fix2way) the cavern way's opening for its drawbridge's builders
-    'ai-cavern-plug',   -- (G1) the cavern way walled shut while no drawbridge works in its tunnel
-    'ai-choke',   -- (0.110) crossbows beside the cavern way's tunnel
-    'ai-drop',   -- (0.106) a slab over the cavern way for a lured great beast
-    'ai-cavern-dig',   -- (item16) the cavern way's dig: cells quickfort refuses kept blocked
-    'ai-mood-help',   -- (0.105.47, J1) job cancels, webs, the moods' tiles in the shelter
+    'ai-cavern-junctions',   -- (0.105.138 G3)
+    'ai-cavern-recall',   -- (fb-round)
+    'ai-way-guard',   -- (fix2way)
+    'ai-cavern-plug',   -- (G1)
+    'ai-choke',   -- (0.110)
+    'ai-drop',   -- (0.106)
+    'ai-cavern-dig',   -- (item16)
+    'ai-mood-help',   -- (0.105.47, J1)
     'ai-screen-buttons', 'ai-meeting-open',   -- (0.105.47)
-    'ai-unit-kinds',   -- (0.110) who is on the map, for perf
-    'ai-tantrums',   -- (0.105.47) the tantrum ledger, posts, hospital guards
+    'ai-unit-kinds',   -- (0.110)
+    'ai-tantrums',   -- (0.105.47)
     'ai-fights',     -- (item1) the in-game fight watcher
-    'ai-mission-way',   -- (0.105.47) a mission's travellers' way off the map, the gate hold
-    'ai-way-out',   -- (0.105.47, J16) the citizens' way off the map, the fort left open
-    'ai-training-squad',   -- (0.105.47) the training squad
-    'ai-welfare',   -- (0.105.47, I7b) the unreachable dead, coffins anywhere, a cook trained
-    'ai-floorhabit', 'ai-floorlinks', 'ai-floorlinks-find',
-    'ai-floorplace',   -- (layout B) where halls and rooms go on a floor
-    'ai-well-safety',   -- (0.105.47) cavern wells made safe
-    'ai-shaft-reach', 'ai-lake-cistern', 'ai-lake-cistern-seal',   -- (0.110 2.1) the shaft's hatch by reach; the sealed cistern beside a cavern lake
-    'ai-near-gates', 'ai-ice',   -- (0.105.47, I7d) surface work near the gates; water zones off before the ice
-    'ai-descent',   -- (0.105.47) the deep plan's stair past the first cavern
-    'ai-herd',   -- (0.105.47) the herd by Husbandry
-    'ai-raids',   -- (0.105.47, J17) the raid policy's sites; the raid party's pets let out and put back
-    'ai-floorunits',   -- (layout B) a level cut into room units for a floor
-    'ai-nobles-swap',   -- (r11 n1) the interim messenger swapped out, a vastly better office holder
-    'ai-memorials',   -- (item7) memorial slab orders that never end taken off, the ghosts' first
-    'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
-    'ai-watches',   -- (0.114) every timer of the game's side on one list
-    'ai-units-kept',   -- (0.116) the places of the living and the great beasts, for the watches
-    'ai-cistern-swim',   -- (0.116) a cistern's floodgate shut while a danger swims in the water it is filled from
-    'ai-wet-ways',   -- (0.116) ways into the fort that nobody walks and something can swim: measured
-    'ai-swim',   -- (0.116) a danger in the water: does a shore of it lie on the dwarves' walk
-    'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
-    'ai-scenario-firsts',   -- (0.109) the bench's raw goods on a marked copy, and the names the AI gave
-    'ai-scenario-dangers', 'ai-scenario-scenes', 'ai-scenario-hatch', 'ai-scenario-reach', 'ai-scenario-how', 'ai-scenario-hurry',   -- (0.110) the gauntlet's dangers, and how each was met
-    'ai-scenario-siege', 'ai-scenario-works',   -- (0.109.2) a real siege, DF's own army, on a marked copy
-    'ai-scenario-orders',   -- (0.109.1) the bench's questions of orders, do-now, birds, irritation and the leash
-    'ai-watersim',   -- (0.109 u2) where water goes and how deep: the mist work's trial before anything is dug
-    'ai-ambush',   -- (0.109) a baited pit under a slab of rock, for a great beast no trap takes
-    'ai-bait', 'ai-gate-call', 'ai-past-beast', 'ai-gear-far', 'ai-rescue-out', 'ai-killer-birds', 'ai-birds-watch', 'ai-breach-watch', 'ai-wild-folk', 'ai-lurkers', 'ai-seal-doors', 'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
-    'ai-defence-plans', 'ai-defence-works', 'ai-defence-breach', 'ai-army-kinds', 'ai-siege-way', 'ai-lure-gate', 'ai-trap-moves', 'ai-cage-catch',   -- (0.110 defence) refuge, second line, archers' room, a wall opened
-    'ai-defence-audit',   -- (0.110 defence) what of the defence a dwarf can walk to
-    'ai-siege-odds',   -- (0.109) whether a siege can come here at all, and what stands in its way (read only)
-    'ai-grandplan', 'ai-grandplan-marks',   -- (0.109) a whole fort composed at once (pure), and the plans it must not repeat
-    'ai-berserk',   -- (0.109) one of the fort's own gone berserk: the soldiers sent, the others got away
-    'ai-berserk-near',   -- (0.109.2) the people round him: who goes at once, who is turned back
-    'ai-berserk-wake',   -- (0.109.4) too few soldiers awake for him: those asleep woken
-    'ai-berserk-coming',   -- (0.109.4) who of those sent is really on his way; called back when strung out
-    'ai-mood-guard',   -- (0.109) a strange mood in its last day: soldiers near, the others away
-    'ai-glass-draft',   -- (0.117) the glassmakers drafted first where no sand is
-    'ai-patient-water',   -- (0.109.1) the thirst of an unconscious patient near death set back
+    'ai-mission-way',   -- (0.105.47)
+    'ai-way-out',   -- (0.105.47, J16)
+    'ai-training-squad',   -- (0.105.47)
+    'ai-welfare',   -- (0.105.47, I7b)
+    'ai-floorhabit', 'ai-hallforms', 'ai-floorlinks', 'ai-floorlinks-find',
+    'ai-floorplace',   -- (layout B)
+    'ai-well-safety',   -- (0.105.47)
+    'ai-shaft-reach', 'ai-lake-cistern', 'ai-lake-cistern-seal',   -- (0.110 2.1)
+    'ai-near-gates', 'ai-ice',   -- (0.105.47, I7d)
+    'ai-descent',   -- (0.105.47)
+    'ai-herd',   -- (0.105.47)
+    'ai-raids',   -- (0.105.47, J17)
+    'ai-floorunits',   -- (layout B)
+    'ai-nobles-swap',   -- (r11 n1)
+    'ai-memorials',   -- (item7)
+    'ai-spawn',   -- (item1)
+    'ai-watches',   -- (0.114)
+    'ai-units-kept',   -- (0.116)
+    'ai-cistern-swim',   -- (0.116)
+    'ai-wet-ways',   -- (0.116)
+    'ai-swim',   -- (0.116)
+    'ai-last-seen',   -- (0.106.3)
+    'ai-scenario-firsts',   -- (0.109)
+    'ai-scenario-dangers', 'ai-scenario-scenes', 'ai-scenario-hatch', 'ai-scenario-reach', 'ai-scenario-how', 'ai-scenario-hurry',   -- (0.110)
+    'ai-scenario-siege', 'ai-scenario-works',   -- (0.109.2)
+    'ai-scenario-orders',   -- (0.109.1)
+    'ai-watersim',   -- (0.109 u2)
+    'ai-ambush',   -- (0.109)
+    'ai-bait', 'ai-gate-call', 'ai-past-beast', 'ai-gear-far', 'ai-rescue-out', 'ai-killer-birds', 'ai-birds-watch', 'ai-breach-watch', 'ai-wild-folk', 'ai-lurkers', 'ai-seal-doors', 'ai-beast-stay',   -- (0.107.1)
+    'ai-defence-plans', 'ai-defence-works', 'ai-defence-breach', 'ai-army-kinds', 'ai-siege-way', 'ai-lure-gate', 'ai-trap-moves', 'ai-cage-catch',   -- (0.110 defence)
+    'ai-defence-audit',   -- (0.110 defence)
+    'ai-siege-odds',   -- (0.109)
+    'ai-grandplan', 'ai-grandplan-marks',   -- (0.109)
+    'ai-berserk',   -- (0.109)
+    'ai-berserk-near',   -- (0.109.2)
+    'ai-berserk-wake',   -- (0.109.4)
+    'ai-berserk-coming',   -- (0.109.4)
+    'ai-mood-guard',   -- (0.109)
+    'ai-glass-draft',   -- (0.117)
+    'ai-patient-water',   -- (0.109.1)
     'ai-held-watch', 'ai-held-thirst', 'ai-cell-stock',   -- (0.119 n5)
-    'ai-camera-taste',   -- (0.110) the camera's choice between the news: stories to their end, people before places
-    'ai-pace-watch',   -- (0.107.2) the status poll's counts for the urgent pace
-    'ai-beast-invite',   -- (0.105.142) the Rules' "Invite a forgotten beast (test)"
+    'ai-camera-taste',   -- (0.110)
+    'ai-pace-watch',   -- (0.107.2)
+    'ai-beast-invite',   -- (0.105.142)
 }
 -- the split-off modules that carry a version mark of their own
 MARKED_MODULES = {'ai-military-gear', 'ai-society-burrows', 'ai-constructions', 'ai-nobles-swap'}   -- (r11 n1 fixes)

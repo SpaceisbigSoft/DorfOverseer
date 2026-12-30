@@ -564,6 +564,15 @@ def _soil_recent(memory, s, cfg) -> set:
         return set()
 
 
+def _forms(cfg) -> dict:
+    """(0.120 p6) The habit's hall form is made real (planner_halls_forms); {}: every hall 3 wide, as before."""
+    try:
+        import planner_halls_forms
+        return planner_halls_forms.hint_keys(cfg)
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def _habit(memory, kind, action, traits, cfg, dirs, base) -> dict | None:
     """(0.120 p3) A new floor's grammar in the fort's character (planner_habits.manner); None: as before."""
     try:
@@ -640,6 +649,7 @@ def hint(memory, action: dict, s: dict, traits: dict, cfg: dict) -> dict | bool 
         habit = _habit(memory, kind, action, traits, cfg, _dirs(action, district), out)      # (0.120 p3) the fort's character
         if habit:
             out["habit"] = habit
+            out.update(_forms(cfg))
         elevs, zone = _beside(memory, kind, action, traits, cfg, elevs, zone, s)
         out.update({"elevs": elevs, "tag": tag, "zone": zone if zone in ZONES else "any"})
         if kind == "workshops":

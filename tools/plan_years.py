@@ -125,7 +125,7 @@ class Fort(GY.Fort):
 
     def answer(self, a: dict, p) -> dict | None:
         """A level as the overseer sends it: with its floor hint, and its answer noted in the master plan."""
-        if a.get("type") in ("stair_sides", "second_stair", "dig_stairwell", "hall_link"):
+        if a.get("type") in ("stair_sides", "second_stair", "dig_stairwell", "widen_hall", "hall_link"):
             with self.at_the_stair():
                 return super().answer(a, p)
         if a.get("type") != "start_project" or self.memory is None:
