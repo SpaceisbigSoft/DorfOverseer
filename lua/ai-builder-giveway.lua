@@ -43,15 +43,19 @@ function give_way_site(params, c)
     local floor_s, last_s, search_s = FLOOR_SECONDS, FLOOR_LAST_SECONDS, SEARCH_SECONDS
     local function try(rung)
         local p, site, L = rung.params, nil, nil
-        if rung.floor then
+        if c.floors_on then
             local s, l = floor_site(p, c.stairs, without(c.open, rung), c.data, c.ceil_z)
             if s then site, L = s, l end
         end
-        if not site and (not rung.floor or rung.gave[#rung.gave] ~= 'size' and rung.gave[#rung.gave] ~= 'level') then
+        if not site and (not c.floors_on or rung.gave[#rung.gave] ~= 'size' and rung.gave[#rung.gave] ~= 'level') then
             L = layouts.make(p.kind, p)
             if not L then return nil end
             if p.kind == 'hospital' then L.stair_gap, L.main_stair = HOSPITAL_STAIR_GAP, main end
             site = choose_site(L, c.stairs, without(c.reserved, rung), c.plan, c.ceil_z)
+            -- (centred on a stair three wide its hall has no way round the steps: wall the stair up and the level falls in two)
+            if site and site.anchor.x == site.stair.x and site.anchor.y == site.stair.y and steps_here(site.anchor.x, site.anchor.y, site.z) then
+                site = nil
+            end
         end
         return site and {site = site, L = L, rung = rung}
     end
