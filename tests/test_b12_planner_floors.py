@@ -28,6 +28,7 @@ import overseer  # noqa: E402
 import planner  # noqa: E402
 import planner_floors as PF  # noqa: E402
 from planner_config import PLANNER_CONFIG  # noqa: E402
+PLANNER_CONFIG["quiet_beds_on"] = False      # (0.120) the order's `quiet` is tests/test_120_quiet_beds.py's
 import test_overseer as T  # noqa: E402   (its fakes and its reset; its tests don't run here)
 
 HINT = {"elevs": [12, 11, 13], "tag": "homes", "zone": "near", "spine": {"x": 96, "y": 101},
@@ -394,10 +395,10 @@ def _():
 @test("the overseer: floor_action wraps shop_level_action at the one send; p.action goes on as proposed")
 def _():
     src = py_family_src("overseer")
-    assert "r = bridge.act(floor_action(shop_level_action(p.action, state), state, memory))" in src
+    assert "r = bridge.act(quiet_action(floor_action(with_why(shop_level_action(p.action, state), memory), state, memory), state, memory))" in src
     assert "from planner_floors import floor_action" in src
     code = [x for x in src.splitlines() if not x.lstrip().startswith("#")]
-    assert sum("bridge.act(floor_action(" in x for x in code) == 1
+    assert sum("bridge.act(quiet_action(floor_action(" in x for x in code) == 1
     assert not any("bridge.act(shop_level_action(" in x for x in code), "a send without the floor hint"
     assert sum("floor_action(" in x for x in code) == 1          # nowhere else: the journal and record keep p.action
 

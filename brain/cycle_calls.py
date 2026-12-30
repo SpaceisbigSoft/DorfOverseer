@@ -26,7 +26,7 @@ __all__ = ["CALLS_CONFIG", "ALONE", "on", "may_join", "run", "send"]
 CALLS_CONFIG = {"call_batch_on": True}
 PLANNER_CONFIG.update({k: v for k, v in CALLS_CONFIG.items() if k not in PLANNER_CONFIG})
 RUN_MAX = 20                                    # (as bridge.BATCH_MAX_ACTIONS: held ones may split a call off)
-ALONE = frozenset({"start_project", "save_game"})      # (bridge.BATCH_NEVER besides)
+ALONE = frozenset({"start_project", "save_game", "mine_ore", "quarry"})      # (bridge.BATCH_NEVER besides; the last two take `quiet`)
 
 
 def on(cfg=None) -> bool:

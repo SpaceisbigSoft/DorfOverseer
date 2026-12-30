@@ -292,7 +292,7 @@ BRIDGE_MODULES = {
     'ai-floorplan',   -- (layout B)
     'ai-slices', 'ai-cavern-scan',   -- (0.105.46, I6) walks spread over several reports; the caverns' seen samples
     'ai-cavern-feet', 'ai-cavern-ways', 'ai-cavern-lids', 'ai-breach-lids', 'ai-cavern-news', 'ai-cavern-garden',   -- (0.106) the caverns' ways
-    'ai-mood-animals',
+    'ai-mood-animals', 'ai-quiet',
     'ai-cavern-junctions',   -- (0.105.138 G3) every way from the fort into a cavern, stairs included
     'ai-cavern-recall',   -- (fb-round) the dwarves below called up before the cavern seal locks
     'ai-way-guard',   -- (fix2way) the cavern way's opening for its drawbridge's builders

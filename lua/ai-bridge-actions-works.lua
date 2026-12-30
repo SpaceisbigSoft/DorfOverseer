@@ -921,7 +921,7 @@ function act_mine_ore(a)
     local n = int_in(a.count or 40, 1, 80)       -- (0.105.9) 80: Mining's top (E asked 80, refused 30 times)
     if not n then return reject('mine_ore needs count 1-80') end
     -- (item6) prospect: exploratory mining goes on past a small pocket to the next
-    return reqscript('ai-industry').mine(a.metal, n, a.dry_run == true, a.prospect == true)
+    return reqscript('ai-industry').mine(a.metal, n, a.dry_run == true, a.prospect == true, a.quiet)
 end
 
 -- (r34a) Exploratory tunnels for idle miners with no vein to dig

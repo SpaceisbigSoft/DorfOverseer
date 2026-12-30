@@ -299,6 +299,10 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False, ground=
     import planner
     from planner_core import Memory
     from planner_never import gate
+    try:
+        from planner_quiet_beds import quiet_action
+    except ImportError:                                                          # (an older tree played for comparison)
+        def quiet_action(a, s, m): return a
     for k in filter(None, os.environ.get("DFAI_PLAY_OFF", "").split(",")):       # (0.119) switches out, to play a year as it was without them
         planner.PLANNER_CONFIG[k] = False
     random.seed(0)
@@ -340,7 +344,7 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False, ground=
                     q["went"], q["went_pop"] = f.day, n
         for p in allowed:
             a = p.action
-            r = f.answer(a, p) if ground else None
+            r = f.answer(quiet_action(a, s, m), p) if ground else None
             if r is not None and not r.get("ok"):
                 done.append((p, r))                          # (the land's own no: nothing comes of it)
                 continue

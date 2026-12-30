@@ -59,17 +59,8 @@ FLOOR_STAIR_TRIES = 1        -- floors tried on each stair after the first, beyo
 FLOOR_STAIRS_MORE = 4        -- stairs tried at most when the hint names other stairs (`stairs`)
 FLOOR_STAIRS_APART = true    -- a stair within STAIRWELL_APART of one already taken (a 2x2 stair, the
                              -- shaft's side stair) is the same stairwell: not tried again
-FLOOR_HUB_MARK = true        -- "refused: the stair's hub" marks the level '*' (no hall can start here,
-                             -- full_retry_days) like "no hall", at the cost of its survey only: a floor
-                             -- whose levels were all cancelled and whose hub the fort then used (D's
-                             -- floor 3, refused x39) is skipped, reported no_hall/dead, and looked at
-                             -- again only after full_retry_days
--- (0.105.119 item38) a finished or cancelled level's box (and a dropped level's outline) no longer
--- keeps a floor out whole: its tiles say it (env.open: its rooms, doors and zones are 'bad', its
--- corridors the fort's open floor, its rock rock; check_site keeps a new hall or room off its rooms'
--- walls). Live levels, wells, werebeast cells and a workshops level with free rooms still do. C's,
--- D's, F's and A's main stair had every level of the floors' band under such boxes ("no hall:
--- north 0, east 0, south 0, west 0"). False: as before.
+FLOOR_HUB_MARK = true        -- (why: ai-builder-floors-keep) "refused: the stair's hub" marks the level '*', as "no hall"
+-- (0.105.119 item38: ai-builder-floors-keep) an old level's box keeps no floor out whole. False: as before.
 FLOOR_OLD_OPEN = true
 
 local has, add = has, add
@@ -505,6 +496,7 @@ local function on_floor(c, stair, z, extend, floor, is_new)
         claims = M.plan.claims(floor)
         env = floor_env(floor, stair, z, c.data, c.reserved, claims, c.deadline)
     end
+    if c.strict then env = c.strict(c.quiet, env, sx, sy, z) end      -- (0.120) no noisy room this time (quiet_floor)
 
     -- the request: a workshops level's pile rooms first, then the level's own units
     local units, req_units, pile_meta, extra_units = {}, {}, {}, {}
@@ -880,6 +872,8 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
                stairs = stairs, reserved = reserved, data = data, band = plan_band(plan),
                deadline = os.clock() + (hint.lasting and FLOOR_LAST_SECONDS or FLOOR_SECONDS), marks = {}, looked = 0, tried = 0}
     if type(c.data) ~= 'table' then c.data = load_projects() end
+    c.quiet = quiet_context(params, c.data)      -- (0.120) not out of the search's own time
+    c.deadline = os.clock() + (hint.lasting and FLOOR_LAST_SECONDS or FLOOR_SECONDS)
 
     local notes, late = {}, false
     local retry = (tonumber(G.full_retry_days) or 28) * 1200
@@ -961,7 +955,8 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
                         c.tried = math.max(c.tried, tried0 + 1)
                         table.insert(notes, label .. ': failed: ' .. tostring(site):sub(1, 120))
                     elseif site then
-                        return site, L2
+                        if not c.quiet then return site, L2 end
+                        if quiet_floor(on_floor, c, stair, z, lv.extend, floor, is_new, site, L2) then return quiet_best(c) end
                     else
                         table.insert(notes, label .. ': ' .. tostring(L2))
                         if mark then
@@ -982,6 +977,7 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
         local last_cap = most_tries + (#list - 1) * more
         if c.looked >= most_looks + (#list - 1) * more * 2 or c.tried >= last_cap then break end
     end
+    if c.quiet and #c.quiet.cands > 0 then return quiet_best(c) end
     if late then table.insert(notes, 'out of time') end
     if #notes == 0 then table.insert(notes, 'no level of the stairs to try') end
     return nil, table.concat(notes, '; '):sub(1, FLOOR_WHY_MAX), c.marks, c.big

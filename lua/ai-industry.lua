@@ -505,6 +505,37 @@ function fort_levels(areas)
     return zs
 end
 
+-- (0.120, package 4) What the beds in use and the plan's next levels say of a tile (ai-quiet miner); nil while the
+-- order says nothing of them, and then all is as before. The open cave round a tile: dug ground no level of the AI claims.
+local QUIET
+local CAVE_R = 10        -- tiles each way
+local function quiet_miner(q, areas, offset)
+    if type(q) ~= 'table' then return nil end
+    local ok, m = pcall(function()
+        local B = reqscript('ai-builder')
+        local data, stairs = B.load_projects(), {}
+        for _, p in ipairs(data.list or {}) do if type(p.stair) == 'table' then stairs[1 + #stairs] = p.stair end end
+        local here = {}
+        for _, r in ipairs(areas) do here[r.z] = here[r.z] or {}; table.insert(here[r.z], r) end
+        return reqscript('ai-quiet').miner(q, B, data, {offset = B.elevation_offset(), stairs = stairs, cave = function(x, y, z)
+            local n = 0
+            for cx = x - CAVE_R, x + CAVE_R do
+                for cy = y - CAVE_R, y + CAVE_R do
+                    if walkable(cx, cy, z) then
+                        local own = false
+                        for _, r in ipairs(here[z] or {}) do
+                            if cx >= r.x1 and cx <= r.x2 and cy >= r.y1 and cy <= r.y2 then own = true break end
+                        end
+                        if not own then n = n + 1 end
+                    end
+                end
+            end
+            return n
+        end})
+    end)
+    return ok and m or nil
+end
+
 function find_drift(a, metal, areas, groups, zs)
     local now = abs_tick()
     local last = DRIFT_FAILED[metal]
@@ -530,10 +561,12 @@ function find_drift(a, metal, areas, groups, zs)
                     -- can open onto the fort, and the search budget is spent
                     if not zs or zs[p.z] then
                         c.on_levels = c.on_levels + 1
-                        if not near_levels(tx, ty, p.z, areas, 2) and seen_near(seen_cache, tx, ty, p.z, DRIFT_MAX) then
+                        if not near_levels(tx, ty, p.z, areas, 2) and seen_near(seen_cache, tx, ty, p.z, DRIFT_MAX)
+                                and not (QUIET and QUIET.stop(tx, ty, p.z)) then
                             c.usable = c.usable + 1
                             table.insert(seeds, {x = tx, y = ty, z = p.z, mat = ev.inorganic_mat, vein = vein_id,
-                                                 d = math.abs(tx - a.cx) + math.abs(ty - a.cy) + 3 * math.abs(p.z - a.cz)})
+                                                 d = math.abs(tx - a.cx) + math.abs(ty - a.cy) + 3 * math.abs(p.z - a.cz)
+                                                     + (QUIET and QUIET.away(tx, ty, p.z) or 0)})
                         end
                     end
                 end
@@ -657,6 +690,33 @@ HOP_REACH = 12
 HOP_MAX = 8
 HOP_VISIT = 3000
 
+-- (0.120, package 4) The ore bodies still in the rock round the citizens, one box a vein event of a block, with its tiles.
+-- Every 4th tile is asked (a walk over all of them took half a second), and the answer stands for three days.
+ORE_ROWS = nil
+function ore_rows()
+    local a, out, now = area(), {}, U.now_tick(nil)
+    if not a then return out end
+    if ORE_ROWS and now and ORE_ROWS.key == map_key() and now >= ORE_ROWS.tick and now - ORE_ROWS.tick < 3600 then return ORE_ROWS.rows end
+    local nth = {}
+    each_vein(a, function(block, ev)
+        local p, r = block.map_pos, nil
+        local bk = p.x .. ',' .. p.y .. ',' .. p.z
+        nth[bk] = (nth[bk] or 0) + 1                       -- (two events of one ore in one block)
+        local tiles = event_tiles(block, 'o' .. nth[bk], ev)
+        for i = 1, #tiles, 4 do
+            local t = tiles[i]
+            local x, y = p.x + t // 16, p.y + t % 16
+            if is_wall(x, y, p.z) then
+                r = r or {x1 = x, y1 = y, x2 = x, y2 = y, z = p.z, n = 0}
+                r.x1, r.y1, r.x2, r.y2, r.n = math.min(r.x1, x), math.min(r.y1, y), math.max(r.x2, x), math.max(r.y2, y), math.min(#tiles, r.n + 4)
+            end
+        end
+        if r then out[#out + 1] = r end
+    end)
+    ORE_ROWS = now and {key = map_key(), tick = now, rows = out} or nil
+    return out
+end
+
 -- does any vein event at (x, y, z) hold `metal` (or a gem, for 'GEM')? its material
 local function vein_of(x, y, z, metal)
     local block = dfhack.maps.getTileBlock(x, y, z)
@@ -746,7 +806,7 @@ end
 
 -- (item4) metal 'GEM': a vein of any gem (is_gem), the same way: exploratory mining
 -- (item6) prospect: past a small pocket, on to the next (hop_on)
-function mine(metal, count, dry_run, prospect)
+function mine(metal, count, dry_run, prospect, quiet)
     local a = area()
     if not a then return {ok = false, error = 'no citizens'} end
     count = math.max(1, math.min(VEIN_MAX, count or VEIN_MAX))
@@ -756,6 +816,7 @@ function mine(metal, count, dry_run, prospect)
         local g = dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z))
         if g and g ~= 0 then groups[g] = true end
     end
+    QUIET = quiet_miner(quiet, areas)
     local best, best_d, best_mat
     each_vein(a, function(block, ev, metals)
         local has = false
@@ -769,6 +830,7 @@ function mine(metal, count, dry_run, prospect)
                         and block.designation[x][y].dig == df.tile_dig_designation.No and is_wall(tx, ty, p.z) then
                     -- (0.114) its distance first: a tile no nearer than the best is not looked at further (some 60 reads each)
                     local d = math.abs(tx - a.cx) + math.abs(ty - a.cy) + 3 * math.abs(p.z - a.cz)
+                    if QUIET and (not best_d or d < best_d) then d = d + QUIET.away(tx, ty, p.z) end      -- (0.120) beds in use: later
                     local nearer = not best_d or d < best_d
                     -- uncovered from a walkable tile the citizens can reach
                     local reach = false
@@ -780,7 +842,8 @@ function mine(metal, count, dry_run, prospect)
                             end
                         end
                     end
-                    if reach and not by_levels(tx, ty, p.z, areas) and safe(tx, ty, p.z) and not room_wall(tx, ty, p.z) then
+                    if reach and not by_levels(tx, ty, p.z, areas) and safe(tx, ty, p.z) and not room_wall(tx, ty, p.z)
+                            and not (QUIET and QUIET.stop(tx, ty, p.z)) then
                         best, best_d, best_mat = {x = tx, y = ty, z = p.z}, d, ev.inorganic_mat
                     end
                 end
@@ -809,7 +872,8 @@ function mine(metal, count, dry_run, prospect)
             if drift_info.cached then why = why .. (' (searched %d day(s) ago; again after 2 days)'):format(drift_info.days or 0) end
         end
         return {ok = false, rejected = true,
-                error = ('no uncovered %s the dwarves can reach safely, and no vein within %d tiles '
+                error = (QUIET and QUIET.kept > 0 and 'ore left standing, the plan builds here next; ' or '')   -- (planner_quiet_beds KEPT)
+                        .. ('no uncovered %s the dwarves can reach safely, and no vein within %d tiles '
                          .. 'of the fort through safe rock'):format(metal == 'GEM' and 'gems' or (metal:lower() .. ' ore'),
                                                                   DRIFT_MAX) .. why,
                 search = type(drift_info) == 'table' and not drift_info.cached and {
@@ -826,6 +890,7 @@ function mine(metal, count, dry_run, prospect)
         end
         count = count + #drift.path
     end
+    if QUIET then QUIET.take(best.x, best.y, best.z) end
     while head <= #queue and #marked < count do
         local t = queue[head]
         head = head + 1
@@ -837,7 +902,8 @@ function mine(metal, count, dry_run, prospect)
                 if not seen[k] then
                     seen[k] = true
                     if vein_at(nx, ny, t.z) == best_mat and is_wall(nx, ny, t.z) and safe(nx, ny, t.z)
-                            and not by_levels(nx, ny, t.z, areas) and not room_wall(nx, ny, t.z) then
+                            and not by_levels(nx, ny, t.z, areas) and not room_wall(nx, ny, t.z)
+                            and not (QUIET and (QUIET.stop(nx, ny, t.z) or not QUIET.take(nx, ny, t.z))) then
                         table.insert(queue, {x = nx, y = ny, z = t.z})
                     end
                 end
@@ -853,7 +919,8 @@ function mine(metal, count, dry_run, prospect)
             local v = rock_ok[kk]
             if v == nil then
                 v = (is_wall(x, y, z) and not by_levels(x, y, z, areas) and safe(x, y, z)
-                     and not room_wall(x, y, z)) and true or false
+                     and not room_wall(x, y, z)
+                     and not (QUIET and (QUIET.stop(x, y, z) or not QUIET.quiet(x, y, z)))) and true or false
                 rock_ok[kk] = v
             end
             return v
@@ -905,6 +972,7 @@ function mine(metal, count, dry_run, prospect)
         local block = dfhack.maps.getTileBlock(t.x, t.y, t.z)
         if block then block.flags.designated = true end
     end
+    if QUIET then QUIET.close('ore', U.now_tick(nil)) end
     if prospect then pcall(function() reqscript('ai-dig-stale').low(marked) end) end      -- (0.114) after all that is wanted
     return out
 end
@@ -1072,11 +1140,12 @@ local function near_levels(x, y, z, areas)
     return false
 end
 
-function quarry(count, dry_run)
+function quarry(count, dry_run, quiet)
     local a = area()
     if not a then return {ok = false, error = 'no citizens'} end
     count = math.max(1, math.min(QUARRY_MAX, count or QUARRY_MAX))
     local areas = project_areas()
+    local Q = quiet_miner(quiet, areas)      -- (0.120) as for the ore
     local tried = quarry_tried()
     local groups = {}
     for _, p in ipairs(reqscript('ai-builder').citizen_positions()) do
@@ -1096,6 +1165,7 @@ function quarry(count, dry_run)
         if near_levels(x, y, z, areas) or not safe(x, y, z) then return false end
         if room_wall(x, y, z) then return false end          -- (0.104.19) never a room's wall
         if tried_near(x, y, z, tried) then return false end   -- (0.104.122) marked lately, never dug
+        if Q and Q.stop(x, y, z) then return false end
         local idx = stone_at(x, y, z)
         local inorg = idx and inorganic(idx)
         -- (0.111) a gem's vein is no stone for the masons: B's second quarry (25 Dec) was one tile of carnelian
@@ -1118,6 +1188,7 @@ function quarry(count, dry_run)
             local dist = math.abs(tx - a.cx) + math.abs(ty - a.cy) + 3 * math.abs(z - a.cz)
             if (not best_d or dist < best_d) and not passed[tx .. ',' .. ty .. ',' .. z] then
                 local good, idx = ok_tile(tx, ty, z, true)
+                if good and Q then dist = dist + Q.away(tx, ty, z); good = not best_d or dist < best_d end
                 if good then best, best_d, best_idx = {x = tx, y = ty, z = z}, dist, idx end
             end
         end
@@ -1155,6 +1226,7 @@ function quarry(count, dry_run)
     local reach = math.max(QUARRY_REACH, math.ceil(math.sqrt(count)))      -- (r34a) 60 tiles: 8
     local function chamber(from)
         local out, seen, queue, head = {}, {}, {from}, 1
+        if Q then Q.noisy = 0; Q.take(from.x, from.y, from.z) end
         seen[from.x .. ',' .. from.y] = true
         while head <= #queue and #out < count do
             local t = queue[head]
@@ -1165,7 +1237,7 @@ function quarry(count, dry_run)
                 local k = nx .. ',' .. ny
                 if not seen[k] and math.abs(nx - from.x) <= reach and math.abs(ny - from.y) <= reach then
                     seen[k] = true
-                    if ok_tile(nx, ny, t.z, false) then table.insert(queue, {x = nx, y = ny, z = t.z}) end
+                    if ok_tile(nx, ny, t.z, false) and not (Q and not Q.take(nx, ny, t.z)) then table.insert(queue, {x = nx, y = ny, z = t.z}) end
                 end
             end
         end
@@ -1184,7 +1256,8 @@ function quarry(count, dry_run)
     best, best_idx = first, first_idx
     if not best then
         return {ok = false, rejected = true,
-                error = 'no wall of ordinary (non-economic) stone beside the dwarves\' ground, away from the levels'
+                error = (Q and Q.kept > 0 and 'stone left standing, the plan builds here next; ' or '')
+                        .. 'no wall of ordinary (non-economic) stone beside the dwarves\' ground, away from the levels'
                         .. (#tried > 0 and (' (%d spot(s) marked lately left alone)'):format(#tried) or '')}
     end
     local inorg = inorganic(best_idx)
@@ -1203,6 +1276,7 @@ function quarry(count, dry_run)
         if block then block.flags.designated = true end
     end
     remember_quarry(best, tried, marked)
+    if Q then Q.close('quarry', now_tick()) end
     out.tried = #tried > 0 and #tried or nil
     return out
 end

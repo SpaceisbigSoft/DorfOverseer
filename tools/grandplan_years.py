@@ -49,6 +49,7 @@ def run(states: list, memory=None, years: float = 2, seed: int = 1, dig: int = 2
     from planner_core import PLANNER_CONFIG
     features.load()
     g = T.boot()
+    g.B.GRAND_SECONDS = 5                  # (0.120) os.clock is the wall's clock on Windows: beside 31 other tests 0.15 s a call drew no plan in a season
     g.S.begin("open")
     # (0.118) what each work marked, dug on its own day: `mark` takes the marks nobody has yet, `dig` digs one work's
     mark, dig_marks = g.lua.execute('''

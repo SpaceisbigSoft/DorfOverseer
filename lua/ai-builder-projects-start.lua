@@ -187,6 +187,7 @@ function start_project(params, now, dry_run)
         for _, r in ipairs(reserved) do table.insert(kept, r) end
         reserved = kept
         site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)
+        site = site and quiet_classic(params, data, site, L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)     -- (0.120)
         local plain = not site and plain_rooms(kind, params) or nil      -- (dev109) as above
         if plain then
             L = plain
@@ -208,6 +209,7 @@ function start_project(params, now, dry_run)
         end
     end
     reserved = reserved_open
+    if site and site.quiet and not dry_run then pcall(function() reqscript('ai-quiet').log_choice({kind = kind}, site.quiet, now_tick()) end) end
     if not site and floor_big then return {ok = false, error = why2, not_on_floor = floor_why, floor_big = floor_big} end
     if not site then return {ok = false, error = why2, not_on_floor = floor_why} end
 
@@ -354,6 +356,7 @@ function start_project(params, now, dry_run)
     end
     return {ok = true, project_id = p.id, kind = kind, z = site.z, elevation = ez(site.z),
             grand = p.grand, not_in_plan = grand_why,                -- (0.109 u1)
+            quiet = site.quiet,                                      -- (0.120) the beds its digging wakes, when any were weighed
             floor = site.floor_result, not_on_floor = floor_why,     -- (layout B)
             floor_big = floor_big,                                   -- (r3 g2) {need, run_max, kind}: too big for a run
             extends_stairs = site.extend, in_district = site.in_district,
@@ -363,6 +366,28 @@ function start_project(params, now, dry_run)
             ground_z = ground.ground_z, ground_elevation = ground.ground_elevation, cover = ground.cover,  -- (group 6)
             not_joined = join_why,     -- (0.105.54) why no standing workshops level took the shops
             warning = (result ~= expected) and ('only %d of %d tiles designated'):format(result, expected) or nil}
+end
+
+-- (0.120, package 4) A level placed the old way, weighed the same: when its digging wakes more than a bed or two, one shorter
+-- search more with the ground round the beds in use reserved; the less dear of the two places is taken.
+QUIET_SECONDS = 1
+function quiet_classic(params, data, site, L, stairs, reserved, plan, ceil_z)
+    local ctx = type(quiet_context) == 'function' and quiet_context(params, data)       -- (a builder without its floor parts)
+    if not ctx then return site end
+    local Q = reqscript('ai-quiet')
+    local first = Q.weigh(ctx, site, site.z)
+    if first.points > Q.TOLERATE then
+        local more, whole = {}, SEARCH_SECONDS
+        for _, r in ipairs(reserved) do more[#more + 1] = r end
+        for _, b in ipairs(Q.noisy_boxes(ctx)) do more[#more + 1] = b end
+        SEARCH_SECONDS = math.min(whole, QUIET_SECONDS)
+        local ok, s2 = pcall(choose_site, L, stairs, more, plan, ceil_z)
+        SEARCH_SECONDS = whole
+        if ok and s2 then Q.weigh(ctx, s2, site.z) end
+    end
+    local got = ctx.cands[Q.best(ctx.cands) or 1]
+    got.site.quiet = {points = got.points, why = got.why, looked = #ctx.cands}
+    return got.site
 end
 
 -- (R2 h3) start_project_level, and the small need it was started for (params.need,
