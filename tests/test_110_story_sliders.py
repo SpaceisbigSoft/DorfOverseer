@@ -163,14 +163,15 @@ def merge_list() -> set:
     return {names[x] for x in re.findall(r"^\| \*\*(.+?)\*\*", part, re.M)}
 
 
-@test("six saved reports, 23 sliders at both ends: no crash, and each slider acts or changes a level's style, but those on the owner's list")
+@test("six saved reports, the sliders at both ends: no crash, and each slider acts or changes a level's style, but those on the owner's list")
 def _():
     rows = R.run(GROWN, list(TRAIT_NAMES), cycles=3, parallel=2)
     assert not [f for r in rows.values() for v in r.values() for f in v["failed"]]
     t = R.table(rows, list(TRAIT_NAMES))
     shows = {n: [t[n][e]["acts"] + t[n][e]["style"] for e in ("-100", "+100")] for n in TRAIT_NAMES}
     empty = {n for n, (a, b) in shows.items() if a < 2 or b < 2}
-    assert empty <= merge_list(), (empty, shows)
+    # (0.120: Wonder acts in the floor hint, put on a level as it is sent, which no replay of reports sees: test_120_habits_join, test_120_wonder)
+    assert empty - {"wonder"} <= merge_list(), (empty, shows)
     # (a temple here is under 400 at 0 already, and no statue is made in a report: Piety's upper end, and the chair a week later at Justice -100, are the tests above)
     for n, e in (("craftsmanship", "-100"), ("craftsmanship", "+100"), ("piety", "-100"), ("justice", "+100")):
         assert t[n][e]["acts"] >= 2, (n, e, t[n])
