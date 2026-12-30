@@ -271,7 +271,7 @@ def _():
     b = young(ANSWER)
     sent, lines, journal, recorded = cycle(b)
     assert len(sent) == 1 and sent[0]["kind"] == "bedrooms" and sent[0]["floor"] == dict(HINT, tag="bedrooms"), sent
-    own = {k: v for k, v in sent[0].items() if k != "floor"}
+    own = {k: v for k, v in sent[0].items() if k not in ("floor", "why")}      # (0.120: its reason goes along, stages_why)
     assert len(journal) == 1 and journal[0]["action"] == own and "floor" not in journal[0]["action"], journal
     assert journal[0]["result"]["floor"]["id"] == 3                  # the answer is journaled whole
     assert len(recorded) == 1 and recorded[0][0].action == own and recorded[0][1]["floor"]["id"] == 3
@@ -340,7 +340,7 @@ def _():
         setup()
         sent, lines, journal, recorded = cycle(young(None, **settings))
         assert len(sent) == 1 and "floor" not in sent[0], sent
-        assert journal[0]["action"] == sent[0] == recorded[0][0].action and words(lines[0]) == "done"
+        assert journal[0]["action"] == {k: v for k, v in sent[0].items() if k != "why"} == recorded[0][0].action and words(lines[0]) == "done"
     _before()
     stand_in(False)
     sent, _, journal, _ = cycle(young())
