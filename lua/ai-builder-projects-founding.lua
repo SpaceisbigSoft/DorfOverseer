@@ -240,6 +240,7 @@ function known_stairs(list)
         if #out >= STAIRS_TO_TRY then break end
         if type(p) == 'table' and p.phase ~= 'cancelled' and type(p.stair) == 'table' then try(p.stair.x, p.stair.y, p.z) end
     end
+    if #out > 1 then out = one_stair_each(out) end      -- (0.120)
     return #out > 0 and out or nil
 end
 
@@ -266,12 +267,44 @@ local function founding_given_up(f)
     end
     site_ban(f.x, f.y)
     site_put(FOUNDED_KEY, {})
+    pcall(function()                         -- (0.120) and its record, with the ground kept for the second one
+        local S = shafts(); local rec = S.load()
+        for i = #rec.list, 1, -1 do
+            local s = rec.list[i]
+            if s.from == 'founding' then S.drop(rec, s.id) end
+        end
+        S.save(rec)
+    end)
     return true
 end
 
 -- site (0.109): {want = {..}, seed}: the stair's place chosen from the whole embark
 -- (ai-builder-stairsite.lua); without it, or with no good place found, the first fit by the wagon.
-function found_fort(dry_run, wide, site_ask)
+-- (0.120, package 2a) The ground of a second staircase, 3x3 with its walls, kept from the first day beside a hall's line
+-- (ai-shafts find_reserve). nil and why when no such rock stands.
+SHAFT_KEEP_S = 1.5
+function keep_second_shaft(main_x, main_y, z_top, z_bottom)
+    local S = shafts()
+    local rec = S.load()
+    local main = S.at(rec, main_x, main_y) or {x = main_x, y = main_y}
+    local okt, tick = pcall(now_tick)
+    local seed = math.tointeger(tonumber((site_get(SITE_SEED_KEY or 'ai-overseer/found_seed') or {}).seed)) or 1
+    local w, h = map_size()
+    local function sound(x1, y1, x2, y2, z)
+        if x1 < 2 or y1 < 2 or x2 > w - 3 or y2 > h - 3 then return false end
+        for x = x1, x2 do for y = y1, y2 do if not natural_wall(info(x, y, z)) then return false end end end
+        return true
+    end
+    local till = os.clock() + SHAFT_KEEP_S
+    local found, why = S.find_reserve(main, seed, sound, {z_hi = z_top - 1, z_lo = math.max(1, z_bottom - MAX_LEVELS_BELOW),
+                                                          late = function() return os.clock() > till end})
+    if not found then return nil, why end
+    local kept = S.reserve(rec, main, found, okt and tick or nil)
+    S.save(rec)
+    return kept
+end
+
+function found_fort(dry_run, wide, site_ask, keep_shaft)
     if has_staircase() then return {ok = false, rejected = true, error = 'the fort already has a staircase'} end
     -- a shaft already designated (by the AI earlier, or by you) that the miners
     -- haven't dug yet: wait for it rather than start a second
@@ -340,6 +373,12 @@ function found_fort(dry_run, wide, site_ask)
     local okt, tick = pcall(now_tick)
     site_put(FOUNDED_KEY, {x = site.x, y = site.y, z = site.z, site = site.facts, levels = depth,
                            tick = okt and tick or nil})
+    shaft_put{x = site.x, y = site.y, z_top = site.z, z_bottom = site.z - depth, state = 'marked', role = 'main', from = 'founding'}    -- (0.120)
+    if keep_shaft then
+        local okk, kept, whyk = pcall(keep_second_shaft, site.x, site.y, site.z, site.z - depth)
+        out.second_shaft = okk and kept and {x = kept.x, y = kept.y, top = ez(kept.z_top), bottom = ez(kept.z_bottom)} or nil
+        out.no_second_shaft = not out.second_shaft and tostring(okk and whyk or kept):sub(1, 160) or nil
+    end
     return out
 end
 

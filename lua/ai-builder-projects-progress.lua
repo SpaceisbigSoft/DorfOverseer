@@ -108,7 +108,7 @@ function dig_progress(p, redig, dry_run)
         local seen_walk = false
         local step = false              -- (0.118) a step of a staircase going down: cut from the step over it
         for _, c in ipairs(type(p.stairs) == 'table' and p.stairs or {}) do
-            if type(p.stair) == 'table' and x == p.stair.x and y == p.stair.y and z == c.z then step = true end
+            if type(p.stair) == 'table' and x == p.stair.x + (c.dx or 0) and y == p.stair.y + (c.dy or 0) and z == c.z then step = true end
         end
         for _, c in ipairs(type(p.shaft_stairs) == 'table' and p.shaft_stairs or {}) do
             if x == c.x and y == c.y and z == c.z then step = true end
@@ -209,7 +209,7 @@ function dig_progress(p, redig, dry_run)
     for _, c in ipairs(p.stairs or {}) do
         -- (0.118) an up stair taken further down for the next level is its stair still. It read as rock for good: "dug out (1
         -- spots the game cancelled stay rock)" on 8 levels of six forts, each with a level begun under it meanwhile
-        check(p.stair.x, p.stair.y, c.z, function(t)
+        check(p.stair.x + (c.dx or 0), p.stair.y + (c.dy or 0), c.z, function(t)
             return t.shape == 'STAIR_UPDOWN' or c.text == 'u' and t.shape == 'STAIR_UP'
         end)
     end

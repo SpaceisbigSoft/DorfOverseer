@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import base64
 import json
+import lzma
 import sys
 import zlib
 from pathlib import Path
@@ -876,6 +877,13 @@ function W.wagon(x, y)
   end
   df.global.window_z = z
 end
+function W.settle(x, y, z)            -- the seven on the walkable tiles nearest to a place inside
+  local spots = {}
+  for r = 0, 12 do for a = x - r, x + r do for b = y - r, y + r do
+    if math.max(math.abs(a - x), math.abs(b - y)) == r and #spots < #units and walkable(a, b, z) then spots[#spots + 1] = {x = a, y = b, z = z} end
+  end end end
+  if #spots == #units then for i, u in real_ipairs(units) do u.pos = spots[i] end end
+end
 function W.people(x, y, z) for _, u in real_ipairs(units) do u.pos = {x = x, y = y, z = z} end end
 return W
 """
@@ -918,7 +926,8 @@ class Embark:
             if packed["format"] != 1:
                 raise ValueError("unknown packed embark format")
             x, y, z = (packed[k] for k in ("x", "y", "z"))
-            planes, heights = (zlib.decompress(base64.b64decode(packed[k])) for k in ("planes", "ground"))
+            planes, heights = (lzma.decompress(base64.b64decode(v[3:])) if v.startswith("xz:") else zlib.decompress(base64.b64decode(v))
+                               for v in (packed["planes"], packed["ground"]))
             if len(planes) != x * y * z or len(heights) != x * y:
                 raise ValueError("packed embark sizes do not match its tile data")
             self.name, map_name = packed["name"], "real"
@@ -933,7 +942,10 @@ class Embark:
         types = json.loads((ROOT / "tests/fixtures/df-names.json").read_text(encoding="utf-8"))["types"]
         enums = {k: v["v"] for k, v in types.items() if v.get("k") == "enum" and k != "tiletype"}
         self.W = self.lua.execute(ENGINE, self.table(enums), str(ROOT / "lua"), map_name, LUA_PER_S, None, self.table(ground))
+        self.big = max(1.0, self.W.X * self.W.Y / (144 * 144))         # (a real map is up to four times as wide: so is a search's time)
         self.W.wagon(*(wagon or start))
+        if packed is not None and packed.get("home") and not wagon:
+            self.W.settle(*packed["home"])
         self.g = self.lua.globals()
 
     def table(self, v):
@@ -949,7 +961,7 @@ class Embark:
     def call(self, fn, *args, seconds=60):
         """A Lua function with at most `seconds` (by instructions); its answer as Python data."""
         self.W.looped = None
-        self.W.limit = self.W.steps + seconds * LUA_PER_S
+        self.W.limit = self.W.steps + int(seconds * self.big * LUA_PER_S)
         t0 = self.W.steps
         try:
             r = fn(*[self.table(a) for a in args])

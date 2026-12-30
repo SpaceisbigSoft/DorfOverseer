@@ -225,19 +225,13 @@ end
 -- Designate the stair extension: 'i' on the old bottom if it was an up-only
 -- stair, 'i' on the levels between, 'u' on the new level.
 local function stair_cells(stair, z)
-    local cells = {}
-    if stair.bottom_shape == 'STAIR_UP' then
-        table.insert(cells, {z = stair.z_bottom, text = 'i'})
-    end
-    for zz = stair.z_bottom - 1, z + 1, -1 do table.insert(cells, {z = zz, text = 'i'}) end
-    table.insert(cells, {z = z, text = 'u'})
-    return cells
+    return extension_cells_of(stair, z)      -- (0.120) ai-builder-sites: every step of a wide stair
 end
 
 function undo_dig(dig_cells, stairs, z, anchor, stair)
     pcall(quickfort_apply, 'dig', dig_cells, z, anchor.x, anchor.y, 'undo')
     for _, c in ipairs(stairs or {}) do
-        pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = c.text}}, c.z, stair.x, stair.y, 'undo')
+        pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = c.text}}, c.z, stair.x + (c.dx or 0), stair.y + (c.dy or 0), 'undo')
     end
 end
 

@@ -274,7 +274,7 @@ function floor_env(floor, stair, z, data, reserved, claims, deadline)
         local pseudo = {tiles = set, bounds = box}
         local ok, why = check_site(pseudo, {}, sx, sy, z, others, {x = 0, y = 0}, function(X, Y)
             local x, y = X - sx, Y - sy
-            if (x == 0 and y == 0) or has(own, x, y) then return true end
+            if (x == 0 and y == 0) or stair_holds(stair, sx + x, sy + y) or has(own, x, y) then return true end
             return role == 'hall' and env.open(x, y) == 'open'
         end)
         if ok then return true end
@@ -480,7 +480,7 @@ local function on_floor(c, stair, z, extend, floor, is_new)
     local sx, sy = stair.x, stair.y
     c.looked = c.looked + 1
     if extend then
-        local ok, why = check_extension(sx, sy, stair.z_bottom, z)
+        local ok, why = check_extension(sx, sy, stair.z_bottom, z, nil, foot_steps(stair))
         if not ok then return nil, why end
     end
     local okc, claims = pcall(M.plan.claims, floor)
@@ -704,7 +704,7 @@ local function on_floor(c, stair, z, extend, floor, is_new)
     local ok, why2 = check_site(L2, {}, sx, sy, z, env.others, {x = 0, y = 0}, function(X, Y, t)
         local x, y = X - sx, Y - sy
         if t and (t.magma or (t.depth or 0) >= 4) then return false end      -- (0.118) a flooded hall is no neighbour, the floor's own neither
-        if (x == 0 and y == 0) or has(known, x, y) then return true end
+        if (x == 0 and y == 0) or stair_holds(stair, X, Y) or has(known, x, y) then return true end
         if env.open(x, y) ~= 'open' then return false end
         -- the fort's open floor may border the new hall, never a new room
         for dx = -1, 1 do
@@ -804,7 +804,7 @@ local function on_floor(c, stair, z, extend, floor, is_new)
         z = z, extend = extend and true or false, anchor = {x = sx, y = sy}, extra = {},
         area = area, areas = areas, stair = stair, corridor = 0, new_corridor = 0,
         links = links,
-        floor = {id = floor.id, slots = #puts, hall = hall_new, piles = #piles > 0 and piles or nil},
+        floor = {id = floor.id, wide = M.plan.hub_half and M.plan.hub_half(floor) == 2 or nil, slots = #puts, hall = hall_new, piles = #piles > 0 and piles or nil},
         floor_result = {id = floor.id, elevation = ez(z), stair = {x = sx, y = sy}, arm = arm, side = side,
                         u = first.u, hall_new = hall_new, new_floor = is_new and true or false,
                         piles = #pile_flags > 0 and pile_flags or nil, units = #puts,
@@ -915,7 +915,7 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
                 seen[key] = true
                 local floor = M.plan.find_floor(store, z, stair.x, stair.y)
                 local is_new = floor == nil
-                if is_new then floor = M.plan.new_floor(store, z, stair.x, stair.y, now) end
+                if is_new then floor = M.plan.new_floor(store, z, stair.x, stair.y, now, stair.steps) end
                 local label = is_new and ('z%d'):format(ez(z)) or ('floor %s'):format(tostring(floor.id))
                 -- a floor found full lately is left alone for a while
                 local full = type(floor.full) == 'table' and floor.full or {}

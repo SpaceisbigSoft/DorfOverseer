@@ -6,6 +6,7 @@ import argparse
 import base64
 import gzip
 import json
+import lzma
 import zlib
 from collections import Counter
 from pathlib import Path
@@ -192,11 +193,17 @@ def pack(fort: SF.Fort, name) -> dict:
         if "sub" in b:
             row["sub"] = b["sub"]
         buildings.append(row)
+    beds = Counter(b["z"] for b in buildings if b["kind"] == "Bed")
+    home = None
+    if sum(beds.values()) >= 7:                  # an old fort: its dwarves are where most of them sleep
+        z_home = max(beds, key=lambda k: (beds[k], k))
+        on = sorted((b["x1"], b["y1"]) for b in buildings if b["kind"] == "Bed" and b["z"] == z_home)
+        home = [*on[len(on) // 2], z_home]
     return {
         "format": 1, "name": name, "x": x, "y": y, "z": z, "codes": list(CODES),
-        "planes": _encoded(b"".join(planes)), "deep": _deep(fort), "sand": sandy, "biome": None,
+        "planes": "xz:" + base64.b64encode(lzma.compress(b"".join(planes), preset=6)).decode("ascii"), "deep": _deep(fort), "sand": sandy, "biome": None,
         "wagon": _wagon(buildings, planes, ground, x, y), "buildings": buildings,
-        "ground": _encoded(ground), "info": {},
+        "home": home, "ground": _encoded(ground), "info": {},
     }
 
 

@@ -53,7 +53,7 @@ local function may(p)
     if type(p.params) == 'table' and (p.params.dormitory or p.params.landmark or p.params.ruler) then return 'that level is one work' end
     if p.reused then return 'it is made of rooms that stand already' end
     for _, c in ipairs(p.stairs or {}) do
-        local t = p.stair and GAME.tile(p.stair.x, p.stair.y, c.z)
+        local t = p.stair and GAME.tile(p.stair.x + (c.dx or 0), p.stair.y + (c.dy or 0), c.z)
         if not t or not tostring(t.shape):find('^STAIR') then return 'its stairs are not cut yet' end
     end
 end

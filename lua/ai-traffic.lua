@@ -189,7 +189,7 @@ function tiles_of(p)
     if s then
         add(s.x, s.y, z, 'high')
         for _, c in ipairs(type(p.stairs) == 'table' and p.stairs or {}) do
-            if type(c) == 'table' then add(s.x, s.y, c.z, 'high') end
+            if type(c) == 'table' then add(s.x + (tonumber(c.dx) or 0), s.y + (tonumber(c.dy) or 0), c.z, 'high') end
         end
     end
     -- the corridor and avenue to the level

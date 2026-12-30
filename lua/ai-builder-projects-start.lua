@@ -196,6 +196,17 @@ function start_project(params, now, dry_run)
     -- (0.111) what the fort can't wait for finds no other place: the plan's ground gives way (ai-builder-grandplan)
     local give = not site and type(grand_gives_way) == 'function' and grand_gives_way(params, reserved)
     if give then site, why2 = choose_site(L, stairs, give, plan, ceil and (ceil - OFFSET) or nil) end
+    -- (0.120) nor anywhere clear of the second staircase's ground: that gives way, and the record says so
+    if not site then
+        local rest, held = {}, nil
+        for _, r in ipairs(reserved) do if r.shaft_kept then held = r.shaft_kept else table.insert(rest, r) end end
+        if held then
+            site = choose_site(L, stairs, rest, plan, ceil and (ceil - OFFSET) or nil)
+            if site and not dry_run then
+                pcall(function() local S = shafts(); local rec = S.load(); S.give_way(rec, held, 'no other place for ' .. kind); S.save(rec) end)
+            end
+        end
+    end
     reserved = reserved_open
     if not site and floor_big then return {ok = false, error = why2, not_on_floor = floor_why, floor_big = floor_big} end
     if not site then return {ok = false, error = why2, not_on_floor = floor_why} end
@@ -221,10 +232,10 @@ function start_project(params, now, dry_run)
     -- (an old bottom DF won't re-dig, a tile already marked) undid the whole level every
     -- time and the search chose the same site again (D, 26 Nov: 19 times since 11:50)
     for _, c in ipairs(stairs_cells) do
-        local s = quickfort_apply('dig', {{x = 0, y = 0, text = c.text}}, c.z, stair.x, stair.y, 'run', true)
+        local s = quickfort_apply('dig', {{x = 0, y = 0, text = c.text}}, c.z, stair.x + (c.dx or 0), stair.y + (c.dy or 0), 'run', true)
         if stat(s, 'dig_designated') ~= 1 then
-            local okt, tt = pcall(function() return df.tiletype[dfhack.maps.getTileType(stair.x, stair.y, c.z)] end)
-            local okf, fl = pcall(function() return dfhack.maps.getTileFlags(stair.x, stair.y, c.z) end)
+            local okt, tt = pcall(function() return df.tiletype[dfhack.maps.getTileType(stair.x + (c.dx or 0), stair.y + (c.dy or 0), c.z)] end)
+            local okf, fl = pcall(function() return dfhack.maps.getTileFlags(stair.x + (c.dx or 0), stair.y + (c.dy or 0), c.z) end)
             if not okf then fl = nil end
             local why = ('%s at x%d y%d z%d%s'):format(okt and tostring(tt) or 'unreadable tile', stair.x, stair.y, ez(c.z),
                 (fl and fl.dig ~= df.tile_dig_designation.No) and ', already marked for digging' or '')
@@ -262,7 +273,7 @@ function start_project(params, now, dry_run)
         local real = quickfort_apply('dig', dig, site.z, a.x, a.y)
         local n = stat(real, 'dig_designated')
         for _, c in ipairs(stairs_cells) do
-            local s = quickfort_apply('dig', {{x = 0, y = 0, text = c.text}}, c.z, stair.x, stair.y)
+            local s = quickfort_apply('dig', {{x = 0, y = 0, text = c.text}}, c.z, stair.x + (c.dx or 0), stair.y + (c.dy or 0))
             if stat(s, 'dig_designated') ~= 1 then
                 pcall(mark_bad_extension, stair.x, stair.y, ('refused on z%d'):format(ez(c.z)))   -- (r35a)
                 error(('could not designate the stairs on z%d'):format(ez(c.z)))
@@ -318,6 +329,10 @@ function start_project(params, now, dry_run)
         end
         undo_dig(dig, stairs_cells, site.z, a, stair)
         return {ok = false, error = 'the fort\'s plan could not be saved, so the level was undone'}
+    end
+    if site.extend then
+        shaft_put{x = stair.x, y = stair.y, steps = stair.steps and foot_steps(stair) or nil, z_top = stair.z_top, z_bottom = site.z,
+                  state = 'marked', from = 'extension'}      -- (0.120)
     end
     -- (layout B) the floor's record: the level booked on it, or why it went the classic way
     if site.floor and type(floor_commit) == 'function' then

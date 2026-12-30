@@ -111,7 +111,7 @@ end
 local function stair_to(st, z)
     if z <= st.z_top - 1 and z >= st.z_bottom then return true end
     return z < st.z_bottom and z >= math.max(2, st.z_bottom - MAX_LEVELS_BELOW)
-        and check_extension(st.x, st.y, st.z_bottom, z, true) == true
+        and check_extension(st.x, st.y, st.z_bottom, z, true, foot_steps(st)) == true
 end
 
 -- the rows of m levels that could take a plan, the best first: {top, sides}
@@ -692,7 +692,7 @@ function grand_site(params, reserved, data, ceil_z)
         if lv.family == family and not (ceil_z and z > ceil_z) then
             local down = z < st.z_bottom
             local ok, why = true, nil
-            if down then ok, why = check_extension(st.x, st.y, st.z_bottom, z, false) end
+            if down then ok, why = check_extension(st.x, st.y, st.z_bottom, z, false, foot_steps(st)) end
             -- what of the level is the plan's own, dug or being dug
             local mine = {}
             for _, s in ipairs(lv.segs) do if s.p then G.each_run(s.runs, function(x, y) mine[key(x, y)] = true end) end end

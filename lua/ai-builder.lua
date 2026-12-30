@@ -759,6 +759,7 @@ function add_work_boxes(list)
     pcall(function() for _, b in ipairs(reqscript('ai-feat-works_finish').boxes()) do table.insert(list, b) end end)
     pcall(function() for _, b in ipairs(reqscript('ai-feat-taverns').boxes()) do table.insert(list, b) end end)   -- (0.110) no room beside the visitors'
     pcall(depot_way, list)
+    pcall(function() for _, b in ipairs(shafts().kept_boxes(shafts().load())) do table.insert(list, b) end end)   -- (0.120) the second staircase's
     pcall(function() for _, b in ipairs(court_rects()) do b.why = 'the garden court\'s ground'; table.insert(list, b) end end)   -- (0.119)
     return list
 end

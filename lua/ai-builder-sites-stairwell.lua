@@ -167,6 +167,7 @@ stairwell_search = function(params, dry_run)
                                             error = ('the game would not dig the stairwell at elevation %d: undone'):format(ez(c.z))}
                                 end
                             end
+                            shaft_put{x = x, y = y, z_top = z, z_bottom = lo_z, state = 'marked', role = 'second', from = 'stairwell'}   -- (0.120)
                             return out
                         end
                     end

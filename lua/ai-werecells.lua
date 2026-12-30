@@ -155,7 +155,7 @@ function level_tiles(p)
         local st = p.stair
         local sx, sy = tonumber(type(st) == 'table' and st.x), tonumber(type(st) == 'table' and st.y)
         for _, c in ipairs(sx and sy and type(p.stairs) == 'table' and p.stairs or {}) do
-            if tonumber(c.z) then put(sx, sy, tonumber(c.z)) end
+            if tonumber(c.z) then put(sx + (tonumber(c.dx) or 0), sy + (tonumber(c.dy) or 0), tonumber(c.z)) end
         end
     end)
     return out

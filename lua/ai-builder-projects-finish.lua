@@ -145,7 +145,7 @@ function way_tiles(p)
     if type(p.stair) == 'table' then
         for _, c in ipairs(type(p.stairs) == 'table' and p.stairs or {}) do
             local key = c.text == 'u' and 'u' or 'i'
-            add(p.stair.x, p.stair.y, c.z, key, function(sh)
+            add(p.stair.x + (c.dx or 0), p.stair.y + (c.dy or 0), c.z, key, function(sh)
                 return sh == 'STAIR_UPDOWN' or (key == 'u' and sh == 'STAIR_UP')
             end)
         end
@@ -383,7 +383,7 @@ function unmark_project_dig(id, dry_run)
         for y in pairs(col) do table.insert(spots, {anchor.x + x, anchor.y + y, p.z}) end
     end
     if type(p.stair) == 'table' then
-        for _, c in ipairs(p.stairs or {}) do table.insert(spots, {p.stair.x, p.stair.y, c.z}) end
+        for _, c in ipairs(p.stairs or {}) do table.insert(spots, {p.stair.x + (c.dx or 0), p.stair.y + (c.dy or 0), c.z}) end
     end
     -- (0.105.36 D3) and the tiles dig_progress keeps: a cavern well's shaft
     -- (at the anchor), a way in's or well's shaft stairs, a gallery out to it

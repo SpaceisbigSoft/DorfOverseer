@@ -397,7 +397,7 @@ def _():
     assert not m.found_failure and not m.found_wide_failure
     s["date"]["tick"] = s["date"].get("tick", 0) + 1300
     assert TPL.by_rule(TPL.plan(s, m)[0], "found")
-    off = TPL.by_rule(planner.plan(s, Memory(), cfg=dict(PLANNER_CONFIG, stairsite_on=False))[0], "found")[0]
+    off = TPL.by_rule(planner.plan(s, Memory(), cfg=dict(PLANNER_CONFIG, stairsite_on=False, shaft_keep_on=False))[0], "found")[0]
     assert off.action == {"type": "found_fort"}, off.action
 
 

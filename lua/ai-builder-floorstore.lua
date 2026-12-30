@@ -381,9 +381,10 @@ function floor_cancel_keep(p, data)
                                       type(p.stairs) == 'table' and p.stairs or {}}) do
                     for _, c in ipairs(lst) do
                         local cz = type(c) == 'table' and math.tointeger(c.z) or nil
-                        if cz and type(c.text) == 'string' and not sseen[cz] then
-                            sseen[cz] = true
-                            table.insert(hs, {z = cz, text = c.text})
+                        local at = cz and ('%d,%s,%s'):format(cz, tostring(c.dx or 0), tostring(c.dy or 0))
+                        if cz and type(c.text) == 'string' and not sseen[at] then
+                            sseen[at] = true
+                            table.insert(hs, {z = cz, text = c.text, dx = c.dx, dy = c.dy})
                         end
                     end
                 end
@@ -414,8 +415,9 @@ function floor_cancel_keep(p, data)
         for _, t in ipairs(type(p.links) == 'table' and p.links or {}) do
             if type(t) == 'table' and math.tointeger(t.x) and math.tointeger(t.y) then add(set, t.x, t.y) end
         end
-        for u = -1, 1 do
-            for v = -1, 1 do add(set, u, v) end      -- the hub
+        local n = type(p.floor) == 'table' and p.floor.wide and 2 or 1
+        for u = -n, n do
+            for v = -n, n do add(set, u, v) end      -- the hub
         end
         return set, true
     end)

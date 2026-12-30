@@ -295,7 +295,7 @@ function validate_landmark(bp, site, cap, own_place)
             -- checked above with what is beside them)
             if #out == 0 then open_drop_reasons(bp, plan, a, out) end
             if site.extend and #out == 0 then
-                local okx, why = check_extension(site.stair.x, site.stair.y, site.stair.z_bottom, site.z, true)
+                local okx, why = check_extension(site.stair.x, site.stair.y, site.stair.z_bottom, site.z, true, foot_steps(site.stair))
                 if not okx then reason(out, code_of(why), 1, nil, nil, 'the stair down to it: '
                     .. (tostring(why):gsub(' at x%-?%d+ y%-?%d+ z%-?%d+', ''):gsub('z%-?%d+', 'its level'))) end
             end
@@ -507,7 +507,7 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
                 end
                 if k == 1 then
                     for _, c in ipairs(stairs) do
-                        local s = quickfort_apply('dig', {{x = 0, y = 0, text = c.text}}, c.z, site.stair.x, site.stair.y)
+                        local s = quickfort_apply('dig', {{x = 0, y = 0, text = c.text}}, c.z, site.stair.x + (c.dx or 0), site.stair.y + (c.dy or 0))
                         if stat(s, 'dig_designated') ~= 1 then error('could not designate the stair down to it') end
                     end
                 end

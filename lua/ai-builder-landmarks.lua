@@ -299,11 +299,7 @@ end
 -- The extended stair's cells (as start_project's): 'i' on an up-only
 -- bottom, 'i' between, 'u' on the new level.
 local function extension_cells(stair, z)
-    local cells = {}
-    if stair.bottom_shape == 'STAIR_UP' then table.insert(cells, {z = stair.z_bottom, text = 'i'}) end
-    for zz = stair.z_bottom - 1, z + 1, -1 do table.insert(cells, {z = zz, text = 'i'}) end
-    table.insert(cells, {z = z, text = 'u'})
-    return cells
+    return extension_cells_of(stair, z)      -- (0.120)
 end
 
 -- On a level below the stair's bottom: the stair extended down to z, and a
@@ -318,7 +314,7 @@ local function extend_site(L, stair, z, d, reserved, deadline, below, breath)
         add(extra, 0, 0)
         for _, c in ipairs(path) do add(extra, c.x - ax, c.y - ay) end
         local ok, _, area = check_site(L, extra, ax, ay, z, reserved)
-        if ok and check_extension(stair.x, stair.y, stair.z_bottom, z, true) then
+        if ok and check_extension(stair.x, stair.y, stair.z_bottom, z, true, foot_steps(stair)) then
             local s = below({z = z, extend = true, anchor = {x = ax, y = ay}, extra = extra, area = area,
                              corridor = corridor, new_corridor = corridor,
                              join = {x = stair.x + d.x - ax, y = stair.y + d.y - ay}})
