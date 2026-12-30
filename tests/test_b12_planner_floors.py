@@ -279,7 +279,7 @@ def _():
     assert words(lines[0]) == "done: on floor #3 (elevation 12), along the east hall, 39 tiles of new hall", lines
     # the hint was asked with the proposal's action, the cycle's state and its memory
     memory, action, st, traits, cfg = CALLS[-1]
-    assert action == own and isinstance(memory, overseer.Memory) and st["fort"] == b._state["fort"]
+    assert {k: v for k, v in action.items() if k != "why"} == own and isinstance(memory, overseer.Memory) and st["fort"] == b._state["fort"]
     assert traits == st["settings"].get("traits", {}) and isinstance(cfg, dict) and "floor" not in action
 
 
