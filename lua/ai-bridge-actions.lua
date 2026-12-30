@@ -598,6 +598,7 @@ function act_start_project(a)
         if not p.max_elev then return reject('max_elev must be -400 to 400') end
     end
     p.grand = a.grand == true or nil       -- (0.109 u1) the fort's own plan is offered it first
+    p.quiet = type(a.quiet) == 'table' and a.quiet or nil      -- (0.120) beds in use weigh in the choice of its place (ai-quiet)
     if a.ruler == true then      -- (0.109) the ruler's own place, and no other: not a need's nor an urgent level's
         p.ruler, p.urgent, p.mood, p.crossbows, p.need = true, nil, nil, nil, nil
     end

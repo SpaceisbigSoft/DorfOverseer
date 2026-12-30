@@ -187,6 +187,7 @@ function start_project(params, now, dry_run)
         for _, r in ipairs(reserved) do table.insert(kept, r) end
         reserved = kept
         site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)
+        site = site and quiet_classic(params, data, site, L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)     -- (0.120)
         local plain = not site and plain_rooms(kind, params) or nil      -- (dev109) as above
         if plain then
             L = plain
@@ -208,6 +209,7 @@ function start_project(params, now, dry_run)
         end
     end
     reserved = reserved_open
+    if site and site.quiet and not dry_run then pcall(function() reqscript('ai-quiet').log_choice({kind = kind}, site.quiet, now_tick()) end) end
     if not site and floor_big then return {ok = false, error = why2, not_on_floor = floor_why, floor_big = floor_big} end
     if not site then return {ok = false, error = why2, not_on_floor = floor_why} end
 
@@ -342,6 +344,7 @@ function start_project(params, now, dry_run)
     end
     return {ok = true, project_id = p.id, kind = kind, z = site.z, elevation = ez(site.z),
             grand = p.grand, not_in_plan = grand_why,                -- (0.109 u1)
+            quiet = site.quiet,                                      -- (0.120) the beds its digging wakes, when any were weighed
             floor = site.floor_result, not_on_floor = floor_why,     -- (layout B)
             floor_big = floor_big,                                   -- (r3 g2) {need, run_max, kind}: too big for a run
             extends_stairs = site.extend, in_district = site.in_district,

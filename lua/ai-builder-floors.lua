@@ -505,6 +505,7 @@ local function on_floor(c, stair, z, extend, floor, is_new)
         claims = M.plan.claims(floor)
         env = floor_env(floor, stair, z, c.data, c.reserved, claims, c.deadline)
     end
+    if c.strict then env = c.strict(c.quiet, env, sx, sy, z) end      -- (0.120) no noisy room this time (quiet_floor)
 
     -- the request: a workshops level's pile rooms first, then the level's own units
     local units, req_units, pile_meta, extra_units = {}, {}, {}, {}
@@ -819,6 +820,45 @@ local function on_floor(c, stair, z, extend, floor, is_new)
     return site, L2
 end
 
+-- (0.120, package 4) The place found weighed by the beds its digging wakes (ai-quiet). A quiet one is taken at once, as every
+-- one is while the order says nothing of beds. A noisy one: the same floor once more without the noisy ground (another
+-- arm, a side wing), then QUIET_MORE further floors; quiet_best then takes the least dear, noisy or not. Never a ban.
+QUIET_MORE = 2
+local function quiet_floor(c, stair, z, extend, floor, is_new, site, L2)
+    local Q = reqscript('ai-quiet')
+    c.quiet_z = c.quiet_z or z
+    Q.weigh(c.quiet, site, c.quiet_z).extra = L2
+    if c.quiet.cands[#c.quiet.cands].points <= Q.TOLERATE then return true end
+    local tried, looked, big = c.tried, c.looked, c.big
+    if os.clock() < c.deadline then
+        c.strict = Q.strict
+        local ok, s2, L3 = pcall(on_floor, c, stair, z, extend, floor, is_new)
+        c.strict = nil
+        if ok and s2 then Q.weigh(c.quiet, s2, c.quiet_z).extra = L3 end
+    end
+    c.tried, c.looked, c.big = tried, looked, big
+    c.quiet.tries = c.quiet.tries + 1
+    return c.quiet.tries > QUIET_MORE
+end
+local function quiet_best(c)
+    local Q = reqscript('ai-quiet')
+    local i = c.quiet and Q.best(c.quiet.cands)
+    if not i then return nil end
+    local got = c.quiet.cands[i]
+    got.site.quiet = {points = got.points, why = got.why, looked = #c.quiet.cands}
+    return got.site, got.extra
+end
+-- the context of a level that is weighed, or nil (no word of beds in the order, an urgent level, no beds yet)
+function quiet_context(params, data)
+    local ok, ctx = pcall(function()
+        return reqscript('ai-quiet').context(params, nil, data, {
+            kept = function() return shafts().kept_boxes(shafts().load()) end,
+            floors = function() return load_floors().floors end,
+            ore = function() return reqscript('ai-industry').ore_rows() end})
+    end)
+    return ok and ctx or nil
+end
+
 local function floor_search(params, stairs, reserved, data, ceil_z)
     local M = floor_modules()
     if not M then return nil, 'the floor modules are not loaded' end
@@ -880,6 +920,7 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
                stairs = stairs, reserved = reserved, data = data, band = plan_band(plan),
                deadline = os.clock() + (hint.lasting and FLOOR_LAST_SECONDS or FLOOR_SECONDS), marks = {}, looked = 0, tried = 0}
     if type(c.data) ~= 'table' then c.data = load_projects() end
+    c.quiet = quiet_context(params, c.data)      -- (0.120)
 
     local notes, late = {}, false
     local retry = (tonumber(G.full_retry_days) or 28) * 1200
@@ -961,7 +1002,10 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
                         c.tried = math.max(c.tried, tried0 + 1)
                         table.insert(notes, label .. ': failed: ' .. tostring(site):sub(1, 120))
                     elseif site then
-                        return site, L2
+                        if not c.quiet or quiet_floor(c, stair, z, lv.extend, floor, is_new, site, L2) then
+                            if c.quiet then return quiet_best(c) end
+                            return site, L2
+                        end
                     else
                         table.insert(notes, label .. ': ' .. tostring(L2))
                         if mark then
@@ -982,6 +1026,7 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
         local last_cap = most_tries + (#list - 1) * more
         if c.looked >= most_looks + (#list - 1) * more * 2 or c.tried >= last_cap then break end
     end
+    if c.quiet and #c.quiet.cands > 0 then return quiet_best(c) end
     if late then table.insert(notes, 'out of time') end
     if #notes == 0 then table.insert(notes, 'no level of the stairs to try') end
     return nil, table.concat(notes, '; '):sub(1, FLOOR_WHY_MAX), c.marks, c.big

@@ -651,7 +651,7 @@ end
 function act_quarry(a)
     local n = int_in(a.count or 30, 1, 60)
     if not n then return reject('quarry needs count 1-60') end
-    return reqscript('ai-industry').quarry(n, a.dry_run == true)
+    return reqscript('ai-industry').quarry(n, a.dry_run == true, a.quiet)
 end
 
 -- (0.119) A way to rock further off, or past a room that shuts the main stair (lua/ai-builder-quarryway.lua)

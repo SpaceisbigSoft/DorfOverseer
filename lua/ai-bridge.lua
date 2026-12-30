@@ -289,6 +289,7 @@ BRIDGE_MODULES = {
     'ai-secrets',   -- (0.105.95) the secrets of life and death
     'ai-recovery',   -- (0.105.46, I4)
     'ai-shafts',
+    'ai-quiet',
     'ai-floorplan',   -- (layout B) the hallway-first floor plans
     'ai-slices', 'ai-cavern-scan',   -- (0.105.46, I6) walks spread over several reports; the caverns' seen samples
     'ai-cavern-feet', 'ai-cavern-ways', 'ai-cavern-lids', 'ai-breach-lids', 'ai-cavern-news', 'ai-cavern-garden',   -- (0.106) the caverns' ways
