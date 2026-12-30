@@ -567,6 +567,7 @@ local function run(st, cells, read, opts)
                         merge(st.faults, st.pending_faults)
                         merge(st.unknown, st.pending_unknown)
                     else
+                        merge(st.faults, st.pending_faults)      -- (what was found before time ran out is a fault all the same)
                         local words = error_words(err)
                         report(st.unknown, code, nil, nil, nil, words)
                         if rawequal(err, timed_out) or rawequal(err, read_limit) then stopped = words end

@@ -174,7 +174,7 @@ def _():
     assert site(r) != original, (original, r)
     report = book(E)
     row, = report["works"]
-    assert row["id"] == r["project_id"] and row["refused"] == 1, row
+    assert row["id"] == r["project_id"] and sum(row["refused"].values()) == 1, row
     assert report["season"]["refused"] == 1, report
 
 
@@ -237,10 +237,28 @@ def _():
 
     E.W.set(*cell, None, E.lua.table_from({"water": 7}))
     waiting = read(E, B.stage_handover, p)
-    assert waiting["stage"]["code"] == "WATER" and waiting["waiting"] is True, waiting
+    assert waiting["stage"] == "WATER" and waiting["waiting"] is True, waiting
 
     E.W.set(*cell, None, E.lua.table_from({"water": 0}))
     assert read(E, B.stage_handover, p) is None, cell
+
+
+@test("a real aquifer beside a cut: refused by the checker itself, the place marked; off, nothing is said")
+def _():
+    E, _ = fort()
+    B, S = E.mod("ai-builder"), E.mod("ai-stages")
+    x, y, z = 30, 30, 50
+    assert E.W.peek(x, y, z).shape == "WALL"
+    cells = [{"x": x, "y": y, "z": z, "op": "dig"}]
+    how = {"area": {"x1": x - 1, "y1": y - 1, "x2": x + 1, "y2": y + 1, "z": z}}
+    r = E.call(B.stage_refusal, "bedrooms", cells, how)
+    assert r["stage"] == "WAY", r                                  # (a hole in whole rock: nobody gets to it)
+    E.W.set(x + 1, y, z, None, E.lua.table_from({"aq": True}))
+    r = E.call(B.stage_refusal, "bedrooms", cells, how)
+    assert r["ok"] is False and r["stage"] == "WATER" and "aquifer" in r["error"], r
+    assert len(EW.plain(E.W.persist[REFUSED])) == 2
+    E.act("stages_mode", check=False)
+    assert E.call(B.stage_refusal, "bedrooms", cells, how) is None
 
 
 if __name__ == "__main__":
