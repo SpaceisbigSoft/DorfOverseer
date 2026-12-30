@@ -36,6 +36,7 @@ PART = {
     "waterworks_irrigation_cooldown_ticks": 1200, "waterworks_pump_cooldown_ticks": 1200,
     "waterworks_check_cooldown_ticks": 3 * 1200,   # (0.105.0 review) a done work's leak check every 3 days
     "water_drain_on": True,
+    "water_second_gate_on": True,
     "cistern_hold": False,             # (0.104.144) on hold (the player: the first design would flood the fort); released 0.104.145 (the second)
     # (r1 g3) 40 (was 70): E had one cavern well for 80-94 dwarves; a well
     # serves the patients and the thirsty of about 40 (R-CE, A3 B8)

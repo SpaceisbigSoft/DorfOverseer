@@ -396,6 +396,8 @@ def _survey_cistern(s: dict, cfg: dict, proposals: list, plan: dict, why: str, p
         "cavern" in str(x.get("layer") or "").lower() for x in dangers)}}
     if cfg.get("water_drain_on") is False:
         step["drain"] = False
+    if cfg.get("water_second_gate_on") is False:
+        step["second_gate"] = False
     if cfg["cistern_tunnel_max"] != 30:
         step["tunnel"] = int(cfg["cistern_tunnel_max"])
     if "far_reach" in _far_args(cfg):

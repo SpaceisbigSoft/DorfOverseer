@@ -654,7 +654,12 @@ end
 
 -- true: shut, or shutting now; false: the pull failed; nil: it still opens (a pull now would be lost or turn it about
 -- unseen): asked again at the next beat. Three looks of distance (danger_at) hold for that too.
+local function backup_open(p)
+    return p.gate2 and reqscript('ai-water-second-gate').open_or_moving(p)
+end
+
 local function shut_now(p, d)
+    if p.gate2 then return reqscript('ai-water-second-gate').operate('reserve', B(), d, true, true) end
     local g = gate_of(p)
     if g and g.built and g.opening then return nil end
     if not (g and g.built) or g.closed or g.closing then return true end
@@ -690,10 +695,12 @@ local function watch_tick()
         local g, unread
         if p then g, unread = gate_of(p) end
         if unread or g and (g.unread or not g.type) then error('its gate could not be read') end      -- (it may stand open: looked at again)
-        if not (g and g.type == 'Floodgate') or (g.closed and not g.opening) or not (d.stage == 'tunnel' or AFTER[d.stage] or d.after) then
+        local backup = p and backup_open(p)
+        if not (d.stage == 'tunnel' or AFTER[d.stage] or d.after)
+                or (not backup and (not (g and g.type == 'Floodgate') or (g.closed and not g.opening))) then
             over = true return
         end
-        local why = must_shut(p, d)
+        local why = (not g and backup and 'its main gate is gone') or must_shut(p, d)
         if not why then return end
         local done = shut_now(p, d)
         WATCH.failed = done == false and (WATCH.failed or 0) + 1 or nil
@@ -720,7 +727,7 @@ function ensure()
     keep_off(d)
     if not d.plan or not (d.stage == 'tunnel' or AFTER[d.stage] or d.after) then return end
     local g = gate_of(d.plan)
-    if g and g.built and (not g.closed or g.opening) then watch_start() end
+    if (g and g.built and (not g.closed or g.opening)) or backup_open(d.plan) then watch_start() end
 end
 
 -- == One step ==
@@ -808,7 +815,7 @@ end
 -- Switched off: its gate shut and kept so (the watcher sees to it); nothing else is touched.
 function close(d, dry)
     local p, g = d.plan, d.plan and gate_of(d.plan)
-    if not p or not g or not g.built or (g.closed and not g.opening) then
+    if not p or ((not g or not g.built or (g.closed and not g.opening)) and not backup_open(p)) then
         if p and not d.off and not dry then d.off = true; save_state(d) end
         return {ok = false, rejected = true, stage = d.stage, closed = true, error = 'its gate is shut'}
     end
@@ -827,7 +834,7 @@ function gate_shut(gate, wall_up) return wall_up or (gate and gate.closed and no
 
 -- (0.112) this file's locals the part uses, handed on (it takes them back as locals of its own): all
 -- functions, tables and fixed values, set once here
-LAKE_PART_LOCALS = {S = S, zb = zb, T = T, now = now, log = log, lake = lake, search = search, lake_checked = lake_checked, room = room, way = way, gate_of = gate_of, lever_of = lever_of, mine = mine, wet = wet, shut_now = shut_now, must_shut = must_shut, walls_left = walls_left, designate_all = designate_all}
+LAKE_PART_LOCALS = {S = S, zb = zb, T = T, now = now, log = log, lake = lake, search = search, lake_checked = lake_checked, room = room, way = way, gate_of = gate_of, lever_of = lever_of, mine = mine, wet = wet, shut_now = shut_now, backup_open = backup_open, must_shut = must_shut, walls_left = walls_left, designate_all = designate_all}
 
 -- (0.112) The rest is in parts beside this file (ai-lake-cistern-<part>.lua), ai-gates' way: each runs in this module's
 -- own environment, so its names stay reqscript('ai-lake-cistern').name. DFHack reloads a module when its own file

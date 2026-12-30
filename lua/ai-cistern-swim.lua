@@ -222,7 +222,11 @@ function look()
             or not hit and for_ >= MIN_SHUT and now - seen >= CLEAR and 'nothing dangerous swims there now'
         if not why then return true end
         local ok = may_open(d) and b.cistern_lever_link(d, gate).linked
-        if ok and not b.pull(d.lever_id, true) then return true end      -- (asked again at the next look)
+        local function reopen()
+            if p.gate2 then return b.cistern_feed_pull(d, false, true) end
+            return b.pull(d.lever_id, true)
+        end
+        if ok and not reopen() then return true end      -- (asked again at the next look)
         d.swim, d.swim_rest = nil, ok and hit ~= nil or nil
         d.shut_seen = nil
         save(d)
@@ -240,7 +244,11 @@ function look()
     if not hit or m.dry then return true end
     if b.units_on_tiles(b.cistern_way(p), p.intake_z or p.cistern.z, true) > 0
             or not b.cistern_lever_link(d, gate).linked then return true end
-    if not b.pull(d.lever_id, true) then return true end
+    local function close()
+        if p.gate2 then return b.cistern_feed_pull(d, true, true) end
+        return b.pull(d.lever_id, true)
+    end
+    if not close() then return true end
     d.swim = {at = now, name = GAME.name(hit.u), id = hit.u.id, d = hit.d}
     save(d)
     say(d, ('shut: %s swims %d tiles off'):format(d.swim.name, hit.d))

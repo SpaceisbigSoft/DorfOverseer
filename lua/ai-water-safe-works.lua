@@ -379,6 +379,15 @@ local function read_plan(kind, p, reads, now, core, drain_preview)
         error('unknown water work ' .. tostring(kind), 0)
     end
 
+    if kind == 'cistern' or kind == 'reserve' then
+        if p.gate2 then
+            o.gates[2] = named_gate(point(p.gate2, 'second gate'), 'second gate')
+            o.gates[1].name = 'first gate'
+            o.lever2 = point(p.lever2, 'second lever')
+        end
+        if p.gate2 or p.check_stuck then o.grace = 100 end   -- same closing delay as the mist work (a guess)
+    end
+
     local water = measure_body(src, reads, now)
     local top = water.top > src.z and math.max(src.z, water.top - 1) or src.z - 1
     if kind == 'moat' then
@@ -446,9 +455,14 @@ local function evaluate(kind, p, reads, now, repair)
 
     local extra = {result = r}
     if repair and not r.ok then extra.mend = optional(core.mend, o, r, o.may_wall) end
-    extra.lever = optional(core.lever, o, r, o.lever, function(x, y, z)
-        return o.dwarf(x, y, z) ~= nil
-    end)
+    local function home(x, y, z) return o.dwarf(x, y, z) ~= nil end
+    extra.lever = optional(core.lever, o, r, o.lever, home)
+    if o.lever2 then
+        extra.lever2 = optional(core.lever, o, r, o.lever2, home)
+        if r.ok and not (extra.lever and extra.lever.ok and extra.lever2 and extra.lever2.ok) then
+            r.ok, r.why = false, 'both intake levers must stand on dry, reachable ground'
+        end
+    end
     extra.parts = optional(core.parts, o, r)
     return {work = o, extra = extra}
 end
@@ -560,7 +574,7 @@ local function plan_points(kind, p)
     end
     return {
         plug = coords(p.plug), gate = coords(p[kind == 'cistern' and 'floodgate' or 'gate']),
-        gate2 = kind == 'mist' and coords(p.gate2) or nil, level = level,
+        gate2 = coords(p.gate2), lever2 = coords(p.lever2), check_stuck = p.check_stuck, level = level,
     }
 end
 
@@ -571,8 +585,8 @@ local function broken_answer(kind, words)
 end
 
 local function ask_work(kind, p, opts)
-    if not mode().on then return nil end
     opts = opts or {}
+    if not mode().on and not opts.required then return nil end
     local now = GAME.now()
     if now ~= ASK_TICK then ASK_TICK, asks = now, {} end
     local reads = map_reads()

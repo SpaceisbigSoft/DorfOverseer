@@ -161,6 +161,15 @@ function pull(lever_id, instant)
     return rv == CR_OK, tostring(out or '')
 end
 
+function cistern_feed_pull(d, shut, instant)
+    if not d.plan.gate2 then return pull(d.lever_id, instant) end
+    return reqscript('ai-water-second-gate').operate('cistern', _ENV, d, shut, instant)
+end
+
+local function second_open(p)
+    return p.gate2 and reqscript('ai-water-second-gate').open_or_moving(p)
+end
+
 -- Items of a kind the fort has: free (no building, job or trader holds them,
 -- not forbidden) and reserved (a job holds them: a construction waiting is
 -- getting its part).
@@ -366,6 +375,7 @@ function cistern_status()
             out.gate_round = (spot == nil or other) or nil
         end)
     end
+    if d.second then reqscript('ai-water-second-gate').report(_ENV, d, out) end
     if d.drain then
         out.drain, out.drain_why = d.drain.state, d.drain.why
         out.drain_pending = out.drain == 'deferred' or out.drain == 'planned' or nil
@@ -571,7 +581,7 @@ function cistern_retire(dry_run, why)
         local shut = gate and gate.built and gate.closed
         if not dry_run and gate and gate.built and not gate.closed and d.lever_id then
             if lever_pull_pending(d.lever_id) then cancel_lever_pulls(d.lever_id) end
-            shut = pull(d.lever_id, true) and true or false
+            shut = cistern_feed_pull(d, true, true) and true or false
         end
         return {ok = false, rejected = true,
                 error = ('the AI has retired %d cisterns already: this one is left as it is, its floodgate %s')
@@ -585,11 +595,11 @@ function cistern_retire(dry_run, why)
                         .. 'is not retired (it keeps watching it); shut it by hand'}
     end
     if dry_run then return {ok = true, dry_run = true, retire = true} end
-    if gate and gate.built and not gate.closed then
+    if gate and gate.built and (not gate.closed or second_open(p)) then
         if lever_pull_pending(d.lever_id) then cancel_lever_pulls(d.lever_id) end
-        local okp, out = pull(d.lever_id, true)
+        local okp, out = cistern_feed_pull(d, true, true)
         local g2 = building_info(p.floodgate.x, p.floodgate.y, p.intake_z or p.cistern.z, 'Floodgate')
-        if not okp and not (g2 and g2.closed) then
+        if (not okp and not (g2 and g2.closed)) or second_open(p) then
             return {ok = false, error = 'the cistern\'s floodgate would not shut (lever pull failed: '
                         .. tostring(out) .. '): it is not retired until it is shut'}
         end
@@ -671,21 +681,23 @@ end
 
 function cistern_shut(dry_run)
     local d = cistern_data()
-    if not d or not d.lever_id then return {ok = false, rejected = true, error = 'no cistern lever linked yet'} end
+    if not d or not (d.lever_id or d.plan.gate2) then return {ok = false, rejected = true, error = 'no cistern lever linked yet'} end
     local p = d.plan
     local gate = building_info(p.floodgate.x, p.floodgate.y, p.intake_z or p.cistern.z, 'Floodgate')
     -- (0.105.33 L5) a refill or shut pull queued for a dwarf is taken away
     -- first: walked to after the instant shut, it would open the gate again
     local pending = lever_pull_pending(d.lever_id)
-    if gate and gate.closed and pending then
+    if not p.gate2 and gate and gate.closed and pending then
         if dry_run then return {ok = true, dry_run = true, cancel_pull = true} end
         local n = cancel_lever_pulls(d.lever_id)
         return {ok = n > 0, shut = true, cancelled_pulls = n,
                 error = n == 0 and 'the pull queued on the lever could not be taken away' or nil}
     end
-    if not gate or gate.closed then return {ok = false, rejected = true, error = 'the floodgate is already shut'} end
+    if not p.gate2 and (not gate or gate.closed) then
+        return {ok = false, rejected = true, error = 'the floodgate is already shut'}
+    end
     -- (0.109.2) a pull on a lever that no longer drives it would answer "shut" and shut nothing
-    if CISTERN_LINKED_STAGES[d.stage] and not cistern_lever_link(d, gate).linked then
+    if not p.gate2 and CISTERN_LINKED_STAGES[d.stage] and not cistern_lever_link(d, gate).linked then
         return {ok = false, rejected = true, no_lever = true, error = 'no cistern lever linked now: it is linked again first'}
     end
     if dry_run then return {ok = true, dry_run = true} end
@@ -704,7 +716,7 @@ function cistern_shut(dry_run)
         d.leak = leak
         save_cistern(d)
     end
-    local ok, out = pull(d.lever_id, true)
+    local ok, out = cistern_feed_pull(d, true, true)
     return {ok = ok, shut = ok, instant = true, leak = leak, error = not ok and out or nil}
 end
 

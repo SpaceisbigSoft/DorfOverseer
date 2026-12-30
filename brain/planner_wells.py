@@ -489,6 +489,8 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
     step = {"type": "cistern_step", "prefs": prefs}
     if cfg.get("water_drain_on") is False:
         step["drain"] = False
+    if cfg.get("water_second_gate_on") is False:
+        step["second_gate"] = False
     if cfg["cistern_tunnel_max"] != 30:              # (0.105.3) the reach the survey planned it with
         step["tunnel"] = int(cfg["cistern_tunnel_max"])
     if "far_reach" in _far_args(cfg):  # (0.105.38) a far pool's tunnel: up to this (-1: the map's width; 0: none)
@@ -511,6 +513,9 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
                                           "the cistern is on hold and its floodgate is open: shut it", 1))
         return
     if isinstance(st, dict):
+        if cfg.get("water_second_gate_on") is not False or st.get("second_gate") == "building":
+            from planner_wells_water import second_gate_parts
+            second_gate_parts(s, st, proposals, "cistern_parts")
         # (0.104.145) open and no longer closed all round (a dig beside the
         # shaft or tunnel): shut at once
         # (0.105.36 X1) its own rule, CISTERN_SHUT_RULE: never waits out the

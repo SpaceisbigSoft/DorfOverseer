@@ -197,6 +197,11 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                  "taken down and floored over", cfg=cfg)
         return
     step = {"type": "lake_cistern"}
+    if cfg.get("water_second_gate_on") is False:
+        step["second_gate"] = False
+    if "second_gate" not in step or r.get("second_gate") == "building":
+        from planner_wells_water import second_gate_parts
+        second_gate_parts(s, r, proposals, "water_reserve_parts")
     seal = conf_soft(cfg, "water_reserve_seal_on") is not False
     if seal:
         step["seal"] = True

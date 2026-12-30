@@ -28,8 +28,12 @@ end
 -- (0.118y) ice where the water stood: it thaws in spring, and is no source gone
 -- (0.120, package 7) may water be let in, by the real tiles? nil: yes, or no checker beside it
 local function flood_ask(p, dry)
-    local ok, why, extra = pcall(function() return reqscript('ai-water-safe-works').ask('cistern', p, {dry_run = dry}) end)
-    if p.drain and (not ok or (extra and extra.broken)) then return 'the cistern drain could not be checked' end
+    local ok, why, extra = pcall(function()
+        return reqscript('ai-water-safe-works').ask('cistern', p, {dry_run = dry, required = p.gate2 or p.check_stuck})
+    end)
+    if (p.drain or p.gate2 or p.check_stuck) and (not ok or (extra and extra.broken)) then
+        return 'the cistern intake could not be checked'
+    end
     return ok and why or nil
 end
 local function iced(t) return t ~= nil and t.material == 'FROZEN_LIQUID' end
@@ -91,7 +95,7 @@ end
 -- walking up after would toggle it back, 0.105.33 L5). The brain asks it
 -- after 3 dwarf pulls left the floodgate as it was (B, 26 Nov: the militia
 -- captain took the PullLever job and dropped it, every cycle for hours)
-function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
+function cistern_step(dry_run, prefs, tunnel, instant, drain_on, second_on)
     CISTERN_TUNNEL_ASKED = math.tointeger(tonumber(tunnel))
     OFFSET = elevation_offset()
     if prefs then cistern_prefs(prefs) end
@@ -210,6 +214,10 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
         if not plan then return {ok = false, error = why, timed_out = cut or nil} end
         if dry_run then return {ok = true, dry_run = true, stage = 'dig', plan = plan} end
         d = {stage = 'dig', plan = plan}
+        if second_on ~= false then
+            local ok, G = pcall(reqscript, 'ai-water-second-gate')
+            if ok and G and G.before_plug then d.second = {} end
+        end
         if drain_on ~= false then
             local ok, D = pcall(reqscript, 'ai-cistern-drain')
             if ok and D and D.prepare then
@@ -241,7 +249,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
     if CISTERN_HOLD and d.stage ~= 'dig' and d.stage ~= 'building' and d.stage ~= 'linking' then
         local g = building_info(p.floodgate.x, p.floodgate.y, zi, 'Floodgate')
         if not dry_run and g and g.built and not g.closed and d.lever_id and not lever_pull_pending(d.lever_id) then
-            pull(d.lever_id)
+            cistern_feed_pull(d, true, false)
             return {ok = true, held = true, shut = true, error = CISTERN_HOLD_WHY}
         end
         return {ok = false, rejected = true, held = true, error = CISTERN_HOLD_WHY}
@@ -480,10 +488,15 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
         return advance('opening')
     end
     if d.stage == 'opening' then
+        if d.second and not p.gate2 and (second_on ~= false or d.second.gate) then
+            local why = reqscript('ai-water-second-gate').before_plug('cistern', _ENV, d, dry_run)
+            if not dry_run then save_cistern(d) end
+            if why then return wait(why) end
+        end
         if gate and gate.closed and d.plug_by_hand then
             local floods = flood_ask(p, dry_run)
             if floods then return wait('the plug waits: ' .. floods) end
-            if not dry_run and not lever_pull_pending(d.lever_id) then pull(d.lever_id) end      -- (0.118y) the job dropped or refused: it was waited for, for ever
+            if not dry_run and not lever_pull_pending(d.lever_id) then cistern_feed_pull(d, false, false) end      -- (0.118y) the job dropped or refused: it was waited for, for ever
             return wait('a dwarf is on the way to pull the lever (open the floodgate)')
         end
         -- (0.105.33 L5) the gate open before the plug is dug (the player opened
@@ -491,7 +504,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
         if not d.plug_by_hand and gate and gate.built and not gate.closed and d.lever_id then
             if dry_run then return {ok = true, dry_run = true, stage = 'shut'} end
             cancel_lever_pulls(d.lever_id)
-            local ok, out = pull(d.lever_id, true)
+            local ok, out = cistern_feed_pull(d, true, true)
             if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
             return wait('the floodgate stood open before the plug was dug: shut at once, the plug next')
         end
@@ -570,7 +583,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
             if pt and pt.shape ~= 'WALL' then
                 d.plug_fail = nil
                 cistern_wake(p)
-                local ok, out = pull(d.lever_id, true)
+                local ok, out = cistern_feed_pull(d, false, true)
                 if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
                 return advance('filling', {plug = 'dug at once', opened = true})
             end
@@ -593,7 +606,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
             end
             d.plug_by_hand = true
             save_cistern(d)
-            local ok, out = pull(d.lever_id)
+            local ok, out = cistern_feed_pull(d, false, false)
             if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
             return wait('dig-now isn\'t here: the gate opened, a miner digs the plug')
         end
@@ -642,7 +655,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
                         .. 'all round again'}
         end
         if leak then
-            if gate and gate.built and not gate.closed and d.lever_id and not dry_run then pull(d.lever_id, true) end
+            if gate and gate.built and not gate.closed and d.lever_id and not dry_run then cistern_feed_pull(d, true, true) end
             -- (v35 fix) one leak is counted once, not on every step while the water stands over it
             if not d.leak then d.leaks = (d.leaks or 0) + 1 end
             d.leak = leak
@@ -699,7 +712,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
                     if floods then return wait('not opened again: ' .. floods) end
                     d.unsealed, d.sealing, d.unsealed_why = nil, nil, nil
                     -- (0.118y) at once: a dwarf's pull dropped three times counted as three floods, and it stayed shut for good
-                    local ok, out = pull(d.lever_id, true)
+                    local ok, out = cistern_feed_pull(d, false, true)
                     if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
                     d.reopens, d.shut_seen = (d.reopens or 0) + 1, nil
                     save_cistern(d)
@@ -732,7 +745,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
                 if now_t - d.dry_since >= CISTERN_DRY_DAYS * 1200 then
                     -- (0.118y) at once, and not forgotten while it stands open: nothing looks after a retired one's gate
                     if gate and gate.built and not gate.closed and d.lever_id then
-                        local ok, out = pull(d.lever_id, true)
+                        local ok, out = cistern_feed_pull(d, true, true)
                         if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
                     end
                     local old = site_get(CISTERN_KEY .. '/retired')
@@ -794,7 +807,7 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
         if dry_run then return {ok = true, dry_run = true, stage = 'hole'} end
         -- (0.118y) at once: nothing asked again for a dwarf's pull that was dropped, and hole and well were made over running water
         if gate and not gate.closed then
-            local ok, out = pull(d.lever_id, true)
+            local ok, out = cistern_feed_pull(d, true, true)
             if not ok then return {ok = false, error = 'lever pull failed: ' .. tostring(out)} end
         end
         if not designate({{x = wx, y = wy, text = 'h'}}, zw, 'dig') then
@@ -828,10 +841,10 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
     -- done: keep it topped up
     -- (r33b) top_up_pull: a dwarf's pull, or (instant) the lever at once, the
     -- queued pulls taken away first
-    local function top_up_pull(lever_id, now_)
-        if not now_ then return pull(lever_id) end
-        local cancelled = lever_pull_pending(lever_id) and cancel_lever_pulls(lever_id) or nil
-        local ok, out = pull(lever_id, true)
+    local function top_up_pull(shut, now_)
+        if not now_ then return cistern_feed_pull(d, shut, false) end
+        local cancelled = lever_pull_pending(d.lever_id) and cancel_lever_pulls(d.lever_id) or nil
+        local ok, out = cistern_feed_pull(d, shut, true)
         return ok, out, nil, cancelled
     end
     local lever_ok = cistern_lever_link(d, gate).linked      -- (0.109.2) the link itself, not the saved id
@@ -855,13 +868,13 @@ function cistern_step(dry_run, prefs, tunnel, instant, drain_on)
             local floods = flood_ask(p, dry_run)
             if floods then return wait('not refilled: ' .. floods) end
             if dry_run then return {ok = true, dry_run = true, refill = true, instant = instant and true or nil} end
-            local ok, out, pending, cancelled = top_up_pull(d.lever_id, instant)
+            local ok, out, pending, cancelled = top_up_pull(false, instant)
             return {ok = ok, stage = 'done', refill = true, depth = st.depth, pending = pending,
                     instant = instant and true or nil, cancelled_pulls = cancelled,
                     error = not ok and out or nil}
         elseif not gate.closed and st.depth >= CISTERN_FULL then
             if dry_run then return {ok = true, dry_run = true, shut = true, instant = instant and true or nil} end
-            local ok, out, pending, cancelled = top_up_pull(d.lever_id, instant)
+            local ok, out, pending, cancelled = top_up_pull(true, instant)
             return {ok = ok, stage = 'done', shut = true, depth = st.depth, pending = pending,
                     instant = instant and true or nil, cancelled_pulls = cancelled,
                     error = not ok and out or nil}

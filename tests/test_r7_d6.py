@@ -138,12 +138,12 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # burial_lying_slab_on, farm_sky_last_on, farm_first_on, gather_wild_brew_on; changed: g9_all_closed_hold_s
 # (0.118y) re-pinned, new: dining_short_min, dining_first_tables
 # (0.120 B3) one new floor switch: floor_gaps_on
-# B6 added the default-on cistern drain switch.
-DUMP_6298B4A = "71a92e93383ddb5b0566dffce5cbb25e120c5948dd43ed92e2be5ef9a2df6551"
-KEYS_6298B4A = "e34d9d91975dd31978ed523c8c709a0b04c16aebc7c6a91f453f890d12991894"
+# B6 and B7 added the default-on drain and second gate switches.
+DUMP_6298B4A = "ff94ba301b55dc6618aafa2ccfb750cef38a517a8edf32f3864fa2606f748063"
+KEYS_6298B4A = "c0998586f95b3ff7eb8209654bb5c999cba1688699be766f98f8149116aa12c1"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
 # (0.119) one deliberate key: all_out_any_odds_on (the owner, 28 Dec 19:33); (n4) cell_sure_on, caravan_shut_in_on, caravan_lift_days, caravan_lift_max
-COUNT_6298B4A = 1503
+COUNT_6298B4A = 1504
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 

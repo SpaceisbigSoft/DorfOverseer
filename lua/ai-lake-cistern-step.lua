@@ -61,6 +61,10 @@ function step(opts)
         end
         if dry then return {ok = true, dry_run = true, stage = 'dig', plan = plan} end
         d = {plan = plan, stage = 'dig', since = now(), begun = now()}
+        if opts.second_gate ~= false then
+            local ok, G = pcall(reqscript, 'ai-water-second-gate')
+            if ok and G and G.before_plug then d.second = {} end
+        end
         local good, z = designate_all(plan)
         if not good then return refused(('the game would not designate its digging on level %s'):format(tostring(z))) end
         save_state(d)
@@ -69,10 +73,17 @@ function step(opts)
     end
     local p = d.plan
     local gate, lever = gate_of(p), lever_of(p)
+    local function backup_open() return p.gate2 and LAKE_PART_LOCALS.backup_open(p) end
+    local function open_feed()
+        if p.gate2 then return reqscript('ai-water-second-gate').operate('reserve', B(), d, false, true) end
+        return B().pull(d.lever_id, true)
+    end
+    if gate and backup_open() then gate.closed = false end
     -- the gate gone once the plug is dug: the shaft is a way up: the well down, a built floor over it
     local wall_up = p.seal and S().walled(_ENV, p)
     if (d.stage == 'filling' or d.stage == 'done') and not wall_up and not (gate and gate.type == 'Floodgate') then
         if dry then return out{ok = true, dry_run = true, cap = true} end
+        if backup_open() then shut_now(p, d); watch_start() end
         log('its gate is gone: the well is closed')
         return go('capping', {why = 'the gate is gone'})
     end
@@ -162,7 +173,12 @@ function step(opts)
         if leak then return wait(leak .. ': no water is let in', {open_at = leak}) end
         local why = danger_at(p, not gate.closed)
         if why then return wait('no water is let in: ' .. why, {danger = why}) end
-        local ok, floods = pcall(function() return reqscript('ai-water-safe-works').ask('reserve', p, {dry_run = dry}) end)      -- (0.120, package 7)
+        local ok, floods, detail = pcall(function()
+            return reqscript('ai-water-safe-works').ask('reserve', p, {dry_run = dry, required = p.gate2 or p.check_stuck})
+        end)
+        if (p.gate2 or p.check_stuck) and (not ok or (detail and detail.broken)) then
+            return wait('no water is let in: the intake check broke')
+        end
         if ok and floods then return wait('no water is let in: ' .. floods) end
         return nil
     end
@@ -315,7 +331,12 @@ function step(opts)
         local r = mend()
         if r then return r end
         if not d.proven then return go('try_open') end
-        if not gate.closed or gate.opening then
+        if d.second and not p.gate2 and (opts.second_gate ~= false or d.second.gate) then
+            local why = reqscript('ai-water-second-gate').before_plug('reserve', B(), d, dry)
+            if not dry then save_state(d) end
+            if why then return wait(why) end
+        end
+        if not gate.closed or gate.opening or backup_open() then
             if not dry then shut_now(p, d) end
             return wait('its gate is shut first')
         end
@@ -330,7 +351,7 @@ function step(opts)
         d.open_since, d.held = now(), nil
         go('filling')
         watch_start()                      -- (before the pull: a gate that opens is watched, whatever the pull answers)
-        local ok = B().pull(d.lever_id, true)
+        local ok = open_feed()
         return {ok = true, stage = 'filling', opened = ok and true or false}
     end
     -- filling, done, and between them the wall towards the lake
@@ -403,7 +424,7 @@ function step(opts)
     if d.stage ~= 'filling' then d.stage, d.since = 'filling', now() end
     save_state(d)
     watch_start()
-    local ok, e = B().pull(d.lever_id, true)
+    local ok, e = open_feed()
     return {ok = ok and true or false, stage = 'filling', opened = true, depth = depth, error = not ok and tostring(e) or nil}
 end
 
@@ -426,6 +447,8 @@ function report()
     out.since, out.begun, out.proven, out.filled, out.held, out.fails, out.slow = d.since, d.begun, d.proven, d.filled, d.held, d.fails, d.slow
     local g = gate_of(p)
     out.gate = g and (not g.built and 'planned' or g.closed and 'shut' or 'open') or 'none'
+    if p.gate2 and out.gate == 'shut' and LAKE_PART_LOCALS.backup_open(p) then out.gate = 'open' end
+    if d.second then reqscript('ai-water-second-gate').report(B(), d, out) end
     if d.stage == 'dig' then out.left = dig_left(p) elseif d.stage == 'tunnel' then out.left = walls_left(way(p, 2), p.zr)
     elseif d.stage == 'shaft' then
         out.left = 0

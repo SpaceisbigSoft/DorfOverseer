@@ -883,14 +883,16 @@ end
 
 -- (0.105.33 L5) A spot for the floodgate's lever: a free fort floor 2 tiles
 -- from the well (as before), else 3 tiles off. nil when there is none.
-function cistern_lever_spot(wx, wy, zw)
+function cistern_lever_spot(wx, wy, zw, used)
     for r = 2, 3 do
         for dx = -r, r do
             for dy = -r, r do
                 if math.max(math.abs(dx), math.abs(dy)) == r then
                     local lx, ly = wx + dx, wy + dy
                     local t = tile_info(lx, ly, zw)
-                    if t and t.shape == 'FLOOR' and not t.building and not building_at(lx, ly, zw) then
+                    if t and t.shape == 'FLOOR' and not t.building
+                            and (not used or not t.liquid and (used.x ~= lx or used.y ~= ly))
+                            and not building_at(lx, ly, zw) then
                         return {x = lx, y = ly, z = zw}
                     end
                 end
