@@ -3,7 +3,7 @@
 from planner_dormuse import CONFIG, journal, off, rule
 
 FEATURE = {
-    "name": "dormuse",
+    "name": "dorm_reuse",
     "config": CONFIG,
     "rules": [("late", rule)],
     "off": off,

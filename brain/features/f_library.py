@@ -5,7 +5,7 @@ from __future__ import annotations
 from planner_library_one import CONFIG, record, rule
 
 FEATURE = {
-    "name": "library_one",
+    "name": "library",
     "config": dict(CONFIG),
     "rules": [("late", rule)],
     "record": record,

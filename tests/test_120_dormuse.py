@@ -65,7 +65,7 @@ function(e, count)
             return f.sleeping[x1] and 1 or 0
         end,
         boxes = function() return present(f.boxes) end,
-        stands = function(id) return f.standing[id] == true end,
+        stands = function(id) return f.standing[id] ~= false end,
         take_down = function(id)
             assert(f.standing[id])
             f.standing[id] = false
@@ -303,7 +303,8 @@ def _():
     book = {}
     assert not planner.hold(book, n, 0)
     assert not planner.hold(book, {**n, "elsewhere": 11}, 27 * DAY)
-    assert planner.hold(book, {**n, "elsewhere": 10}, 28 * DAY)
+    assert not planner.hold(book, {**n, "elsewhere": 10}, 28 * DAY)      # (short of the upper threshold: not now)
+    assert planner.hold(book, n, 28 * DAY)
     assert book["since"] == 0
 
 

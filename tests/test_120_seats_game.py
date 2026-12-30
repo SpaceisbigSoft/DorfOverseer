@@ -228,13 +228,13 @@ def _():
 
     first = feature.sections.seats()
     assert [hall.id for hall in first.halls.values()] == list(range(1, 13))
-    assert first.seats == 12
+    assert first.seats is None
 
     second = feature.sections.seats()
     assert [hall.id for hall in second.halls.values()] == [13]
     assert second.seats == second.built == 13
     feature.on_unload()
-    assert feature.sections.seats().seats == 12
+    assert feature.sections.seats().seats is None      # (all forgotten: no count till every zone was looked at)
 
 
 @test("the planner asks for the mode switch in both directions")
