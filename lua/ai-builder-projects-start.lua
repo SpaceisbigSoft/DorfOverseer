@@ -365,6 +365,7 @@ function start_project(params, now, dry_run)
     return {ok = true, project_id = p.id, kind = kind, z = site.z, elevation = ez(site.z),
             grand = p.grand, not_in_plan = grand_why,                -- (0.109 u1)
             quiet = site.quiet,                                      -- (0.120) the beds its digging wakes, when any were weighed
+            work = site.work,                                        -- (0.120 p5) the walk of an average load: {steps, weighed, over}
             floor = site.floor_result, not_on_floor = floor_why,     -- (layout B)
             floor_big = floor_big,                                   -- (r3 g2) {need, run_max, kind}: too big for a run
             extends_stairs = site.extend, in_district = site.in_district,
@@ -384,17 +385,25 @@ function quiet_classic(params, data, site, L, stairs, reserved, plan, ceil_z)
     if not ctx then return site end
     local Q = reqscript('ai-quiet')
     local first = Q.weigh(ctx, site, site.z)
-    if first.points > Q.TOLERATE then
+    if ctx.work then work_weigh(ctx, first, site, L) end      -- (0.120 p5) a fallback shop asks the same walking limit
+    local far = first.walk and first.walk > ctx.work.ask.limit
+    if far or first.points > Q.TOLERATE then
         local more, whole = {}, SEARCH_SECONDS
         for _, r in ipairs(reserved) do more[#more + 1] = r end
         for _, b in ipairs(Q.noisy_boxes(ctx)) do more[#more + 1] = b end
+        for _, b in ipairs(far and Q.site_boxes(site) or {}) do more[#more + 1] = b end
         SEARCH_SECONDS = math.min(whole, QUIET_SECONDS)
         local ok, s2 = pcall(choose_site, L, stairs, more, plan, ceil_z)
         SEARCH_SECONDS = whole
-        if ok and s2 then Q.weigh(ctx, s2, site.z) end
+        if ok and s2 then
+            local second = Q.weigh(ctx, s2, site.z)
+            if ctx.work then work_weigh(ctx, second, s2, L) end
+        end
     end
+    if ctx.work then work_settle(ctx) end
     local got = ctx.cands[Q.best(ctx.cands) or 1]
-    got.site.quiet = {points = got.points, why = got.why, looked = #ctx.cands}
+    if ctx.role ~= 'none' then got.site.quiet = {points = got.points, why = got.why, looked = #ctx.cands} end
+    got.site.work = ctx.work and work_note(got, ctx.work.ask.limit) or nil
     return got.site
 end
 

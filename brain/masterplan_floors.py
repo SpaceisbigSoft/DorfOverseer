@@ -613,6 +613,24 @@ def _beside(memory, kind, action, traits, cfg, elevs, zone, s) -> tuple[list, st
         return elevs, zone
 
 
+def _near_work(memory, kind, action, traits, cfg, elevs, s) -> list:
+    """(0.120 p5) The level beside, over and under a store's shops (a shop's stores) offered too: the game's side weighs the walks."""
+    try:
+        if kind not in ("workshops", "storage") or not cfg.get("work_places_on", True):
+            return elevs
+        import planner_work_places
+        other = "storage" if kind == "workshops" else "industry"
+        stand = [p.get("elevation") for p in _d(_d(_peek(memory).get("floors")).get("placed")).values()
+                 if isinstance(p, dict) and p.get("role") in ROLES[other] and _whole(p.get("elevation"))]
+        td, ceil = _tag_district(memory, kind, action), masterplan.ceiling(memory, traits)
+        spine, floors = _spine(memory, action, td[1] if td else None), _d(s).get("floors")
+        shut = _soil_recent(memory, s, cfg) | _no_hall(floors, spine) | _refused(floors, spine) | (_full(floors, td[0], spine) if td else set())
+        return planner_work_places.levels(action, elevs, stand, traits, lambda e: e not in shut and (ceil is None or e <= ceil) and (e in elevs or _plan_band(
+            memory, kind, action, traits) is None and bool(_soil_filter(memory, kind, action, [e], s, traits, cfg))), ELEVS_CAP)
+    except Exception:  # noqa: BLE001
+        return elevs
+
+
 def hint(memory, action: dict, s: dict, traits: dict, cfg: dict) -> dict | bool | None:
     """A start_project's "floor" value: a dict (the floors offered, the tag,
     the zone, the stair, the ways, and floor_grammar's numbers); False for a
@@ -651,6 +669,7 @@ def hint(memory, action: dict, s: dict, traits: dict, cfg: dict) -> dict | bool 
             out["habit"] = habit
             out.update(_forms(cfg))
         elevs, zone = _beside(memory, kind, action, traits, cfg, elevs, zone, s)
+        elevs = _near_work(memory, kind, action, traits, cfg, elevs, s)
         try:
             from planner_inner_core import prefer
             elevs = prefer(memory, kind, elevs, cfg)      # (w3-core) what the core inside the last bridge lacks: a wish, no ban

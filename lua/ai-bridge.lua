@@ -294,7 +294,7 @@ BRIDGE_MODULES = {
     'ai-floorplan',   -- (layout B)
     'ai-slices', 'ai-cavern-scan',   -- (0.105.46, I6)
     'ai-cavern-feet', 'ai-cavern-ways', 'ai-cavern-lids', 'ai-breach-lids', 'ai-cavern-news', 'ai-cavern-garden',   -- (0.106)
-    'ai-mood-animals', 'ai-quiet',
+    'ai-mood-animals', 'ai-quiet', 'ai-worksteps',
     'ai-cavern-junctions',   -- (0.105.138 G3)
     'ai-cavern-recall',   -- (fb-round)
     'ai-way-guard',   -- (fix2way)
