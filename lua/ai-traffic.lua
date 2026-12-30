@@ -188,6 +188,9 @@ function tiles_of(p)
     local s = type(p.stair) == 'table' and p.stair or nil
     if s then
         add(s.x, s.y, z, 'high')
+        -- (0.120 p2b) and the steps beside it
+        local okw, side = pcall(function() return reqscript('ai-builder').steps_here(int(s.x), int(s.y), z) end)
+        for dx, col in pairs(okw and type(side) == 'table' and side or {}) do for dy in pairs(col) do add(s.x + dx, s.y + dy, z, 'high') end end
         for _, c in ipairs(type(p.stairs) == 'table' and p.stairs or {}) do
             if type(c) == 'table' then add(s.x + (tonumber(c.dx) or 0), s.y + (tonumber(c.dy) or 0), c.z, 'high') end
         end

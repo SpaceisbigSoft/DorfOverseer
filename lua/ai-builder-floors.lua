@@ -915,7 +915,7 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
                 seen[key] = true
                 local floor = M.plan.find_floor(store, z, stair.x, stair.y)
                 local is_new = floor == nil
-                if is_new then floor = M.plan.new_floor(store, z, stair.x, stair.y, now, stair.steps) end
+                if is_new then floor = M.plan.new_floor(store, z, stair.x, stair.y, now, steps_on(stair, z)) end      -- (p2b) dug or planned, on this level
                 local label = is_new and ('z%d'):format(ez(z)) or ('floor %s'):format(tostring(floor.id))
                 -- a floor found full lately is left alone for a while
                 local full = type(floor.full) == 'table' and floor.full or {}

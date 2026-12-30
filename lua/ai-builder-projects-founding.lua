@@ -280,7 +280,7 @@ end
 
 -- site (0.109): {want = {..}, seed}: the stair's place chosen from the whole embark
 -- (ai-builder-stairsite.lua); without it, or with no good place found, the first fit by the wagon.
-function found_fort(dry_run, wide, site_ask, keep_shaft)
+function found_fort(dry_run, wide, site_ask, keep_shaft, wide_stair)
     if has_staircase() then return {ok = false, rejected = true, error = 'the fort already has a staircase'} end
     -- a shaft already designated (by the AI earlier, or by you) that the miners
     -- haven't dug yet: wait for it rather than start a second
@@ -350,6 +350,22 @@ function found_fort(dry_run, wide, site_ask, keep_shaft)
     site_put(FOUNDED_KEY, {x = site.x, y = site.y, z = site.z, site = site.facts, levels = depth,
                            tick = okt and tick or nil})
     shaft_put{x = site.x, y = site.y, z_top = site.z, z_bottom = site.z - depth, state = 'marked', role = 'main', from = 'founding'}    -- (0.120)
+    -- (0.120 p2b) planned three wide from the second level down: the side steps are dug once there are hands (stair_sides)
+    if wide_stair then
+        local okw, got, whyw = pcall(wide_founding, site.x, site.y, site.z, depth)
+        if okw and got then
+            shaft_put{x = site.x, y = site.y, z_top = site.z, z_bottom = site.z - depth, state = 'marked', role = 'main', from = 'founding',
+                      plan = got.steps, wide_top = got.top}
+            out.wide_stair = {steps = got.steps, top = ez(got.top)}
+        else
+            out.narrow_stair = tostring(okw and whyw or got):sub(1, 160)
+            pcall(function()
+                local S = shafts(); local rec = S.load()
+                for _, s in ipairs(rec.list) do if s.x == site.x and s.y == site.y then s.wide_why = out.narrow_stair end end
+                S.save(rec)
+            end)
+        end
+    end
     if keep_shaft then
         local okk, kept, whyk = pcall(keep_second_shaft, site.x, site.y, site.z, site.z - depth)
         out.second_shaft = okk and kept and {x = kept.x, y = kept.y, top = ez(kept.z_top), bottom = ez(kept.z_bottom)} or nil
@@ -425,7 +441,7 @@ function cancel_project(id, unreached)
         for _, c in ipairs(type(p.shaft_stairs) == 'table' and p.shaft_stairs or {}) do
             undo_one(c.x, c.y, c.z, c.key)
         end
-        for _, g in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do undo_one(g.x, g.y, p.z, 'd') end
+        for _, g in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do undo_one(g.x, g.y, g.z or p.z, 'd') end
     end
     p.phase = 'cancelled'
     p.cancelled_tick = now_tick()   -- (0.105.47) a cavern well's cooldown counts from here (ai-well-safety)
@@ -468,6 +484,7 @@ function cancel_project(id, unreached)
         if okg and type(rest) == 'table' then dig_undo, stairs_undo = rest, stairs_too and stairs_undo or nil end
     end
     undo_dig(dig_undo, stairs_undo, p.z, anchor_of(p), p.stair)
+    if p.stair_work then pcall(stair_work_ended, p) else shaft_cut_back(p, data) end      -- (0.120 p2b)
     return {ok = true, project_id = id}
 end
 

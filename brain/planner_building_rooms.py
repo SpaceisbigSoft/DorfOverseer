@@ -66,6 +66,12 @@ def _stairwell_rule(s: dict, memory, cfg: dict, traits: dict, proposals: list) -
         want = 1
     if has_rule(_d(memory.culture), "many_stairs"):
         want += 2
+    if not blocked:             # (0.120 p2b) the second staircase inside the fort: on the ground kept for it, or for a crowd that lasts
+        from planner_stairs_wide import stair_action
+        inside, words = stair_action(s, memory, cfg, want, have, proposals)
+        if inside:
+            proposals.append(Proposal("stairwell", inside, words, 6))
+            return
     if have >= want and not blocked:
         return
     d = masterplan.stairwell_district(memory, deepest=bool(blocked))

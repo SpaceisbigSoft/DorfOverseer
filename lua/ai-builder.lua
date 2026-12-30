@@ -760,6 +760,7 @@ function add_work_boxes(list)
     pcall(function() for _, b in ipairs(reqscript('ai-feat-taverns').boxes()) do table.insert(list, b) end end)   -- (0.110) no room beside the visitors'
     pcall(depot_way, list)
     pcall(function() for _, b in ipairs(shafts().kept_boxes(shafts().load())) do table.insert(list, b) end end)   -- (0.120) the second staircase's
+    pcall(function() for _, b in ipairs(shafts().work_boxes(shafts().load())) do table.insert(list, b) end end)   -- (p2b) planned side steps, a second stair that stands
     pcall(function() for _, b in ipairs(court_rects()) do b.why = 'the garden court\'s ground'; table.insert(list, b) end end)   -- (0.119)
     return list
 end
@@ -786,7 +787,7 @@ end
 -- modules, and a test's swap (B.tile_info = ...) reaches every part.
 ---------------------------------------------------------------------------
 
-PARTS = {'sites', 'sites-stairwell', 'projects', 'projects-start', 'projects-progress', 'projects-finish', 'projects-founding', 'projects-wayin', 'projects-polish', 'quarryway', 'stairsite', 'shafts', 'ruler', 'grandplan', 'farms', 'farms-crops', 'wells', 'wells-shaft', 'wells-watch', 'wells-place', 'cistern', 'cistern-ground', 'cistern-status', 'cistern-step', 'surface', 'keep', 'deepdepot', 'wagonroad', 'dump', 'rooms', 'rooms-walls', 'halls',   -- (0.105.30) halls
+PARTS = {'sites', 'sites-stairwell', 'projects', 'projects-start', 'projects-progress', 'projects-finish', 'projects-founding', 'projects-wayin', 'projects-polish', 'quarryway', 'stairsite', 'shafts', 'stairs-wide', 'stairs-second', 'ruler', 'grandplan', 'farms', 'farms-crops', 'wells', 'wells-shaft', 'wells-watch', 'wells-place', 'cistern', 'cistern-ground', 'cistern-status', 'cistern-step', 'surface', 'keep', 'deepdepot', 'wagonroad', 'dump', 'rooms', 'rooms-walls', 'halls',   -- (0.105.30) halls
          'landmarks', 'landmarks-place', 'landmarks-stages',   -- (D0) the Design track's landmarks; (r9) split by theme
          'court',       -- (0.105.47) the Garden fort's garden court above ground
          'floorstore',      -- (layout B) the floors' saved record and report

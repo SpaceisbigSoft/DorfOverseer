@@ -37,11 +37,13 @@ function check_site(L, extra, ax, ay, z, reserved, skip, exempt)
         return false
     end
     for _, r in ipairs(reserved or {}) do
-        if overlaps(area, r) and not (r.stair_x == ax and r.stair_y == ay and r.stair_x) and not (r.shaft_kept and not on_kept(r)) then return false, r.why or 'overlaps another AI project' end   -- (r3 g2) a floor's kept box says so
+        if overlaps(area, r) and not (r.stair_x == ax and r.stair_y == ay and r.stair_x) and not ((r.shaft_kept or r.by_tile) and not on_kept(r)) then return false, r.why or 'overlaps another AI project' end   -- (r3 g2) a floor's kept box says so
     end
     local function dug(x, y) return has(L.tiles, x, y) or has(extra, x, y) end
+    -- (p2b) a level centred on a wide staircase, or on one planned wide: all its steps are left alone, as its middle is
+    local steps = skip and skip.x == 0 and skip.y == 0 and steps_here(ax, ay, z) or nil
     local function check(x, y)
-        if skip and x == skip.x and y == skip.y then return true end
+        if skip and x == skip.x and y == skip.y or steps and has(steps, x, y) then return true end
         local t = info(ax + x, ay + y, z)
         local ok, why = natural_wall(t)
         if not ok and not dug(x, y) and exempt and exempt(ax + x, ay + y, t) then ok = true end
@@ -72,7 +74,7 @@ function check_site(L, extra, ax, ay, z, reserved, skip, exempt)
     -- Water, magma or aquifer directly above a tile makes it "damp" stone,
     -- and the game cancels digging there (and it would be unsafe anyway).
     ok, why = each_dug(function(x, y)
-        local up = info(ax + x, ay + y, z + 1)
+        local up = not (steps and has(steps, x, y)) and info(ax + x, ay + y, z + 1)
         if up and (up.aquifer or up.liquid) then
             return false, ('%s directly above x%d y%d z%d'):format(
                 up.aquifer and 'aquifer' or 'water or magma', ax + x, ay + y, ez(z))
@@ -102,7 +104,7 @@ function check_site(L, extra, ax, ay, z, reserved, skip, exempt)
     -- a room's wall). The exempt joins stay open only when they meet a dug
     -- tile edge to edge.
     ok, why = corner_gap(dug, function(x, y)
-        if skip and x == skip.x and y == skip.y then return false end
+        if skip and x == skip.x and y == skip.y or steps and has(steps, x, y) then return false end
         local t = info(ax + x, ay + y, z)
         return not natural_wall(t)
     end, each_dug)
@@ -168,7 +170,7 @@ function stair_column(stair)
     local out = {}
     if not stair or bad_extension(stair.x, stair.y) then return out end
     for z = stair.z_bottom - 1, math.max(1, stair.z_bottom - MAX_LEVELS_BELOW), -1 do
-        local whole, h = true, stair.steps and shafts().half(stair) or 0
+        local whole, h = true, (stair.steps and shafts().half(stair) == 1 or stair_plan(stair.x, stair.y)) and 1 or 0
         for _, s in ipairs(foot_steps(stair)) do whole = whole and natural_wall(info(stair.x + s[1], stair.y + s[2], z)) end
         if not whole then break end
         table.insert(out, {x1 = stair.x - 1 - h, y1 = stair.y - 1 - h, x2 = stair.x + 1 + h, y2 = stair.y + 1 + h, z = z, stair_x = stair.x,
@@ -238,6 +240,19 @@ function clear_orphan_stairs(stairs)
                 local t = tile_info(x, y, z)
                 return t and t.shape == 'WALL' and not t.designated and not dig_job(jobs[x .. ',' .. y .. ',' .. z])
             end
+            -- (p2b) the marks of a wide stair's other steps are its own: they go with the middle's, or none does
+            local own, side = {}, foot_steps(st)
+            for _, s in ipairs(side) do own[s[1] .. ',' .. s[2]] = true end
+            local function sides_shut(z)
+                for _, s in ipairs(side) do
+                    local t = tile_info(st.x + s[1], st.y + s[2], z)
+                    if not t or t.shape ~= 'WALL' or jobs[(st.x + s[1]) .. ',' .. (st.y + s[2]) .. ',' .. z] then return false end
+                    for dx = -1, 1 do for dy = -1, 1 do
+                        if not own[(s[1] + dx) .. ',' .. (s[2] + dy)] and not rock(st.x + s[1] + dx, st.y + s[2] + dy, z) then return false end
+                    end end
+                end
+                return true
+            end
             local marks, z, shut = {}, st.z_bottom - 1, true
             while shut and z >= 0 do
                 local t = tile_info(st.x, st.y, z)
@@ -246,18 +261,14 @@ function clear_orphan_stairs(stairs)
                     break
                 end
                 shut = not busy(z) and t.dig ~= nil and t.dig:find('Stair') ~= nil
-                for dx = -1, 1 do
-                    for dy = -1, 1 do
-                        if (dx ~= 0 or dy ~= 0) and not rock(st.x + dx, st.y + dy, z) then shut = false end
-                    end
-                end
+                shut = shut and sides_shut(z)
                 table.insert(marks, z)
                 z = z - 1
             end
             -- (0.118q) the lowest first: one that stays leaves no gap over it, so the next time finds them all
             for i = shut and #marks or 0, 1, -1 do
                 local mz = marks[i]
-                pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'i'}}, mz, st.x, st.y, 'undo')
+                for _, s in ipairs(side) do pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'i'}}, mz, st.x + s[1], st.y + s[2], 'undo') end
                 local t = tile_info(st.x, st.y, mz)
                 if not t or t.designated then break end              -- (not taken off: the rest waits for the next time)
                 n = n + 1

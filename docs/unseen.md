@@ -340,3 +340,12 @@ Six rows that merges had written twice are written once.
 The first game's fault (25 Dec): two soldiers shut out beside five goblins, a squad with orders behind the shut gates. The scene makes just that and
 counts the ticks soldiers with kill orders stand behind the fort's own shut gates while one of the two is alive out there. Over 1,500 it fails.
 With `--switches-off alarm_relief_on` it must fail: that is its own proof, worth doing once.
+
+## (0.120, package 2b) Wide and second stairs: built and on, never seen
+
+- `stairs_wide_on`: a new Merchant city, Monastery, Garden fort or Deep mine: the journal (stairs) "planned three wide from elevation N" on the founding
+  day; after the first still, kitchen and five beds `stair_sides` ok, its few tiles dug, the survey's one stair `wide` 3; nothing beside the head or on the level under it.
+  War-hold and Hermit hold: one tile. To be watched: levels between, whose hub leaves rock standing east and west (or north and south) of the stair until then.
+- `stairs_second_on`: a War-hold (its style asks for two stairwells) from 30 dwarves on: `second_stair` with `source: kept`, two or more `joins`; dwarves going by both.
+  A fort of one great stair: only after 84 days of `stairs.use.pct` 12 or more. The share itself is a guess: read `use_12` of a grown fort first.
+- `stairs.use.crawl_1000`: whether dwarves crawl on a one-tile stair at all, and whether they stop on a wide one.

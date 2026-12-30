@@ -25,7 +25,7 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
         from planner_siege_search import note_siege_search    # (item16) "still looking" in a row: backs off
         note_siege_search(memory, r, now)
     if brief:
-        rule_ = {"make_pasture": "new_pasture", "farm_plots": "farms", "found_fort": "found"}.get(
+        rule_ = {"make_pasture": "new_pasture", "farm_plots": "farms", "found_fort": "found", "second_stair": "stairwell"}.get(
             t, "extra_well" if t == "place_well" and a.get("extra") else "well" if t == "place_well"
             else "siege_shop" if t == "place_siege_shop" else None)     # (0.105.148 B6) its search goes on
         if rule_:

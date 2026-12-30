@@ -403,6 +403,7 @@ WAITS = {
     "warway_cages": ("occasion", "a thief got into the fort or enemies came by an open way, and three cages and five mechanisms lie in store; never played", "119_war_works"),
     "warway_level": ("occasion", "a siege, a victory or five quiet years, a free slot, stone in store and few pieces waiting; never played", "119_war_works"),
     "quarry_way": ("occasion", "a fort short of stone whose quarry was refused twice, or a main stair shut below by a room; made from the Garden fort of 28 Dec, never played", "119_fquarry_way"),
+    "stairs_sides": ("occasion", "a new fort whose stair was planned three wide, its still, kitchen and five beds standing; never played", "120_stairs_brain"),
     "zoo_trained": ("gated", "an animal trained by an order of zoo_training's: told when the order is tidied away", "118_crafts_shown"),
 }
 UNTESTED: set = set()       # (0.111) each has a test that makes it act

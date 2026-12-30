@@ -71,6 +71,7 @@ LIST = {
     {file = 'ai-ambush', timers = 2, name = {'ambush'}, every = '5 with a beast near, else 100', reads = 'units', acts = 'its lever', away = 'ends', ends = 'disarmed'},
     -- the machine itself
     {file = 'ai-status', timers = 4, name = {'overseer_away', 'deadman'}, every = 100, reads = 'nothing', acts = 'the alarm, burrows, the pause', away = 'on', ends = 'never'},
+    {file = 'ai-feat-stairs', timers = 2, name = {'stairs'}, every = 100, reads = 'citizens', acts = 'nothing', away = 'on', ends = 'never'},
     {file = 'ai-feat-fps', timers = 2, name = {'speed_cap'}, every = 100, reads = 'units', acts = 'the frame cap', away = 'ends', ends = 'the cap low again'},
     {file = 'ai-camera', timers = 2, every = 'frames; one look a second', reads = 'units, reports', acts = 'the view', away = 'on', ends = 'switched off'},
     {file = 'ai-bridge', timers = 1, every = 'once', reads = 'nothing', acts = 'the pause', away = 'ends', ends = 'one look'},
@@ -101,6 +102,7 @@ ENSURE = {
     donow = 'each mark has a term', finished = 'its marks have a term (ai-build-hours)', freetime = 'halted, or not asked for 7 days', gear = 'starts gear_far',
     health = 'a mood\'s workshop', lone_builder = 'starts lone_builder', marks = 'once a day',
     reuse = 'a few rooms at a time', ['ruler-stance'] = 'its orders have a term', showhalls = 'its own list', showpieces = 'its own list',
+    stairs = 'starts its look at the stairs',
     stores = 'old bin piles\' links off, once a fort', water = 'starts its watches', weres = 'starts moon_cells',
 }
 

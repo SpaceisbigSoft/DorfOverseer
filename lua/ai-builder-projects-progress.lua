@@ -314,7 +314,7 @@ function dig_progress(p, redig, dry_run)
     end
     -- (0.105.3) Hammerstirred: a gallery out to the shaft, each tile dug to a floor
     for _, g in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do
-        keep(g.x, g.y, p.z, function(t) return t.shape ~= 'WALL' end, 'd')
+        keep(g.x, g.y, g.z or p.z, function(t) return t.shape ~= 'WALL' end, 'd')
     end
     -- (r2 h2) a winter cistern's chamber, one level under the well
     for _, c in ipairs(type(p.chamber) == 'table' and p.chamber or {}) do
@@ -662,6 +662,7 @@ local function next_step(p, r)
         if not (type(filled_well_ready) == 'function' and filled_well_ready(r.filling)) then return false end
         if not (r.dig and r.dig.dug < r.dig.total) then return 'furnish' end
     end
+    if p.stair_work and p.phase == 'dig' then return stair_work_step(p, r) end      -- (0.120 p2b) ai-builder-stairs-wide
     -- (merge32) an emergency way in has nothing to build: finished once dug
     if p.kind == 'way_in' and p.phase == 'dig' and r.dig and r.dig.total > 0 and r.dig.dug == r.dig.total then
         return 'finish'

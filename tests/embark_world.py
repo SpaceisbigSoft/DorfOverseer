@@ -611,8 +611,9 @@ function copyall(t) local o = {} for k, v in pairs(t) do o[k] = v end return o e
 function print(...) W.log[#W.log + 1] = table.concat({tostring((...))}, ' ') end
 function dfhack.print(s) W.log[#W.log + 1] = tostring(s) end
 dfhack.println, dfhack.printerr = dfhack.print, dfhack.print
-dfhack.persistent = strictly({getSiteData = function(k, d) local v = W.persist[k] if v == nil then return d end return v end, saveSiteData = function(k, v) W.persist[k] = v end,
-  getSiteDataString = function(k) return W.persist[k] and tostring(W.persist[k]) end, saveSiteDataString = function(k, v) W.persist[k] = v end, deleteSiteData = function(k) W.persist[k] = nil end,
+W.put_n = {}                 -- (0.120 p2b: a freed table's address was given to the next one saved, and the old record read for it)
+dfhack.persistent = strictly({getSiteData = function(k, d) local v = W.persist[k] if v == nil then return d end return v end, saveSiteData = function(k, v) W.persist[k] = v; W.put_n[k] = (W.put_n[k] or 0) + 1 end,
+  getSiteDataString = function(k) return W.persist[k] and tostring(W.persist[k]) .. '#' .. (W.put_n[k] or 0) end, saveSiteDataString = function(k, v) W.persist[k] = v end, deleteSiteData = function(k) W.persist[k] = nil end,
   getWorldData = function(k, d) return d end, saveWorldData = function() end}, 'dfhack.persistent')
 W.timers = {}
 function dfhack.timeout(n, unit, f) W.ids = W.ids + 1; W.timers[#W.timers + 1] = {at = W.now + (unit == 'ticks' and n or unit == 'days' and n * 1200 or 1), f = f, id = W.ids} return W.ids end
