@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -76,6 +77,31 @@ class Fort(GY.Fort):
                 self.furniture += cell_marks(plain(q.cells[name] or {}) or [], q.anchor.x, q.anchor.y, q.z, name == "place")
         super()._finish()
 
+    @contextmanager
+    def at_the_stair(self):
+        """(0.120) The bridge looks for the main stair where the dwarves live (find_stairs: 10 tiles round them). The bench's few stand
+        in one far corner of a level: for the stairs' report and works they are set down at the stair, and back again. Without it no
+        fort ever cut the side steps of a stair planned three wide (the night of 29 Dec drew 72 forts so)."""
+        E = self.E
+        f = E.mod("ai-util").site_get("ai-overseer/founded", E.lua.table_from({}))
+        us = list(E.W.units.values())[3:7]
+        was = [u.pos for u in us]
+        if f and f.x:
+            near = sorted((abs(t.x - f.x) + abs(t.y - f.y), -t.z, t.y, t.x) for t in E.W.idx.values()
+                          if t.x is not None and abs(t.x - f.x) <= 8 and abs(t.y - f.y) <= 8 and t.shape == "FLOOR" and t.sub is not False
+                          and not t.fg and (t.bocc or 0) == 0 and E.W.group(t.x, t.y, t.z) == E.W.home())
+            for u, (_, nz, y, x) in zip(us, near):
+                u.pos = E.lua.table_from({"x": x, "y": y, "z": -nz})
+        try:
+            yield
+        finally:
+            for u, p in zip(us, was):
+                u.pos = p
+
+    def sections(self) -> None:
+        with self.at_the_stair():
+            super().sections()
+
     def laid_out(self) -> None:
         """(0.120 p3) What the overseer does round the planner each day and first_years leaves out: the fort's seed, the survey, the
         master plan. Without them no level had a floor hint: every fort was laid out by the builder's own default."""
@@ -99,6 +125,9 @@ class Fort(GY.Fort):
 
     def answer(self, a: dict, p) -> dict | None:
         """A level as the overseer sends it: with its floor hint, and its answer noted in the master plan."""
+        if a.get("type") in ("stair_sides", "second_stair", "dig_stairwell"):
+            with self.at_the_stair():
+                return super().answer(a, p)
         if a.get("type") != "start_project" or self.memory is None:
             return super().answer(a, p)
         import masterplan
