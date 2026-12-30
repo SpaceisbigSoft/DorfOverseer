@@ -132,6 +132,9 @@ function farm_reach(params, c, boxes, till)
     local copies = {}
     for _, box in ipairs(boxes) do
         local copy = copy_fields(box)
+        if not copy.by_tile and not copy.shaft_kept then      -- (as the box form keeps: a tile's rim clear of it too)
+            copy.x1, copy.y1, copy.x2, copy.y2 = copy.x1 - 1, copy.y1 - 1, copy.x2 + 1, copy.y2 + 1
+        end
         copy.by_tile = true
         copies[#copies + 1] = copy
     end

@@ -48,10 +48,10 @@ def alarm(s, memory, cfg, now) -> int | None:
     days = days_without(s, memory, now)
     cfg = _d(cfg)
     failure = getattr(memory, "farm_failure", None)
-    if days is None or cfg.get("farm_alarm_on", True) is False or not isinstance(failure, str) or not failure:
+    if days is None or cfg.get("nofarm_alarm_on", True) is False or not isinstance(failure, str) or not failure:
         return None
 
-    minimum = cfg.get("farm_alarm_days", 40)
+    minimum = cfg.get("nofarm_alarm_days", 40)
     if not _is_number(minimum):
         minimum = 40
     if not days >= minimum:
@@ -69,7 +69,7 @@ def waits(s, memory, cfg, now, days) -> bool:
     if not _is_tick(days) or not _is_tick(now) or not _is_tick(failed):
         return False
 
-    every = _d(cfg).get("farm_alarm_retry_days", 7)
+    every = _d(cfg).get("nofarm_retry_days", 7)
     if not _is_number(every):
         every = 7
     return 0 <= now - failed < every * TICKS_PER_DAY
@@ -86,7 +86,7 @@ def words(days, failure, every=7) -> str:
 def sent(action, cfg) -> dict:
     order = _d(action)
     if (order.get("type") == "farm_plots" and order.get("dig") is True
-            and _d(cfg).get("farm_last_on", True) is False and "last" not in order):
+            and _d(cfg).get("nofarm_last_on", True) is False and "last" not in order):
         return {**order, "last": False}
     return action
 

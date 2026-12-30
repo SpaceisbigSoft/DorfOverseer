@@ -76,12 +76,12 @@ def _():
 def _():
     memory = _memory()
     s = _report()
-    assert alarm(s, memory, {"farm_alarm_on": False}, 0) is None
+    assert alarm(s, memory, {"nofarm_alarm_on": False}, 0) is None
     assert alarm(s, memory, {}, 39 * TICKS_PER_DAY) is None
-    assert alarm(s, memory, {"farm_alarm_on": False}, 40 * TICKS_PER_DAY) is None
+    assert alarm(s, memory, {"nofarm_alarm_on": False}, 40 * TICKS_PER_DAY) is None
     assert alarm(s, memory, {}, 40 * TICKS_PER_DAY) == 40
     assert alarm(s, memory, {}, 41 * TICKS_PER_DAY) == 41
-    assert alarm(s, memory, {"farm_alarm_days": 35}, 39 * TICKS_PER_DAY) == 39
+    assert alarm(s, memory, {"nofarm_alarm_days": 35}, 39 * TICKS_PER_DAY) == 39
 
 
 @test("the alarm needs a recorded failure and stops while a farm level is open")
@@ -115,8 +115,8 @@ def _():
     assert waits(s, memory, {}, failed + 7 * TICKS_PER_DAY - 1, 46)
     assert not waits(s, memory, {}, failed + 7 * TICKS_PER_DAY, 47)
     assert not waits(s, memory, {}, failed + 28 * TICKS_PER_DAY, 68)
-    assert waits(s, memory, {"farm_alarm_retry_days": 10}, failed + 7 * TICKS_PER_DAY, 47)
-    assert not waits(s, memory, {"farm_alarm_retry_days": 10}, failed + 10 * TICKS_PER_DAY, 50)
+    assert waits(s, memory, {"nofarm_retry_days": 10}, failed + 7 * TICKS_PER_DAY, 47)
+    assert not waits(s, memory, {"nofarm_retry_days": 10}, failed + 10 * TICKS_PER_DAY, 50)
 
 
 @test("the emergency note names the failure, retry interval and other sources of food and drink")
@@ -133,9 +133,9 @@ def _():
 @test("switching off the last resort adds last False only to a dig order without that field")
 def _():
     action = dict(FARM)
-    off = {"farm_last_on": False}
+    off = {"nofarm_last_on": False}
     assert sent(action, {}) is action
-    assert sent(action, {"farm_last_on": True}) is action
+    assert sent(action, {"nofarm_last_on": True}) is action
 
     order = sent(action, off)
     assert order is not action
@@ -189,12 +189,12 @@ def _():
     assert alarm(_report(plots="unknown", tiles=None), memory, None, 0) is None
     s = _report()
     s["projects"] = {"open": 17}
-    assert alarm(s, memory, {"farm_alarm_days": "bad"}, 40 * TICKS_PER_DAY) == 40
+    assert alarm(s, memory, {"nofarm_alarm_days": "bad"}, 40 * TICKS_PER_DAY) == 40
     for failed in ("yesterday", False, 1.0):
         memory.farm_failure_tick = failed
         assert not waits(s, memory, None, 40 * TICKS_PER_DAY, 40)
     assert words(None, None, every=None).startswith("EMERGENCY, no farm for None days")
-    assert sent(None, {"farm_last_on": False}) is None
+    assert sent(None, {"nofarm_last_on": False}) is None
     assert sent(FARM, None) is FARM
     assert first(None) is None
 

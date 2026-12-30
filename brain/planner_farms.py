@@ -798,7 +798,7 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
                        or st.get("prepared_meals", 0) < citizens * cfg["urgent_meals_per_dwarf"]))
         text = f"farm plots: {memory.farm_failure}"
         if alarm is not None:
-            text = _nf.words(alarm, memory.farm_failure, cfg.get("farm_alarm_retry_days", 7))
+            text = _nf.words(alarm, memory.farm_failure, cfg.get("nofarm_retry_days", 7))
         if hungry:
             # (0.105.35) nothing waits for the player: the AI muddies a farm room
             # itself (the water works' irrigation), unless the player switched it off
