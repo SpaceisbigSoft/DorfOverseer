@@ -249,6 +249,12 @@ function start_project(params, now, dry_run)
             return {ok = false, error = ('the stairs down can\'t be dug (%s): that staircase isn\'t extended for a season; another site next time'):format(why)}
         end
     end
+    -- (0.120, package 1) each stage of the cut: the search has shown rock all round (check_site), not that every tile is reached
+    local cut = stage_cells({}, dig, site.z, a.x, a.y)
+    for _, c in ipairs(stairs_cells) do stage_cells(cut, {{x = 0, y = 0, text = c.text}}, c.z, stair.x + (c.dx or 0), stair.y + (c.dy or 0)) end
+    local unsafe = stage_refusal(kind, cut, {proved = {WATER = true}, area = site.area, stair = stair, stair_cells = #stairs_cells > 0, dry_run = dry_run,
+                                             more_stairs = {{x = stair.x, y = stair.y, z_top = stair.z_top, z_bottom = math.min(stair.z_bottom, site.z), steps = stair.steps}}})
+    if unsafe then return unsafe end
     local build, furniture = entry_door(L, site, params.style)
     local decor = decoration_cells(L, site, build)
     -- (group 6) the open ground over the level's middle (the scorecard's surface for it)
@@ -368,6 +374,7 @@ start_project_level = start_project
 function start_project(params, now, dry_run)
     local r = start_project_level(params, now, dry_run)
     if type(params) == 'table' and params.ruler == true and not dry_run then mark_ruler(r) end   -- (0.109)
+    note_level(params, r, dry_run)                                                               -- (0.120) the works' book
     local need = type(params) == 'table' and project_need(params, params.kind) or nil
     if need and not dry_run and type(r) == 'table' and r.ok and math.tointeger(r.project_id) then
         pcall(function()

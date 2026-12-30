@@ -186,6 +186,8 @@ No scene of tonight and no proof yet, the scene is in the next table: `gates_cal
 
 | What | Cheapest look |
 | --- | --- |
+| (0.120, package 1) `stages_check_on`: each new level, landmark, second stairwell and quarry way judged for water, support, open air and ways before it is ordered; a dug level that stands in water or out of reach isn't furnished for 28 days at most (`lua/ai-stages.lua`, `ai-builder-stages.lua`) | any new fort for a year: report `stages`: `now.refusals` low, `now.error` empty, `book.works` one row a level with its need; no level waits on "still being checked" twice |
+| (0.120, package 1) `stages_reload_on`: once a load the records against the marks (`lua/ai-builder-stages-reload.lua`) | any save loaded with a level half dug: `stages.load`: `missing` and `orphan` 0 on a sound save, `conflicts` empty, `errors` 0; then a save whose shaft marks were taken off by hand: `missing` = their number |
 | (0.119, 29 Dec) `defence_fire_on`: the bolt throwers fire at an army, all gates shut, nobody of ours outside; `lua/ai-thrower-fire.lua`, `-hand` | the scene `thrower_fire` |
 | (0.119, the owner 29 Dec) `gates_hidden_were_on`: a werebeast in beast form, hidden, within 12 tiles of a gate: that gate shuts and stays shut until it is 20 tiles off for half a day, gone, itself again, or the full moon is over (`lua/ai-gate-were.lua`) | a full moon with a wild were at the map's edge (they come in phase 27): `gates_watch.hidden_were` (`shut`, `held`), journal (gates) `hidden_were`. Good: shut before DF says "has come!", open again by phase 2 |
 | (0.119) `gates_first_on`: an army of 3 or more within 60 tiles, the gate shuts first (`lua/ai-gate-first.lua`) | `short_siege`, `armies`: `gates_watch.first` (shut_early, outside, came_in) |

@@ -151,6 +151,14 @@ stairwell_search = function(params, dry_run)
                             end
                             if c.mode == 'build' then built = built + 1 end
                         end
+                        -- (0.120, package 1) no water, nothing left hanging, no way cut: else the next place
+                        if all then
+                            local cut = {}
+                            for _, c in ipairs(cells) do stage_cells(cut, {{x = 0, y = 0, text = c.key}}, c.z, x, y) end
+                            local no = stage_refusal('stairwell', cut, {dry_run = dry_run, more_stairs = {spine}})
+                            if no and no.searching then return no end
+                            if no then all, why = false, no.error end
+                        end
                         if all then
                             local out = {ok = true, x = x, y = y, elev_top = ez(z), elev_bottom = ez(lo_z),
                                          levels = #cells, built = built > 0 and built or nil,
@@ -168,6 +176,7 @@ stairwell_search = function(params, dry_run)
                                 end
                             end
                             shaft_put{x = x, y = y, z_top = z, z_bottom = lo_z, state = 'marked', role = 'second', from = 'stairwell'}   -- (0.120)
+                            stage_note('stairwell', {need = 'a second way down for the ' .. params.dir .. ' district', x = x, y = y, z = lo_z})
                             return out
                         end
                     end

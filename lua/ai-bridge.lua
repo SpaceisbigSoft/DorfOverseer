@@ -288,8 +288,8 @@ BRIDGE_MODULES = {
     'ai-thirst',   -- (0.105.46, I2) the thirst watch
     'ai-secrets',   -- (0.105.95) the secrets of life and death
     'ai-recovery',   -- (0.105.46, I4)
-    'ai-shafts',
-    'ai-floorplan',   -- (layout B) the hallway-first floor plans
+    'ai-shafts', 'ai-stages', 'ai-stages-ways', 'ai-stages-book',
+    'ai-floorplan',   -- (layout B)
     'ai-slices', 'ai-cavern-scan',   -- (0.105.46, I6) walks spread over several reports; the caverns' seen samples
     'ai-cavern-feet', 'ai-cavern-ways', 'ai-cavern-lids', 'ai-breach-lids', 'ai-cavern-news', 'ai-cavern-garden',   -- (0.106) the caverns' ways
     'ai-mood-animals',
@@ -301,7 +301,7 @@ BRIDGE_MODULES = {
     'ai-drop',   -- (0.106) a slab over the cavern way for a lured great beast
     'ai-cavern-dig',   -- (item16) the cavern way's dig: cells quickfort refuses kept blocked
     'ai-mood-help',   -- (0.105.47, J1) job cancels, webs, the moods' tiles in the shelter
-    'ai-screen-buttons', 'ai-meeting-open',   -- (0.105.47) buttons kept for every save; the meeting opened
+    'ai-screen-buttons', 'ai-meeting-open',   -- (0.105.47)
     'ai-unit-kinds',   -- (0.110) who is on the map, for perf
     'ai-tantrums',   -- (0.105.47) the tantrum ledger, posts, hospital guards
     'ai-fights',     -- (item1) the in-game fight watcher

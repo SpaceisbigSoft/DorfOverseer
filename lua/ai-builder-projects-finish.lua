@@ -396,7 +396,7 @@ function unmark_project_dig(id, dry_run)
     local marked = {}
     for _, q in ipairs(spots) do
         local t = tile_info(q[1], q[2], q[3])
-        if t and t.marked then table.insert(marked, q) end
+        if t and t.marked and not stage_held(p, q[1], q[2], q[3]) then table.insert(marked, q) end      -- (0.120) one held for another plan stays
     end
     -- (0.118) as a lost step: a way in from outside is not opened on while the gates are watched
     if #marked > 0 and way_in_shut(p) then return {ok = false, rejected = true, waiting = true, error = 'the gate watcher is armed: the way in stays marked only until the alarm is over'} end
@@ -603,6 +603,8 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
         return {ok = false, rejected = true,
                 error = 'buildingplan is off: furniture without materials would vanish'}
     end
+    local wait = stage_handover(p)              -- (0.120, package 1) dry, and reached, before anybody lives in it
+    if wait then return wait end
     -- (item28) a winter cistern: the well over it and its pond zone (which fills
     -- it) only once nobody stands in the chamber (B: its miner was sealed in)
     if p.kind == 'well' and type(p.chamber) == 'table' then

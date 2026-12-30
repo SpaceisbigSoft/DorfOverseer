@@ -693,6 +693,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "mood_opts": lambda f: {"careful": True},
     "glass_mine": lambda f: {},
     "shop_hurry": lambda f: [{"kind": "GlassFurnace"}, {"kind": "Leatherworks"}],
+    "stages_mode": lambda f: [{"check": True}, {"check": False, "reload": False}],
     "marks_mode": lambda f: [{"on": True}, {"on": False}],
     "farms_brew_now": lambda f: {"shelter": True},
     "farms_brew_kinds": lambda f: {},
