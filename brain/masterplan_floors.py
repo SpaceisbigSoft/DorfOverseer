@@ -584,6 +584,9 @@ def _beside(memory, kind, action, traits, cfg, elevs, zone, floors) -> tuple[lis
         role, z = planner_habits.place(memory, action, traits, cfg)
         r = _roles(_peek(memory)).get(role) if role else None
         first = r["elevs"][0] if isinstance(r, dict) and _l(r.get("elevs")) else None
+        stands = [p.get("elevation") for p in _d(_d(_peek(memory).get("floors")).get("placed")).values()
+                  if isinstance(p, dict) and role and p.get("role") == role and _whole(p.get("elevation"))]
+        first = stands[-1] if stands else first          # where the other rooms really went
         ceil = masterplan.ceiling(memory, traits)
         if _whole(first) and (ceil is None or first <= ceil) and elevs and abs(first - elevs[0]) <= BESIDE_LEVELS:
             td = _tag_district(memory, kind, action)

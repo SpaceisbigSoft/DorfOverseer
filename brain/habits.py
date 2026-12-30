@@ -71,6 +71,7 @@ HABITS = {
             "run": 60, "run_min": 12, "arms_max": 4, "sides": "both",
             "stagger": 0, "node": 3, "bay": 0, "grow": ["arm", "turn"],
             "turns": "both", "balance": True, "axis": "cross",
+            "lead_more": 4,          # the landing kept clear for the hauling: rooms begin past it (a guess)
             "vary": {"run": [50, 60, 70], "stagger": [0, 2]},
         },
     },
@@ -88,12 +89,12 @@ HABITS = {
 }
 
 ROOMS = {
-    "war": {"bedrooms": ["guard", "any"], "hospital": ["guard", "far"], "storage": ["guard", "far"]},
+    "war": {"bedrooms": ["guard", "any"], "dining": ["guard", "near"], "hospital": ["guard", "far"], "storage": ["guard", "far"]},
     "prayer": {"bedrooms": ["worship", "any"], "library": ["worship", "near"], "dining": ["worship", "near"]},
     "trade": {"tavern": ["common", "near"], "workshops": ["stores", "near"], "storage": ["crafts", "near"]},
     "solitude": {"dining": ["stores", "far"], "storage": ["stores", "far"], "temple": ["crypt", "far"]},
-    "dig": {"dining": ["crafts", "near"], "workshops": ["forges", "near"], "tavern": ["crafts", "mid"]},
-    "life": {"garden": ["common", "near"], "dining": ["common", "near"], "temple": ["worship", "near"]},
+    "dig": {"dining": ["crafts", "mid"], "workshops": ["forges", "near"], "tavern": ["crafts", "mid"]},
+    "life": {"garden": ["common", "near"], "dining": ["sleeping", "near"], "temple": ["worship", "near"]},
 }
 
 _COMPASS = ("north", "east", "south", "west")
@@ -160,6 +161,7 @@ def of(trait, seed="fort", dirs=(), traits=None, kind=None) -> dict | None:
         "turns": turns,
         "balance": hall["balance"],
         "dirs": ways(hall["axis"], dirs, seed),
+        **({"lead_more": hall["lead_more"]} if hall.get("lead_more") else {}),      # on top of the Spacing slider's lead
     }
 
 

@@ -89,7 +89,7 @@ class Fort(GY.Fort):
             m.culture = new_history()
         m.culture.setdefault("seed", f"{Path(self.name).name.split('.')[0]}#{GY.SEED}")
         self.w["floors"] = self.E.call(self.E.mod("ai-bridge").SECTIONS.floors)
-        atlas.survey(self.w, m)
+        atlas.survey({k: v for k, v in self.w.items() if k != "entrances"}, m)       # (the report's entrances are another fort's)
         if not masterplan.has_plan(m):
             site, sv = self.E.call(self.E.mod("ai-builder").survey), m.atlas.setdefault("survey", {})
             if isinstance(site, dict) and site.get("ok"):
@@ -104,10 +104,11 @@ class Fort(GY.Fort):
         import masterplan
         from planner_floors import floor_action
         self.laid_out()
-        r = super().answer(floor_action(a, self.w, self.memory), p)
+        sent = floor_action(a, self.w, self.memory)
+        r = super().answer(sent, p)
         masterplan.note_result(self.memory, a, r, self.w)
         if os.environ.get("DFAI_PLAN_SAY"):
-            print("LEVEL", self.day, a.get("kind"), (r or {}).get("elevation"), (r or {}).get("floor") or (r or {}).get("floor_why") or (r or {}).get("error"), flush=True)
+            print("LEVEL", self.day, a.get("kind"), sent.get("floor"), (r or {}).get("elevation"), (r or {}).get("floor") or (r or {}).get("floor_why") or (r or {}).get("error"), flush=True)
         return r
 
     def on(self) -> None:

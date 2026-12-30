@@ -22,7 +22,7 @@ def grammar_ranges():
     for trait in habits.TRAITS:
         for seed in range(40):
             grammar = habits.of(trait, seed)
-            assert set(grammar) == {
+            assert set(grammar) - {"lead_more"} == {
                 "who", "form", "run_max", "run_min", "arms_max", "sides", "stagger",
                 "bay", "node", "grow", "turns", "balance", "dirs",
             }

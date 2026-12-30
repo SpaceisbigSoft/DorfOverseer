@@ -3,7 +3,7 @@
 VERSION_MARK = '0.110.0'
 
 local keys = {
-    run_max = 'number',
+    run_max = 'number', lead = 'number',
     run_min = 'number',
     arms_max = 'number',
     stagger = 'number',

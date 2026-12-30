@@ -102,6 +102,9 @@ def manner(memory, action, traits, cfg, dirs, base) -> dict | None:
                 return None
             hint = habits.of(who, seed, dirs, traits, kind)
             event = habit_events.lean(record["events"], kind)
+            more = hint.pop("lead_more", 0)
+            if more:
+                hint["lead"] = min(8, max(0, _d(base).get("lead") or 0) + more)
             if event is not None:
                 hint = habit_events.bend(hint, event["hall"])
             SENT.update(kind=kind, who=who, event=event["id"] if event is not None else None)
