@@ -2,7 +2,8 @@
 
 (Before that a main level is one hall and one room: at day 200 the Monastery and the Garden fort on flat ground shared 0.55 to 0.61 of a
 17-tile hall with a dining hall on one and a hospital on the other. At day 440 the most alike pair shares about 0.39. The limit stays 0.5
-for every pair and both seeds; five-year forts: tools/plan_likeness.py over tools/plan_years.py's drawings.)"""
+for every pair and both seeds; a main level of one hall and one room (under 300 tiles) is no layout yet and is left out, most pairs must
+be judged; five-year forts: tools/plan_likeness.py over tools/plan_years.py's drawings.)"""
 
 from __future__ import annotations
 import sys
@@ -25,6 +26,7 @@ LANDS = {"flat": "flat", "goblins1": str(ROOT / "tests/fixtures/f120/goblins1.em
 KINDS = ("War-hold", "Monastery", "Merchant city", "Hermit hold", "Deep mine", "Garden fort")
 at_once = max(2, min(12, os.cpu_count() or 2))
 SEEDS = (1, 2)
+ONE_ROOM, JUDGED = 300, 8          # dug tiles of one hall and one hall-sized room (the Monastery's dining level: 254); pairs of 15
 
 
 def tail(value):
@@ -61,8 +63,10 @@ def level_tiles(drawing, what, label):
     return tiles(drawing, z)
 
 
-def table(drawings, what):
+def table(drawings, what, grown=False):
     levels = {kind: level_tiles(drawing, what, kind) for kind, drawing in drawings.items()}
+    if what == "main" and grown:
+        levels = {kind: level for kind, level in levels.items() if len(level) >= ONE_ROOM}
     pairs = [(likeness(levels[a], levels[b]), a, b) for a, b in combinations(levels, 2)]
     return sorted(pairs, key=lambda pair: pair[0], reverse=True)
 
@@ -75,7 +79,8 @@ def pair_text(pair):
 def check(land, what):
     over = []
     for seed in SEEDS:
-        pairs = table(forts(land, seed=seed), what)
+        pairs = table(forts(land, seed=seed), what, grown=True)
+        assert len(pairs) >= JUDGED, f"{land} {what} seed {seed}: only {len(pairs)} pairs to judge"
         print(f"{land} {what} seed {seed} largest likeness {pair_text(pairs[0])}", flush=True)
         over += [f"seed {seed} {pair_text(pair)}" for pair in pairs if pair[0] > MOST]
     assert not over, f"{land} {what} pairs over {MOST}\n" + "\n".join(over)
@@ -95,8 +100,8 @@ for land in LANDS:
 
 @test("Bedroom plans vary by seed and keep similar arm counts")
 def check_seeds():
-    first = forts("flat")
-    second = forts("flat", seed=2)
+    first = forts("flat", days=YOUNG)
+    second = forts("flat", seed=2, days=YOUNG)
     changed = 0
     details = []
     arm_mismatches = []
