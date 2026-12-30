@@ -47,38 +47,56 @@ local function create(kind, subtype)
     local got = dfhack.items.createItem(maker(), df.item_type[kind], subtype or -1, mi.type, mi.index, false)
     return assert(type(got) == 'table' and got[1], 'no ' .. kind .. ' could be made')
 end
--- a place as the AI itself finds one, the engine finished on it at once; the building, or nil and why
-function GAME.build(entrances)
+-- (0.120) Both scenes use the AI's sites. Firing also needs room for the army.
+local function bolt_site(entrances, fits)
     local W, last = reqscript('ai-defence-works'), nil
     for _, e in ipairs(entrances or {}) do
         if e.kind ~= 'cavern' and e.x then
             local s, why = W.GAME.bolt_spot(e)
             last = why or last
             if s then
-                local items = {}
-                for _, k in ipairs({'BOLT_THROWER_PARTS', 'BIN', 'TRAPPARTS', 'CHAIN'}) do items[#items + 1] = create(k) end
-                local b, no = require('dfhack.buildings').constructBuilding{type = df.building_type.SiegeEngine, subtype = df.siegeengine_type.BoltThrower,
-                                                                            pos = xyz2pos(s.x, s.y, s.z), items = items}
-                if not b then return nil, tostring(no) end
-                local ok, done, err = pcall(reqscript('ai-scenario-hatch').finish, b)
-                if not ok or not done then
-                    pcall(dfhack.buildings.deconstruct, b)
-                    return nil, 'it was not finished: ' .. tostring(ok and err or done)
-                end
-                reqscript('ai-siege').engine_set(b, {s.dx, s.dy}, NAME)
-                return b
+                if not fits or fits(s) == true then return s end
+                last = 'no open ground in front of the place for one'
             end
         end
     end
     return nil, last or 'no free floor behind an opening at any way in'
 end
+
+function GAME.fire_site(entrances, fits) return bolt_site(entrances, fits) end
+
+-- a place as the AI itself finds one, the engine finished on it at once; the building, or nil and why
+function GAME.build(entrances, fits)
+    local s, why = bolt_site(entrances, fits)
+    if not s then return nil, why end
+    local items = {}
+    for _, k in ipairs({'BOLT_THROWER_PARTS', 'BIN', 'TRAPPARTS', 'CHAIN'}) do items[#items + 1] = create(k) end
+    local b, no = require('dfhack.buildings').constructBuilding{
+        type = df.building_type.SiegeEngine, subtype = df.siegeengine_type.BoltThrower,
+        pos = xyz2pos(s.x, s.y, s.z), items = items,
+    }
+    if not b then return nil, tostring(no) end
+    local ok, done, err = pcall(reqscript('ai-scenario-hatch').finish, b)
+    if not ok or not done then
+        pcall(dfhack.buildings.deconstruct, b)
+        return nil, 'it was not finished: ' .. tostring(ok and err or done)
+    end
+    reqscript('ai-siege').engine_set(b, {s.dx, s.dy}, NAME)
+    return b
+end
 function GAME.keep() return reqscript('ai-siege').engines_use(true, false) end
 function GAME.action(b) return df.siegeengine_action[b.action] end
--- a stack on the floor at p; its item
-function GAME.lay(p)
+
+-- (0.120) Find the bolt subtype for either scene.
+local function bolt_subtype()
     local sub
     for i, d in ipairs(df.global.world.raws.itemdefs.ammo) do if d.id == 'ITEM_AMMO_BOLTS' then sub = d.subtype or i end end
-    local it = create('AMMO', assert(sub, 'no bolts in this world'))
+    return assert(sub, 'no bolts in this world')
+end
+
+-- a stack on the floor at p; its item
+function GAME.lay(p)
+    local it = create('AMMO', bolt_subtype())
     it:setStackSize(EACH)
     it.flags.forbid = false
     assert(dfhack.items.moveToGround(it, xyz2pos(p.x, p.y, p.z)), 'a stack could not be laid down')
@@ -282,8 +300,35 @@ function stage(a, dry, T)
     return {ok = true, what = 'thrower', units = {}, spot = {x = s.x, y = s.y, z = s.z}, name = 'a bolt thrower and four stacks of bolts'}
 end
 
--- The firing scene uses the fort's orders and ammunition.
+-- (0.120) Keep the bench's work across staging retries.
 FIRE_DAYS = 6
+FIRE_MADE = FIRE_MADE or {}
+FIRE_FED = FIRE_FED or {}
+local fire_load_tried = {}
+local built_unread = "the bolt thrower built by the bench does not read as the AI's"
+
+function GAME.fire_entrances(T)
+    local G = T.gates()
+    local gates = G and G.GATES
+    if gates and gates.scanned then return gates.entrances or {} end
+end
+
+function GAME.fire_ammo(id)
+    return reqscript('ai-siege').engine_ammo(GAME.building(id))
+end
+
+function GAME.fire_load(id)
+    local b = GAME.building(id)
+    if not b then return 0 end
+    local subtype = bolt_subtype()
+    for _ = 1, STACKS do
+        local it = create('AMMO', subtype)
+        it:setStackSize(EACH)
+        it.flags.forbid = false
+        dfhack.items.moveToBuilding(it, b, df.building_item_role_type.TEMP)
+    end
+    return GAME.fire_ammo(id)
+end
 
 function GAME.fire_target()
     local F = reqscript('ai-thrower-fire')
@@ -360,16 +405,25 @@ function GAME.fire_begin(s, fn, T)
     return reqscript('ai-scenario-scenes').begin_scene('thrower_fire', s, BEAT, fn, T)
 end
 
+-- (0.120) Try the engine's level first at each tile, then one up and one down.
 local function batches(T, e, n)
     local out = {}
     for d = 15, 24, 3 do
+        local spot
         for _, side in ipairs({0, -1, 1, -2, 2}) do
-            local p = {x = e.x + d * e.dx - side * e.dy, y = e.y + d * e.dy + side * e.dx, z = e.z}
-            if try(GAME.fire_ground, T, p) == true then
-                local count = math.min(n, 10)
-                out[#out + 1], n = {count = count, spot = p}, n - count
-                break
+            local x, y = e.x + d * e.dx - side * e.dy, e.y + d * e.dy + side * e.dx
+            for _, z in ipairs({e.z, e.z + 1, e.z - 1}) do
+                local p = {x = x, y = y, z = z}
+                if try(GAME.fire_ground, T, p) == true then
+                    spot = p
+                    break
+                end
             end
+            if spot then break end
+        end
+        if spot then
+            local count = math.min(n, 10)
+            out[#out + 1], n = {count = count, spot = spot}, n - count
         end
         if n == 0 then return out end
     end
@@ -461,34 +515,79 @@ function stage_fire(a, dry, T)
     if not n or n < 15 or n > 25 then return reject('thrower_fire: count 15-25') end
     local read, id, e = pcall(GAME.fire_target)
     if not read then return reject('the AI bolt thrower could not be read') end
-    if not id then return reject('no AI bolt thrower stands') end
-    if not e then return reject('the bolt thrower facing could not be read') end
     local danger = try(GAME.fire_danger, T)
     if danger then return reject('there is already a threat on the map (' .. danger .. ')') end
+
+    -- (0.120) Make a thrower only where the entire army fits.
+    if not id then
+        local entrances = try(GAME.fire_entrances, T)
+        if not entrances then return reject('the entrances are not mapped yet') end
+        if not dry then
+            for made in pairs(FIRE_MADE) do
+                local checked, b = pcall(GAME.building, made)
+                if not checked or b then return reject(built_unread) end
+            end
+        end
+        local plan
+        local function fits(s)
+            plan = batches(T, s, n)
+            return plan ~= nil
+        end
+        local ok, b, why = pcall(dry and GAME.fire_site or GAME.build, entrances, fits)
+        if not ok or not b then
+            return reject('no AI bolt thrower stands and none could be built: ' .. tostring(ok and why or b))
+        end
+        if dry then return {ok = true, dry_run = true, build = true, count = n, spot = plan[1].spot} end
+        try(GAME.keep)
+        FIRE_MADE[b.id] = true
+        read, id, e = pcall(GAME.fire_target)
+        if not read or not id then return reject(built_unread) end
+    end
+    if not e then return reject('the bolt thrower facing could not be read') end
     if dry then
         local plan = batches(T, e, n)
         if not plan then return reject('no open ground for the army in front of the bolt thrower') end
         return {ok = true, dry_run = true, engine = id, count = n, spot = plan[1].spot}
     end
-    return GAME.fire_alone(T, function()
+
+    -- (0.120) Load an empty thrower once during staging retries.
+    local ammo = try(GAME.fire_ammo, id)
+    if ammo == 0 or ammo == nil then
+        local why = 'no bolts could be put into the bolt thrower'
+        if fire_load_tried[id] then return reject(why) end
+        fire_load_tried[id] = true
+        local fed = try(GAME.fire_load, id)
+        if type(fed) ~= 'number' or fed == 0 then return reject(why) end
+        FIRE_FED[id] = fed
+    end
+
+    local result = try(GAME.fire_alone, T, function()
         local ready, yes, why = pcall(GAME.fire_ready)
         if not ready or not yes then return reject(why or 'the shut gates and citizens inside could not be confirmed') end
-        local held, facing = GAME.fire_target()
-        if id ~= held or not facing then return reject('the AI bolt thrower is gone or unread') end
+        local read, held, facing = pcall(GAME.fire_target)
+        if not read or id ~= held or not facing then return reject('the AI bolt thrower is gone or unread') end
         local plan = batches(T, facing, n)
         if not plan then return reject('no open ground for the army in front of the bolt thrower') end
+        local at = try(GAME.now)
+        if not at then return reject('the time could not be read') end
         local base = try(GAME.fire_row, id) or {}
         local ids, placed, error = place_fire(T, plan, facing)
         if not placed then
             return {ok = false, rejected = true, units = ids,
                     error = error or '15-25 invaders did not read back in front of the bolt thrower'}
         end
-        local s = {engine = id, at = GAME.now(), invaders_dead = 0, dead_without_squads = 0,
-                   dead_in_line = 0, dead_line_no_squads = 0, squads_out_looks = 0,
-                   squads_unread = 0, traps_unread = 0, facing = facing}
-        local run = GAME.fire_begin(s, fire_look, T)
+        local s = {engine = id, at = at, made = FIRE_MADE[id], fed = FIRE_FED[id],
+                   invaders_dead = 0, dead_without_squads = 0, dead_in_line = 0, dead_line_no_squads = 0,
+                   squads_out_looks = 0, squads_unread = 0, traps_unread = 0, facing = facing}
+        local run = try(GAME.fire_begin, s, fire_look, T)
+        if not run then
+            return {ok = false, rejected = true, units = ids, error = 'the firing scene could not be started'}
+        end
         run.ids, run.dead, run.pos, run.base, run.tools, run.facing = ids, {}, {}, base, T, facing
         return {ok = true, what = 'thrower_fire', units = ids, spot = plan[1].spot,
                 name = 'an army in front of the bolt thrower', engine = id}
     end)
+    if not result then return reject('the firing scene could not be set up') end
+    if result.ok then fire_load_tried[id] = nil end
+    return result
 end

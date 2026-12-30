@@ -315,10 +315,32 @@ end
 local function bait_facts(units) return try(function() return reqscript('ai-bait').bench(units) end) end
 local function ambush_facts(units) return try(function() return reqscript('ai-ambush').bench(units) end) end
 
+-- (0.120) A beast on group zero must be clear of home ground and every citizen.
+local FAR_BELOW = 40
+local function isolated_below(p, ig)
+    for dx = -1, 1 do
+        for dy = -1, 1 do
+            for dz = -1, 1 do
+                local g = group({x = p.x + dx, y = p.y + dy, z = p.z + dz})
+                if g == nil or g == ig then return false end
+            end
+        end
+    end
+    local citizens = dfhack.units.getCitizens(true)
+    if not citizens or #citizens == 0 then return false end
+    for _, c in ipairs(citizens) do
+        local q = c.pos
+        local d = math.max(math.abs(p.x - q.x), math.abs(p.y - q.y)) + 3 * math.abs(p.z - q.z)
+        if d <= FAR_BELOW then return false end
+    end
+    return true
+end
+
 -- (0.111) below the ground and not on the fort's own walk area: a cavern's beast behind the seals, which `tidy` leaves too
 local function walled_off(u, ig)
     if not ig or ig <= 0 or outside(u.pos) ~= false then return false end
     local g = group(u.pos)
+    if g == 0 then return try(isolated_below, u.pos, ig) == true end
     return g ~= nil and g > 0 and g ~= ig
 end
 
@@ -908,6 +930,7 @@ end
 
 -- (0.110) six more dangers, and what a long game needs between two (lua/ai-scenario-dangers.lua)
 TOOLS = {danger_about = danger_about, plain_name = plain_name, interior_group = interior_group, outside = outside, group = group,
+         depot_built = depot_built,       -- (0.120) The lane uses the built depot.
          were_cursed = were_cursed, edge_place = edge_place, read_back = read_back, surface_spot = surface_spot, drop_job = drop_job,
          gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, hold_shut = hold_shut, hold_result = hold_result, may_go_out = may_go_out, kept_now = kept_now, holding = holding, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on, ordered = ordered}
 for _, op in ipairs({'vampire', 'walking_dead', 'surface_fire', 'thief', 'patient', 'bodies', 'tidy', 'save', 'gates'}) do
