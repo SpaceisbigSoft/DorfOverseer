@@ -84,7 +84,7 @@ def block_reserved_boxes(E, field):
 
 @test("bedrooms give way on size and save the smaller room count")
 def _():
-    E = ready_fort()
+    E = ready_fort(wide_stair=True)
     block_large_layouts(E)
     r = start(E, "bedrooms", rooms=24, room_size=3)
     assert r["ok"] and r["kind"] == "bedrooms", r
@@ -96,6 +96,8 @@ def _():
     summary = r.get("summary")
     if summary is not None:
         assert rooms == summary.get("rooms"), (r, saved[0])
+    assert next(s for s in rows(E) if s["role"] == "main").get("plan"), rows(E)        # (nothing but the size gave way)
+    assert any(s["state"] == "kept" for s in rows(E)), rows(E)
 
 
 @test("bedrooms are refused and no project is saved when giving way is disabled")

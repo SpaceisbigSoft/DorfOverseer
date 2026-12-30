@@ -29,8 +29,8 @@ local function dug_cells(L, site)
     return out
 end
 
--- c = {stairs, reserved = the classic search's boxes, open = the floors', data, plan, ceil_z, floors_on}; site, L or nil.
--- params is made what was found (its rooms, its style): the project and its record are written from it.
+-- c = {stairs, reserved = the classic search's boxes, open = the floors', data, plan, ceil_z, floors_on}; site, L and the
+-- params of what was found (its rooms, its style: the project and its record are written from them), or nil.
 function give_way_site(params, c)
     local W = reqscript('ai-giveway')
     local own, main = {}, c.stairs[1]
@@ -68,16 +68,15 @@ function give_way_site(params, c)
     -- only what the place really takes gives way
     local cells, words, gave = dug_cells(got.L, got.site), {}, {shafts = {}, plans = {}}
     for _, r in ipairs(W.touches(cells, c.open, got.site.z)) do
-        if r.shaft_kept then gave.shafts[r.shaft_kept] = true elseif r.plan_of then gave.plans[r.plan_of] = true end
+        if r.shaft_kept and not got.rung.kept then gave.shafts[r.shaft_kept] = true elseif r.plan_of and not got.rung.steps then gave.plans[r.plan_of] = true end
     end
     for _, w in ipairs(got.rung.gave) do
         if not (w == 'second stair' and not next(gave.shafts)) and not (w == 'side steps' and not next(gave.plans)) then words[#words + 1] = w end
     end
     gave.words = W.words(words)
     GAVE = gave
-    for k in pairs(params) do if k ~= 'floor' and got.rung.params[k] == nil then params[k] = nil end end
-    for k, v in pairs(got.rung.params) do if k ~= 'floor' then params[k] = v end end
-    return got.site, got.L
+    got.rung.params.floor = params.floor
+    return got.site, got.L, got.rung.params
 end
 
 -- The level stands: the answer says what gave way, the shafts' record too.

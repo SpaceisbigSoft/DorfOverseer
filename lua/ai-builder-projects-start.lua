@@ -199,9 +199,9 @@ function start_project(params, now, dry_run)
     if give then site, why2 = choose_site(L, stairs, give, plan, ceil and (ceil - OFFSET) or nil) end
     -- (0.120, mends) nor so: size, form, the second staircase's ground, last the planned side steps (ai-builder-giveway)
     if not site and params.giveway ~= false and type(give_way_site) == 'function' then
-        local okw, s3, L3 = pcall(give_way_site, params, {stairs = stairs, reserved = give or reserved, open = reserved_open, data = data, plan = plan,
+        local okw, s3, L3, p3 = pcall(give_way_site, params, {stairs = stairs, reserved = give or reserved, open = reserved_open, data = data, plan = plan,
                                                           ceil_z = ceil and (ceil - OFFSET) or nil, floors_on = floors_on})
-        if okw and s3 then site, L = s3, L3 end
+        if okw and s3 then site, L, params = s3, L3, p3 end
     end
     -- (0.120) nor anywhere clear of the second staircase's ground: that gives way, and the record says so
     if not site and params.giveway == false then
