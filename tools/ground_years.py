@@ -35,8 +35,8 @@ import first_years as FY  # noqa: E402
 LAND = ("found_fort", "start_project", "farm_plots", "cavern_farm", "place_well", "well_shaft", "survey_water", "make_pasture", "gather_plants",
         "quarry", "sand_zone", "clay_zone", "water_work", "cavern_way", "lake_cistern", "place_surface", "explore_dig", "mine_ore", "fell_near",
         "fruit_zone", "dig_stairwell", "build_gatehouse", "build_wings", "scan_entrances", "water_zone", "deep_depot", "build_killzone", "place_hall",
-        "stair_sides", "second_stair", "widen_hall", "hall_link")
-SECTIONS = ("water", "forestry", "founding", "deep", "waterworks", "map", "stairs", "halls_forms", "links")
+        "stair_sides", "second_stair", "widen_hall", "hall_link", "inner_bridge", "inner_bridge_switch")
+SECTIONS = ("water", "forestry", "founding", "deep", "waterworks", "map", "stairs", "halls_forms", "links", "inner_bridges")
 WOODEN = ("bed", "barrel", "bin", "bucket", "wooden", "wood_", "training", "crutch", "splint", "charcoal")
 ROCKY = ("stone", "rock", "mechanisms", "block", "_mugs", "slab", "large_pot")
 LIVE = ("prepared_meals", "plants", "fish", "meat")

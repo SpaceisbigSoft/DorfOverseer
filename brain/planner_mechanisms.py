@@ -165,6 +165,12 @@ def _works_need(s: dict) -> tuple[int, str]:
     return n * LINK, (f"{n} waterwork(s) to link" if n else "")
 
 
+def _inner_need(s: dict, memory) -> tuple[int, str]:
+    """(0.120, package 6) The lever and link of a bridge inside the fort, ordered ahead of its building."""
+    from planner_inner_bridge import mechanisms_ahead
+    return mechanisms_ahead(s, memory)
+
+
 def _planned_need(s: dict) -> tuple[int, str]:
     from planner_building_stores import planned_wants
     n = _int(planned_wants(s).get("mechanism"))
@@ -180,6 +186,7 @@ def mechanism_demand(s: dict, cfg: dict | None = None, memory=None) -> list:
                      ("kill zones", lambda: _killzone_need(s, bridges)),
                      ("the cavern way", lambda: _cavern_way_need(s)), ("the cistern", lambda: _cistern_need(s)),
                      ("the waterworks", lambda: _works_need(s)),
+                     ("the inner bridge", lambda: _inner_need(s, memory)),
                      ("the rest", lambda: _planned_need(s))):
         try:
             n, words = fn()

@@ -63,6 +63,7 @@ GAME.works = function() return reqscript('ai-waterworks').load_state().works end
 GAME.kept = function()                  -- ground with an owner
     local out = B().add_work_boxes({})
     for _, b in ipairs(reqscript('ai-defence-works').boxes()) do table.insert(out, b) end
+    pcall(function() for _, b in ipairs(reqscript('ai-inner-bridge').boxes()) do table.insert(out, b) end end)
     return out
 end
 

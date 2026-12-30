@@ -365,6 +365,16 @@ With `--switches-off alarm_relief_on` it must fail: that is its own proof, worth
   A fort of one great stair: only after 84 days of `stairs.use.pct` 12 or more. The share itself is a guess: read `use_12` of a grown fort first.
 - `stairs.use.crawl_1000`: whether dwarves crawl on a one-tile stair at all, and whether they stop on a wide one.
 
+## (0.120, package 6) The bridge inside the fort: built and on, never seen
+
+Any War-hold or Hermit hold of 50 dwarves, or a fort with Fortification 50 and 50 dwarves; the report's `inner_bridges`.
+
+- `inner_bridge_on`: `search` finds a place or `refused.neck.why` says why none (most often "it would part the beds from the food"); then `state` asked, building, testing, ready.
+  In the window: a bridge 3 wide across the hall behind the stair, "AI inner bridge"; its lever by a wall where the dwarves are, not in a walkway. One test in a quiet hour: up, down (`moves` 2).
+  Does DF walk over the lowered bridge as over floor, and is the raised one no way (`round` empty)? The door by the stair goes last (`neck` true).
+- `inner_bridge_raise_on`: a danger within 20 steps beyond it raises it (journal: "a bridge inside the fort was raised"), never with one of ours nearer than the danger; down 600 ticks later at the
+  earliest. To look for: `moves` over 8 a day, `taken_down` over 0, somebody shut out before it, `look_error`.
+
 ## (0.120, package 6) Links between halls: built and on, never seen
 
 - `links_on`: a quiet fort of 20: `hall_link` ok with its `kind`, a project of kind `way_in` with 6 to 36 tiles, dug within two weeks; the journal (links) "a link of N tiles begun
@@ -381,3 +391,5 @@ With `--switches-off alarm_relief_on` it must fail: that is its own proof, worth
 - A Garden fort: a court's 5x5 at a turning, its outer ring dug later (`what` "court"), rounded corners.
 - A level that says `gave` (journal: "the ground gave no more"): 3 wide where 5 found no place, a longer line of sight in a War-hold that was full.
 - A wide stair's landing in a Merchant city: its four corners stay rock, and `hall_lost` does not mark them.
+
+- `bridge` true (Fortification 40 or more): an open way until a bridge stands at the neck of a hall it joins; then it gets one of the same set (`inner_bridges`, who `link:..`), and the two rise together.

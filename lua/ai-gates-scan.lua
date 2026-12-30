@@ -722,7 +722,8 @@ function find_entrances(starts, buildings, now_tick, wait_since)
         local here_way = on_way(g, way, way_cells)      -- (G2)
         for i, b in ipairs(buildings) do
             -- (0.110) the second line's bridge is worked by its own watcher (ai-defence-works), never this entrance's gate
-            local nb = near(b, g) and not tostring(b.name or ''):find('^AI second line')
+            -- (0.120) nor a bridge inside the fort (ai-inner-bridge)
+            local nb = near(b, g) and not tostring(b.name or ''):find('^AI second line') and not tostring(b.name or ''):find('^AI inner bridge')
             -- (G2) the cavern way's pieces: at its own entrance each counts,
             -- however far (its hatch at the column's top closes it too)
             local wp = way_piece(b, way)
