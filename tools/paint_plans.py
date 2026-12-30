@@ -88,7 +88,7 @@ def _axis(lo, hi, centre, pad, far):
     return start, start + span
 
 
-def trim(drawing, pad=2, far=45):
+def trim(drawing, pad=2, far=62):
     if pad < 0 or 2 * far + 1 < MIN_SPAN:
         raise ValueError("pad must be nonnegative and far must be at least 12")
 

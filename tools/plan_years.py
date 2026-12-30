@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -36,7 +37,45 @@ FAR = 60                       # tiles round the stair that are drawn
 _n = FY._n
 
 
+KINDS = {"b": "Bed", "c": "Chair", "t": "Table", "s": "Statue", "d": "Door", "H": "Hatch", "n": "Coffin", "h": "Box", "f": "Cabinet", "S": "Slab", "l": "Well",
+         "D": "TradeDepot", "p": "FarmPlot", "x": "Floodgate"}
+
+
+def cell_marks(cells, x: int, y: int, z: int, pile: bool = False) -> list:
+    """A level's furniture as drawn by the builder (cells "key" or "key(WxH)", from its anchor)."""
+    out = []
+    for c in cells or []:
+        m = re.match(r"([A-Za-z~]+)[^(]*(?:\((\d+)x(\d+)\))?", str(c.get("text")))
+        if not m or type(c.get("x")) is not int or type(c.get("y")) is not int:
+            continue
+        key, w, h = m[1], int(m[2] or 1), int(m[3] or 1)
+        kind = "Stockpile" if pile else KINDS.get(key) or ("Workshop" if key[0] == "w" else "Furnace" if key[0] == "e" else "Trap" if key[0] == "T" else None)
+        if not kind:
+            continue
+        x0, y0 = x + c["x"], y + c["y"]
+        if kind in ("Workshop", "Furnace") and not m[2]:
+            w = h = 3
+            x0, y0 = x0 - 1, y0 - 1
+        out.append({"kind": kind, "x1": x0, "y1": y0, "x2": x0 + w - 1, "y2": y0 + h - 1, "z": z})
+    return out
+
+
 class Fort(GY.Fort):
+    def __init__(self, *a, **k):
+        self.drawn, self.furniture = set(), []
+        super().__init__(*a, **k)
+
+    def _finish(self) -> None:
+        """The bench closes a level as soon as it is dug: what was to stand in it is read off its drawing first."""
+        from embark_world import plain
+        for q in self.E.mod("ai-builder").load_projects().list.values():
+            if q.id in self.drawn or not q.cells or not q.anchor:
+                continue
+            self.drawn.add(q.id)
+            for name in ("place", "build"):
+                self.furniture += cell_marks(plain(q.cells[name] or {}) or [], q.anchor.x, q.anchor.y, q.z, name == "place")
+        super()._finish()
+
     def on(self) -> None:
         super().on()
         if self.day > YEAR + 80:
@@ -45,10 +84,10 @@ class Fort(GY.Fort):
                 st[k] = max(_n(st.get(k)), v * n)
 
     def told(self) -> dict:
-        return {**super().told(), "drawing": drawing(self.E, self.name, _n(self.w["dwarves"].get("total")), (self.day - 1) // YEAR + 1)}
+        return {**super().told(), "drawing": drawing(self.E, self.name, _n(self.w["dwarves"].get("total")), (self.day - 1) // YEAR + 1, self.furniture)}
 
 
-def drawing(E, name: str, people: int = 0, year: int = 0) -> dict:
+def drawing(E, name: str, people: int = 0, year: int = 0, more=()) -> dict:
     """The fort as it stands on the bench's map: every level the dwarves dug on, one box, and the buildings."""
     W = E.W
     f = E.mod("ai-util").site_get("ai-overseer/founded", E.lua.table_from({}))
@@ -71,6 +110,7 @@ def drawing(E, name: str, people: int = 0, year: int = 0) -> dict:
     levels = [{"z": z, "elev": z + off, "x": x1, "y": y1, "rows": E.look(z, x1, y1, x2, y2).split("\n"), "outside": z >= top}
               for z in sorted({*dug, top}, reverse=True)]
     marks = [{"kind": b.kind_, "x1": b.x1, "y1": b.y1, "x2": b.x2, "y2": b.y2, "z": b.z} for b in W.buildings.values() if b.kind_ != "Wagon"]
+    marks = [*more, *marks]
     return {"name": name, "people": people, "year": year, "stair": [sx, sy], "levels": levels, "marks": marks}
 
 
