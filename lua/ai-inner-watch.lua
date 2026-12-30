@@ -208,7 +208,7 @@ local function normal_want(c, r)
     r.reach = c.plan.reachable({dangers = dangers, folk = folk})
     return c.plan.wants({
         up = r.up, dangers = dangers, folk = folk, starving = starving, home_folk = home_folk,
-        age = age, moves = moves, order = w.order, breach = breach,
+        age = age, moves = moves, order = w.order, breach = breach ~= nil,
     })
 end
 
@@ -236,7 +236,8 @@ local function test_want(c, r)
         local home, far = rows(r)
         local h, f = try(g.group, middle(home)), try(g.group, middle(far))
         if h == nil or f == nil then return false, 'its sides could not be checked' end
-        w.round = h == f or nil
+        -- (one of a set alone parts nothing: the set's ways were judged together)
+        w.round = h == f and #c.gm.members(c.d, w) == 1 or nil
         w.test.p, w.test.at = 'lower', tick(c)
         save(c)
         return false, 'its test is over'
@@ -277,7 +278,7 @@ local function inspect(c, r)
     if not (p.br and p.br.built) then memory[w.id] = nil return end
     r.br, r.lv, r.span, r.works = p.br, p.lv, p.span, p.works
     r.up = c.game.up(r.br) == true
-    r.watched = c.d.switches.on or r.up
+    r.watched = c.d.switches.on or r.up or c.game.moving(r.br) == true
     if r.watched then c.watching = true end
     local mem = memory[w.id]
     if not mem or mem.bridge ~= r.br.id then

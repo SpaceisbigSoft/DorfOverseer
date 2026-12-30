@@ -8,8 +8,8 @@ local function G() return reqscript('ai-gates') end
 local function D() return reqscript('ai-defence-works') end
 local function P() return reqscript('ai-inner-plan') end
 local function try(f, ...)
-    local ok, a, b, c = pcall(f, ...)
-    if ok then return a, b, c end
+    local ok, v = pcall(f, ...)
+    if ok then return v end
 end
 
 local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
@@ -322,7 +322,7 @@ function GAME.strays(d)
     end) or 0
 end
 
-local function integer(v) return type(v) == 'number' and math.tointeger(v) or nil end
+local function integer(v) return math.tointeger(tonumber(v)) end
 local function tick(v) local n = integer(v); if n and n >= 0 then return n end end
 local function positive(v) local n = integer(v); if n and n > 0 then return n end end
 local function text(v) if type(v) == 'string' and v ~= '' then return v end end

@@ -50,6 +50,14 @@ function W.inner()                              -- the modules loaded anew, as a
         end
     end
     g.project_open = function() return W.project == true end
+    g.hold = function(r)                        -- (the older fixture looks at a building's first tile alone)
+        if W.hold then return true end
+        for _, u in ipairs(W.folk) do
+            local q, b = u.pos, r.b
+            if q.z == b.z and q.x >= b.x and q.x <= b.x + b.w - 1 and q.y >= b.y and q.y <= b.y + b.h - 1 then return true end
+        end
+        return false
+    end
     g.link = function(l, b) return W.WK.GAME.link(l, b) end
     g.mechanisms = function() return W.mech end
     g.say = function(t) table.insert(W.lines, t) end

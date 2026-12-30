@@ -166,14 +166,14 @@ end
 local function pending_links(d, first)
     local game, plan = GM().GAME, P()
     local have, n, now = {}, 0, game.tick()
-    for _, w in ipairs(d.list) do have[w.who] = true end
+    for _, w in ipairs(d.list) do have[w.who], have[key(w.site)] = true, true end
     for _, floor in ipairs(game.floors()) do
         for _, link in ipairs(floor.links or {}) do
             if link.bridge == true and link.state == 'open' then
                 local who = ('link:%s:%s'):format(floor.id, link.id)
                 if not have[who] and retry_left(d.no[who], now) == 0 then
                     local site = plan.link_site(floor, link)
-                    if site then
+                    if site and not have[key(site)] then
                         if first then return site, who end
                         n = n + 1
                     end
@@ -197,7 +197,8 @@ local function build_one(d, w, c, gates, dry)
     local lever = c.n == 'lever'
     if lever then
         local free = game.mechanisms()
-        if free and free < 3 + gates then
+        if not free then return wait('the mechanisms can\'t be counted', 'build') end
+        if free < 3 + gates then
             return wait(('its lever and link take 3 mechanisms, %d free'):format(free), 'build', 3 + gates - free)
         end
         local p = w.lever
@@ -255,7 +256,10 @@ local function open_neck(d, w, dry)
             end
         end
         if not result then
-            if designated then return wait('being dug', 'neck') end
+            if designated then
+                if not dry and w.neck_at ~= neck.at then w.neck_at = neck.at; GM().save(d) end
+                return wait('being dug', 'neck')
+            end
             if #cells > 0 then
                 if not dry then w.neck_at = neck.at; GM().save(d) end
                 if dry or game.dig(cells) then return stage_ok('neck', dry) end
@@ -313,7 +317,8 @@ local function advance(d, w, i, parts, gates, dry)
     if j.stage == 'build' then return build_one(d, w, j.pieces[1], gates, dry) end
     if j.stage == 'link' then
         local free = game.mechanisms(w.lever)
-        if free and free < 2 + gates then
+        if not free then return wait('the mechanisms can\'t be counted', 'link') end
+        if free < 2 + gates then
             return wait(('its link takes 2 mechanisms, %d free'):format(free), 'link', 2 + gates - free)
         end
         if dry then return stage_ok('link', true) end
@@ -503,7 +508,7 @@ function report()
         linked = not not (p.works or linked)
         r.bridges[#r.bridges + 1] = {id = w.id, who = w.who, set = w.set, x = s.x, y = s.y, z = s.z, level = s.z,
             half = s.half, home = s.home, state = state_of(w, p, up), stage = j.stage, wait = j.wait, wants = piece and piece.n,
-            mechanisms = not p.lv and 3 or not linked and 2 or 0, up = up, linked = linked, tested = days(w.tested),
+            mechanisms = not p.lv and 3 or p.lv.built and not linked and not (j.stage == 'link' and j.wait) and 2 or not p.lv.built and 2 or 0, up = up, linked = linked, tested = days(w.tested),
             moves = w.moves or 0, taken_down = w.downs or 0, given_up = w.given_up, round = w.round, neck = w.neck_done, order = w.order,
             days = days(w.since)}
     end

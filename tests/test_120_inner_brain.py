@@ -276,13 +276,15 @@ def _():
     with lane_quiet(), patch.object(L, "_links_short", return_value=False), patch.object(P, "gates_need", return_value=4):
         for stage, wants in (("link", None), ("build", "lever")):
             row.update(stage=stage, wants=wants)
-            ctx.memory.ext.get("inner_bridge", {}).pop("asked", None)
+            for k in ("asked", "same"):
+                ctx.memory.ext.get("inner_bridge", {}).pop(k, None)
             s["entrances"]["free_mechanisms"] = 6
             assert ask(P.rule, s, ctx) == ([], ["a bridge inside the fort waits for mechanisms: the gates come first"])
             assert "asked" not in ctx.memory.ext["inner_bridge"]
             for free in (7, None, []):
                 s["entrances"]["free_mechanisms"] = free
                 assert actions(ask(P.rule, s, ctx)[0]) == [{"type": "inner_bridge", "op": "step", "id": 6, "gates": 4}]
+        ctx.memory.ext["inner_bridge"].pop("same")
         s["entrances"]["free_mechanisms"] = 0
         row.update(stage="build", wants=None)
         assert actions(ask(P.rule, s, ctx)[0])[0]["op"] == "step"

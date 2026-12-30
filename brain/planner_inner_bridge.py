@@ -133,7 +133,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     necks = sum(row.get("who") == "neck" for row in rows)
     refusal = _d(_d(sec.get("refused")).get("neck"))
     refused = (_int(refusal.get("retry_days")) or 0) > 0
-    m["wanted"] = want and necks == 0 and not refused
+    m["wanted"] = want and necks == 0 and not refused and _limit(cfg, "inner_bridge_max") > 0
     if refused:
         reason = refusal.get("why")
         if not isinstance(reason, str) or not reason:
@@ -167,11 +167,15 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         key = str(bridge_id)
         previous = _int(asked.get(key))
         now = _int(ctx.now)
-        if row.get("wait") and previous is not None and now is not None and 0 <= now - previous < TICKS_PER_DAY:
+        # the same step asked for three times running gets nowhere: once a day from then on
+        same = _l(m.get("same"))
+        tries = (_int(same[2]) or 0) if len(same) == 3 and same[:2] == [bridge_id, stage] else 0
+        if (row.get("wait") or tries >= 3) and previous is not None and now is not None and 0 <= now - previous < TICKS_PER_DAY:
             return
         if now is not None:
             asked[key] = now
             m["asked"] = asked
+        m["same"] = [bridge_id, stage, tries + 1]
 
         text = "a bridge inside the fort, its lever on the safe side"
         if isinstance(stage, str) and stage:

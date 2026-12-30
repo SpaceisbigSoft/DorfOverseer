@@ -102,7 +102,7 @@ def _():
     assert w.up() is False and w.W.pulls == 0
 
     w.foe()
-    w.pass_(25)
+    w.pass_(50)
     assert w.up() is True and w.W.pulls == 1
     assert w.do("state", id) == "testing"
     w.pass_(25)

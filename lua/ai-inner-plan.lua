@@ -332,6 +332,7 @@ local function read_verdict(ctx, s, others)
     local near, far = side_summary(ctx, near_flood), side_summary(ctx, far_flood)
     if not (near and far) then return nil end
 
+    if near.n == 0 or far.n == 0 then return {closes = false, why = 'it closes nothing'} end
     local near_whole, far_whole = stocked(near), stocked(far)
     local home
     if near_whole and far_whole then
