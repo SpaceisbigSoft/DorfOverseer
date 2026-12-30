@@ -1,6 +1,6 @@
 # The layout update: build plan
 
-29 Dec 2026, 21:10, **second version, after two attacks** (Agy on its logic: `Work\layout-join\attack`; a fresh Claude against the code of `dev-0.119-mix`; both: ready after changes, and the changes are in here). **Waves 0 (0, 2a) and 1 (1, 2b, 3, 4) are built, 29 Dec 23:58, on `dev-0.119-mix`, no game yet; the rest is a proposal.** His word, 20:32: first the build is updated from the research, then everything is tested at once. Merged by Claude from two drafts Codex made apart from each other (`Work\layout-join\plan-sol`, `plan-astra`), from `DF AI Overseer Layout Rules.md` (version 2: A, B and N numbers below) and `DF AI Overseer Spaces Design.md`.
+29 Dec 2026, 21:10, **second version, after two attacks** (Agy on its logic: `Work\layout-join\attack`; a fresh Claude against the code of `dev-0.119-mix`; both: ready after changes, and the changes are in here). **Waves 0 (0, 2a), 1 (1, 2b, 3, 4; 29 Dec 23:58) and 2 (6; 30 Dec 12:45) are built on `dev-0.119-mix`, no game yet; the rest is a proposal.** His word, 20:32: first the build is updated from the research, then everything is tested at once. Merged by Claude from two drafts Codex made apart from each other (`Work\layout-join\plan-sol`, `plan-astra`), from `DF AI Overseer Layout Rules.md` (version 2: A, B and N numbers below) and `DF AI Overseer Spaces Design.md`.
 
 ## What the research changes in the Spaces Design
 
