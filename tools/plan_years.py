@@ -152,6 +152,19 @@ class Fort(GY.Fort):
         return {**super().told(), "drawing": drawing(self.E, self.name, _n(self.w["dwarves"].get("total")), (self.day - 1) // YEAR + 1, self.furniture)}
 
 
+def hall_links(E) -> list:
+    """(0.120 p6) The links between halls on record: {z, id, a, b, state, wide, bridge, tiles on the map, dug = how many are no wall}."""
+    from embark_world import plain
+    got = E.mod("ai-builder").load_floors()
+    out = []
+    for f in (plain(got[0] if isinstance(got, tuple) else got) or {}).get("floors") or []:
+        for k in f.get("links") or []:
+            tiles = [[f["stair"]["x"] + t[0], f["stair"]["y"] + t[1]] for t in k["tiles"]]
+            dug = sum(E.W.peek(x, y, f["z"]).shape != "WALL" for x, y in tiles)
+            out.append({"z": f["z"], **{n: k.get(n) for n in ("id", "a", "b", "state", "wide", "bridge")}, "tiles": tiles, "dug": dug})
+    return out
+
+
 def drawing(E, name: str, people: int = 0, year: int = 0, more=()) -> dict:
     """The fort as it stands on the bench's map: every level the dwarves dug on, one box, and the buildings."""
     W = E.W
@@ -176,7 +189,7 @@ def drawing(E, name: str, people: int = 0, year: int = 0, more=()) -> dict:
               for z in sorted({*dug, top}, reverse=True)]
     marks = [{"kind": b.kind_, "x1": b.x1, "y1": b.y1, "x2": b.x2, "y2": b.y2, "z": b.z} for b in W.buildings.values() if b.kind_ != "Wagon"]
     marks = [*more, *marks]
-    return {"name": name, "people": people, "year": year, "stair": [sx, sy], "levels": levels, "marks": marks}
+    return {"name": name, "people": people, "year": year, "stair": [sx, sy], "levels": levels, "marks": marks, "links": hall_links(E)}
 
 
 def mixed(sliders: list) -> dict:

@@ -122,7 +122,7 @@ class Fort(FY.Fort):
                     self.fields.append((self.day + FIELD_TAKES, _n((level.get("summary") or {}).get("farm_tiles")) or _n(a.get("tiles"))))
             if kind in ("found_fort", "start_project"):
                 self.E.inside(4)
-            if kind in ("found_fort", "start_project", "place_well"):
+            if kind in ("found_fort", "start_project", "place_well", "hall_link"):
                 self._finish()                               # (its own clock: how long a level takes is first_years' to say)
         return r
 
