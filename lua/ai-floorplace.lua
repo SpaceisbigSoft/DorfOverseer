@@ -361,8 +361,8 @@ local function cap_of(C, run, S)
     local cap = run.u0 + C.G.run_max - 1
     local F = C.F
     if F then
-        if run.parent == 0 and C.G.lead < F.landing_gap then cap = cap + F.landing_gap - C.G.lead end
         if F.sight and not run.far then cap = math.min(cap, run.u0 + F.sight - opposite(S, run) - 1) end
+        if run.parent == 0 and C.G.lead < F.landing_gap then cap = cap + F.landing_gap - C.G.lead end
     end
     if cap < e then cap = e end
     return cap

@@ -498,6 +498,7 @@ local function on_floor(c, stair, z, extend, floor, is_new)
         claims = M.plan.claims(floor)
         env = floor_env(floor, stair, z, c.data, c.reserved, claims, c.deadline)
     end
+    if G.forms then forms_env(env, sx, sy, z) end      -- (0.120 p6) the kept shafts seen at once, not found probe by probe
     if c.strict then env = c.strict(c.quiet, env, sx, sy, z) end      -- (0.120) no noisy room this time (quiet_floor)
 
     -- the request: a workshops level's pile rooms first, then the level's own units
@@ -630,6 +631,7 @@ local function on_floor(c, stair, z, extend, floor, is_new)
     free.tick = now_tick()
     c.tried = c.tried + 1
     local placement, why = M.place.place(floor, req, G, env)
+    if type(placement) ~= 'table' and G.forms then placement, why = forms_plainer(M, floor, req, G, env, why) end
     if type(placement) ~= 'table' then
         why = tostring(why or 'no place')
         if why:sub(1, 7) == 'no hall' then

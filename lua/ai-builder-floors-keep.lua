@@ -344,3 +344,39 @@ function floor_habit(c, floor, room_of)
     end
     return G, hint, habit, how
 end
+
+-- (0.120 p6) The ground kept for another staircase, for env.blocked: found by the probes alone it cost a level of twelve
+-- rooms all its tries (a War-hold, 30 Dec: its beds went the classic way, beside the farms).
+function forms_env(env, sx, sy, z)
+    local boxes, real = {}, env.blocked
+    for _, r in ipairs(env.others or {}) do
+        if r.shaft_kept and (r.z == nil or r.z == z) and r.x1 and r.y1 and r.x2 and r.y2 then
+            boxes[#boxes + 1] = {x1 = r.x1 - sx, y1 = r.y1 - sy, x2 = r.x2 - sx, y2 = r.y2 - sy}
+        end
+    end
+    if #boxes == 0 then return end
+    function env.blocked(x1, y1, x2, y2)
+        if type(x1) == 'number' and y1 and x2 and y2 then
+            for _, b in ipairs(boxes) do
+                if math.min(x1, x2) <= b.x2 and math.max(x1, x2) >= b.x1 and math.min(y1, y2) <= b.y2 and math.max(y1, y2) >= b.y1 then return true end
+            end
+        end
+        return real(x1, y1, x2, y2)
+    end
+end
+
+-- A level that found no place by its form's widths: the size gave way inside the search already, now the form does. The
+-- plain 3 wide hall once, told as given way; never where no hall can start or the map refuses the hub.
+function forms_plainer(M, floor, req, G, env, why)
+    local w = tostring(why)
+    if env.late() or not (w:find('^no room') or w:find('^refused') or w:find('^out of time')) or w:find("the stair's hub", 1, true) then
+        return nil, why
+    end
+    local plain = {}
+    for k, v in pairs(G) do plain[k] = v end
+    plain.forms = nil
+    local placement, why2 = M.place.place(floor, req, plain, env)
+    if type(placement) ~= 'table' then return nil, why2 end
+    placement.gave, placement.forms = {form = 'a plain hall 3 wide (' .. w:sub(1, 60) .. ')'}, true
+    return placement
+end
