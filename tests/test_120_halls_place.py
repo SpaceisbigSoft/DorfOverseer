@@ -606,6 +606,21 @@ def _():
     assert len(slots) == 16
 
 
+@test("a room placed just inside an existing blind end leaves all four columns free")
+def _():
+    style = {"run_min": 26, "run_max": 40, "arms_max": 1, "dirs": ["east"], "sides": "one"}
+    player = Player(style, forms=False)
+    player.play(1, w=18)
+    run, = player.runs().values()
+    run.len = 26
+    player.dig(run_tiles(run) - player.dug_tiles(), "h")
+    player.grammar.gaps = HF.GAPS
+    player.play(1, w=2)
+    run, = player.runs().values()
+    last = max(s.u + s.w - 1 for s in player.slots(run.id))
+    assert run.len + 1 - last >= 4, (run.len, last)
+
+
 @test("a long room keeps its original place if a link gap would displace it")
 def _():
     style = {"run_min": 26, "run_max": 30, "arms_max": 1, "dirs": ["east"], "sides": "one", "grow": []}

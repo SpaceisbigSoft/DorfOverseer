@@ -412,10 +412,9 @@ function GAPS.after(run, first, last, cap)
     end
 end
 
-function GAPS.tail(run, last_room, need, reach)
-    if run.closed or run.nkids > 0 or run.h == 0 or need - run.u0 + 1 <= MIN_STREET then return need end
-    local wanted = math.max(need, last_room + LINK_GAP)
-    return wanted <= reach and wanted or need
+function GAPS.tail(run, last_room, need)
+    if run.closed or run.nkids > 0 or run.h == 0 or math.max(run.len, need - run.u0 + 1) <= MIN_STREET then return end
+    return math.max(need, last_room + LINK_GAP)
 end
 
 local function long_street(floor, placement)

@@ -485,7 +485,8 @@ local function take(C, S, run, side, pos, ue, item)
         if C.clusters then C.prev = s end   -- (a cluster request's next item goes on from here first)
     end
     local need = ue + C.G.ahead
-    if C.G.gaps and need >= run_end(run) then need = C.G.gaps.tail(run, ue, need, reach(C, S, run)) end
+    local tail = C.G.gaps and C.G.gaps.tail(run, ue, need)
+    if tail and tail > run_end(run) and tail <= reach(C, S, run) then need = tail end
     if need > run_end(run) then set_len(S, run, need - run.u0 + 1) end
 end
 
