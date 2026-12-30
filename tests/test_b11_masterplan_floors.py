@@ -36,6 +36,7 @@ CFG: dict = {}
 TAGS = {"homes", "halls", "storage", "industry", "defence"}
 OWN_KEYS = {"elevs", "tag", "group", "zone", "spine", "dirs", "stair_tries"}   # (r3 g1) stair_tries
 R3_STAIRS = {"stairs"}         # (r3 g1) the other stairs, when the plan knows any
+GAP_HINT = {"gaps"}             # The bridge may look for gaps for upper or lower floor links.
 
 
 def mem(entrance=None, elevation=None) -> Memory:
@@ -92,6 +93,8 @@ def in_ranges(h: dict) -> None:
     assert h["zone"] in ("near", "mid", "far", "any"), h["zone"]
     if "group" in h:
         assert re.fullmatch(r"[a-z_]{1,24}", h["group"]), h["group"]
+    if "gaps" in h:
+        assert h["gaps"] is True, h["gaps"]
     if "spine" in h:
         sp = h["spine"]
         assert set(sp) == {"x", "y"} and all(isinstance(sp[k], int) and 0 <= sp[k] <= 999 for k in sp), sp
@@ -674,7 +677,7 @@ def _():
                     assert set(a.get("customs") or []) & {"field_hall", "field_kitchens"}, a
                 else:
                     said["dict"] += 1
-                    assert set(h) <= OWN_KEYS | R3_STAIRS, h
+                    assert set(h) <= OWN_KEYS | R3_STAIRS | GAP_HINT, h
                     in_ranges(h)
                     ceil = masterplan.ceiling(m, t)
                     assert ceil is None or max(h["elevs"]) <= ceil, (h, ceil)

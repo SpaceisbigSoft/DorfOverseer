@@ -137,10 +137,10 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # disposal_field_max, disposal_field_cooldown_ticks, industry_farmless_on, shops_early_on, magma_orders_on,
 # burial_lying_slab_on, farm_sky_last_on, farm_first_on, gather_wild_brew_on; changed: g9_all_closed_hold_s
 # (0.118y) re-pinned, new: dining_short_min, dining_first_tables
-# (0.120 B3) one new floor switch: floor_gaps_on
+# (0.120 B3) floor_gaps_on is stored with the round switches, before the floor grammar.
 # B6 and B7 added the default-on drain and second gate switches.
-DUMP_6298B4A = "ff94ba301b55dc6618aafa2ccfb750cef38a517a8edf32f3864fa2606f748063"
-KEYS_6298B4A = "c0998586f95b3ff7eb8209654bb5c999cba1688699be766f98f8149116aa12c1"
+DUMP_6298B4A = "96ff2dfcb382bfdc6e99d381dbda846a998be92294cd13a2fe9acdb926455c59"
+KEYS_6298B4A = "37e48187375446bea3bf6673de54c5db5a2a137efe0f1f371d56083c49cf20fd"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
 # (0.119) one deliberate key: all_out_any_odds_on (the owner, 28 Dec 19:33); (n4) cell_sure_on, caravan_shut_in_on, caravan_lift_days, caravan_lift_max
 COUNT_6298B4A = 1504

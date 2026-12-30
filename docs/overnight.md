@@ -300,7 +300,7 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
   `ai-builder-stages-reload.lua`, `ai-builder-stages.lua`, `ai-builder-stairs-second.lua`, `ai-builder-stairs-wide.lua`, `ai-builder-workplace.lua`,
   `ai-bush-leaves.lua`, `ai-cage-catch.lua`, `ai-camera-finds.lua`, `ai-camera-taste.lua`, `ai-cartline-plan.lua`, `ai-cavern-apart.lua`,
   `ai-cavern-junctions-walls.lua`, `ai-cavern-lids.lua`, `ai-cavern-news.lua`, `ai-cavern-open.lua`, `ai-cavern-site.lua`, `ai-cavern-way-build.lua`,
-  `ai-cell-stock.lua`, `ai-children.lua`, `ai-choke.lua`, `ai-cistern-swim.lua`, `ai-core-plan.lua`, `ai-core.lua`, `ai-court-rooms.lua`,
+  `ai-cell-stock.lua`, `ai-children.lua`, `ai-choke.lua`, `ai-cistern-drain.lua`, `ai-cistern-swim.lua`, `ai-core-plan.lua`, `ai-core.lua`, `ai-court-rooms.lua`,
   `ai-defence-audit.lua`, `ai-defence-breach.lua`, `ai-defence-plans.lua`, `ai-defence-works.lua`, `ai-depot-spot.lua`, `ai-dig-stale.lua`,
   `ai-far-rescue.lua`, `ai-farmfield.lua`, `ai-feat-asdug.lua`, `ai-feat-beastgate.lua`, `ai-feat-bees.lua`, `ai-feat-bench_crew.lua`,
   `ai-feat-cartline.lua`, `ai-feat-court.lua`, `ai-feat-crafts.lua`, `ai-feat-defence.lua`, `ai-feat-dig_crew.lua`, `ai-feat-dormuse.lua`,
@@ -325,7 +325,8 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
   `ai-stages-ways.lua`, `ai-stages.lua`, `ai-stair-cut.lua`, `ai-stair-plug.lua`, `ai-stair-wall.lua`, `ai-stock-word.lua`, `ai-stone-way.lua`,
   `ai-store-watch.lua`, `ai-swim.lua`, `ai-threats-cells.lua`, `ai-threats-weather.lua`, `ai-thrower-feed.lua`, `ai-thrower-fire.lua`,
   `ai-thrower-hand.lua`, `ai-thrower.lua`, `ai-trade-choose.lua`, `ai-trade-feel.lua`, `ai-trap-moves.lua`, `ai-tree-stair.lua`, `ai-unit-kinds.lua`,
-  `ai-units-kept.lua`, `ai-wagon-way.lua`, `ai-watches.lua`, `ai-water-safe-works.lua`, `ai-water-safe.lua`, `ai-waterworks-brook.lua`,
+  `ai-units-kept.lua`, `ai-wagon-way.lua`, `ai-watches.lua`, `ai-water-drain.lua`, `ai-water-safe-works.lua`, `ai-water-safe.lua`,
+  `ai-water-second-gate.lua`, `ai-waterworks-brook.lua`,
   `ai-waterworks-pump.lua`, `ai-waterworks-report.lua`, `ai-well-safety-rescue.lua`, `ai-well-safety-seal.lua`, `ai-weres-vaults.lua`,
   `ai-wet-ways.lua`, `ai-wild-folk.lua`, `ai-worksteps.lua`, `ai-wounded.lua`
 - `docs`: `bench-0.109.4.md`, `bench-0.109.5.md`, `bench-0.110.0.md`, `clear-out-plan.md`, `community.md`, `defence-design.md`,

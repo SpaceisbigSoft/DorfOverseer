@@ -523,4 +523,5 @@ PART.update({
     "type_metal_fuel_keep": 10,          # ...fuel left to the forge past the usual line of bars
     "type_charcoal_logs": 2,             # ...the two logs
     "type_charcoal_keep": 10,            # ...logs kept from such a fort's charcoal burner, beside one a bed still missing
+    "floor_gaps_on": True,              # (0.120 B3) Leave space for future links beside long halls.
 })

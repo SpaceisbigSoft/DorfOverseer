@@ -53,7 +53,6 @@ PLANNER_CONFIG.update({
     "floor_piles_stock": 50,              # Stockpile at or past this: one more
     "floor_elevs_max": 4,                 # floors offered for one level
     "floor_full_retry_days": 28,          # a full floor is offered again after this long
-    "floor_gaps_on": True,
     "floor_note_days": 3,                 # a fallback is said in the planner's notes for this many days after it happened
 })
 
