@@ -405,6 +405,7 @@ WAITS = {
     "warway_level": ("occasion", "a siege, a victory or five quiet years, a free slot, stone in store and few pieces waiting; never played", "119_war_works"),
     "quarry_way": ("occasion", "a fort short of stone whose quarry was refused twice, or a main stair shut below by a room; made from the Garden fort of 28 Dec, never played", "119_fquarry_way"),
     "stairs_sides": ("occasion", "a new fort whose stair was planned three wide, its still, kitchen and five beds standing; never played", "120_stairs_brain"),
+    "hall_link": ("occasion", "a quiet fort of 20 with halls that nearly meet, a long way round or rooms that hang on one crossing; never played", "120_links_brain"),
     "zoo_trained": ("gated", "an animal trained by an order of zoo_training's: told when the order is tidied away", "118_crafts_shown"),
 }
 UNTESTED: set = set()       # (0.111) each has a test that makes it act

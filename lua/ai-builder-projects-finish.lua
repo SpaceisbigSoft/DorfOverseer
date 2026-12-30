@@ -795,6 +795,7 @@ function finish_project(id, decor_only, stalled, give_up, drop, leave_planned)
         p.phase = 'done'
         save_projects(data, true)
         if p.stair_work then pcall(stair_work_ended, p) end      -- (0.120 p2b)
+        if p.hall_link then pcall(hall_link_ended, p) end        -- (0.120 p6) ai-builder-halllinks
         return {ok = true, project_id = id, phase = 'done'}
     end
     if not p or p.phase ~= 'furnish' then

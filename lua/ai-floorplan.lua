@@ -897,6 +897,11 @@ function claims(floor)
     for x = -hub, hub do
         for y = -hub, hub do add(x, y) end
     end
+    for _, l in ipairs(list_of(floor.links)) do        -- (0.120 p6) the links between halls (ai-floorlinks)
+        for _, t in ipairs(type(l) == 'table' and list_of(l.tiles) or {}) do
+            if type(t) == 'table' and is_num(t[1]) and is_num(t[2]) then add(t[1], t[2]) end
+        end
+    end
     local by_id = {}
     for _, run in ipairs(list_of(floor.runs)) do
         if type(run) == 'table' and compass(run.dx, run.dy) then

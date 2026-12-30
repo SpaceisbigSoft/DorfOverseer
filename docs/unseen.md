@@ -364,3 +364,10 @@ With `--switches-off alarm_relief_on` it must fail: that is its own proof, worth
 - `stairs_second_on`: a War-hold (its style asks for two stairwells) from 30 dwarves on: `second_stair` with `source: kept`, two or more `joins`; dwarves going by both.
   A fort of one great stair: only after 84 days of `stairs.use.pct` 12 or more. The share itself is a guess: read `use_12` of a grown fort first.
 - `stairs.use.crawl_1000`: whether dwarves crawl on a one-tile stair at all, and whether they stop on a wide one.
+
+## (0.120, package 6) Links between halls: built and on, never seen
+
+- `links_on`: a quiet fort of 20: `hall_link` ok with its `kind`, a project of kind `way_in` with 6 to 36 tiles, dug within two weeks; the journal (links) "a link of N tiles begun
+  between two halls"; `links.list` `open`; dwarves walking through it. A Monastery `ring` first; Hermit hold and War-hold only `second`.
+- To be watched: a link still `marked` after a month (a damp tile called off: the project is cancelled and the link leaves the record); `links.weak` rows with `meeting` false.
+- `bridge` true (Fortification 40 or more): no bridge stands there until the bridge works take the place up.
