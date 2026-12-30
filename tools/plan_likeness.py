@@ -91,8 +91,11 @@ def level_of(drawing, what):
             dining = counts["Table"] + counts["Chair"]
             ranks[z] = (dining, 0 if dining else non_doors, z)
 
-    if len(ranks) > 1:
-        ranks.pop(bedroom, None)
+    # A shared dining and bedroom floor can be the main level.
+    if len(ranks) > 1 and bedroom in ranks:
+        counts = marks_by_level[bedroom]
+        if not counts["Table"] or not counts["Chair"]:
+            ranks.pop(bedroom)
     return max(ranks, key=ranks.__getitem__, default=None)
 
 

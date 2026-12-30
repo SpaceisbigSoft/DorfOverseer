@@ -162,6 +162,16 @@ def _main_fallback():
     assert plans.level_of(empty, "main") is None
 
 
+@test("the main floor can also have the most beds")
+def _main_shared_with_bedrooms():
+    levels = [_level(1, ["X"]), _level(2, ["X"])]
+    marks = [_mark("Bed", 1)] * 12 + [_mark("Table", 1)] * 5 + [_mark("Chair", 1)] * 5
+    marks += [_mark("Bed", 2)] * 6 + [_mark("Table", 2)]
+    drawing = _drawing("hill-one", levels, marks)
+    assert plans.level_of(drawing, "bedroom") == 1
+    assert plans.level_of(drawing, "main") == 1
+
+
 @test("compare omits missing levels and rounds scores in drawing order")
 def _compare():
     first = _drawing("hill-z", [_level(1, ["X."])], [_mark("Bed", 1)])
