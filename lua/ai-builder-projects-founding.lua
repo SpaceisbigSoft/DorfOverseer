@@ -484,7 +484,7 @@ function cancel_project(id, unreached)
         if okg and type(rest) == 'table' then dig_undo, stairs_undo = rest, stairs_too and stairs_undo or nil end
     end
     undo_dig(dig_undo, stairs_undo, p.z, anchor_of(p), p.stair)
-    if p.stair_work then pcall(stair_work_ended, p) else shaft_cut_back(p, data) end      -- (0.120 p2b)
+    if p.hall_link then pcall(hall_link_ended, p) elseif p.stair_work then pcall(stair_work_ended, p) else shaft_cut_back(p, data) end      -- (0.120 p2b)
     return {ok = true, project_id = id}
 end
 

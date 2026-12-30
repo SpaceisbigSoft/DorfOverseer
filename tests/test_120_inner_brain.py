@@ -299,7 +299,7 @@ def _():
     with lane_quiet():
         assert actions(ask(P.rule, s)[0]) == [{"type": "inner_bridge", "op": "links"}]
         sec["bridges"].append({"id": 3, "who": "link:gate", "state": "given_up"})
-        assert ask(P.rule, s) == ([], [])
+        assert ask(P.rule, s, Ctx(inner_bridge_links_max=1)) == ([], [])
         assert actions(ask(P.rule, s, Ctx(inner_bridge_links_max=2))[0]) == [{"type": "inner_bridge", "op": "links"}]
         for value in (0, None, {}):
             sec["links"] = value

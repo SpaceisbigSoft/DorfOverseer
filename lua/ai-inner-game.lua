@@ -468,7 +468,7 @@ end
 function sides(d, w, fresh)
     local s, m, now = w.site, memo(w), GAME.tick()
     local tiles = set_tiles(d, w)
-    local marks = {key(s.x, s.y, s.z), s.dx, s.dy, s.half, s.home or 'near'}
+    local marks = {key(s.x, s.y, s.z), s.dx, s.dy, s.half, tostring(s.even), s.home or 'near'}
     for _, p in ipairs(tiles) do marks[#marks + 1] = key(p.x, p.y, p.z) end
     local k = table.concat(marks, '|')
     local cached = m.sides

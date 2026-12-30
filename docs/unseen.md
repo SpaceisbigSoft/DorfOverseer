@@ -197,6 +197,8 @@ No scene of tonight and no proof yet, the scene is in the next table: `gates_cal
 | (0.119 mix) a fort between two types: rooms of both, customs of both (`docs/spaces-design.md`, 1) | two mixed forts, a year: levels begun with `style.manner` of both types; the look of their halls |
 | (0.119 chooser) `warway_on`: what happened leaves a work behind, one a season (`brain/planner_war_works.py`) | `long-A`, the War-hold: journal lines `warway` (`way` once, `begun` with its reason after a siege), the work stands at the gate it names; two forts of one setting after three years: which works differ |
 | (0.119) `culture_lots_on`: close calls of taste by seed and history (`brain/lots.py`) | two forts of one setting, their Culture pages |
+| (0.120) `thrower_fire` builds its own bolt thrower and puts 100 bolts in; `open_lane` finds the gate and fetches everybody in; `short_siege` with a trained army (a guess: skill 8) | window.log of the scenes: "Staged", then a verdict; the record's `made`, `fed`, `fetched`, `trained`, `hidden` |
+| (0.120) a great beast below on a tile nobody walks on (water, air), 40 and more from everyone, is no danger about for the bench | the next armies game: no "did not come to rest ... Forgotten Beast"; if it comes still, the beast's tile has another cause |
 | (0.119) does an army enter an open lane? `open_lane` (`brain/scenario_lane.py`) | the scene itself: test A of `docs/defence-design.md` |
 | `metal_later_on` (KEEP, 29 Dec: 38, 42, 54 dwarves with it, 33, 33, 34 without; 0.119; the owner, 27 Dec: rooms and trade goods first) | a new Deep mine or Merchant city, two years: smelter and forge asked for only after beds, a craftsdwarf's shop and 30 goods, the first autumn caravan or 1 Timber; the A/B: three with, three without, one save (reports, x-yearone.md) |
 | `lastout_on` (0.119; the owner, 27 Dec) | a titan or troll at a dry fort's shut gate: half a day without any drink or food, then every armed squad out by the lever; with one drink left all stay |
@@ -372,3 +374,10 @@ Any War-hold or Hermit hold of 50 dwarves, or a fort with Fortification 50 and 5
   Does DF walk over the lowered bridge as over floor, and is the raised one no way (`round` empty)? The door by the stair goes last (`neck` true).
 - `inner_bridge_raise_on`: a danger within 20 steps beyond it raises it (journal: "a bridge inside the fort was raised"), never with one of ours nearer than the danger; down 600 ticks later at the
   earliest. To look for: `moves` over 8 a day, `taken_down` over 0, somebody shut out before it, `look_error`.
+
+## (0.120, package 6) Links between halls: built and on, never seen
+
+- `links_on`: a quiet fort of 20: `hall_link` ok with its `kind`, a project of kind `way_in` with 6 to 36 tiles, dug within two weeks; the journal (links) "a link of N tiles begun
+  between two halls"; `links.list` `open`; dwarves walking through it. A Monastery `ring` first; Hermit hold and War-hold only `second`.
+- To be watched: a link still `marked` after a month (a damp tile called off: the project is cancelled and the link leaves the record); `links.weak` rows with `meeting` false.
+- `bridge` true (Fortification 40 or more): an open way until a bridge stands at the neck of a hall it joins; then it gets one of the same set (`inner_bridges`, who `link:..`), and the two rise together.

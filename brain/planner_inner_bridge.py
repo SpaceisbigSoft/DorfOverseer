@@ -15,7 +15,7 @@ CONFIG = {
     "inner_bridge_min_citizens": 50,
     "inner_bridge_fortification": 50,
     "inner_bridge_max": 1,
-    "inner_bridge_links_max": 1,
+    "inner_bridge_links_max": 3,
     "inner_bridge_cooldown_ticks": 300,
     "inner_bridge_switch_cooldown_ticks": 300,
 }

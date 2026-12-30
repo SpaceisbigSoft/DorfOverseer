@@ -70,10 +70,12 @@ function clean_site(s)
         return nil
     end
 
-    local half = whole(s.half)
+    -- (wide: 1 to 6 may be asked for in place of half; an even one has its odd tile on the + side)
+    local half, even, wide = whole(s.half), s.even == true, whole(s.wide)
+    if not half and wide and wide >= 1 and wide <= 6 then half, even = (wide - 1) // 2, wide % 2 == 0 end
     if not half or half < 0 or half > 2 then half = 1 end
     local site = {
-        x = x, y = y, z = z, dx = dx, dy = dy, half = half,
+        x = x, y = y, z = z, dx = dx, dy = dy, half = half, even = even or nil,
         floor = whole(s.floor), run = whole(s.run), u = whole(s.u), pid = whole(s.pid),
         neck = s.neck == true or nil,
     }
@@ -92,20 +94,21 @@ function span(s)
     s = clean_site(s)
     if not s then return nil end
 
-    local size = 2 * s.half + 1
+    local top = s.half + (s.even and 1 or 0)
+    local size = top + s.half + 1
     local bridge = {
         tiles = {}, near = {}, far = {},
         w = s.dx == 0 and size or 1,
         h = s.dy == 0 and size or 1,
     }
-    for v = -s.half, s.half do
+    for v = -s.half, top do
         local tile, near, far = tile_at(s, 0, v), tile_at(s, -1, v), tile_at(s, 1, v)
         if not (tile and near and far) then return nil end
         bridge.tiles[#bridge.tiles + 1] = tile
         bridge.near[#bridge.near + 1] = near
         bridge.far[#bridge.far + 1] = far
     end
-    local first, last = tile_at(s, 0, -s.half - 1), tile_at(s, 0, s.half + 1)
+    local first, last = tile_at(s, 0, -s.half - 1), tile_at(s, 0, top + 1)
     if not (first and last) then return nil end
     bridge.ends = {first, last}
     first, last = bridge.tiles[1], bridge.tiles[size]
@@ -210,82 +213,92 @@ function spots(floors)
     return sites
 end
 
-local function same_row(a, b)
-    if not b or #a ~= #b then return false end
-    for i = 1, #a do
-        if a[i] ~= b[i] then return false end
-    end
-    return true
-end
-
+-- The place on a link: a row across one of its straight legs with rock at both ends (never on its corner), the middle one of the
+-- longest leg. tiles: {{x, y}...} from the stair, in walking order, as floor.links has them ({x = , y = } is taken too). A row at
+-- the link's very end will do when there is no other: the hall is its other side.
 function link_site(floor, link)
     floor, link = record(floor), record(link)
     local stair = record(floor.stair)
     local sx, sy, z, id = whole(stair.x), whole(stair.y), whole(floor.z), whole(floor.id)
     if not (sx and sy and z and id) then return nil end
-
-    local tiles = {}
-    local min_x, min_y = math.maxinteger, math.maxinteger
-    local max_x, max_y = math.mininteger, math.mininteger
+    local order, tiles = {}, {}
     for _, value in items(link.tiles) do
         local tile = record(value)
-        local x, y = whole(tile.x), whole(tile.y)
+        local x, y = whole(tile[1] or tile.x), whole(tile[2] or tile.y)
         if not (x and y) then return nil end
         tiles[#tiles + 1] = {x = x, y = y}
-        min_x, min_y = math.min(min_x, x), math.min(min_y, y)
-        max_x, max_y = math.max(max_x, x), math.max(max_y, y)
+        order[x .. ',' .. y] = order[x .. ',' .. y] or #tiles
     end
-    if #tiles < 3 then return nil end
+    local k = whole(link.wide) or 1
+    if k < 1 or k > 6 or #tiles > 400 then return nil end
 
-    -- Extents are unsigned differences of signed coordinates.
-    local width, height = max_x - min_x, max_y - min_y
-    if width == height then return nil end
-    local along_x = math.ult(height, width)
-    local lo, hi = along_x and min_x or min_y, along_x and max_x or max_y
-    local extent = hi - lo
-    if math.ult(extent, 2) then return nil end
-
-    local first, last = tiles[1], tiles[#tiles]
-    local start_u, end_u = along_x and first.x or first.y, along_x and last.x or last.y
-    if start_u == end_u then return nil end
-    local direction = start_u < end_u and 1 or -1
-
-    local rows = {}
-    for _, tile in ipairs(tiles) do
-        local u, v = tile.x, tile.y
-        if not along_x then u, v = v, u end
-        if not rows[u] then rows[u] = {} end
-        rows[u][v] = true
-    end
-    for u, crosses in pairs(rows) do
-        local row = {}
-        for v in pairs(crosses) do row[#row + 1] = v end
-        table.sort(row)
-        rows[u] = row
-    end
-
-    local middle_lo = lo + (extent >> 1)
-    local middle_hi = middle_lo + (extent & 1)
-    local best, best_distance
-    for u, row in pairs(rows) do
-        local count = #row
-        if u > lo and u < hi and (count == 1 or count == 3 or count == 5) and
-            row[count] - row[1] == count - 1 and same_row(row, rows[u - 1]) and same_row(row, rows[u + 1]) then
-            local distance = math.max(middle_lo - u, u - middle_hi)
-            if not best or distance < best_distance or
-                (distance == best_distance and ((direction == 1 and u < best) or (direction == -1 and u > best))) then
-                best, best_distance = u, distance
+    local best
+    for _, axis in ipairs({{1, 0}, {0, 1}}) do
+        local ax, ay = axis[1], axis[2]
+        local function index(tile, u, v) return order[(tile.x + u * ax + v * ay) .. ',' .. (tile.y + u * ay + v * ax)] end
+        local function row(tile, u)                       -- k tiles across and none of the link beside them
+            for v = 0, k - 1 do if not index(tile, u, v) then return false end end
+            return not index(tile, u, -1) and not index(tile, u, k)
+        end
+        local function full(tile, u)
+            for v = 0, k - 1 do if not index(tile, u, v) then return false end end
+            return true
+        end
+        for n, tile in ipairs(tiles) do
+            if row(tile, 0) then
+                local back, on = full(tile, -1), full(tile, 1)
+                if back or on then
+                    local lo, hi = 0, 0
+                    while row(tile, lo - 1) do lo = lo - 1 end
+                    while row(tile, hi + 1) do hi = hi + 1 end
+                    local score = (back and on and 1000 or 0) + 10 * (hi - lo) - math.abs(hi + lo)
+                    if not best or score > best.score then
+                        local other = index(tile, on and 1 or -1, 0)
+                        local way = ((other > n) == (on == true)) and 1 or -1
+                        best = {score = score, tile = tile, dx = way * ax, dy = way * ay, ax = ax, ay = ay}
+                    end
+                end
             end
         end
     end
     if not best then return nil end
-
-    local half = (#rows[best] - 1) // 2
-    local cross = rows[best][half + 1]
+    -- (span counts v along (-dy, dx): the odd tile of an even row lies on that side)
+    local half, even = (k - 1) // 2, k % 2 == 0
+    local first = (-best.dy) * best.ay + best.dx * best.ax > 0 and half or k - 1 - half
     return clean_site{
-        x = add(sx, along_x and best or cross), y = add(sy, along_x and cross or best), z = z,
-        dx = along_x and direction or 0, dy = along_x and 0 or direction, half = half, floor = id,
+        x = add(sx, best.tile.x + first * best.ay), y = add(sy, best.tile.y + first * best.ax), z = z,
+        dx = best.dx, dy = best.dy, half = half, even = even, floor = id,
     }
+end
+
+-- The links of a hall that must close with it: open ones with `bridge`, one end in this run's tree, the other not.
+-- {{site, id}...}, or nil when one of them has no place for a bridge.
+function hall_links(floor, run)
+    floor = record(floor)
+    local parent = {}
+    for _, value in items(floor.runs) do
+        local r = record(value)
+        if whole(r.id) then parent[whole(r.id)] = whole(r.parent) or 0 end
+    end
+    local function root(n)
+        n = whole(n) or 0
+        for _ = 1, 40 do
+            local up = parent[n]
+            if not up or up == 0 then return n end
+            n = up
+        end
+        return n
+    end
+    local out = {}
+    for _, value in items(floor.links) do
+        local link = record(value)
+        if link.bridge == true and link.state == 'open' and whole(link.id) and (root(link.a) == run) ~= (root(link.b) == run) then
+            local site = link_site(floor, link)
+            if not site then return nil end
+            out[#out + 1] = {site = site, id = whole(link.id)}
+        end
+    end
+    return out
 end
 
 local function side_summary(ctx, side)

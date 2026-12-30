@@ -178,5 +178,29 @@ def _():
     assert not E.errors, E.errors
 
 
+@test("a link the fort's own hall_link orders: read back from the save, its bridge goes where the link said, three wide, rock at both ends")
+def _():
+    import test_120_links_join as LJ
+    E, B = LJ.founded()
+    floor = LJ.level(E, B)
+    store = LJ.first(B.load_floors())
+    store.floors[len(store.floors)].runs[3].parent = 0            # (two halls of their own by the stair)
+    store.floors[len(store.floors)].runs[2].tag = "other"
+    LJ.first(B.save_floors(store))
+    said = LJ.start(E, "hall_link", guard=True)
+    assert said["ok"] and said["bridge"] is True, said
+    saved = LJ.saved_floor(E, B, floor)
+    link, = saved["links"]
+    assert link["bridge"] is True and "bridge_at" not in link, link
+    P = E.mod("ai-inner-plan")
+    site = LJ.call(E, P.link_site, saved, link)
+    span = LJ.call(E, P.span, site)
+    at = said["bridge_at"]
+    assert (at["x"], at["y"], at["z"]) in {(t["x"], t["y"], t["z"]) for t in span["tiles"]} and len(span["tiles"]) == link["wide"], (said, span)
+    along = {"north": (0, -1), "south": (0, 1), "east": (1, 0), "west": (-1, 0)}[said["bridge_dir"]]
+    assert along in ((site["dx"], site["dy"]), (-site["dx"], -site["dy"])), (said, site)
+    assert all(E.W.peek(t["x"], t["y"], t["z"]).shape == "WALL" for t in span["ends"]), span
+
+
 if __name__ == "__main__":
     sys.exit(finish())

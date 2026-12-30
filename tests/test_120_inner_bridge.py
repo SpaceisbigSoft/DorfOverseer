@@ -311,30 +311,42 @@ def _():
     watch_clear(w)
 
 
-@test("ask_links takes the open bridge link and leaves a marked link alone")
+@test("a link that wants a bridge closes with the hall it joins: one set, up together; alone, or not dug yet, it is not asked for")
 def _():
     w = Inner()
-    for y in (49, 51):
-        w.W.set(46, 58, y, y, 100, "WALL")
+    w.W.set(55, 56, 52, 56, 100, "FLOOR")                 # (the link: two wide, from the hall to a second hall)
+    w.W.set(46, 58, 57, 59, 100, "FLOOR")
+    w.W.set(42, 46, 57, 59, 100, "FLOOR")                 # (the second hall opens on the room by the stair)
     w.W.changed()
-    tiles = [{"x": x, "y": 0} for x in range(6, 19)]
-    marked = {"id": 2, "state": "marked", "bridge": True, "tiles": tiles, "wide": 1}
-    floor = {"id": 1, "z": 100, "stair": {"x": 40, "y": 50}, "runs": [], "links": [marked]}
+    runs = [{"id": 1, "parent": 0, "ox": 0, "oy": 0, "dx": 1, "dy": 0, "len": 12}, {"id": 2, "parent": 0, "ox": 0, "oy": 8, "dx": 1, "dy": 0, "len": 12}]
+    link = {"id": 3, "a": 1, "b": 2, "wide": 2, "bridge": True, "state": "marked", "tiles": [[x, y] for y in range(2, 7) for x in (10, 11)]}
+    floor = {"id": 1, "z": 100, "stair": {"x": 45, "y": 50}, "runs": runs, "links": [link]}
     w.W.floors = w.lt([floor])
-    assert w.do("ask_links").get("nothing_to_do")
-    assert not w.do("list")
-
-    floor["links"].append({**marked, "id": 3, "state": "open"})
+    assert w.do("ask_links").get("nothing_to_do") and w.do("report")["links"] == 0
+    link["state"] = "open"
     w.W.floors = w.lt([floor])
-    assert w.do("report")["links"] == 1
-    answer = w.do("ask_links")
-    assert answer["ok"], answer
-    id = answer["id"]
-    row = w.row(id)
-    assert (row["who"], row["x"], row["y"], row["z"], row["half"]) == ("link:1:3", 52, 50, 100, 0)
-    assert step(w, id, "site")["ok"]
-    assert w.do("ask_links").get("nothing_to_do")
-    assert w.do("report")["links"] == 0 and w.do("list") == [id]
+    assert w.do("ask_links").get("nothing_to_do"), "no bridge stands at a hall of its yet"
+    for _ in range(9):
+        r = w.do("search")
+        if not r.get("searching"):
+            break
+    assert r["ok"], r
+    rows = {i: w.row(i) for i in w.do("list")}
+    assert sorted(x["who"] for x in rows.values()) == ["link:1:3", "neck"] and len({x["set"] for x in rows.values()}) == 1, rows
+    assert next(x for x in rows.values() if x["who"] != "neck")["wide"] == 2
+    w.reload()
+    for _ in range(14):
+        for i in rows:
+            r = w.do("step", i, {"gates": 0})
+            assert not r.get("refused"), (i, r)
+        w.W.work()
+        w.pass_(300)
+    assert [w.do("state", i) for i in rows] == ["ready", "ready"], w.do("report")
+    neck = next(x for x in rows.values() if x["who"] == "neck")
+    beyond = (62, neck["y"], 100)
+    w.foe(*beyond)
+    w.pass_(400)
+    assert [w.do("state", i) for i in rows] == ["up", "up"] and w.group(*beyond) != w.group(36, 46, 100), w.do("report")
     watch_clear(w)
 
 
@@ -521,6 +533,7 @@ def _():
         "z": 100,
         "level": 100,
         "half": 1,
+        "wide": 3,
         "home": "near",
         "state": "ready",
         "stage": "done",

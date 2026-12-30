@@ -318,9 +318,9 @@ def _():
 
 @test("link_site locates straight links from their actual rows")
 def _():
-    p = link_at([(x, y) for x in range(5, 0, -1) for y in (-1, 0, 1)], wide=2)
+    p = link_at([(x, y) for x in range(5, 0, -1) for y in (-1, 0, 1)], wide=3)
     assert (xyz(p), p.dx, p.dy, p.half, p.floor) == ((23, 30, 5), -1, 0, 1, 8)
-    p = link_at([(x, y) for y in range(7) for x in range(-2, 3)], wide=3)
+    p = link_at([(x, y) for y in range(7) for x in range(-2, 3)], wide=5)
     assert (xyz(p), p.dx, p.dy, p.half) == ((20, 33, 5), 0, 1, 2)
     p = link_at([(0, 0), (0, 1), (0, 2)])
     assert (xyz(p), p.dx, p.dy, p.half) == ((20, 31, 5), 0, 1, 0)
@@ -335,12 +335,24 @@ def _():
     assert (xyz(p), p.dx, p.dy, p.half) == ((25, 31, 5), -1, 0, 0)
 
 
-@test("link_site requires enough length, a longer axis, and matching contiguous rows")
+@test("link_site takes the two-tile rows of the links' own record, a row at an end when there is no other, and never a corner")
 def _():
-    assert link_at([(0, 0), (1, 0)]) is None
-    assert link_at([(0, 0), (1, 0), (1, 1)]) is None
+    assert link_at([(0, 0)]) is None
+    p = link_at([(0, 0), (1, 0), (1, 1)])              # (the corner itself has no rock at one end)
+    assert (p.x, p.y) != (21, 30)
+    pairs = [(x, y) for y in range(6) for x in (3, 4)]
+    floor, link = tbl(floor_record(8, 20, 30, 5)), tbl(dict(id=9, wide=2, tiles=[list(q) for q in pairs]))
+    s = PLAN.link_site(floor, link)
+    b = PLAN.span(s)
+    assert (s.dx, s.dy) == (0, 1) and sorted(xyz(t) for t in b.tiles.values()) == [(23, s.y, 5), (24, s.y, 5)], (s.x, s.y)
+    assert 31 <= s.y <= 34 and sorted(xyz(t) for t in b.ends.values()) == [(22, s.y, 5), (25, s.y, 5)] and b.text.endswith("(2x1)")
+    back = PLAN.span(PLAN.link_site(floor, tbl(dict(id=9, wide=2, tiles=[list(q) for q in reversed(pairs)]))))
+    assert sorted(xyz(t)[0] for t in back.tiles.values()) == [23, 24] and len(back.near) == len(back.far) == 2
+    bend = [(x, y) for x in range(5) for y in (0, 1)] + [(x, y) for y in range(2, 7) for x in (3, 4)]
+    b = PLAN.span(PLAN.link_site(floor, tbl(dict(id=9, wide=2, tiles=[list(q) for q in bend]))))
+    cells = {(20 + x, 30 + y, 5) for x, y in bend}
+    assert all(xyz(t) in cells for t in b.tiles.values()) and not any(xyz(t) in cells for t in b.ends.values())
     assert link_at([(x, y) for x in range(7) for y in (0, 2, 4)], wide=3) is None
-    assert link_at([(0, 0), (1, 0), (3, 0), (4, 0)]) is None
 
 
 @test("lever_ok needs a wall and a connected ring, including diagonal steps")

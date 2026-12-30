@@ -106,6 +106,14 @@ local function reason(s, why)
     s.reasons[why] = (s.reasons[why] or 0) + 1
 end
 
+local function set_of(site) return ('hall:%s:%s'):format(site.floor, site.run) end
+local function hall_ties(site)
+    for _, floor in ipairs(GM().GAME.floors()) do
+        if floor.id == site.floor then return P().hall_links(floor, site.run) end
+    end
+    return {}
+end
+
 function search(floors_only_dry)
     local d, err = GM().load()
     if not d then return bad(err) end
@@ -135,10 +143,17 @@ function search(floors_only_dry)
     end
     local site = s.list[s.i]
     if site then
-        local j = plan.judge(context(game), site, {})
+        -- (a hall with links that want a bridge closes with them alone: one set)
+        local links, j = {}, plan.judge(context(game), site, {})
+        if j.closes == false then
+            local ties, others = hall_ties(site), {}
+            for _, l in ipairs(ties or {}) do others[#others + 1] = l.site end
+            if not ties then j = {why = 'a link of the hall has no place for a bridge'}
+            elseif #others > 0 then links, j = ties, plan.judge(context(game), site, others) end
+        end
         if j.closes == true and not j.parted then
             local score = j.score or 0
-            if not s.best or score > s.best.score then s.best = {site = site, home = j.home, score = score} end
+            if not s.best or score > s.best.score then s.best = {site = site, home = j.home, score = score, links = links} end
         else
             reason(s, j.why)
         end
@@ -151,7 +166,9 @@ function search(floors_only_dry)
     if dry then DRY_SEARCH = nil else SEARCH = nil end
     if s.best then
         s.best.site.home = s.best.home
-        local r = add(d, s.best.site, 'neck', nil, dry)
+        local set = #s.best.links > 0 and set_of(s.best.site) or nil
+        local r = add(d, s.best.site, 'neck', set, dry)
+        for _, l in ipairs(r.ok and s.best.links or {}) do add(d, l.site, ('link:%s:%s'):format(l.site.floor, l.id), set, dry) end
         if r.ok then r.stage = 'site' end
         return r
     end
@@ -163,20 +180,19 @@ function search(floors_only_dry)
     return refused(why)
 end
 
+-- A link alone closes nothing: the hall's own way stays. It is asked for where a bridge stands (or is asked for) at the neck of a
+-- hall it joins and the watch has found a way round it (w.round), and is of that bridge's set from then on: the two are judged, and rise, together.
 local function pending_links(d, first)
-    local game, plan = GM().GAME, P()
-    local have, n, now = {}, 0, game.tick()
+    local plan = P()
+    local have, n, now = {}, 0, GM().GAME.tick()
     for _, w in ipairs(d.list) do have[w.who], have[key(w.site)] = true, true end
-    for _, floor in ipairs(game.floors()) do
-        for _, link in ipairs(floor.links or {}) do
-            if link.bridge == true and link.state == 'open' then
-                local who = ('link:%s:%s'):format(floor.id, link.id)
-                if not have[who] and retry_left(d.no[who], now) == 0 then
-                    local site = plan.link_site(floor, link)
-                    if site and not have[key(site)] then
-                        if first then return site, who end
-                        n = n + 1
-                    end
+    for _, neck in ipairs(d.list) do
+        if neck.who == 'neck' and neck.round and not neck.given_up and neck.site.floor and neck.site.run then
+            for _, l in ipairs(hall_ties(neck.site) or {}) do
+                local who = ('link:%s:%s'):format(l.site.floor, l.id)
+                if not have[who] and not have[key(l.site)] and retry_left(d.no[who], now) == 0 then
+                    if first then return l.site, who, neck end
+                    n = n + 1
                 end
             end
         end
@@ -187,8 +203,11 @@ end
 function ask_links(dry)
     local d, err = GM().load()
     if not d then return bad(err) end
-    local site, who = pending_links(d, true)
-    if site then return add(d, site, who, nil, dry) end
+    local site, who, neck = pending_links(d, true)
+    if site then
+        if not dry then neck.set = neck.set or set_of(neck.site) end
+        return add(d, site, who, neck.set or set_of(neck.site), dry)
+    end
     return {ok = false, nothing_to_do = true}
 end
 
@@ -513,7 +532,7 @@ function report()
         local piece = j.pieces and j.pieces[1] or j.waits_for
         linked = not not (p.works or linked)
         r.bridges[#r.bridges + 1] = {id = w.id, who = w.who, set = w.set, x = s.x, y = s.y, z = s.z, level = s.z,
-            half = s.half, home = s.home, state = state_of(w, p, up), stage = j.stage, wait = j.wait, wants = piece and piece.n,
+            half = s.half, wide = 2 * s.half + (s.even and 2 or 1), home = s.home, state = state_of(w, p, up), stage = j.stage, wait = j.wait, wants = piece and piece.n,
             mechanisms = not p.lv and 3 or p.lv.built and not linked and not (j.stage == 'link' and j.wait) and 2 or not p.lv.built and 2 or 0, up = up, linked = linked, tested = days(w.tested),
             moves = w.moves or 0, taken_down = w.downs or 0, given_up = w.given_up, round = w.round, neck = w.neck_done, order = w.order,
             days = days(w.since)}

@@ -21,6 +21,7 @@
 
 BEAT = 25
 COUNT_MIN, COUNT_MAX, BAND, SPREAD, APART = 90, 120, 15, 3, 7      -- (ninety are 0.23x at worst, by hand; small bands fit broken ground)
+FOE_SKILLS, FOE_RATING = {'SWORD', 'MELEE_COMBAT', 'DODGING', 'ARMOR', 'SHIELD'}, 8      -- (0.120) a guess: professional is 5, great 8
 STRENGTH = 3000                 -- a goblin has some 1,000
 LEAST_IN, OUT_MAX, OUT_MIN = 60, 40, 5      -- stacks of food left inside before the alarm; laid outside then; lying there at least from then on
 CHUNK = 300                     -- items deleted a look
@@ -31,9 +32,11 @@ ODDS_BEAT, SAMPLE = 500, 10
 LISTS = {'FOOD', 'MEAT', 'FISH', 'PLANT', 'PLANT_GROWTH', 'CHEESE', 'EGG', 'FISH_RAW'}      -- as the report counts food (ai-scenario-dry, less DRINK)
 SKILLS = {'AXE', 'SWORD', 'MACE', 'HAMMER', 'SPEAR', 'PIKE', 'WHIP', 'DAGGER', 'CROSSBOW', 'BOW', 'BLOWGUN', 'WRESTLING'}
 
+-- (0.120) Keep the reason a fetch failed.
 local function try(f, ...)
-    local ok, v = pcall(f, ...)
-    if ok then return v end
+    local ok, v, why = pcall(f, ...)
+    if ok then return v, why end
+    return nil, v
 end
 local function reject(why) return {ok = false, rejected = true, error = why} end
 
@@ -54,6 +57,7 @@ function GAME.food()
                 local x, y, z = dfhack.items.getPosition(it)
                 local lost = f.forbid or f.rotten or f.dump or f.hostile or f.on_fire or f.encased or f.spider_web or f.owned or f.construction or f.trader
                 out[#out + 1] = {it = it, n = it:getStackSize(), pos = x and x >= 0 and {x = x, y = y, z = z} or nil, trader = f.trader or nil, depot = depot,
+                                 forbid = f.forbid or nil,      -- (0.120) Count forbidden stacks separately.
                                  counted = not lost or nil, busy = f.in_job or try(dfhack.items.getHolderUnit, it) ~= nil or nil}
             end
         end
@@ -64,6 +68,13 @@ function GAME.food()
 end
 function GAME.remove(it) return try(dfhack.items.remove, it) == true end      -- (an error is no removal: `inside` would read none)
 function GAME.lay(it, p) return try(dfhack.items.moveToGround, it, xyz2pos(p.x, p.y, p.z)) == true end
+-- (0.120) Forbid a stack the game keeps.
+function GAME.hide(it)
+    it.flags.forbid = true
+    return it.flags.forbid == true
+end
+-- (0.120) Fetch the fort's own from outside.
+function GAME.fetch(T) return reqscript('ai-scenario-prey').fetch_in(T) end
 -- our soldiers: {squad, x, y, z, fit}: fit = no patient, awake, a weapon on them
 function GAME.soldiers()
     local out = {}
@@ -131,6 +142,26 @@ function GAME.harden(id)
     local a = df.unit.find(id).body.physical_attrs.STRENGTH
     a.value, a.max_value = STRENGTH, math.max(STRENGTH, a.max_value)
 end
+-- (0.120) and what an army's fighters know: 120 without a skill were dead in a day and a half under soldiers in steel (30 Dec), before every
+-- squad had its time to come out, though the AI's judge had called them 14 times too strong. -> did it take
+function GAME.train(id)
+    local soul, n = df.unit.find(id).status.current_soul, 0
+    for _, k in ipairs(FOE_SKILLS) do
+        local sk = try(function() return df.job_skill[k] end)
+        if type(sk) == 'number' then
+            local at, have = #soul.skills, nil
+            for i = #soul.skills - 1, 0, -1 do                       -- (DF keeps them in id order)
+                local x = soul.skills[i]
+                if tonumber(x.id) == sk then have = x break end
+                if tonumber(x.id) > sk then at = i end
+            end
+            if have then have.rating = math.max(have.rating, FOE_RATING)
+            else soul.skills:insert(at, {new = df.unit_skill, id = sk, rating = FOE_RATING}) end
+            n = n + 1
+        end
+    end
+    return n > 0
+end
 function GAME.civ(spot)
     local t = reqscript('ai-military').spawn_test_threat(1, 'GOBLIN', true, nil, spot)
     return t.ok and (t.civ or -1) or nil, t.error
@@ -171,7 +202,8 @@ end
 
 local function units_of(rows, counted)
     local n = 0
-    for _, r in ipairs(rows) do if r.counted or not counted then n = n + r.n end end
+    -- (0.120) Forbidden food is out of both counts.
+    for _, r in ipairs(rows) do if not r.forbid and (r.counted or not counted) then n = n + r.n end end
     return n
 end
 
@@ -179,17 +211,33 @@ local function larder(run, s, t)
     local ins, out = sorted(GAME.food())
     local left, gone, kept, laid = {}, 0, 0, units_of(out, true) > 0 and #out or 0
     local want = run.laid and OUT_MIN or OUT_MAX          -- (what lies outside may be eaten, carried in or rot: made up again from what is inside)
+    -- (0.120) Forbid refused removals from the alarm on and count each forbidden stack once.
+    local stripping, hidden = s.alarm or s.phase == 'short', run.hidden_ids or {}
+    run.hidden_ids = hidden
     for _, r in ipairs(ins) do
-        if s.phase == 'coming' and not s.alarm then
-            -- what somebody holds stays too: the fort goes on eating till the alarm, and deleting each stack picked up ate the last of the store
-            if r.counted and (r.busy or kept < LEAST_IN) then kept = kept + (r.busy and 0 or 1); left[#left + 1] = r
+        if r.forbid then
+            left[#left + 1] = r
+        elseif not stripping then
+            -- Food in hand stays before the alarm.
+            if r.counted and (r.busy or kept < LEAST_IN) then
+                kept = kept + (r.busy and 0 or 1)
+                left[#left + 1] = r
             elseif gone < CHUNK and GAME.remove(r.it) then gone = gone + 1
             else left[#left + 1] = r end
         elseif r.counted and not r.busy and laid < want and GAME.lay(r.it, run.larder) then
             r.pos, laid = run.larder, laid + 1
             out[#out + 1] = r
-        elseif (laid > 0 or not r.counted) and gone < CHUNK and GAME.remove(r.it) then gone = gone + 1      -- (never the last the store has)
+        elseif (laid > 0 or not r.counted) and gone < CHUNK then      -- (never the last the store has)
+            if GAME.remove(r.it) then
+                gone = gone + 1
+            elseif GAME.hide(r.it) then
+                r.forbid = true
+            else left[#left + 1] = r end
         else left[#left + 1] = r end
+        if r.forbid and not hidden[r.it.id] then
+            hidden[r.it.id] = true
+            s.hidden = (s.hidden or 0) + 1
+        end
     end
     if laid > 0 and (s.alarm or s.phase == 'short') then run.laid = true end
     s.removed = s.removed + gone
@@ -223,8 +271,23 @@ function look(run, s)
     s.foes = #living
     if #living == 0 then s.gone_at = s.gone_at or t end
     if walked then s.in_at = s.in_at or t end
+    -- (0.120) Read orders before fetching and soldier positions afterwards.
+    local aimed, need = {}, math.min(AIMED, math.max(1, #living // 3))
+    for id, n in pairs(GAME.ordered(run.set)) do
+        if n >= need then aimed[id], run.army_order_seen = true, true end
+    end
+    if s.alarm_at and not run.army_order_seen then
+        local first = not run.fetch_alarm
+        local shut = not first and s.gates == 'shut' and not run.fetch_shut
+        if first or shut then
+            run.fetch_alarm, run.fetch_shut = true, shut
+            local n, why = try(GAME.fetch, T)
+            if n == nil then s.fetch_error = why
+            else s.fetched = (s.fetched or 0) + n end
+        end
+    end
     -- the squads
-    local fit, men, aimed, train = {}, {}, {}, GAME.trainees()
+    local fit, men, train = {}, {}, GAME.trainees()
     for _, m in ipairs(GAME.soldiers()) do
         if not train[tostring(m.squad)] then
             fit[m.squad] = (fit[m.squad] or 0) + (m.fit and 1 or 0)
@@ -232,7 +295,6 @@ function look(run, s)
             table.insert(men[m.squad], m)
         end
     end
-    for id, n in pairs(GAME.ordered(run.set)) do aimed[id] = n >= math.min(AIMED, math.max(1, #living // 3)) or nil end
     for id in pairs(fit) do
         if not run.by[id] then
             run.by[id] = {id = id, spells = {}}
@@ -334,9 +396,13 @@ function stage(a, dry, T)
         if #good < k then return {ok = false, units = all, error = ('%d of %d goblins of a band are on the map: %s'):format(#good, k, tostring(said or 'gone')):sub(1, 400)} end
         left = left - k
     end
-    for _, id in ipairs(all) do GAME.harden(id) end
+    local trained = 0
+    for _, id in ipairs(all) do
+        GAME.harden(id)
+        if try(GAME.train, id) then trained = trained + 1 end
+    end
     local green = GAME.unlearn()
-    local run = GAME.begin({phase = 'coming', placed_at = GAME.now(), count = #all, green = green, removed = 0, squads = {}}, look, T)
+    local run = GAME.begin({phase = 'coming', placed_at = GAME.now(), count = #all, green = green, trained = trained, removed = 0, squads = {}}, look, T)
     run.ids, run.larder, run.set, run.by, run.home = all, larder_at, {}, {}, {}
     for _, id in ipairs(all) do run.set[id] = true end
     return {ok = true, what = 'short_siege', name = ('%d goblins at the edge of the map'):format(#all), units = all, spot = edge, race = 'GOBLIN', civ = civ}
