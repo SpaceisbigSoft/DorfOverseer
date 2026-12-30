@@ -102,6 +102,7 @@ ENSURE = {
     donow = 'each mark has a term', finished = 'its marks have a term (ai-build-hours)', freetime = 'halted, or not asked for 7 days', gear = 'starts gear_far',
     health = 'a mood\'s workshop', lone_builder = 'starts lone_builder', marks = 'once a day',
     reuse = 'a few rooms at a time', ['ruler-stance'] = 'its orders have a term', showhalls = 'its own list', showpieces = 'its own list',
+    stages = 'one pass a load over the records and the marks',
     stairs = 'starts its look at the stairs',
     stores = 'old bin piles\' links off, once a fort', water = 'starts its watches', weres = 'starts moon_cells',
 }

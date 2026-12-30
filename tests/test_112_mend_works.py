@@ -64,7 +64,7 @@ def _():
     s["founding"] = {"stairs": False, "near": "the wagon"}
 
     def act(**kw):
-        return TPL.by_rule(planner.plan(s, Memory(), cfg=dict(PLANNER_CONFIG, **kw))[0], "found")[0].action
+        return TPL.by_rule(planner.plan(s, Memory(), cfg=dict(PLANNER_CONFIG, stairs_wide_on=False, **kw))[0], "found")[0].action
     assert act(stairsite_on=False, stairsite_ice_on=False, stairsite_shaft_on=False) == {"type": "found_fort", "ice": False}
     assert act(stairsite_on=False, stairsite_shaft_on=False) == {"type": "found_fort"}
     on = act(stairsite_ice_on=False)

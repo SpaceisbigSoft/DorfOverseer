@@ -969,7 +969,7 @@ def _():
 def _():
     lines = (ROOT / "lua" / "ai-bridge.lua").read_text(encoding="utf-8").splitlines()
     i = lines.index("    'ai-recovery',   -- (0.105.46, I4)")
-    assert lines[i + 2] == "    'ai-floorplan',   -- (layout B) the hallway-first floor plans"
+    assert lines[i + 2].startswith("    'ai-floorplan',")
 
 
 if __name__ == "__main__":

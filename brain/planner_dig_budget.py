@@ -53,6 +53,7 @@ def _projects(s):
     return [_record(project) for project in _l(_section(s, "projects").get("open"))]
 
 
+# (0.120) kept local: whole floats count, none below 0
 def _whole(value, default=0):
     if type(value) is int or isinstance(value, float) and value.is_integer():
         if value >= 0:

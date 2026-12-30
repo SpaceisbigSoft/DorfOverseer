@@ -143,8 +143,9 @@ def _():
             if re.search(r"^\s*(?:if .*then )?(?:\w+\(?\)?\.)?save_projects\(\w+\)(?: end)?\s*(?:--.*)?$", line) \
                     or re.search(r"pcall\((?:\w+\.)?save_projects, \w+\)", line):
                 bare.append(f"{f.name}:{i}: {line.strip()}")
-    # the reused rooms' save is answered on its next line, before anything is done in the game
-    assert [b.split(":")[0] for b in bare] == ["ai-feat-reuse.lua"], bare
+    # the reused rooms' save is answered on its next line, before anything is done in the game; (0.120) the wide and the second
+    # staircase take their marks off again and say so
+    assert sorted(b.split(":")[0] for b in bare) == ["ai-builder-stairs-second.lua", "ai-builder-stairs-wide.lua", "ai-feat-reuse.lua"], bare
 
 
 if __name__ == "__main__":

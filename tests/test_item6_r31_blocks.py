@@ -134,7 +134,7 @@ def _():
     src = (ROOT / "brain" / "planner_record.py").read_text(encoding="utf-8")
     assert 'elif p.rule in ("burial_others", "prospect"):' in src
     act = (LUA / "ai-bridge-actions-works.lua").read_text(encoding="utf-8")
-    assert "mine(a.metal, n, a.dry_run == true, a.prospect == true)" in act
+    assert "mine(a.metal, n, a.dry_run == true, a.prospect == true, a.quiet)" in act
 
 
 # --- the cistern's top-up pull ----------------------------------------------------------
