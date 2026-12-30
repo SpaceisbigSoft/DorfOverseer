@@ -101,6 +101,21 @@ def _own(memory):
     return _d(memory.ext.get("dig_budget")) if memory is not None else {}
 
 
+def _clean(memory):
+    """This module's part of the memory, whatever an older save holds of it."""
+    own = memory.ext["dig_budget"] = _d(memory.ext.get("dig_budget"))
+    own["held"] = {k: v for k, v in _d(own.get("held")).items() if type(_d(v).get("since")) is int and type(_d(v).get("last")) is int}
+    own["rest"] = {k: v for k, v in _d(own.get("rest")).items() if type(v) is int}
+    own["pops"] = [r for r in _l(own.get("pops")) if isinstance(r, list) and len(r) == 2 and all(type(x) is int for x in r)]
+    seen = _d(own.get("seen"))
+    if type(seen.get("t")) is not int or not all(type(v) is int for v in _d(seen.get("dug")).values()) or not isinstance(seen.get("dug"), dict):
+        own.pop("seen", None)
+    for key, kinds in (("pace", (int, float)), ("first", (int,))):
+        if key in own and type(own[key]) not in kinds:
+            del own[key]
+    return own
+
+
 def _json_size(value):
     return len(json.dumps(value, ensure_ascii=True))
 
@@ -148,7 +163,7 @@ def note_pace(s, memory, cfg):
     now = stamp_tick(_section(s, "date"))
     if now is None:
         return
-    own = memory.ext.setdefault("dig_budget", {})
+    own = _clean(memory)
     own.setdefault("first", now)
 
     pops = [row for row in own.get("pops", []) if row[0] <= now]
@@ -397,9 +412,8 @@ def _admit(p, kind, b, now, own, memory, cfg):
 def rule(s, memory, cfg, traits, proposals, notes):
     if memory is None or not _setting(cfg, "on"):
         return
-    own = memory.ext.setdefault("dig_budget", {})
-    held = own.setdefault("held", {})
-    rest = own.setdefault("rest", {})
+    own = _clean(memory)
+    held, rest = own["held"], own["rest"]
     now = abs_tick(s) if stamp_tick(_section(s, "date")) is not None else None
     if now is not None:
         for kind, entry in list(held.items()):

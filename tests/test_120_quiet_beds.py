@@ -206,6 +206,17 @@ def _():
     assert proposals == [furnish] and notes == []
 
 
+@test("rooms that only wait for their bed are no reason to wait: somebody sleeps on the floor")
+def _():
+    s = _report()
+    s["homes"].update(rooms_wanted=3, free_bedrooms=0, free_waiting=12)
+    assert not q.bedless(s) and q.bedless(s, now=True)
+    furnish = _proposal("furnish_project", project_id=1)
+    proposals, notes = [furnish], []
+    q.wait(s, _memory(), q.CONFIG, proposals, notes)
+    assert proposals == [furnish] and notes == []
+
+
 @test("bedrooms pass if the digging estimate exceeds the cap")
 def _():
     s, memory = _report(), _memory()

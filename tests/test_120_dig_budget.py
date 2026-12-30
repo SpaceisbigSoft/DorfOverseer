@@ -337,5 +337,25 @@ def _():
     assert _run(s, restored, _level(kind))[0] == []
 
 
+@test("a memory of another shape breaks nothing: what can't be read is dropped")
+def _():
+    for bad in ([], {"held": {"storage": {}}, "rest": [], "seen": {}, "pops": [1, [2]], "pace": "x"}, {"seen": {"t": 5, "dug": {"1": "a"}}, "held": None}):
+        s = _fort()
+        memory = SimpleNamespace(ext={"dig_budget": bad})
+        b.note_pace(s, memory, CFG)
+        got, _notes = _run(s, memory, _level(piles=["food"]))
+        assert len(got) == 1, (bad, got)
+
+
+@test("no bay in the first year, a bay after it")
+def _():
+    s = _fort()
+    s["dwarves"]["total"] = s["buildings"]["other"]["Bed"] = 14
+    memory = SimpleNamespace(ext={"dig_budget": {"first": abs_tick(s)}})
+    assert _run(s, memory, _level("bedrooms", rooms=20))[0][0].action["rooms"] == 20
+    _at(s, 337)
+    assert _run(s, memory, _level("bedrooms", rooms=20))[0][0].action["rooms"] < 20
+
+
 if __name__ == "__main__":
     sys.exit(finish())

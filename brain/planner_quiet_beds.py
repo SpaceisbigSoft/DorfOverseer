@@ -30,12 +30,13 @@ def _levels(rows):
     return levels
 
 
-def bedless(s) -> bool:
+def bedless(s, now: bool = False) -> bool:
+    """now: rooms that still wait for their bed count for nobody (nobody sleeps in one yet)."""
     s = _d(s)
     homes = _d(s.get("homes"))
     wanted = _integer(homes.get("rooms_wanted"), None)
     if "homes" not in _d(s.get("_errors")) and wanted is not None:
-        return wanted > _integer(homes.get("free_bedrooms")) + _integer(homes.get("free_waiting"))
+        return wanted > _integer(homes.get("free_bedrooms")) + (0 if now else _integer(homes.get("free_waiting")))
 
     beds = _integer(_d(_d(s.get("buildings")).get("other")).get("Bed"), None)
     dwarves = _integer(_d(s.get("dwarves")).get("total"), None)
@@ -165,7 +166,7 @@ def wait(s, memory, cfg, proposals: list[Proposal], notes: list[str]):
     miners = _integer(_d(s.get("labor")).get("miners"))
     cap = cfg.get("quiet_beds_wait_days", CONFIG["quiet_beds_wait_days"])
     pace = cfg.get("quiet_beds_pace", CONFIG["quiet_beds_pace"])
-    if not projects or miners <= 0 or cap <= 0 or pace <= 0 or bedless(s):
+    if not projects or miners <= 0 or cap <= 0 or pace <= 0 or bedless(s, now=True):
         return
 
     kept = []
