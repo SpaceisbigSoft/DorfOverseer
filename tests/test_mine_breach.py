@@ -315,6 +315,34 @@ def _():
     assert w.up() is True and w.W.pulls == pulls + 1 and w.W.IW.LOOK_ERROR is None
 
 
+@test("mine breach watcher: simultaneous raises leave a shared way out")
+def _():
+    w = watched_mine()
+    w.W.set(66, 78, 50, 50, 100, "FLOOR")
+    w.W.set(79, 80, 50, 50, 100, "FLOOR", w.lt({"outside": True}))
+    w.W.changed()
+    w.W.scan()
+    other = w.ready(who="neck", x=27, y=50, z=100, half=0, home="far")
+    w.pass_(2400)
+    w.W.set(64, 64, 51, 51, 100, "FLOOR", w.lt({"feature": True}))
+    w.W.changed()
+    assert w.do("raise", other, "test the other outlet")["ok"]
+    for _ in range(4):
+        w.pass_(25)
+        assert (w.do("state", 1), w.do("state", other)) != ("up", "up"), "both exits closed together"
+
+    w.W.set(44, 44, 58, 78, 100, "FLOOR")
+    w.W.set(44, 44, 79, 80, 100, "FLOOR", w.lt({"outside": True}))
+    w.W.changed()
+    for _ in range(20):
+        w.pass_(25)
+        if (w.do("state", 1), w.do("state", other)) == ("up", "up"):
+            break
+    else:
+        assert False, "the new independent outlet did not release the combined hold"
+    assert w.W.IW.LOOK_ERROR is None
+
+
 @test("mine breach watcher: every retired link passes dry checks before any wall is marked")
 def _():
     w = watched_mine()

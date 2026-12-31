@@ -37,7 +37,7 @@ local function existing_blocks(c)
     return out
 end
 
-local function way_out(c, plan, tiles)
+local function way_out(c, name, tiles)
     local home = M.home()
     if not home then return false end
     c.blocks = c.blocks or existing_blocks(c)
@@ -53,12 +53,12 @@ local function way_out(c, plan, tiles)
     end
     table.sort(ids)
     local tag, now = key(home) .. '|' .. table.concat(ids, '|'), c.game.tick()
-    local g, mem = G(), escape[plan.id]
+    local g, mem = G(), escape[name]
     if not mem or mem.tag ~= tag or now < mem.at or now - mem.at >= DAY
             or (mem.retry_at and now >= mem.retry_at) then
         local x, y = g.map_size()
         mem = {tag = tag, at = now, search = E.new(home, x, y, blocks)}
-        escape[plan.id] = mem
+        escape[name] = mem
     end
     if mem.retry_at then return false end
     local cache, edges = g.cache, g.edge_cache
@@ -66,11 +66,27 @@ local function way_out(c, plan, tiles)
     local ok, pass, stale, exhausted = pcall(E.step, mem.search, g, c.deadline)
     g.cache, g.edge_cache = cache, edges
     if stale or not ok then
-        escape[plan.id] = nil
+        escape[name] = nil
     elseif exhausted then
         mem.retry_at = now + EDGE_RETRY
     end
     return ok and pass == true
+end
+
+function pulls_keep_outlet(c, pulls)
+    if not c.rows then return true end
+    local mine, other, tiles = false, false, {}
+    for _, row in ipairs(c.rows) do
+        if row.w.who == 'mine' and row.span and (row.up or c.game.moving(row.br)) then mine = true; break end
+    end
+    for _, row in ipairs(pulls) do
+        if row.target then
+            if row.w.who == 'mine' then mine = true else other = true end
+            for _, p in ipairs(row.span.tiles) do tiles[#tiles + 1] = p end
+        end
+    end
+    if not (mine and other) then return true end
+    return way_out(c, 'combined bridge raises', tiles)
 end
 
 local function terrain(plan, state)
@@ -226,7 +242,7 @@ local function get_safety(c, row, plan, land, foes, retire)
     end
     local tiles = retire and links(plan, land) or span.tiles
     return {outside = outside, occupied = occupied, nearest = nearest, sides = sides,
-            egress = not occupied and way_out(c, plan, tiles), tiles = tiles, enemy_home = enemy_home}
+            egress = not occupied and way_out(c, plan.id, tiles), tiles = tiles, enemy_home = enemy_home}
 end
 
 local function check(c, d, plan, row, caution)

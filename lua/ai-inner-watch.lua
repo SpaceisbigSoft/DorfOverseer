@@ -485,10 +485,15 @@ local function look_once()
             end
         end
     end
+    local pulls = {}
     for _, r in ipairs(bridges) do
         if r.pull and (r.target == false or r.testing or not r.group.blocked) then
-            protect(pull, c, r)
+            pulls[#pulls + 1] = r
         end
+    end
+    local outlet = not (ok and mine and mine.pulls_keep_outlet) or try(mine.pulls_keep_outlet, c, pulls) == true
+    for _, r in ipairs(pulls) do
+        if r.target == false or outlet then protect(pull, c, r) end
     end
     return c.busy or c.near == true, c.watching
 end
