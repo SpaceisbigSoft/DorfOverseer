@@ -203,9 +203,8 @@ function step(a)
         return {ok = false, error = 'the firing deck belongs to another gate'}
     end
     local oky, yard = pcall(function() return reqscript('ai-walled-yards').blocker() end)
-    yard = oky and yard or nil
     local okr, roof = pcall(function() return reqscript('ai-flush-roof').ground_blocker() end)
-    roof = okr and roof or nil
+    if not (oky and okr) then return {ok = false, error = 'the claims of the yards or the flush roof could not be read'} end
     p = p or find(e, home, yard, roof)
     if not p or not home(p.foot) then return {ok = false, error = 'no roofed firing deck with a stair on the barracks side'} end
     local j = next_step(p, read)

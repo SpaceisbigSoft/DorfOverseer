@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
 
 from harness import ROOT, finish, need_win32_process, test  # noqa: E402
 
@@ -155,6 +154,7 @@ def _():
 
 @test("a stop file that can't be written: the keeper is ended all the same")
 def _():
+    need_win32_process()
     s = slot("full")
     os.environ["DFAI_LOG_DIR"] = str(s.rundir)
     (s.rundir / "keeper-stop").mkdir()                 # (writing it raises OSError)
@@ -162,16 +162,8 @@ def _():
     s.keeper = keeper
     s.console = (s.rundir / "c.txt").open("a")
 
-    def stop_owned_child(args, **kwargs):
-        assert args == ["taskkill", "/F", "/T", "/PID", str(keeper.pid)]
-        keeper.kill()
-
     try:
-        if os.name == "nt":
-            with patch.object(B.subprocess, "run", stop_owned_child):
-                s.stop_ai()
-        else:
-            s.stop_ai()
+        s.stop_ai()
         assert keeper.poll() is not None and s.info["keeper_killed"] is True
     finally:
         keeper.kill()

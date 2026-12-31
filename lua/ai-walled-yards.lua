@@ -104,7 +104,7 @@ end
 
 local function deck_boxes()
     local ok, boxes = pcall(function() return reqscript('ai-fire-deck').boxes() end)
-    return ok and boxes or {}
+    return ok and boxes or nil
 end
 
 local function on_deck(p, boxes)
@@ -120,7 +120,7 @@ local function find(c, kind, yards, deck)
     local road = G().deep_road_keys(true)
     local wagon = reqscript('ai-wagon-way')
     local ok, roof_boxes = pcall(function() return reqscript('ai-flush-roof').boxes() end)
-    roof_boxes = ok and roof_boxes or {}
+    if not (ok and roof_boxes) then return end      -- claims not read: no ground is chosen
     local function ground(x, y, z, inner)
         if road[tile_key(x, y, z)] or wagon.claimed(x, y, z) or yard_at(yards, x, y, z) then return false end
         for _, box in ipairs(roof_boxes) do if contains(box, x, y, z) then return false end end
@@ -191,6 +191,7 @@ function step(a)
     local p, allowed = available(d, year)
     local new = not p
     local deck = deck_boxes()
+    if not deck then return {ok = false, error = 'the claims of the firing deck could not be read'} end
     if new then
         if not allowed then return {ok = false, error = 'this year already has a yard'} end
         if a.kind ~= 'plot' and a.kind ~= 'pen' then return {ok = false, error = 'a plot or pen is required'} end
@@ -259,6 +260,10 @@ function follow(gates)
     for _, p in ipairs(d.yards) do
         local b = building(p.gate.x, p.gate.y, p.z)
         local door = b and b:getType() == df.building_type.Door and built(b)
+        if p.lock and not b and df.building.find(p.lock) then
+            waiting = true                       -- (still there, only not read at its tile: the lock stays ours)
+            goto continue
+        end
         if p.lock and (not door or p.lock ~= b.id) then
             -- A missing or replaced door cannot carry our saved lock.
             local old_lock = p.lock

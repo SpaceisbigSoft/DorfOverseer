@@ -130,10 +130,10 @@ local function find(e, data, prior)
     local key = spot(e)
     local caps = data.roofs[key] or {}
     local other_roof = roof_blocker(data.roofs, true, key)
+    -- claims that can't be read: no cap placed and none called finished
     local deck_ok, deck = pcall(function() return reqscript('ai-fire-deck').work_blocker() end)
-    deck = deck_ok and deck or nil
     local works_ok, works = pcall(function() return reqscript('ai-defence-works').boxes() end)
-    works = works_ok and works or {}
+    if not (deck_ok and works_ok and type(works) == 'table') then return end
     local function worked(x, y, z)
         if deck and deck(x, y, z) then return true end
         for _, b in ipairs(works) do
@@ -249,6 +249,7 @@ local function check_prior(e, data, prior)
     local floor = known_shape(read(sx, sy, z))
     local wall = known_shape(read(sx, sy, z - 1))
     if floor and floor ~= 'FLOOR' or wall and wall ~= 'WALL' then return nil, LOST_BANK, true end
+    if building_kind({x = sx, y = sy, z = z}, read(sx, sy, z)) then return nil, LOST_BANK, true end
     local p = find(e, data, prior)
     if p and (p.support.x ~= sx or p.support.y ~= sy) then return nil, LOST_BANK end
     return p, NO_CAP
@@ -318,6 +319,9 @@ function step(a)
         caps[#caps + 1] = p
         index = #caps
         d.roofs[key] = caps
+        if not U().site_put(KEY, d) then return {ok = false, error = 'could not reserve the flush roof'} end
+    elseif prior.clear_z ~= p.clear_z then           -- the way under it changed: its claim goes along first
+        caps[index] = p
         if not U().site_put(KEY, d) then return {ok = false, error = 'could not reserve the flush roof'} end
     end
     if not B().qf_try('build', cells, p.z, p.x, p.y, false, 1, false) then

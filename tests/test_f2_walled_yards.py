@@ -152,7 +152,8 @@ def gate_scenario(scenario):
             for k,v in pairs(t) do out[k]=copy(v) end
             return out
         end
-        df = {building_type={Door=1}, global={cur_year=251}}
+        df = {building_type={Door=1}, global={cur_year=251},
+              building={find=function(id) return at_gate and at_gate.id == id and at_gate or nil end}}
         function xyz2pos(x,y,z) return {x=x,y=y,z=z} end
         dfhack = {buildings={findAtTile=function(c)
             if c.x == p.gate.x and c.y == p.gate.y then return at_gate end
@@ -428,6 +429,7 @@ def completion_save():
                         return true
                     end,
                 } end
+                if name == 'ai-fire-deck' then return {boxes=function() return {} end} end
                 error(name)
             end
             assert(yard.step({kind=kind,dry_run=true}).stage == 'use')

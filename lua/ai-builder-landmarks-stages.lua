@@ -170,6 +170,8 @@ local WALL_FINISH_DAYS = 112  -- a guess: give the wall jobs a third of a year
 
 local function wall_finish_overdue(rec, upper, lower)
     local since = tick_of(upper and upper.furnish_started) or tick_of(lower.started) or tick_of(rec.started)
+    local again = lower.resumed and tick_of(lower.started)      -- taken up again: the time counts from then
+    if since and again and again > since then since = again end
     return since and now_tick() - since >= WALL_FINISH_DAYS * 1200
 end
 
@@ -317,7 +319,7 @@ local function open_state(rec, e, data)
             if #lost < left then return 'waiting', 'wave' end
             -- given up on the lost ones: the rails go up, the rest stays floor
         end
-        incomplete = left > 0 and rec.wall_finish ~= nil
+        incomplete = left > 0 and rec.wall_finish and true or false
     end
     -- Stop cutting the hall, but finish the rails at the drops already cut.
     if not incomplete and e.wave < #e.waves then return 'ready', 'wave' end
@@ -409,8 +411,9 @@ function tall_wall_stalls(held)
     for _, rec in ipairs(landmarks_data().list) do
         if held[rec.landmark_id] and rec.status == 'building' and rec.wall_finish then
             data = data or load_projects()
-            local _, _, _, _, why = tall_next(rec, data, true)
-            if why then
+            -- (walls done after the brain gave the hall up: nobody steps it any more, so the slot stays lent)
+            local late, _, _, _, why = tall_next(rec, data, true)
+            if why or late then
                 local stage = opening_stage(rec, data)
                 if stage ~= 'open' and stage ~= 'opening' then out[rec.landmark_id] = true end
             end

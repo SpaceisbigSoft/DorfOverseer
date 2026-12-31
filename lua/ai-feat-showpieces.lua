@@ -72,7 +72,7 @@ function resume(a)
         local n, why, later = rock_of(p)
         if not n then return no(('level %s: %s'):format(tostring(p.id), why), {gone = not later or nil}) end
         -- A lower level with no designations never passed its wall and rail checks.
-        if rec.wall_finish and (tonumber(p.params and p.params.level) or 0) > 1 and p.designated == 0 then
+        if rec.wall_finish and (tonumber(p.params and p.params.level) or 0) > 1 and (tonumber(p.designated) or 0) <= 0 then
             if why == 0 then return no('the saved lower level has no dig plan', {gone = true}) end
             held[p.id] = true
         end
@@ -103,9 +103,12 @@ function resume(a)
         end
         return b.save_projects(cur)
     end
-    local old = {rec.status, rec.stage, rec.done, rec.resumed, rec.cared}
+    local old, flags = {rec.status, rec.stage, rec.done, rec.resumed, rec.cared}, {}
     rec.status, rec.stage, rec.done, rec.resumed, rec.cared = 'building', 'levels', nil, tried + 1, nil
-    for _, e in ipairs(type(rec.open) == 'table' and rec.open or {}) do e.done, e.stalled, e.wait_on, e.wait_since = nil, nil, nil, nil end
+    for i, e in ipairs(type(rec.open) == 'table' and rec.open or {}) do
+        flags[i] = {e.done, e.stalled, e.wait_on, e.wait_since}
+        e.done, e.stalled, e.wait_on, e.wait_since = nil, nil, nil, nil
+    end
     if U.site_put(b.LANDMARKS_KEY, d) == false then
         back()
         return {ok = false, error = 'could not save the landmark: its levels stay as they were'}
@@ -125,10 +128,14 @@ function resume(a)
     if failed > 0 and failed == attempts then
         back()
         rec.status, rec.stage, rec.done, rec.resumed, rec.cared = old[1], old[2], old[3], old[4], old[5]
+        for i, w in pairs(flags) do local e = rec.open[i]; e.done, e.stalled, e.wait_on, e.wait_since = w[1], w[2], w[3], w[4] end
         U.site_put(b.LANDMARKS_KEY, d)
         return {ok = false, error = 'the game marked none of it: ' .. tostring(out.warning)}
     end
-    if failed > 0 then back(bad) end
+    if failed > 0 then
+        for pid in pairs(held) do bad[pid] = true end        -- (a held level would wait for ever under one given up)
+        back(bad)
+    end
     out.marked, out.failed = marked, failed > 0 and failed or nil
     return out
 end

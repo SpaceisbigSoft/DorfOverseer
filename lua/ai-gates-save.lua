@@ -102,13 +102,13 @@ function gates_persist()
     return ok
 end
 
+-- A lever whose jobs can't be read counts as pulled: a second pull would undo the first.
 local function saved_pull_pending(g, links)
-    if lever_pull_pending(g.lever_id) then return true end
-    for _, lid in ipairs(links[g.id] or {}) do
-        if lever_pull_pending(lid) then return true end
-    end
-    for _, lid in ipairs(g.lever_ids or {}) do
-        if lever_pull_pending(lid) then return true end
+    for _, ids in ipairs({{g.lever_id}, links[g.id] or {}, g.lever_ids or {}}) do
+        for _, lid in ipairs(ids) do
+            local pending, read = lever_pull_pending(lid)
+            if pending or not read then return true end
+        end
     end
     return false
 end

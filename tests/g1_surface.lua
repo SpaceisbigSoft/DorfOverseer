@@ -115,6 +115,7 @@ function surface_fixture(sources)
     mods['ai-util'] = {site_get = read, site_put = save, dig_forbidden = function() end}
     mods['ai-gates'] = G
     mods['ai-defence-works'] = {
+        boxes = function() return {} end,
         line_bridges = function() return f.line_bridges or {} end,
         report = function()
             f.defence_reads = (f.defence_reads or 0) + 1

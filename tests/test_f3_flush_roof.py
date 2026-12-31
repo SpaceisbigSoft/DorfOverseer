@@ -277,6 +277,8 @@ def wide_opening():
                 return wagon and x == 10 and y == 11 and z == 8
             end} end
             if name == 'ai-walled-yards' then return {blocker=function() end} end
+            if name == 'ai-fire-deck' then return {work_blocker=function() end} end
+            if name == 'ai-defence-works' then return {boxes=function() return {} end} end
             assert(name == 'ai-util')
             return {TICKS_PER_DAY=1200, abs_tick=function() return df.global.cur_year * 403200 end,
                     site_get=function() return data end,

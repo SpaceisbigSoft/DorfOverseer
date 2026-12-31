@@ -135,6 +135,8 @@ def _():
     assert 'elif p.rule in ("burial_others", "prospect"):' in src
     act = (LUA / "ai-bridge-actions-works.lua").read_text(encoding="utf-8")
     assert "mine(a.metal, n, dry, a.prospect == true, a.quiet, branch)" in act
+    i = act.index("mine(a.metal, n, dry,")
+    assert "local dry = a.dry_run == true" in act[act.rindex("mine_ore", 0, i):i]
 
 
 # --- the cistern's top-up pull ----------------------------------------------------------

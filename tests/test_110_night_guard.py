@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-from harness import finish, make_test  # noqa: E402
+from harness import finish, make_test, need_win32_process  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "brain"))
 import keeper  # noqa: E402
@@ -80,6 +80,7 @@ def _():
 
 @test("an old overseer of this folder is ended; one that is another program by now is left; one that can't be ended keeps a second away")
 def _():
+    need_win32_process()                    # (the real kill is what is tested: skipped only where Windows denies it)
     here = str(ROOT / "brain" / "overseer.py")
     p, q = sleeper(here, "--unattended"), sleeper(here)
     line, kill = G.command_line, G.kill
@@ -98,13 +99,7 @@ def _():
         started = []
         code, why = keeper.run_once(False, popen=lambda *a, **k: started.append(a))
         assert not started and code is None and "no second one" in why, (started, why)
-        def stop_child(pid):
-            assert pid == p.pid
-            p.kill()
-            p.wait(10)
-            return True
-
-        G.kill = stop_child
+        G.kill = kill
         p2 = p.pid
         assert G.end_orphan(SAID.append) and p.wait(10) is not None and any("ended first" in x and str(p2) in x for x in SAID), SAID
         assert G.orphan_left(SAID.append) is None

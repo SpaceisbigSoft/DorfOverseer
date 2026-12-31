@@ -449,6 +449,7 @@ def _():
     assert not r.ok and "not suspended" in r.error
     legacy.cancel_link = True
     assert not call(legacy).ok and L.eval("#removed") == 0
+    assert not call(L.table(link_lever=9)).ok, "no such lever"
 
 
 @test("Lua (lupa): N1.1 checks job, target and load at the bridge and leaves replacement jobs alone")

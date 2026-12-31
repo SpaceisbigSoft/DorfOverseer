@@ -139,6 +139,7 @@ local function walk(root, deadline, maps, k, cavern)
     end
     local ok = pcall(function()
         if state.head == 1 and #queue == 0 then add(root.x, root.y, root.z) end
+        if #queue == 0 then error('the home tile was not read') end      -- (no walk begun: not "no route")
         while state.head <= #queue and #queue < WALK_LIMIT and os.clock() < deadline do
             local node = queue[state.head]
             local p = node.p

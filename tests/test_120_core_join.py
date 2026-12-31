@@ -860,10 +860,15 @@ def _():
         if preferred_queued:
             w.W.bld[79].jobs = w.lt([{"job_type": w.W.df.job_type.PullLever}])
         state.outside = 1
-        assert g.set_entrance(entrance, False) == 0
-        assert not back(state.calls)
-        assert back(state.pending()) == ([78, 79] if preferred_queued else [78])
-        assert state.bridge.gate_flags.raised and w.W.bld[sibling].gate_flags.raised
+        moved = g.set_entrance(entrance, False)
+        if preferred_queued:
+            # the sibling's lever would leave the pull at the other lever, which turns the bridge back
+            assert moved == 0 and not back(state.calls) and back(state.pending()) == [78, 79]
+            assert state.bridge.gate_flags.raised and w.W.bld[sibling].gate_flags.raised
+        else:
+            # the lever both bridges share opens them together: one pull at once, none left waiting
+            assert moved == 1 and back(state.calls) == [78] and not back(state.pending())
+            assert g.set_entrance(entrance, False) == 0 and back(state.calls) == [78]
 
 
 @test("The watcher leaves the bridge open if the old pull took effect during cancellation")

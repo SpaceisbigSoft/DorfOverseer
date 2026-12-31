@@ -36,22 +36,56 @@ end
 
 -- Replace a queued move only after the safety check and after its job is gone.
 function pull_bridge_instant(e, g, b, close)
+    local function may_move(x)
+        local ok, yes = pcall(function()
+            local f = x.gate_flags
+            return f.raised ~= close and not f.raising and not f.lowering and #x.jobs == 0
+        end)
+        return ok and yes == true
+    end
+    if not may_move(b) then return false end
+    local taken, this_bridge = 0, {}
     if pending_bridge_lever(e, g, true) then
-        -- Replacing one bridge's move must leave jobs for other gates in place.
-        local this_bridge = {[g.id] = true}
+        -- Replacing one bridge's move must leave jobs for other gates in place. A bridge of this
+        -- entrance on the same preferred lever goes along when it wants the same move and no pull
+        -- waits at another lever of its own (that one would turn it back later).
+        this_bridge = {[g.id] = true}
+        local targets = {}
+        for _, lever in ipairs(g.levers or {}) do
+            for _, id in ipairs(lever.id == g.lever_id and lever.targets or {}) do targets[id] = true end
+        end
+        for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
+            for _, o in ipairs(list) do
+                if targets[o.id] and o.id ~= g.id and o.kind == 'bridge' then
+                    local other = df.building.find(o.id)
+                    local free = other ~= nil and may_move(other)
+                    for _, lever in ipairs(o.levers or {}) do
+                        local pending, read = lever_pull_pending(lever.id)
+                        if not read or pending and lever.id ~= g.lever_id then free = false end
+                    end
+                    if free then this_bridge[o.id] = true end
+                end
+            end
+        end
         for _, lever in ipairs(g.levers or {}) do
             local pending, read = lever_pull_pending(lever.id)
             if not read or ((pending or lever.id == g.lever_id) and not bridge_lever_ok(lever, this_bridge)) then return false end
         end
         if bridge_pull_hold(g.lever_id) then return false end
-        remove_bridge_pulls(e, g)
+        taken = remove_bridge_pulls(e, g)
         if pending_bridge_lever(e, g, true) then return false end
     end
-    local ok, needs_pull = pcall(function()
-        local f = b.gate_flags
-        return f.raised ~= close and not f.raising and not f.lowering and #b.jobs == 0
-    end)
-    return ok and needs_pull and pull_instant(g.lever_id) or false
+    if not may_move(b) then return false end       -- (the old pull may have worked meanwhile)
+    local done = pull_instant(g.lever_id) or false
+    -- the dwarf's pull was taken off for nothing: asked for again, so the move is not lost
+    if not done and taken > 0 then pull(g.lever_id) end
+    -- the bridges that went along read as before for a while: not pulled back by the next look
+    if done then
+        local key = close and 'shut_pulled' or 'open_pulled'
+        GATES[key] = GATES[key] or {}
+        for id in pairs(this_bridge) do GATES[key][id] = now_tick_abs() end
+    end
+    return done
 end
 
 ---------------------------------------------------------------------------

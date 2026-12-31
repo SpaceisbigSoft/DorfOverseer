@@ -71,6 +71,7 @@ ACTIVE = ("due", "sites", "drawing", "fallback", "building")
 LANDMARK_MODES = ("guided", "architect")     # (0.105.47, D1) Guided starts landmarks too (library pieces)
 NAME_RE = re.compile(r"^[A-Za-z' ]{1,40}$")    # the bridge's memorial rule (act_start_project)
 SURFACE_KINDS = ("ziggurat", "tower")
+OPEN_WATCH_TICKS = 7 * TICKS_PER_DAY        # a guess: a landmark whose openings only wait gets a step (its wait limit) this often
 LEVELS_WAIT_TICKS = 7 * TICKS_PER_DAY       # (r2 h8) a rock landmark's step answered "through its levels": not asked again this soon
 BUILT_KEYS_MAX = 64                         # (r2 h8) the (kind, for) pairs of landmarks built, kept past the list's own cut
 STANDING_PHASES = ("furnish", "decorate", "done")   # (r2 h8) a level in one of these stands (dug out)
@@ -867,7 +868,13 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         levels_at = e.get("levels_at")
         levels_wait = isinstance(levels_at, int) and 0 <= now - levels_at < LEVELS_WAIT_TICKS
         surface = e.get("env", [0, 0, 0, "rock"])[3] == "surface"
-        if rep is not None and ((surface and rep.get("stage") not in (None, "done"))
+        look = False
+        if rep is not None and not surface and rep.get("stage") == "opening":
+            seen = e.get("watch_at")          # its wait limit runs only in a step: one look a week
+            look = not isinstance(seen, int) or not 0 <= now - seen < OPEN_WATCH_TICKS
+            if look:
+                e["watch_at"] = now
+        if rep is not None and (look or (surface and rep.get("stage") not in (None, "done"))
                                 or rep.get("stage") in ("tall_dig", "tall_finish")
                                 or (rep.get("stage") == "open" and not levels_wait)):
             proposals.append(Proposal("landmark_step", {"type": "landmark_step", "landmark_id": e["landmark_id"]},
