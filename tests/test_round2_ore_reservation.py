@@ -55,6 +55,72 @@ function W.module()
     assert(load(src, 'ai-ore-monument', 't', env))()
     return env
 end
+function W.hall(m)
+    D.df.tiletype.attrs[1].shape = 1
+    W.settings = {ore_monument_on = true}
+    W.hall_reads, W.geometry_reads = 0, 0
+    W.projects, W.citizens = {list={}, old_areas={}}, {}
+    function W.add_hall(id, left)
+        local p = {id=id, phase='done', anchor={x=left-1,y=26}, z=27, links={}}
+        for x=left+3,left,-1 do
+            table.insert(p.links, {x=x-left+1,y=0})
+            D.set(x, 25, 27, {vein=D.HEMATITE,mat='MINERAL'})
+        end
+        table.insert(W.projects.list, p)
+        table.insert(W.citizens, {pos={x=left,y=26,z=27},flags1={caged=false,chained=false}})
+    end
+    W.add_hall(8,43)
+    D.df.global.world.raws.inorganics.all[D.HEMATITE].metal_ore = {mat_index={3}}
+    D.df.global.world.jobs = {list={}}
+    D.df.job_type = {[1]='DigChannel', [2]='SmoothWall'}
+    local B = {
+        projects_read_only = function() W.hall_reads = W.hall_reads + 1; return W.projects end,
+        project_areas = function(p) return p.areas or {} end,
+        tile_info = function(x,y,z)
+            W.geometry_reads = W.geometry_reads + 1
+            local t = D.tile(x,y,z)
+            if t.missing then return end
+            return {shape=t.shape or (y==26 and 'FLOOR' or 'WALL'), material=t.mat, hidden=t.hidden,
+                    outside=t.outside, subterranean=t.subterranean ~= false, liquid=t.flow_size>0,
+                    aquifer=t.water_table, feature=t.feature_local or t.feature_global, warm=t.warm==true,
+                    designated=t.dig~=0, marked=false, smoothed=false, smoothing=t.smoothing==true,
+                    building=t.building==true}
+        end,
+        walk_group = function() return 1 end,
+    }
+    local U = {report_citizens=function() return W.citizens end, deep_tile=function(x,y,z) return D.tile(x,y,z).deep end,
+               KEEP_OFF={}}
+    D.dfhack.buildings = {findAtTile=function() end, findCivzonesAt=function() return {} end}
+    D.dfhack.units = {isActive=function(u) return u.inactive ~= true end}
+    function W.start_job(x,y,z,kind)
+        D.df.global.world.jobs.list.next = {item={pos={x=x,y=y,z=z},job_type=kind}}
+    end
+    function W.set(x,y,z,field,value) D.set(x,y,z,{[field]=value}) end
+    function W.claim(x,y,z) W.work_boxes = {{x1=x,x2=x,y1=y,y2=y,z=z}} end
+    function W.overlap(x,y,z,raw)
+        local get = D.maps.getTileBlock
+        D.maps.getTileBlock = function(bx,by,bz)
+            local block = get(bx,by,bz)
+            if bz==z and bx//16==x//16 and by//16==y//16 then
+                local first = block.block_events[1]
+                block.block_events[#block.block_events+1] = {
+                    _cls=first._cls, inorganic_mat=raw, tile_bitmask={[(x & 15)*16+(y & 15)]=true},
+                }
+            end
+            return block
+        end
+    end
+    m.xyz2pos = function(x,y,z) return {x=x,y=y,z=z} end
+    m.reqscript = function(name)
+        if name=='ai-overseer-settings' then return {load_settings=function() return W.settings end} end
+        if name=='ai-util' then return U end
+        if name=='ai-builder' then return B end
+        if name=='ai-feat-works_finish' then
+            return {known=function() return W.work_known~=false end, boxes=function() return W.work_boxes or {} end}
+        end
+        error(name)
+    end
+end
 return W
 """, src, d)
 
@@ -123,6 +189,85 @@ def _():
     assert m.reserve(w.record, w.authorize)[0] is False and w.writes == 2 and m.load() is None
     w.records[1] = w.record.tiles
     assert m.reserve(w.record, w.authorize)[0] is False and w.writes == 2
+
+
+@test("the used indoor hall has one stable possible ore wall group, with no eligible action")
+def _():
+    w = world()
+    m = w.module()
+    w.hall(m)
+    assert m.report is not None, "the existing module has no read-only ore monument diagnostic"
+    for _ in range(2):
+        report = m.report()
+        assert report.enabled is True and report.eligible is False and report.active is False
+        assert report.candidate is None and report.possible.inorganic == w.D.HEMATITE
+        assert [(p.x, p.y, p.z) for p in report.possible.tiles.values()] == [(x, 25, 27) for x in range(43, 47)]
+    assert w.hall_reads == 2 and w.writes == 0
+    assert all(w.D.tile(x, 25, 27).dig == 0 for x in range(43, 47))
+
+
+@test("the diagnostic skips unknown, disconnected, designated, hazardous, gated and claimed faces")
+def _():
+    cases = {
+        "chained citizen": lambda w: setattr(w.citizens[1].flags1, "chained", True),
+        "unfinished project": lambda w: setattr(w.projects.list[1], "phase", "dig"),
+        "unknown works": lambda w: setattr(w, "work_known", False),
+        "hidden wall": lambda w: w.set(44, 25, 27, "hidden", True),
+        "dig mark": lambda w: w.set(44, 25, 27, "dig", 1),
+        "smooth mark": lambda w: w.set(44, 25, 27, "smoothing", True),
+        "mixed ore": lambda w: w.set(44, 25, 27, "vein", w.D.ADAM),
+        "unreadable wall": lambda w: w.set(44, 25, 27, "missing", True),
+        "aquifer above": lambda w: w.set(44, 25, 28, "water_table", True),
+        "damp wall": lambda w: w.set(44, 24, 27, "flow_size", 1),
+        "outside exposure": lambda w: w.set(44, 24, 27, "outside", True),
+        "cavern exposure": lambda w: w.set(44, 24, 27, "feature_local", True),
+        "warm rock": lambda w: w.set(44, 24, 27, "warm", True),
+        "deep ore": lambda w: w.set(44, 24, 27, "deep", "raw adamantine"),
+        "local gate": lambda w: w.set(44, 26, 27, "building", True),
+        "work overlap": lambda w: w.claim(44, 25, 27),
+        "smoothing job": lambda w: w.start_job(44, 25, 27, 2),
+        "channel job above": lambda w: w.start_job(44, 25, 28, 1),
+        "overlapping different ore": lambda w: w.overlap(44, 25, 27, w.D.ADAM),
+    }
+    for name, change in cases.items():
+        w = world()
+        m = w.module()
+        w.hall(m)
+        change(w)
+        report = m.report()
+        assert report.enabled and report.eligible is False and report.possible is None, name
+        assert w.writes == 0
+
+
+@test("project and coordinate order are stable with two qualifying halls and a newly blocked face")
+def _():
+    w = world()
+    m = w.module()
+    w.hall(m)
+    w.add_hall(2, 63)
+    report = m.report()
+    assert [p.x for p in report.possible.tiles.values()] == list(range(63, 67))
+    w.projects.list[1], w.projects.list[2] = w.projects.list[2], w.projects.list[1]
+    assert [p.x for p in m.report().possible.tiles.values()] == list(range(63, 67))
+    w.claim(64, 25, 27)
+    assert [p.x for p in m.report().possible.tiles.values()] == list(range(43, 47))
+    assert w.writes == 0
+
+
+@test("switch off reads no hall or map, and a different latest mineral mask makes an exact lock inert")
+def _():
+    w = world()
+    m = w.module()
+    w.hall(m)
+    assert m.reserve(w.record, w.authorize) is True
+    lookup = m.lookup(w.authorize)
+    assert lookup(43, 25, 27) == m.REFUSAL
+    w.overlap(44, 25, 27, w.D.ADAM)
+    assert lookup(43, 25, 27) is None
+    w.settings.ore_monument_on = False
+    report = m.report()
+    assert report.enabled is False and report.possible is None
+    assert w.hall_reads == 0 and w.geometry_reads == 0 and w.writes == 1
 
 
 if __name__ == "__main__":

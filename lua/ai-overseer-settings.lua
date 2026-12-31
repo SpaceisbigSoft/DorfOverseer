@@ -544,6 +544,7 @@ function sanitize(s)
     end
     if s.order_supplies ~= nil then out.order_supplies = s.order_supplies == true end
     if s.mood_workshops ~= nil then out.mood_workshops = s.mood_workshops == true end
+    if s.ore_monument_on ~= nil then out.ore_monument_on = s.ore_monument_on == true end
     out.attack_policy = one_of(s.attack_policy, ATTACK_POLICIES, d.attack_policy)
     out.fort_goal = one_of(s.fort_goal, FORT_GOALS, d.fort_goal)
     out.clear_alerts = one_of(s.clear_alerts, CLEAR_ALERTS, d.clear_alerts)

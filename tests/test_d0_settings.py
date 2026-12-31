@@ -106,6 +106,15 @@ def _():
     assert S.for_ai(back).design == "architect"
 
 
+@test("an explicit diagnostic ore monument switch survives the site settings round trip")
+def _():
+    S = TP.H.settings()
+    assert S.load_settings().ore_monument_on is None
+    for setting in (False, True):
+        S.save_settings(TP.t({"ore_monument_on": setting}))
+        assert S.load_settings().ore_monument_on is setting
+
+
 @test("presets don't set them: applying one keeps the fort's design and pace")
 def _():
     S = TP.H.settings()
