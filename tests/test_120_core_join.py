@@ -604,6 +604,50 @@ def _():
     assert w.core_record() == record
 
 
+@test("A real alarm survey reaches the seasonal note and reports a new unsafe lever immediately")
+def _():
+    from types import SimpleNamespace
+    import planner_inner_core as planner
+    from planner_core_base import TICKS_PER_DAY
+
+    w = CoreFort()
+    memory = SimpleNamespace(ext={})
+
+    def report():
+        feature = w.feature()
+        args = w.lt({"op": "look"})
+        for _ in range(10):
+            reply = back(feature.actions.inner_core(args))
+            assert reply["ok"], reply
+            if reply.get("stage") == "done":
+                return {"inner_core": back(feature.sections.inner_core())}
+            assert reply.get("searching"), reply
+        raise AssertionError("the core look did not finish")
+
+    state = report()
+    line = f"alarm test: all {len(w.W.folk)} get in, every lever can be reached from the inside"
+    assert planner.note(state, memory, planner.CONFIG)[0] == line
+    assert not planner.note(state, memory, planner.CONFIG)
+    assert planner.journal(state, memory)[-1] == {"kind": "defence", "text": "alarm test: 0 left, 0 bad"}
+
+    w.W.tick += 84 * TICKS_PER_DAY - 1
+    assert not planner.note(report(), memory, planner.CONFIG)
+    w.W.site[KEY] = w.lt(json.loads(json.dumps(w.core_record())))
+    w.load_core()
+    memory.ext = json.loads(json.dumps(memory.ext))
+    w.W.tick += 1
+    assert planner.note(report(), memory, planner.CONFIG)[0] == line
+
+    w.move_gate_lever(*FAR)
+    w.W.tick += 1
+    state = report()
+    assert planner.note(state, memory, planner.CONFIG)[0] == (
+        "alarm test: the lever of 1 gate can't be reached from the inside"
+    )
+    assert planner.journal(state, memory)[-1] == {"kind": "defence", "text": "alarm test: 0 left, 1 bad"}
+    assert not planner.note(state, memory, planner.CONFIG)
+
+
 @test("The journal distinguishes an unjudged well from safe or unsafe water after a core survey")
 def _():
     from types import SimpleNamespace
