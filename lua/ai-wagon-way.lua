@@ -9,6 +9,7 @@ local REMOVAL_KEY = KEY .. '/removals'
 local DAY, SEASON = 1200, 100800
 local NO_WAY = 'no way 3 tiles wide to the map\'s edge'
 local TOO_LONG = 'the search was too long'
+local NO_READ = 'could not read the ground for the wagons\' way'
 local DIRS = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}}
 local OWNABLE = {Door = true, Hatch = true, Statue = true, Trap = true, Weapon = true}
 local STATES = {clear = true, clearing = true, blocked = true, none = true}
@@ -115,8 +116,7 @@ local function fix_for(b, look, blk)
     if blk.b and call(GAME.owned, blk.b) == true then return 'remove' end
 end
 
-function origin()
-    local b = builder()
+local function preferred_origin(b)
     local depots = call(GAME.depots) or {}
     local deep = call(b.deep_depot_data)
     local start = deep and point(deep.start)
@@ -137,8 +137,9 @@ function origin()
         depot.why = 'depot'
         return depot
     end
+end
 
-    local anchors = call(b.pasture_anchors) or {}
+local function entrance_origin(b, anchors)
     if #anchors == 0 then return nil end
     local w, h = call(b.map_size)
     local look = call(b.wagon_lookup)
@@ -162,6 +163,24 @@ function origin()
             end
         end
     end
+end
+
+local function anchor_key(anchors)
+    local keys = {}
+    for i, a in ipairs(anchors) do keys[i] = ('%d,%d,%d'):format(a.x, a.y, a.z) end
+    return table.concat(keys, ';')
+end
+
+local function resolve_origin(b)
+    local preferred = preferred_origin(b)
+    if preferred then return preferred end
+    local anchors = call(b.pasture_anchors) or {}
+    return entrance_origin(b, anchors), anchor_key(anchors)
+end
+
+function origin()
+    local from = resolve_origin(builder())
+    return from
 end
 
 local function earlier(a, b)
@@ -218,7 +237,7 @@ function search(from, clear, breath)
     local b = builder()
     local w, h = call(b.map_size)
     local look = call(b.wagon_lookup)
-    if not (w and h and look) then return nil, NO_WAY end
+    if not (w and h and look) then return nil, NO_READ end
     local anchors = call(b.pasture_anchors) or {}
     local g = start_group(look, from)
     local heap, best, checked = {}, {}, {}
@@ -296,10 +315,10 @@ function tiles(path)
     return out
 end
 
-local record_cache, tile_cache
+local record_cache, tile_cache, report_anchors
 
 function forget()
-    record_cache, tile_cache = nil, nil
+    record_cache, tile_cache, report_anchors = nil, nil, nil
 end
 
 local function table_or_empty(t)
@@ -361,6 +380,8 @@ local function record(b)
             from = read_origin(raw.from), tried = read_origin(raw.tried), path = path, state = #path == 0 and 'none' or state,
             why = type(raw.why) == 'string' and raw.why or nil,
             block = read_block(raw.block), looked = integer(raw.looked), log = log,
+            failed_at = integer(raw.failed_at) or (raw.why == NO_WAY and integer(raw.looked) or nil),
+            anchor_key = type(raw.anchor_key) == 'string' and raw.anchor_key or nil,
         }
         if type(raw.on) ~= 'boolean' then record_cache.on = nil end
     end
@@ -368,9 +389,9 @@ local function record(b)
 end
 
 local function save(b, r)
-    local ok = pcall(b.site_put, KEY, r)
-    forget()
-    return ok
+    local ok, saved = pcall(b.site_put, KEY, r)
+    record_cache, tile_cache = nil, nil
+    return ok and saved ~= false
 end
 
 function claimed(x, y, z)
@@ -475,11 +496,17 @@ local function lead(b, from, now, dry)
     local function find(breath)
         local path, info = search(from, false, breath)
         if path then return path, info end
-        return search(from, true, breath)
+        local alternate, detail = search(from, true, breath)
+        if not alternate and detail == NO_WAY and info ~= NO_WAY then return nil, info end
+        return alternate, detail
     end
 
     local s = not dry and call(reqscript, 'ai-slices')
-    if type(s) ~= 'table' or type(s.hunt) ~= 'function' then return 'done', find() end
+    if type(s) ~= 'table' or type(s.hunt) ~= 'function' then
+        local ok, path, info = pcall(find)
+        if ok then return 'done', path, info end
+        return 'error', nil, 'could not search for the wagons\' way'
+    end
     local ok, state, path, info = pcall(s.hunt, 'wagon_way', {
         key = ('%d,%d,%d,%s'):format(from.x, from.y, from.z, from.why),
         now = now,
@@ -490,10 +517,34 @@ local function lead(b, from, now, dry)
             return #blocks == found_info.cleared and fixes_for(b, look, blocks) ~= nil
         end,
     })
-    if not ok then return 'done', nil, 'could not search for the wagons\' way' end
-    if state == 'late' then return 'done', nil, TOO_LONG end
-    if state == 'changed' then return 'done', nil, 'the ground changed while looking for the wagons\' way' end
+    if not ok then return 'error', nil, 'could not search for the wagons\' way' end
+    if state == 'late' then return state, nil, TOO_LONG end
+    if state == 'changed' then return state, nil, 'the ground changed while looking for the wagons\' way' end
     return state, path, info
+end
+
+local function eligibility(r, from, now, forced)
+    if r.on == false then return 'off' end
+    if not from then return 'no_origin' end
+    if #r.path == 0 or not r.from or (from.why ~= 'way in' and not same(from, r.from)) then
+        local failed = #r.path == 0 and r.from or r.tried
+        if r.failed_at and now >= r.failed_at and now - r.failed_at < 28 * DAY
+            and same(from, failed) and from.why == failed.why then
+            return 'cooldown'
+        end
+        return 'lead'
+    end
+    if not forced and r.looked and now // SEASON == r.looked // SEASON
+        and (r.state == 'clear' or now - r.looked < DAY) then
+        return 'done'
+    end
+    return 'inspect'
+end
+
+local function inconclusive(why)
+    local result = rejected(why or NO_READ)
+    result.search_outcome = 'inconclusive'
+    return result
 end
 
 local function mark(b, look, blocks, fixes, now, dry)
@@ -538,9 +589,13 @@ function step(opts, dry)
         return result
     end
     if r.on == false then return answer(rejected('the wagons\' way is switched off')) end
-    local from = origin()
-    if not from then return answer(rejected('no depot or way in to start the wagons\' way')) end
+    local from, anchors = resolve_origin(b)
     local now = integer(call(b.now_tick)) or 0
+    local forced = opts and opts.look == true
+    local mode = eligibility(r, from, now, forced)
+    if mode == 'no_origin' then return answer(rejected('no depot or way in to start the wagons\' way')) end
+    if mode == 'cooldown' then return answer({ok = false, rejected = true, waiting = true}) end
+    if mode == 'done' then return answer({ok = false, rejected = true, done = true, state = r.state}) end
 
     local function keep(result, text)
         if not dry then
@@ -551,6 +606,7 @@ function step(opts, dry)
                 r.log = log
             end
             if not save(b, r) then return rejected('could not save the wagons\' way') end
+            if mode == 'inspect' and forced then result.inspection_completed = true end
         end
         return answer(result)
     end
@@ -559,14 +615,10 @@ function step(opts, dry)
         r.from, r.path, r.looked = start, path, now
         r.state = info.cleared == 0 and 'clear' or 'clearing'
         r.why, r.block, r.tried = nil, nil, nil
+        r.failed_at, r.anchor_key = nil, nil
     end
 
-    if #r.path == 0 or not r.from or (from.why ~= 'way in' and not same(from, r.from)) then
-        if (#r.path == 0 and same(from, r.from) and from.why == r.from.why or r.tried and same(from, r.tried) and from.why == r.tried.why)
-            and r.looked and now >= r.looked and now - r.looked < 28 * DAY then
-            return answer({ok = false, rejected = true, waiting = true})
-        end
-
+    if mode == 'lead' then
         local state, path, info = lead(b, from, now, dry)
         if state == 'looking' then
             local result = rejected('still looking for the wagons\' way')
@@ -578,16 +630,16 @@ function step(opts, dry)
             return keep({ok = true, led = true, length = #path, cleared = info.cleared},
                 ('Led the wagons\' way over %d middles with %d blocking tiles'):format(#path, info.cleared))
         end
-        local why = info or NO_WAY
-        if #r.path == 0 then r.from, r.state, r.block = from, 'none', nil else r.tried = from end      -- the old way stays claimed
-        r.why, r.looked = why, now
-        return keep(rejected(why), why)
-    end
-
-    local forced = opts and opts.look == true
-    if not forced and r.looked and now // SEASON == r.looked // SEASON
-        and (r.state == 'clear' or now - r.looked < DAY) then
-        return answer({ok = false, rejected = true, done = true, state = r.state})
+        if state ~= 'done' or info ~= NO_WAY then return answer(inconclusive(info)) end
+        if #r.path == 0 then
+            r.from, r.state, r.block, r.looked = from, 'none', nil, now
+        else
+            r.tried = from     -- the old way stays claimed
+        end
+        r.why, r.failed_at, r.anchor_key = NO_WAY, now, anchors
+        local result = rejected(NO_WAY)
+        result.search_outcome = 'no_route'
+        return keep(result, NO_WAY)
     end
 
     r.looked = now
@@ -617,6 +669,7 @@ function step(opts, dry)
     end
 
     path, info = search(r.from, true)
+    if not path and info ~= NO_WAY then return answer(inconclusive(info)) end
     if path and start_blocked then
         -- A detour still uses the origin's footprint.
         local fresh, remaining = scan(b, path, 1)
@@ -630,13 +683,55 @@ function step(opts, dry)
     return keep(rejected(why), why)
 end
 
+local function report_origin(b, r, now)
+    local from = preferred_origin(b)
+    if from then return from end
+    -- Finding the stairs can read terrain. Sample the anchors at most once
+    -- a day (a guess). Step always resolves the full entrance.
+    local day = now // DAY
+    if not report_anchors or report_anchors.day ~= day then
+        local anchors = call(b.pasture_anchors) or {}
+        local key = anchor_key(anchors)
+        local previous = report_anchors
+        report_anchors = {day = day, key = key, anchors = anchors}
+        if previous and previous.key == key then report_anchors.from = previous.from end
+    end
+    if report_anchors.key == '' then return nil end
+    if #r.path == 0 and r.from and r.from.why == 'way in' and eligibility(r, r.from, now, false) == 'cooldown' then
+        if not r.anchor_key or r.anchor_key == report_anchors.key then return r.from end
+        -- A changed anchor list can still lead to the same entrance. Resolve
+        -- the new list once so that it doesn't release the same failed origin.
+        if report_anchors.from == nil then
+            report_anchors.from = entrance_origin(b, report_anchors.anchors) or false
+        end
+        return report_anchors.from or nil
+    end
+    return {why = 'way in'}
+end
+
 function report()
-    local r = record()
+    local b = builder()
+    local r = record(b)
+    local now = integer(call(b.now_tick)) or 0
+    local from = r.on ~= false and report_origin(b, r, now) or nil
+    local mode = eligibility(r, from, now, false)
+    local look_eligible = eligibility(r, from, now, true) == 'inspect'
+    local check_id
+    if mode == 'lead' or look_eligible then
+        -- A new origin or a completed search starts a new check. Keep the
+        -- same ID while a search is in progress so ordinary backoff still works.
+        local origin_id = from.x and ('%s:%d,%d,%d'):format(from.why, from.x, from.y, from.z) or from.why
+        local last = mode == 'lead' and (r.failed_at or r.looked) or r.looked
+        local window = look_eligible and now // SEASON or 0
+        check_id = ('%s:%s:%s:%s'):format(look_eligible and 'inspect' or 'lead', origin_id, tostring(last), window)
+    end
     local log = {}
     for i = math.max(1, #r.log - 2), #r.log do log[#log + 1] = r.log[i].text end
     return {
         on = r.on ~= false, state = r.state, from = read_origin(r.from), length = #r.path,
         why = r.why, block = read_block(r.block), looked = r.looked, log = log,
+        eligible = mode == 'inspect' or mode == 'lead',
+        look_eligible = look_eligible, check_id = check_id,
     }
 end
 

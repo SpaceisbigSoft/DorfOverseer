@@ -7,6 +7,7 @@ FEATURE = {
     "name": "wagon_way",
     "config": dict(_p.WAY_CONFIG),
     "rules": [("works", _p.way_rule)],
+    "record": _p.record_way,
     "classes": {"wagon_way": "expansion"},
     "sections": {"wagons_way": {}},
     "words": {"wagon_way": "claim or check a way for the wagons"},

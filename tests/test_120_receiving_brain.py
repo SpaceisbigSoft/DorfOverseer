@@ -12,6 +12,8 @@ import planner_receiving as P  # noqa: E402
 import planner_siege_lane as L  # noqa: E402
 import planner_taverns as T  # noqa: E402
 from planner_core import PLANNER_CONFIG, TICKS_PER_DAY, Memory, Proposal  # noqa: E402
+from planner_record import record  # noqa: E402
+from planner_select import select  # noqa: E402
 
 features.load()
 
@@ -99,7 +101,7 @@ def _():
         assert ask(P.way_rule, s) == ([], ["the wagon way is blocked (a tree in the road)"])
 
 
-@test("the early caravan look is allowed on days 140 through 168 once each year")
+@test("legacy reports and replies keep the original once-a-year caravan offer")
 def _():
     ctx = Ctx()
     early = {"type": "wagon_way", "look": True}
@@ -110,9 +112,60 @@ def _():
         ):
             s = fort(day=day, year=year)
             s["wagons_way"].update(state="ready", looked=P.abs_tick(s))
-            assert actions(ask(P.way_rule, s, ctx)[0]) == expected
+            proposals, _ = ask(P.way_rule, s, ctx)
+            assert actions(proposals) == expected
+            if proposals:
+                record([(proposals[0], {"ok": True, "clear": True})], s, ctx.memory, ctx.cfg)
             assert ask(P.way_rule, s, ctx) == ([], [])
-    assert ctx.memory.ext["receiving"]["autumn"] == 251
+        ctx.memory.ext["receiving"] = {"autumn": 253}
+        s = fort(day=140, year=253)
+        s["wagons_way"].update(state="clear", looked=P.abs_tick(s))
+        assert ask(P.way_rule, s, ctx) == ([], [])
+
+
+@test("survival gets the only slot and only a matched completed inspection spends the annual look")
+def _():
+    ctx = Ctx(max_actions_per_cycle=1, years_on=False, upkeep_first_on=True)
+    ctx.memory.ext["receiving"] = {"autumn": 250}
+    s = fort(day=140)
+    s["wagons_way"].update(state="clear", eligible=False, look_eligible=True)
+    thirst = Proposal("well", {"type": "place_well", "inside_only": True}, "water for thirsty dwarves", 5)
+    with patch.object(L, "lane_quiet", return_value=True):
+        wagon, = ask(P.way_rule, s, ctx)[0]
+        assert wagon.action == {"type": "wagon_way", "look": True}
+        assert select([wagon, thirst], s, ctx.memory, ctx.cfg)[0] == [thirst]
+        s["date"]["tick"] += TICKS_PER_DAY
+        assert select(ask(P.way_rule, s, ctx)[0], s, ctx.memory, ctx.cfg)[0] == [wagon]
+        for reply in ({"ok": None}, {"ok": False, "searching": True},
+                      {"ok": False, "search_outcome": "inconclusive"},
+                      {"ok": True, "inspection_completed": True, "dry_run": True}):
+            record([(wagon, reply)], s, ctx.memory, ctx.cfg)
+            assert ask(P.way_rule, s, ctx)[0] == [wagon]
+        assert any(row["action"] == wagon.action and row["ok"] is None for row in ctx.memory.recent_actions)
+        plain_wagon = Proposal("wagon_way", {"type": "wagon_way"}, "check the wagon way", 5)
+        record([(plain_wagon, {"ok": True, "inspection_completed": True})], s, ctx.memory, ctx.cfg)
+        assert ask(P.way_rule, s, ctx)[0] == [wagon]
+        record([(wagon, {"ok": False, "waiting": True, "inspection_completed": True})], s, ctx.memory, ctx.cfg)
+        assert ask(P.way_rule, s, ctx) == ([], [])
+
+
+@test("same-tick carried readiness waits for a fresh wagon report")
+def _():
+    ctx = Ctx()
+    s = fort(day=140)
+    with patch.object(L, "lane_quiet", return_value=True):
+        s["wagons_way"].update(state="clear", eligible=False, look_eligible=True, check_id="inspect:saved")
+        wagon, = ask(P.way_rule, s, ctx)[0]
+        assert wagon.action["id"] == "inspect:saved:look"
+        record([(wagon, {"ok": None})], s, ctx.memory, ctx.cfg)
+        s["perf"] = {"kept_age": {"wagons_way": {"days": 0, "real_s": 0}}}
+        assert ask(P.way_rule, s, ctx) == ([], [])
+        s.pop("perf")
+        s["wagons_way"] = {"on": True, "state": "none", "eligible": True, "look_eligible": False, "check_id": "lead:fresh"}
+        assert actions(ask(P.way_rule, s, ctx)[0]) == [{"type": "wagon_way", "id": "lead:fresh"}]
+        s["wagons_way"].update(state="clear", eligible=False, look_eligible=True, check_id="inspect:fresh")
+        assert actions(ask(P.way_rule, s, ctx)[0]) == [{"type": "wagon_way", "look": True, "id": "inspect:fresh:look"}]
+        assert ctx.memory.recent_actions[-1]["ok"] is None
 
 
 @test("a plain court gives one note, and other courts require a mature fort and a quiet lane")

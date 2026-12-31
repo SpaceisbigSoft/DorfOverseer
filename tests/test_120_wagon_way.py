@@ -10,7 +10,7 @@ from lupa.lua53 import LuaRuntime, lua_type  # noqa: E402
 
 FAKE = r"""
 local key = 'ai-overseer/wagon_way'
-local f = {tick = 0, site = {}, reads = 0, writes = 0, anchors = {}, depots = {},
+local f = {tick = 0, site = {}, reads = 0, writes = 0, lookups = 0, anchors = {}, depots = {},
            felled = 0, smoothed = 0, removed = 0}
 local ground, buildings, ids = {}, {}, {}
 local floor = {}
@@ -81,11 +81,13 @@ function b.site_get(name)
     return f.site[name] or {}
 end
 function b.site_put(name, value)
+    if f.fail_write then return false end
     f.writes = f.writes + 1
     f.site[name] = value
 end
 
 function b.wagon_lookup()
+    f.lookups = f.lookups + 1
     return {
         tile = tile,
         building = function(x, y, z) return buildings[k(x, y, z)] end,
@@ -146,6 +148,7 @@ end
 local slices = {}
 function slices.hunt(name, spec)
     assert(name == 'wagon_way')
+    if f.hunt_outcome then return f.hunt_outcome end
     if not f.thread or f.hunt_key ~= spec.key then
         f.hunt_key = spec.key
         f.thread = coroutine.create(function()
@@ -179,7 +182,10 @@ local env = setmetatable({
         building = {find = function(id) return ids[id] end},
         trap_type = {Lever = 7},
     },
-    dfhack = {},
+    dfhack = {onStateChange = {}},
+    SC_MAP_LOADED = 1,
+    SC_MAP_UNLOADED = 2,
+    SC_WORLD_UNLOADED = 3,
     xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end,
 }, {__index = _G})
 return env, f
@@ -233,6 +239,7 @@ def _():
     assert not way.claimed(30, 0, 10)
     assert len(way.boxes()) == 0
     assert way.report().length == 20
+    assert way.report().eligible is False and way.report().look_eligible is False
     assert way.step().error == "the wagons' way is switched off"
     assert way.set_on(True).changed
     assert way.claimed(30, 0, 10)
@@ -399,6 +406,183 @@ def _():
     assert fake.writes == 0 and way.report().length == 0
     assert way.step().led
     assert way.report().length == 20 and fake.writes == 1
+
+
+@test("bridge readiness suppresses the clear and no-way refusals and releases them at their boundaries")
+def _():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import planner_receiving as planner
+    import planner_siege_lane
+
+    for clear, when, refusal in ((True, 100800, "done"), (False, 28 * 1200, "waiting")):
+        way, fake = setup()
+        fake.depot(30, 25)
+        if not clear:
+            fake.enclose(2)
+        assert bool(way.step().led) is clear
+        fake.tick = when - 1
+        assert way.step()[refusal] is True
+        ctx = SimpleNamespace(cfg=planner.CONFIG, traits={}, memory=SimpleNamespace(ext={}))
+        # The planner clock would offer a check for either fixture under the old rule.
+        s = {"date": {"year": 250, "tick": 20 * 1200}}
+        with patch.object(planner_siege_lane, "lane_quiet", return_value=True):
+            def offers():
+                s["wagons_way"] = plain(way.report())
+                proposals = []
+                planner.way_rule(s, ctx, proposals, [])
+                assert all(not p.action.get("look") for p in proposals)
+                return [p.action["type"] for p in proposals]
+
+            assert offers() == []
+            assert way.report().look_eligible is clear
+            fake.tick = when
+            assert offers() == ["wagon_way"]
+            if not clear:
+                fake.tick = when - 1
+                fake.drop_depots()
+                fake.depot(30, 8)
+                assert offers() == ["wagon_way"]
+                assert way.step().led
+
+
+@test("a sliced timeout or terrain invalidation can retry without a no-route hold")
+def _():
+    for outcome in ("late", "changed"):
+        way, fake = setup()
+        fake.depot(30, 25)
+        fake.use_slices = True
+        fake.hunt_outcome = outcome
+        reply = way.step()
+        assert reply.rejected and reply.search_outcome == "inconclusive"
+        assert fake.writes == 0 and way.report().eligible is True
+        fake.hunt_outcome = None
+        fake.enclose(2)
+        assert way.step().searching
+        reply = way.step()
+        assert reply.search_outcome == "no_route" and way.report().eligible is False
+
+
+@test("reports reuse a failed entrance, recheck changed anchors once and detect a new depot")
+def _():
+    way, fake = setup()
+    fake.anchor(30, 30)
+    fake.enclose(2)
+    assert way.step().search_outcome == "no_route"
+    lookups = fake.lookups
+    for _ in range(4):
+        assert way.report().eligible is False
+    assert fake.lookups == lookups
+    fake.anchor(31, 31)
+    fake.tick = 1200
+    assert way.report().eligible is False
+    lookups = fake.lookups
+    assert way.report().eligible is False and fake.lookups == lookups
+    fake.anchors[1].x = 33
+    fake.tick = 2400
+    assert way.report().eligible is True
+    fake.depot(30, 8)
+    assert way.report().eligible is True and way.step().led
+
+
+@test("only a saved forced inspection reports completion")
+def _():
+    way, fake = setup()
+    look = fake.site
+    look["look"] = True
+    fake.depot(30, 25)
+    reply = way.step(look)
+    assert reply.led and reply.inspection_completed is None
+    assert way.step().done
+    assert way.step(look, True).inspection_completed is None
+    fake.fail_write = True
+    reply = way.step(look)
+    assert reply.rejected and reply.inspection_completed is None
+    fake.fail_write = False
+    assert way.step(look).inspection_completed
+
+
+@test("a same-tick map load rereads the wagon record")
+def _():
+    way, fake = setup()
+    fake.depot(30, 25)
+    assert way.step().led and way.report().eligible is False
+    fake.site["ai-overseer/wagon_way"] = None
+    on_state_change = way.dfhack.onStateChange["ai-wagon-way"]
+    on_state_change(way.SC_MAP_UNLOADED)
+    on_state_change(way.SC_MAP_LOADED)
+    report = way.report()
+    assert report.state == "none" and report.eligible is True and report.look_eligible is False
+
+
+@test("the planner selects fresh bridge checks after old done, waiting and no-route refusals")
+def _():
+    from unittest.mock import patch
+    from planner import Memory, PLANNER_CONFIG, Proposal, plan, record, select
+    from planner_core import TICKS_PER_DAY
+    import planner_siege_lane
+
+    day = TICKS_PER_DAY
+    legacy = Proposal("wagon_way", {"type": "wagon_way"}, "old wagon check", 5)
+
+    holds = {}
+    for kind in ("done", "waiting", "no_route"):
+        way, fake = setup()
+        fake.depot(30, 25)
+        if kind != "done":
+            fake.enclose(2)
+        first = plain(way.step())
+        assert first.get("led") if kind == "done" else first["search_outcome"] == "no_route"
+        boundary = 84 * day if kind == "done" else 28 * day
+        memory = Memory()
+
+        def state(tick):
+            fake.tick = tick
+            return {
+                "date": {"year": 250, "tick": tick}, "dwarves": {"total": 12, "adults": 12},
+                "bridge_version": "0.110.0", "wagons_way": plain(way.report()),
+            }
+
+        if kind == "no_route":
+            # Old no-route replies shared a refusal key. An accumulated streak
+            # can outlast the bridge's 28-day wait after the last search.
+            old_reply = {key: value for key, value in first.items() if key != "search_outcome"}
+            for months_ago in range(5, -1, -1):
+                at = state(0)
+                if months_ago:
+                    at["date"] = {"year": 249, "tick": (336 - 28 * months_ago) * day}
+                record([(legacy, old_reply)], at, memory)
+        else:
+            before = state(boundary - 1)
+            refusal = plain(way.step())
+            assert refusal[kind] is True
+            record([(legacy, refusal)], before, memory)
+
+        with patch.object(planner_siege_lane, "lane_quiet", return_value=True):
+            before = state(boundary - 1)
+            assert not [p for p in plan(before, memory)[0] if p.rule == "wagon_way"], kind
+            due = state(boundary)
+            offers = [p for p in plan(due, memory)[0] if p.rule == "wagon_way"]
+            assert len(offers) == 1, kind
+            selected, held = select(offers, due, memory, PLANNER_CONFIG)
+            if selected != offers:
+                holds[kind] = held
+            if kind == "no_route" and selected:
+                # Repeated new replies still give each completed search its
+                # next check at day 28, through the same selector and recorder.
+                previous_ids = set()
+                for again in range(7):
+                    report = state(boundary * (again + 1))
+                    planned = [p for p in plan(report, memory)[0] if p.rule == "wagon_way"]
+                    chosen, held = select(planned, report, memory, PLANNER_CONFIG)
+                    assert len(chosen) == 1, held
+                    check_id = chosen[0].action["id"]
+                    assert check_id not in previous_ids
+                    previous_ids.add(check_id)
+                    result = plain(way.step())
+                    assert result["search_outcome"] == "no_route"
+                    record([(chosen[0], result)], report, memory)
+    assert not holds, holds
 
 
 if __name__ == "__main__":

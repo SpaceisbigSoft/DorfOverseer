@@ -4,7 +4,7 @@ from __future__ import annotations
 from math import isfinite
 
 from digest import _d, _l, game_text
-from planner_core import TICKS_PER_DAY, Proposal, abs_tick, young_fort
+from planner_core import TICKS_PER_DAY, TICKS_PER_YEAR, Proposal, abs_tick, young_fort
 
 WAY_CONFIG = {"wagon_way_on": True, "wagon_way_cooldown_ticks": 1200}      # (each switch its own feature file: a key begins with its name)
 GUEST_CONFIG = {"guest_way_on": True}
@@ -131,9 +131,20 @@ def way_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if sec.get("on") is not True or not _on(ctx.cfg, "wagon_way_on"):
         return
 
+    eligible = sec.get("eligible")
+    bridge_eligibility = type(eligible) is bool
+    if bridge_eligibility and "wagons_way" in _d(_d(s.get("perf")).get("kept_age")):
+        return
+
+    action = {"type": "wagon_way"}
+    check_id = sec.get("check_id")
+    if bridge_eligibility and isinstance(check_id, str) and check_id:
+        action["id"] = check_id
+
     state = sec.get("state")
     if state is None:
-        proposals.append(Proposal("wagon_way", {"type": "wagon_way"}, "claim a way for the wagons", 5))
+        if not bridge_eligibility or eligible:
+            proposals.append(Proposal("wagon_way", action, "claim a way for the wagons", 5))
         return
     if not isinstance(state, str) or not state:
         return
@@ -149,21 +160,36 @@ def way_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     date = _d(s.get("date"))
     year = _number(date.get("year"))
     year_tick = _number(date.get("tick"))
-    if year is not None and year_tick is not None and 140 <= year_tick // TICKS_PER_DAY <= 168:
+    can_look = sec.get("look_eligible") is True if bridge_eligibility else True
+    if can_look and year is not None and year_tick is not None and 140 <= year_tick // TICKS_PER_DAY <= 168:
         book = _book(ctx.memory)
-        if book.get("autumn") != year:
-            book["autumn"] = year
+        if book.get("autumn_completed") != year and (bridge_eligibility or book.get("autumn") != year):
+            if not bridge_eligibility:
+                # Old bridges have no answer that confirms a forced inspection.
+                book["autumn"] = year
+            look = dict(action, look=True)
+            if "id" in look:
+                look["id"] += ":look"
             proposals.append(Proposal(
-                "wagon_way", {"type": "wagon_way", "look": True}, "look over the wagon way before the autumn caravan", 5,
+                "wagon_way", look, "look over the wagon way before the autumn caravan", 5,
             ))
             return
 
-    looked = _number(sec.get("looked"))
-    if looked is None or looked < 0:
-        return
-    now = abs_tick(s)
-    if looked // _SEASON != now // _SEASON or (state in _RECHECK and now - looked >= TICKS_PER_DAY):
-        proposals.append(Proposal("wagon_way", {"type": "wagon_way"}, "check the wagon way again", 5))
+    if not bridge_eligibility:
+        looked = _number(sec.get("looked"))
+        if looked is None or looked < 0 or year is None or year_tick is None:
+            return
+        now = abs_tick(s)
+        eligible = looked // _SEASON != now // _SEASON or (state in _RECHECK and now - looked >= TICKS_PER_DAY)
+    if eligible:
+        proposals.append(Proposal("wagon_way", action, "check the wagon way again", 5))
+
+
+def record_way(action: dict, reply: dict, memory, now: int) -> None:
+    if (action.get("type") == "wagon_way" and action.get("look") is True
+            and action.get("dry_run") is not True and reply.get("dry_run") is not True
+            and type(reply.get("ok")) is bool and reply.get("inspection_completed") is True):
+        _book(memory)["autumn_completed"] = now // TICKS_PER_YEAR
 
 
 def court_rule(s: dict, ctx, proposals: list, notes: list) -> None:
