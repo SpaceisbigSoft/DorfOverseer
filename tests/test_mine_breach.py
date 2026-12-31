@@ -339,6 +339,28 @@ def _():
     assert w.up() is True and w.W.IW.LOOK_ERROR is None
 
 
+@test("mine egress: reaching the node cap signals exhaustion, unlike a time slice")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime()
+    lua.execute((LUA_DIR / "ai-mine-egress.lua").read_text(encoding="utf-8"))
+    lua.execute("""
+        local home = {x=10,y=10,z=1}
+        local search = new(home, 30, 30, {})
+        local game = {
+            T = function() return {walk=true} end,
+            moves = function(x,y,z,_,add) add(x+1,y,z) end,
+        }
+        local ok, stale, exhausted = step(search, game, 0)
+        assert(not ok and not stale and not exhausted)
+        search.count = 19999
+        ok, stale, exhausted = step(search, game, math.huge)
+        assert(search.count == 20000 and not ok and not stale and exhausted,
+               'the node cap must report an exhausted search')
+    """)
+
+
 @test("mine breach watcher: a stale bridge ID cannot raise a bridge at another mouth")
 def _():
     w = watched_mine()

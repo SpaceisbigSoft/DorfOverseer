@@ -1,6 +1,7 @@
 --@ module = true
 -- Prove the fort can still walk to a dry map edge with all proposed closures.
 VERSION_MARK = '0.110.0'
+local MAX_TILES = 20000    -- (guess) how far a single outlet proof may search
 
 local function key(p) return p.x .. ',' .. p.y .. ',' .. p.z end
 
@@ -22,7 +23,7 @@ end
 
 function step(s, game, deadline)
     local function add(x, y, z, prev)
-        if s.count >= 20000 then return end              -- (guess) a large search can fail to prove a route
+        if s.count >= MAX_TILES then return end
         local p = {x = x, y = y, z = z}
         local k = key(p)
         if s.seen[k] or s.denied[k] then return end
@@ -37,7 +38,7 @@ function step(s, game, deadline)
         end
     end
     if s.count == 0 then add(s.home.x, s.home.y, s.home.z) end
-    while not s.path and s.count < 20000 and os.clock() < deadline do
+    while not s.path and s.count < MAX_TILES and os.clock() < deadline do
         local node = table.remove(s.outside)
         if not node then node = s.halls[s.head]; s.head = s.head + 1 end
         if not node then return false, false, true end
@@ -55,7 +56,10 @@ function step(s, game, deadline)
             game.moves(p.x, p.y, p.z, t, function(x, y, z) add(x, y, z, node) end)
         end
     end
-    if not s.path then return false end
+    if not s.path then
+        if s.count >= MAX_TILES then return false, false, true end
+        return false
+    end
     -- Check the saved route again on the live map, including every stair or ramp step.
     local last
     for _, p in ipairs(s.path) do
