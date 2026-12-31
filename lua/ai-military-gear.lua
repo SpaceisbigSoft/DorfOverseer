@@ -793,8 +793,8 @@ local CROSSBOW_OK = {in_job = true, in_building = true, held = true}
 local HELD_OK = {held = true}
 GEAR_SINGLE_INVENTORY_WALK_ON = true
 
-local function crossbow(item)
-    local ok, id = pcall(function() return item.subtype.id end)
+local function crossbow(inv)
+    local ok, id = pcall(function() return inv.item.subtype.id end)
     return ok and id == 'ITEM_WEAPON_CROSSBOW'
 end
 
@@ -869,7 +869,7 @@ gear_report_body = function()        -- (the local declared above gear_report)
                                 local t, how = inv.item:getType(), inv_mode_name(inv.mode)
                                 if t == df.item_type.WEAPON and weapon_on(inv.item, how, out.mode) then
                                     w = true
-                                    if GEAR_SINGLE_INVENTORY_WALK_ON and crossbow(inv.item) then crossbows = crossbows + 1 end
+                                    if GEAR_SINGLE_INVENTORY_WALK_ON and crossbow(inv) then crossbows = crossbows + 1 end
                                 end
                                 if t == df.item_type.ARMOR and how == 'Worn' and not only_clothes(inv.item) then a = true end
                                 if t == df.item_type.HELM and how == 'Worn' and not only_clothes(inv.item) then h = true end
@@ -889,7 +889,7 @@ gear_report_body = function()        -- (the local declared above gear_report)
                             else
                                 for _, inv in ipairs(u.inventory) do
                                     if inv.item:getType() == df.item_type.WEAPON
-                                            and weapon_on(inv.item, inv_mode_name(inv.mode), out.mode) and crossbow(inv.item) then
+                                            and weapon_on(inv.item, inv_mode_name(inv.mode), out.mode) and crossbow(inv) then
                                         out.held.ranged_armed = out.held.ranged_armed + 1
                                         if on_duty then out.ranged_armed = out.ranged_armed + 1 end
                                     end
