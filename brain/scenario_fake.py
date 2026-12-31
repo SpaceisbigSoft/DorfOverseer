@@ -308,7 +308,7 @@ class FakeSlot:
         own = self.s["own_danger"] is not None and self.past_start(self.s["own_danger"])
         curse = self.staged if self.kind == "were" else []
         named = self.kind == "first" and self.s["first_days"] is not None and self.past_start(self.s["first_days"])
-        if SCENARIOS[self.name].get("probe_code"):
+        if self.kind == "round3_probe":
             from scenario_probe_fake import facts
             scene = facts(self, SCENARIOS[self.name], t)
         else:
