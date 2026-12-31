@@ -31,7 +31,7 @@ def _():
     sc = SCENARIOS['p1_annex']
     before = {'site': 7, 'load': 'AI Run B', 'start': 100}
     f = {'trial': 'annex', **before, 'now': 180, 'fps': 91, 'reads': 2,
-         'numbers': {'project_id': 18, 'ward_location': 23, 'joined_zones': 2, 'reach': 2, 'thirst_drop': 3300}}
+         'numbers': {'project_id': 18, 'ward_location': 23, 'annex_zone': 55, 'joined_zones': 2, 'reach': 2, 'thirst_drop': 3300}}
     tr = SimpleNamespace(staged_reply={'identity': before}, last={'probe_services': f}, now=180)
     assert judge(tr, sc['rule'], True)[0] == 'void'
     f['numbers'].update(old_trip_ticks=40, annex_trip_ticks=0)
@@ -40,6 +40,23 @@ def _():
     assert judge(tr, sc['rule'], True)[0] == 'pass'
     f['load'] = 'regionB'
     assert judge(tr, sc['rule'], True)[0] == 'void'
+
+
+@test('a sustained closure and assigned jobs alone cannot show completed refuge services')
+def _():
+    from types import SimpleNamespace
+    from scenario_pr1 import SCENARIOS
+    from scenario_probe_services import judge
+
+    rule = SCENARIOS['p1_lockdown']['rule']
+    identity = {'site': 7, 'load': 'AI Run B', 'start': 100}
+    nums = {'bridge_id': 20, 'shelter_ticks': 4800, 'drink_jobs': 2, 'care_jobs': 1,
+            'brew_jobs': 1, 'slab_jobs': 1, 'returns': 1}
+    facts = {'trial': 'lockdown', **identity, 'now': 6000, 'numbers': nums}
+    tr = SimpleNamespace(staged_reply={'identity': identity}, last={'probe_services': facts})
+    assert judge(tr, rule, True)[0] == 'void'
+    nums.update(drink_done=1, drink_item_id=71, slab_item_id=72, care_return_ticks=80)
+    assert judge(tr, rule, True)[0] == 'pass'
 
 
 @test('a refused trial rewinds its checkpoint and a later service trial still reaches verdict')
@@ -124,6 +141,44 @@ def _():
     sample = ask('watch', probe_services=True)['probe_services']
     assert sample['numbers'] == {'home_project': 42, 'shrine_zone': 55, 'walker_id': 2, 'walk_ticks': 25}, sample
     assert sample['fps'] == 80
+
+
+@test('the staged annex must finish and identify its own new zone, even when another bay already serves the ward')
+def _():
+    need_lua()
+    _ask, w, env, _, mods = native_world()
+    env.load('''return function(e, W, mods)
+        local old = {id=81, spec_sub_flag={active=true}, location_id=90, x1=10, x2=14, y1=5, y2=9, z=5}
+        local other = {id=82, spec_sub_flag={active=true}, location_id=90, x1=20, x2=24, y1=5, y2=9, z=5}
+        local fresh = {id=83, spec_sub_flag={active=true}, location_id=90, x1=30, x2=34, y1=5, y2=9, z=5}
+        local contents = {building_ids={81,82,83}}
+        local loc = {id=90, flags={}, getType=function() return 1 end, getContents=function() return contents end}
+        local p = {id=18, ward_from=81, ward_location=90, phase='dig'}
+        local function fixture(x)
+            return {centerx=x, centery=7, z=5, getBuildStage=function() return 1 end, getMaxBuildStage=function() return 1 end}
+        end
+        local fixtures = {fixture(12), fixture(22), fixture(32)}
+        e.df.global.world.buildings = {other={BED=fixtures, BOX=fixtures}}
+        e.df.global.world.jobs = {list={}}
+        e.df.abstract_building_type = {[1]='HOSPITAL'}
+        e.df.building.find = function(id) return ({[81]=old,[82]=other,[83]=fresh})[id] end
+        e.dfhack.world = {getCurrentSite=function() return {buildings={loc}} end}
+        e.dfhack.buildings = {containsTile=function() return true end}
+        mods['ai-builder'] = {projects_read_only=function() return {list={p}} end}
+        mods['ai-wards'] = {placed_zone=function(q) assert(q == p); return W.exact and fresh or other end,
+                           find=function(id) return e.df.building.find(id), loc end}
+        local run = {old=81, location=90, numbers={project_id=18}, wells={}, preexisting={[81]=true,[82]=true},
+                     completed={[81]={ticks=100},[82]={ticks=20},[83]={ticks=77}}}
+        local read = mods['ai-scenario-pr1'].CASES.annex.read
+        read(run, {}, 50, os.clock()+1)
+        assert(run.numbers.annex_zone == nil and run.numbers.annex_trip_ticks == nil)
+        p.phase = 'done'
+        read(run, {}, 60, os.clock()+1)
+        assert(run.numbers.annex_zone == nil and run.numbers.annex_trip_ticks == nil)
+        W.exact = true
+        read(run, {}, 70, os.clock()+1)
+        assert(run.numbers.annex_zone == 83 and run.numbers.annex_trip_ticks == 77 and run.numbers.old_trip_ticks == 100)
+    end''')()(env, w, mods)
 
 
 if __name__ == '__main__':

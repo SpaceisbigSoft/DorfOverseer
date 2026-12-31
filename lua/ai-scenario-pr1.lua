@@ -4,6 +4,10 @@ VERSION_MARK = '0.110.0'
 
 local P = reqscript('ai-scenario-probe-services')
 local function builder() return reqscript('ai-builder') end
+local function in_box(box, p)
+    return p and p.z == box.z and p.x >= box.x1 and p.x <= box.x2 and p.y >= box.y1 and p.y <= box.y2
+end
+
 local function zones()
     local out = {}
     local site = dfhack.world.getCurrentSite()
@@ -58,12 +62,14 @@ local function water_trips(run, T, tick, until_)
     local seen, zs = run.water_jobs or {}, zones()
     run.water_jobs = seen
     for _, j in ipairs(jobs) do
+        if os.clock() > until_ then return end
         local u = patient(j.job)
-        if u and dfhack.units.isCitizen(u) and not dfhack.units.isDead(u) then
+        if u and (not run.box or run.ward_active and in_box(run.box, u.pos)) and dfhack.units.isCitizen(u) and not dfhack.units.isDead(u) then
             local b = dfhack.buildings.findAtTile(u.pos)
             if b and df.building_type[b:getType()] == 'Bed' and standing(b) then
                 for _, z in ipairs(zs) do
-                    if z.active and P.inside(z.zone, u.pos) and (not run.location or z.loc == run.location) then
+                    if z.active and P.inside(z.zone, u.pos) and (not run.location or z.loc == run.location)
+                            and (not run.zone_ids or run.zone_ids[z.zone.id]) then
                         local old = seen[j.id]
                         if not old then
                             for _, id in ipairs(run.wells) do
@@ -87,7 +93,7 @@ local function water_trips(run, T, tick, until_)
     for id, r in pairs(seen) do
         local u, worker, well = df.unit.find(r.unit), df.unit.find(r.worker), df.building.find(r.well)
         local bed = u and dfhack.buildings.findAtTile(u.pos)
-        if r.beside and u and bed and bed.id == r.bed and u.counters2.thirst_timer < r.thirst then
+        if r.beside and (not run.box or run.ward_active) and u and bed and bed.id == r.bed and u.counters2.thirst_timer < r.thirst then
             r.served = r.served or tick
         end
         if r.served and tick > r.served and worker and well and P.near(worker.pos, P.building_pos(well), 1) then
@@ -146,24 +152,43 @@ local function annex(_, dry, T)
     if dry then return {} end
     local reply = B.start_project(args, now, false)
     if not reply.ok or not reply.project_id then return nil, reply.error or 'no annex project appeared' end
-    return {wells = wells, old = z.zone.id, location = z.loc, numbers = {project_id = reply.project_id, ward_location = z.loc}}
+    local preexisting = {}
+    for _, earlier in ipairs(zs) do preexisting[earlier.zone.id] = true end
+    return {wells = wells, old = z.zone.id, location = z.loc, preexisting = preexisting,
+            numbers = {project_id = reply.project_id, ward_location = z.loc}}
 end
 
 local function read_annex(run, T, tick, deadline)
-    local n, joined, new = run.numbers, 0
-    for _, z in ipairs(zones()) do
-        if z.loc == run.location and z.active and furniture(z.zone, 'BED') and furniture(z.zone, 'BOX') then
-            joined = joined + 1
-            if z.zone.id ~= run.old then new = z.zone.id end
-        end
+    local n, project = run.numbers
+    for _, p in ipairs(builder().projects_read_only().list) do if p.id == n.project_id then project = p; break end end
+    if not project or project.ward_from ~= run.old or project.ward_location ~= run.location or project.phase == 'cancelled' then
+        run.void = 'the staged annex project no longer has its original ward identity'
+        return
     end
-    n.joined_zones = joined
-    if not new then return end
+    if project.phase ~= 'done' then run.read_note = 'the staged annex project did not finish'; return end
+    local W = reqscript('ai-wards')
+    local z = W.placed_zone(project)
+    if not z or run.preexisting[z.id] or z.location_id ~= run.location then
+        run.read_note = 'the completed annex project could not be joined to a new native zone'
+        return
+    end
+    local old, origin = W.find(run.old)
+    local _, joined = W.find(z.id)
+    if not old or not origin or origin.id ~= run.location or not joined or joined.id ~= run.location
+            or old.spec_sub_flag.active ~= true or z.spec_sub_flag.active ~= true
+            or not furniture(old, 'BED') or not furniture(old, 'BOX') or not furniture(z, 'BED') or not furniture(z, 'BOX') then
+        run.read_note = 'the original ward and the staged annex lack two joined active furnished zones'
+        return
+    end
+    local new = z.id
+    run.read_note = nil
+    run.zone_ids = {[run.old] = true, [new] = true}
+    n.annex_zone, n.joined_zones = new, 2
     water_trips(run, T, tick, deadline)
     local complete = run.completed or {}
     local a, b = complete[run.old], complete[new]
     n.old_trip_ticks, n.annex_trip_ticks = a and a.ticks, b and b.ticks
-    run.ids = {old = a, annex = b}
+    run.ids = {old = a, annex = b, annex_zone = new, old_zone = run.old}
 end
 
 local function handoff(_, _, T)
@@ -216,13 +241,53 @@ local function lockdown(args, dry, T)
         end
     end
     if not bridge or not lever then return nil, 'the refuge bridge or its safe-side lever could not be named' end
+    local wells = {}
+    for _, b in ipairs(safe_wells(T)) do
+        if in_box(ready.box, P.building_pos(b)) then wells[#wells + 1] = b.id end
+    end
+    if #wells == 0 then return nil, 'no finished safe well inside the refuge for a native care delivery' end
     local reply = scenes.stage('refuge', args, dry, T)
     if not reply.ok then return nil, reply.error end
-    return {units = reply.units, numbers = {bridge_id = bridge, lever_id = lever}, box = ready.box, jobs = {}, residents = {}}
+    return {units = reply.units, numbers = {bridge_id = bridge, lever_id = lever}, box = ready.box,
+            wells = wells, jobs = {}, outputs = {}, residents = {}}
 end
 
-local function in_box(box, p)
-    return p and p.z == box.z and p.x >= box.x1 and p.x <= box.x2 and p.y >= box.y1 and p.y <= box.y2
+local function watch_output(run, j, kind, tick)
+    if kind == 'drink_jobs' then
+        run.outputs[j.id] = {kind = kind, unit = j.worker.id, before = j.worker.counters2.thirst_timer, at = tick}
+    elseif kind == 'brew_jobs' then
+        local shop, first = dfhack.job.getHolder(j.job), df.global.item_next_id
+        if shop and type(first) == 'number' then run.outputs[j.id] = {kind = kind, shop = shop.id, first = first, at = tick} end
+    elseif kind == 'slab_jobs' then
+        for _, ref in ipairs(j.job.items) do
+            local it = ref.item
+            if it and it:getType() == df.item_type.SLAB and it.engraving_type ~= df.slab_engraving_type.Memorial then
+                run.outputs[j.id] = {kind = kind, item = it.id, at = tick}
+                break
+            end
+        end
+    end
+end
+
+local function read_outputs(run, tick, deadline)
+    local n = run.numbers
+    for id, proof in pairs(run.outputs) do
+        if os.clock() > deadline then return end
+        if tick - proof.at > 2 * 1200 then run.outputs[id] = nil  -- a guess for abandoning an old order without an observed result
+        elseif tick > proof.at and proof.kind == 'drink_jobs' and not n.drink_done then
+            local u = df.unit.find(proof.unit)
+            if u and in_box(run.box, u.pos) and u.counters2.thirst_timer < proof.before then n.drink_done = 1 end
+        elseif tick > proof.at and proof.kind == 'brew_jobs' and not n.drink_item_id then
+            for _, it in ipairs(df.global.world.items.other.DRINK or {}) do
+                if os.clock() > deadline then return end
+                local h = it.id >= proof.first and dfhack.items.getHolderBuilding(it)
+                if h and h.id == proof.shop then n.drink_item_id = it.id; break end
+            end
+        elseif tick > proof.at and proof.kind == 'slab_jobs' and not n.slab_item_id then
+            local it = df.item.find(proof.item)
+            if it and it.engraving_type == df.slab_engraving_type.Memorial then n.slab_item_id = it.id end
+        end
+    end
 end
 
 local function read_lockdown(run, T, tick, deadline)
@@ -245,9 +310,18 @@ local function read_lockdown(run, T, tick, deadline)
             if in_box(run.box, p) and in_box(run.box, j.job.pos) and not run.jobs[j.id]
                     and (kind ~= 'brew_jobs' or tostring(j.job.reaction_name):match('^BREW_DRINK')) then
                 n[kind], run.jobs[j.id] = n[kind] + 1, true
+                watch_output(run, j, kind, tick)
             end
         end
     end
+    run.ward_active = s.up == true
+    water_trips(run, T, tick, deadline)
+    for _, r in pairs(run.completed or {}) do
+        n.care_return_ticks = r.ticks
+        run.ids.delivery = r
+        break
+    end
+    read_outputs(run, tick, deadline)
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         if s.up and in_box(run.box, u.pos) then run.residents[u.id] = true end
         if s.down_at and tick > s.down_at and run.residents[u.id] and not in_box(run.box, u.pos) then

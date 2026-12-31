@@ -91,5 +91,6 @@ function facts()
     local r = RUN
     if not r then return end
     return {trial = r.trial, site = r.identity.site, load = r.identity.load, start = r.identity.start,
-            now = r.now, fps = r.fps, reads = r.reads, numbers = r.numbers, ids = r.ids, void = r.void, read_error = r.read_error}
+            now = r.now, fps = r.fps, reads = r.reads, numbers = r.numbers, ids = r.ids, void = r.void,
+            read_error = r.read_error or r.read_note}
 end
