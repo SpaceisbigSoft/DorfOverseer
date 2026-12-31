@@ -94,6 +94,10 @@ function(e)
         w.pieces[key(x, y, z)] = {kind, built}
     end
 
+    function w.clear(x, y, z)
+        w.pieces[key(x, y, z)] = nil
+    end
+
     function w.drop(x, y, z)
         w.items[key(x, y, z)] = true
     end
@@ -128,8 +132,8 @@ end
 """)
 
 
-def game():
-    env = MAKE(SOURCE, "@lua/ai-feat-seats.lua", REQ)
+def game(req=REQ):
+    env = MAKE(SOURCE, "@lua/ai-feat-seats.lua", req)
     return env.FEATURE, FIXTURE(env)
 
 
@@ -180,6 +184,53 @@ def _():
     assert result.ok and result.dry_run and result.placed == 1
     assert [call[4] for call in w.calls.values()] == [True]
     assert feature.sections.seats().seats == 0
+
+
+@test("a reachable dining chair is offered, placed and counted before another hall is needed")
+def _():
+    from embark_world import plain
+    from planner_building_rooms import dining_shortfall
+    from planner_config import PLANNER_CONFIG
+
+    audit = MAKE((ROOT / "lua" / "ai-seats.lua").read_text(encoding="utf-8"), "@lua/ai-seats.lua", REQ)
+    req = LUA.eval("function(audit) return function(name) assert(name == 'ai-seats', name); return audit end end")(audit)
+    feature, world = game(req)
+    world.zone(7, "dining", 0, 0, 18, 6, 6)
+    for x in (3, 9, 15):
+        world.piece(x, 3, 6, "Table", True)
+        for sx, sy in ((x - 1, 3), (x + 1, 3), (x, 2), (x, 4)):
+            world.piece(sx, sy, 6, "Statue", True)
+
+    state = {
+        "dwarves": {"total": 6},
+        "buildings": {"zones": {"DiningHall": 1}, "dining": {"hall": 3, "coming": 0}},
+    }
+    cfg = dict(PLANNER_CONFIG, seats_on=True)
+
+    def seat_offers():
+        state["seats"] = plain(feature.sections.seats())
+        proposals = []
+        rule(state, cfg, proposals, [])
+        return [proposal.action for proposal in proposals]
+
+    assert not seat_offers()
+    assert dining_shortfall(state, cfg)["have"] == 0
+    world.clear(4, 3, 6)
+    proposal, = seat_offers()
+    assert proposal == {"type": "seats_mend", "zone": 7, "max": 2}
+    assert state["seats"]["dining_mend"] == 1 and state["seats"]["seats"] == 0
+    assert dining_shortfall(state, cfg) is None
+
+    result = feature.actions.seats_mend(LUA.table_from(proposal))
+    assert result.ok and result.placed == 1 and plain(result.spots) == [[4, 3]]
+    assert [call[4] for call in world.calls.values()] == [True, False]
+    assert not seat_offers()
+    assert (state["seats"]["built"], state["seats"]["coming"]) == (0, 1)
+    assert dining_shortfall(state, cfg) is None
+    world.piece(4, 3, 6, "Chair", True)
+    assert not seat_offers()
+    assert (state["seats"]["built"], state["seats"]["coming"]) == (1, 0)
+    assert dining_shortfall(state, cfg) is None
 
 
 @test("mend passes over a spot with items and rejects a mend with no usable spots")
