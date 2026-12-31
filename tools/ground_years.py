@@ -138,7 +138,15 @@ class Fort(FY.Fort):
                 break
             self.E.W.tick(30)
         r = r if isinstance(r, dict) else {"ok": False, "error": str(r)[:200]}
-        self.E.work()
+        step = r.get("step")
+        passage = None
+        if kind == "inner_depot" and r.get("ok") and step in ("passage", "open") and not (a.get("dry_run") or r.get("dry_run")):
+            depot = self.E.mod("ai-builder").deep_depot_data()
+            passage = depot.passage if depot else None
+        if passage is None:
+            self.E.work()
+        else:
+            self.E.work(passage=passage, open_passage=step == "open")
         self._mechanism_stock()
         bad = self.E.danger()
         what = kind + "".join(f" {a[k]}" for k in ("kind", "cavern", "outside", "shop") if a.get(k))

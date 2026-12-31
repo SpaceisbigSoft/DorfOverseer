@@ -852,31 +852,58 @@ function W.marked()
   return o
 end
 function W.home() local u = units[1].pos return W.group(u.x, u.y, u.z) end
-function W.work(only_dig)
+local function reachable_digs(list, group)
+  local function mine(x, y, z) return walkable(x, y, z) and W.group(x, y, z) == group end
+  local todo = {}
+  for _, t in real_ipairs(list) do
+    local x, y, z = t.x, t.y, t.z
+    local ok = false
+    for _, d in real_ipairs(STEP) do if mine(x + d[1], y + d[2], z) then ok = true break end end
+    if not ok and mine(x, y, z) then ok = true end
+    local up, dn = peek(x, y, z + 1), peek(x, y, z - 1)
+    if not ok and (t.digkey == 'u' or t.digkey == 'i') and up and (up.shape == 'STAIR_DOWN' or up.shape == 'STAIR_UPDOWN') and mine(x, y, z + 1) then ok = true end
+    if not ok and (t.digkey == 'j' or t.digkey == 'i') and dn and (dn.shape == 'STAIR_UP' or dn.shape == 'STAIR_UPDOWN') and mine(x, y, z - 1) then ok = true end
+    if ok and not t.warm_stop then todo[#todo + 1] = t end
+  end
+  return todo
+end
+
+local function passage_digs(passage, open_passage, home)
+  local list = {}
+  -- The plug at index 1 is only worked after the real open action marks it.
+  for i = open_passage and 1 or 2, open_passage and 1 or #passage do
+    local p = passage[i]
+    local t = p and peek(p.x, p.y, p.z)
+    if t and (t.dig or 0) ~= 0 then list[#list + 1] = t end
+  end
+  if #list == 0 then return {}, home end
+  local tried = {[home] = true, [0] = true}
+  for _, u in real_ipairs(units) do
+    local p = u.pos
+    local group = W.group(p.x, p.y, p.z)
+    if not tried[group] then
+      tried[group] = true
+      local todo = reachable_digs(list, group)
+      if #todo > 0 then return todo, group end
+    end
+  end
+  return {}, home
+end
+
+function W.work(only_dig, passage, open_passage)
   local dug = 0
   for _ = 1, 200 do
-    local moved = false
     local g = W.home()
-    local list = W.marked()
-    local seen = W.groups or {}
-    local function mine(x, y, z) return walkable(x, y, z) and W.group(x, y, z) == g end
-    local todo = {}
-    for _, t in real_ipairs(list) do
-      local x, y, z = t.x, t.y, t.z
-      local ok = false
-      for _, d in real_ipairs(STEP) do if mine(x + d[1], y + d[2], z) then ok = true break end end
-      if not ok and mine(x, y, z) then ok = true end
-      local up, dn = peek(x, y, z + 1), peek(x, y, z - 1)
-      if not ok and (t.digkey == 'u' or t.digkey == 'i') and up and (up.shape == 'STAIR_DOWN' or up.shape == 'STAIR_UPDOWN') and mine(x, y, z + 1) then ok = true end
-      if not ok and (t.digkey == 'j' or t.digkey == 'i') and dn and (dn.shape == 'STAIR_UP' or dn.shape == 'STAIR_UPDOWN') and mine(x, y, z - 1) then ok = true end
-      if ok and not t.warm_stop then todo[#todo + 1] = t end
-    end
+    local todo = reachable_digs(W.marked(), g)
+    -- The raised depot bridge can leave another occupied group beside the marks.
+    if #todo == 0 and passage then todo, g = passage_digs(passage, open_passage, g) end
+    if #todo == 0 then break end
     -- a dug tile joins the dwarves' area; the whole land is walked again only where that is not all (a hole, another area met)
     local keep, whole = W.groups, false
     for _, t in real_ipairs(todo) do
       local x, y, z = t.x, t.y, t.z
       if t.digkey == 'h' then whole = true end
-      W.dig(x, y, z, t.digkey); dug = dug + 1; moved = true
+      W.dig(x, y, z, t.digkey); dug = dug + 1
       if keep and not whole then
         for c = z - 1, z + 1 do for b = y - 1, y + 1 do for a = x - 1, x + 1 do
           local n = keep[(c * Y + b) * X + a]
@@ -887,7 +914,6 @@ function W.work(only_dig)
       end
     end
     W.groups = not whole and keep or nil
-    if not moved then break end
   end
   if not only_dig then for _, b in real_ipairs(W.buildings) do if not b.built_ then b.built_ = true
     local shut = b.kind_ == 'Floodgate' and 'Impassable' or b.kind_ == 'Construction' and 'None' or 'Passable'
@@ -1086,8 +1112,8 @@ class Embark:
                 p.phase = "done"
         B.save_projects(d)
 
-    def work(self, days=1):
-        return sum(self.W.work() for _ in range(days))
+    def work(self, days=1, *, passage=None, open_passage=False):
+        return sum(self.W.work(False, passage, open_passage) for _ in range(days))
 
     def danger(self) -> list[str]:
         return list(self.W.danger().values())
