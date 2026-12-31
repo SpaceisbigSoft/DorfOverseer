@@ -7,7 +7,7 @@ from harness import finish, test  # noqa: E402
 
 
 FIXTURE = """
-local plan_src, court_src = ...
+local plan_src, court_src, inner = ...
 local s = {tick = 100, floors = {}, marks = {}, asks = 0, writes = 0}
 local function point(x, y) return {x = x, y = y, z = 10} end
 local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
@@ -92,7 +92,7 @@ end
 local function env() return setmetatable({}, {__index = _G}) end
 local plan, court = env(), env()
 assert(load(plan_src, '@ai-receiving-plan.lua', 't', plan))()
-local scripts = {['ai-builder'] = b, ['ai-inner-bridge'] = bridge, ['ai-receiving-plan'] = plan,
+local scripts = {['ai-builder'] = b, ['ai-inner-bridge'] = inner or bridge, ['ai-receiving-plan'] = plan,
     ['ai-feat-taverns'] = {adopt = function(box) s.adopted = box end}}
 court.reqscript = function(name) return assert(scripts[name], name) end
 court.df = {global = {world = {buildings = {other = {
@@ -105,13 +105,16 @@ return court, s
 """
 
 
-def world():
+def world(inner=None):
     from lupa.lua53 import LuaRuntime
 
-    lua = LuaRuntime()
+    lua = inner.lua if inner is not None else LuaRuntime()
+    bridge = None
+    if inner is not None:
+        bridge = lua.eval("function(w) return setmetatable({}, {__index = function(_, k) return w.IB[k] end}) end")(inner.W)
     plan = (ROOT / "lua" / "ai-receiving-plan.lua").read_text(encoding="utf-8")
     source = (ROOT / "lua" / "ai-receiving.lua").read_text(encoding="utf-8")
-    court, sim = lua.execute(FIXTURE, plan, source)
+    court, sim = lua.execute(FIXTURE, plan, source, bridge)
     return court, sim, lua.table(want=True, guests=True, street=True)
 
 
@@ -134,6 +137,73 @@ def take(court, opts, action):
     r = court.step(opts, False)
     assert r.ok and r.step == action, value(r)
     return r
+
+
+def mine_at_court_bridge(inner):
+    plan_src = (ROOT / "lua" / "ai-mine-branch.lua").read_text(encoding="utf-8")
+    game_src = (ROOT / "lua" / "ai-mine-branch-game.lua").read_text(encoding="utf-8")
+    return inner.lua.execute("""
+        local w, plan_src, game_src = ...
+        local mouth = {x = 41, y = 30, z = 10, dx = 1, dy = 0, half = 0, home = 'near', who = 'mine'}
+        local pending = {id = 'ore', metal = 'IRON', site = mouth, tiles = {mouth, {x = 42, y = 30, z = 10}}}
+        local saved = {works = {ore = pending}}
+        local plan = setmetatable({}, {__index = _G})
+        assert(load(plan_src, 'ai-mine-branch', 't', plan))()
+        local scripts = {
+            ['ai-util'] = {}, ['ai-mine-branch'] = plan,
+            ['ai-mine-recall-game'] = {load = function() return saved end, save = function() return true end},
+            ['ai-builder'] = {tile_info = function(x, y, z)
+                local open = y == 30 and z == 10 and (x == 41 or x == 42)
+                return {shape = open and 'FLOOR' or 'WALL'}
+            end},
+        }
+        local game = setmetatable({reqscript = function(name)
+            if name == 'ai-inner-bridge' then return w.IB end
+            if name == 'ai-inner-game' then return w.IG end
+            return assert(scripts[name], name)
+        end}, {__index = _G})
+        assert(load(game_src, 'ai-mine-branch-game', 't', game))()
+        return game, pending
+    """, inner.W, plan_src, game_src)
+
+
+@test("a receiving court cannot take a pending mine bridge, including after a reload")
+def _():
+    from inner_world import Inner
+
+    inner = Inner()
+    court, sim, opts = world(inner)
+    mine, pending = mine_at_court_bridge(inner)
+    assert mine.advance("IRON", False).ok
+    bridge = pending.bridge
+    before = inner.record()
+    inner.reload()
+    for dry in (True, False):
+        result = court.step(opts, dry)
+        assert not result.ok and "another bridge" in result.error, value(result)
+        assert inner.record() == before
+        assert sim.record is None or sim.record.bridge is None
+    pending.bridge = None
+    assert mine.advance("IRON", False).ok and pending.bridge == bridge
+    assert inner.record() == before and inner.W.pulls == 0
+
+
+@test("a pending court bridge stays with the court when mining reaches the same point")
+def _():
+    from inner_world import Inner
+
+    inner = Inner()
+    court, sim, opts = world(inner)
+    bridge = take(court, opts, "bridge").id
+    assert (sim.record.bridge.x, sim.record.bridge.y, sim.record.bridge.z) == (41, 30, 10)
+    mine, pending = mine_at_court_bridge(inner)
+    before = inner.record()
+    inner.reload()
+    for dry in (True, False):
+        result = mine.advance("IRON", dry)
+        assert not result.ok and "another bridge" in result.error, value(result)
+        assert pending.bridge is None and inner.record() == before
+    assert sim.record.bridge.id == bridge and inner.W.pulls == 0
 
 
 @test("builds the court in order and keeps fort beds and stockpiles beyond the bridge")

@@ -436,3 +436,4 @@ If farms or yards find no place, check whether the claimed ground was the reason
   or hospital overflow. `dorm_use` shows the work in progress, and the journal names the new use when it is ready.
 
 For mining recall, compare the dry labor report's route and time with a miner's walk from the cavern way and a dug ore branch.
+For guarded mines, verify the mouth fits off a landing, its lever works from home, and ore waits for the bridge test.

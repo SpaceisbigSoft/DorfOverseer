@@ -536,9 +536,10 @@ local function quiet_miner(q, areas, offset)
     return ok and m or nil
 end
 
-function find_drift(a, metal, areas, groups, zs)
+function find_drift(a, metal, areas, groups, zs, filter)
     local now = abs_tick()
-    local last = DRIFT_FAILED[metal]
+    local cache = filter and 'mine:' .. metal or metal
+    local last = DRIFT_FAILED[cache]
     if now and type(last) == 'table' and last.tick and now >= last.tick and now - last.tick < DRIFT_RETRY_TICKS then
         return nil, {cached = true, why = last.why, days = (now - last.tick) // 1200}
     end
@@ -596,6 +597,7 @@ function find_drift(a, metal, areas, groups, zs)
         return v
     end
     local function opens(x, y, z)
+        if filter then return filter.opens(x, y, z) end
         for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
             local nx, ny = x + d[1], y + d[2]
             local fl = dfhack.maps.getTileFlags(nx, ny, z)
@@ -606,8 +608,7 @@ function find_drift(a, metal, areas, groups, zs)
         end
         return false
     end
-    -- (item6, R32 e) one search from each vein tile in turn, nearest the fort
-    -- first, each at most DRIFT_SEED_VISIT tiles
+    -- Search the nearest vein tiles first.
     local budget = DRIFT_VISIT_MAX
     local tried, per_vein = {}, {}
     for i = 1, math.min(#seeds, DRIFT_SEEDS_MAX) do
@@ -635,9 +636,14 @@ function find_drift(a, metal, areas, groups, zs)
                         cx, cy = cc.px, cc.py
                         cc = seen[k(cx, cy, t.z)]
                     end
-                    c.visited = c.visited + head - 1
-                    DRIFT_LAST = c
-                    return {path = path, vein = {x = cx, y = cy, z = t.z}, mat = cc and cc.mat}, c
+                    local vein = {x = cx, y = cy, z = t.z}
+                    local site, home
+                    if filter then site, home = filter.fit(path, vein) end
+                    if not filter or site then
+                        c.visited = c.visited + head - 1
+                        DRIFT_LAST = c
+                        return {path = path, vein = vein, mat = cc and cc.mat, site = site, home = home}, c
+                    end
                 end
                 if st.d < DRIFT_MAX then
                     for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
@@ -673,7 +679,7 @@ function find_drift(a, metal, areas, groups, zs)
         end
     end
     c.why = drift_why(c)
-    if now then DRIFT_FAILED[metal] = {tick = now, why = c.why} end
+    if now then DRIFT_FAILED[cache] = {tick = now, why = c.why} end
     DRIFT_LAST = c
     return nil, c
 end
@@ -806,7 +812,7 @@ end
 
 -- (item4) metal 'GEM': a vein of any gem (is_gem), the same way: exploratory mining
 -- (item6) prospect: past a small pocket, on to the next (hop_on)
-function mine(metal, count, dry_run, prospect, quiet)
+function mine(metal, count, dry_run, prospect, quiet, branch)
     local a = area()
     if not a then return {ok = false, error = 'no citizens'} end
     count = math.max(1, math.min(VEIN_MAX, count or VEIN_MAX))
@@ -818,7 +824,8 @@ function mine(metal, count, dry_run, prospect, quiet)
     end
     QUIET = quiet_miner(quiet, areas)
     local best, best_d, best_mat
-    each_vein(a, function(block, ev, metals)
+    local filter = branch and branch.filter(groups)
+    if not filter then each_vein(a, function(block, ev, metals)
         local has = false
         for _, m in ipairs(metals) do if m == metal then has = true end end
         if not has then return end
@@ -849,18 +856,13 @@ function mine(metal, count, dry_run, prospect, quiet)
                 end
             end
         end
-    end, metal == 'GEM')
+    end, metal == 'GEM') end
     local drift, drift_info
     if not best then
-        -- (0.105.9) every uncovered vein lies in the walls of the AI's own
-        -- levels (the six forts, y257: 29-30 refusals each, 0 veins ever
-        -- mined): a drift, a 1-wide tunnel through plain rock from the fort
-        -- to the nearest vein (hidden or not), then the vein
-        -- (r34a) the fort's levels: where citizens stand, and the AI's levels
-        -- (a level with nobody on it this moment still opens onto the fort)
+        -- A drift can start on an empty fort level and reach a hidden vein.
         local zs = fort_levels(areas)
         local info
-        drift, info = find_drift(a, metal, areas, groups, zs)
+        drift, info = find_drift(a, metal, areas, groups, zs, filter)
         if drift then best, best_mat = drift.vein, drift.mat end
         drift_info = info
     end
@@ -965,6 +967,7 @@ function mine(metal, count, dry_run, prospect, quiet)
     if why then
         return {ok = false, rejected = true, error = 'a tile of the vein is ' .. why .. ': left alone: it guards the underworld'}
     end
+    if branch then return branch.start(metal, marked, drift, dry_run, out) end
     if dry_run then return out end
     local own = {}
     local ok, err = pcall(function()

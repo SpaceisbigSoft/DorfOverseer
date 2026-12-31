@@ -265,6 +265,15 @@ local function test_want(c, r)
 end
 
 local function far_folk_can_come(c, r)
+    if r.w.who == 'mine' then
+        local sides, folk = c.gm.sides(c.d, r.w, true), read_list(c, 'folk')
+        if not (sides and folk) then return true end
+        for _, p in ipairs(folk) do
+            if has(sides.far, p) then return true end
+            for _, q in ipairs(r.span.tiles) do if key(p) == key(q) then return true end end
+        end
+        return false
+    end
     local _, far = rows(r)
     local sides = c.gm.sides(c.d, r.w)
     local dist
@@ -318,6 +327,10 @@ local function decide(c, r)
     end
     if not r.group.tested then
         if r.up then return false, 'its set is not ready' end
+        return
+    end
+    if r.w.who == 'mine' then
+        if r.up then return false, 'the mine test is over' end
         return
     end
     return normal_want(c, r)

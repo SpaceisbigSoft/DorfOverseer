@@ -51,15 +51,24 @@ function keep_ground()
     reserve(d)
 end
 
+local function claim_at(d, s, who, set)
+    for _, w in ipairs(d.list) do
+        if not w.given_up and same(w.site, s.x, s.y, s.z) then
+            if w.who ~= who or w.set ~= set then return nil, 'another bridge owns this site' end
+            return w
+        end
+    end
+end
+
 local function add(d, req, who, set, dry)
     local s = P().clean_site(req)
     if not s then return rejected('no sound bridge site') end
     if req.u ~= nil then s.u = req.u end
-    for _, w in ipairs(d.list) do
-        if not w.given_up and same(w.site, s.x, s.y, s.z) then
-            if not dry then reserve(d) end
-            return {ok = true, id = w.id, had = true, dry_run = dry and true or nil}
-        end
+    local existing, why = claim_at(d, s, who, set)
+    if why then return rejected(why) end
+    if existing then
+        if not dry then reserve(d) end
+        return {ok = true, id = existing.id, had = true, dry_run = dry and true or nil}
     end
     local id = d.next
     if not dry then
@@ -107,6 +116,20 @@ local function reason(s, why)
 end
 
 local function set_of(site) return ('hall:%s:%s'):format(site.floor, site.run) end
+local function link_owner(link) return ('link:%s:%s'):format(link.site.floor, link.id) end
+local function set_conflict(d, site, links, set)
+    local _, why = claim_at(d, site, 'neck', set)
+    if why then return why end
+    local centers = {[key(site)] = true}
+    for _, l in ipairs(links) do
+        local at = key(l.site)
+        if centers[at] then return 'two bridges in the hall set need the same site' end
+        centers[at] = true
+        local _, why = claim_at(d, l.site, link_owner(l), set)
+        if why then return why end
+    end
+end
+
 local function hall_ties(site)
     for _, floor in ipairs(GM().GAME.floors()) do
         if floor.id == site.floor then return P().hall_links(floor, site.run) end
@@ -155,8 +178,13 @@ function search(floors_only_dry)
             elseif #others > 0 then links, j = ties, plan.judge(context(game), site, others) end
         end
         if j.closes == true and not j.parted then
+            local set = #links > 0 and set_of(site) or nil
+            local conflict = set_conflict(d, site, links, set)
             local score = j.score or 0
-            if not s.best or score > s.best.score then s.best = {site = site, home = j.home, score = score, links = links} end
+            if conflict then reason(s, conflict)
+            elseif not s.best or score > s.best.score then
+                s.best = {site = site, home = j.home, score = score, links = links, set = set}
+            end
         else
             reason(s, j.why)
         end
@@ -168,10 +196,12 @@ function search(floors_only_dry)
     end
     if dry then DRY_SEARCH = nil else SEARCH = nil end
     if s.best then
-        s.best.site.home = s.best.home
-        local set = #s.best.links > 0 and set_of(s.best.site) or nil
-        local r = add(d, s.best.site, 'neck', set, dry)
-        for _, l in ipairs(r.ok and s.best.links or {}) do add(d, l.site, ('link:%s:%s'):format(l.site.floor, l.id), set, dry) end
+        local best = s.best
+        local conflict = set_conflict(d, best.site, best.links, best.set)
+        if conflict then return rejected(conflict) end
+        best.site.home = best.home
+        local r = add(d, best.site, 'neck', best.set, dry)
+        for _, l in ipairs(r.ok and best.links or {}) do add(d, l.site, link_owner(l), best.set, dry) end
         if r.ok then r.stage = 'site' end
         return r
     end
@@ -192,7 +222,7 @@ local function pending_links(d, first)
     for _, neck in ipairs(d.list) do
         if neck.who == 'neck' and neck.round and not neck.given_up and neck.site.floor and neck.site.run then
             for _, l in ipairs(hall_ties(neck.site) or {}) do
-                local who = ('link:%s:%s'):format(l.site.floor, l.id)
+                local who = link_owner(l)
                 if not have[who] and not have[key(l.site)] and retry_left(d.no[who], now) == 0 then
                     if first then return l.site, who, neck end
                     n = n + 1
@@ -324,6 +354,9 @@ local function advance(d, w, i, parts, gates, dry)
             end
             local j = plan.judge(context(game), w.site, others)
             if j.closes == nil then return wait(j.why or 'its sides cannot be judged yet', 'site') end
+            if w.who == 'mine' and (j.home ~= 'near' or j.ways ~= 0) then
+                j.parted, j.why = true, 'the mine mouth would close a way out'
+            end
             if j.closes and not j.parted then
                 if not dry then w.site.home, w.judged = j.home, game.tick(); GM().save(d) end
                 return stage_ok('site', dry)

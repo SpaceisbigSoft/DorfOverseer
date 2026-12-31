@@ -79,6 +79,22 @@ def set_run(w, stair_x, *, neck=False):
     w.W.floors = w.lt([{"id": 1, "z": 100, "stair": {"x": stair_x, "y": 50}, "runs": [run]}])
 
 
+@test("pending ownership survives reload and only the same owner and set can get the same bridge ID")
+def _():
+    w = Inner()
+    request = {**SITE, "who": "neck", "set": "hall:1:1"}
+    bridge = w.do("ask", request)["id"]
+    before = w.record()
+    w.reload()
+    for dry in (True, False):
+        same = w.do("ask", request, dry)
+        assert same["ok"] and same["had"] and same["id"] == bridge, same
+        for other in ({**request, "who": "mine"}, {**request, "set": "hall:1:2"}):
+            denied = w.do("ask", other, dry)
+            assert not denied["ok"] and "another bridge" in denied["error"], denied
+        assert w.record() == before and w.W.pulls == 0
+
+
 @test("inner bridge supply counts a finished well reached from beside its shaft")
 def _():
     w = Inner()
@@ -330,12 +346,12 @@ def _():
     watch_clear(w)
 
 
-@test("two requests at the same place get one id")
+@test("two requests by the same owner at the same place get one id")
 def _():
     w = Inner()
     id = w.ask()
     next_id = w.record()["next"]
-    answer = w.do("ask", {**SITE, "who": "another"})
+    answer = w.do("ask", SITE)
     assert answer["ok"] and answer.get("had") and answer["id"] == id, answer
     assert w.do("list") == [id] and w.record()["next"] == next_id
     watch_clear(w)
@@ -382,6 +398,15 @@ def _():
     assert r.get("refused") and "a link of the hall has no place" in r["error"], r
     for y in range(52, 57):
         w.W.raw(57, y, 100).shape = "WALL"
+    link_site = dict(w.W.IP.hall_links(w.lt(floor), 1)[1].site)
+    mine = w.do("ask", {**link_site, "who": "mine"})["id"]
+    for _ in range(9):
+        r = w.do("search", True)
+        if not r.get("searching"):
+            break
+    assert r.get("refused") and "another bridge" in r["error"], r
+    assert w.do("list") == [mine]
+    assert w.do("cancel", mine)["ok"]
     for _ in range(9):
         r = w.do("search")
         if not r.get("searching"):

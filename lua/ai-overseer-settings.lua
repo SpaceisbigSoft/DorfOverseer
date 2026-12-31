@@ -374,6 +374,7 @@ function defaults()
         prisoners = 'keep',        -- (0.105.0) caged invaders: keep | release | kill (PRISONER_CHOICES)
         moon_cells = true,         -- (0.105.0) werebeast citizens locked in a cell round the full moon
         seal_caverns = true,       -- (0.105.0) the way down locked while a beast the squads can't take is in a cavern
+        mine_branch_on = true,
         cavern_way = true,         -- (item3) one guarded way onto the first cavern's floor, its gate opened for a job
         tribute = 'small',         -- (0.105.0) tribute a civilisation asks (TRIBUTE_CHOICES)
         peace = 'ai',              -- (0.105.41, item 8) a peace proposal answered (PEACE_CHOICES)
@@ -559,6 +560,7 @@ function sanitize(s)
                         'end_tantrums',             -- (item3) a tantrum that attacks a citizen ended
                         'spare_beatings',           -- (R29 W8) DF's beatings of convicts spared
                         'moon_cells', 'seal_caverns',   -- (0.105.0) round 3's switches
+                        'mine_branch_on',
                         'cavern_way',               -- (item3) the guarded cavern way
                         'make_contact',             -- (0.105.0) the messenger and Make contact
                         'send_messenger',           -- (0.105.24) the World screen driven to send it

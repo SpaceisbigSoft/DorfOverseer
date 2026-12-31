@@ -35,6 +35,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `lua/ai-society.lua` | Shelter burrow, pastures, population cap, sending dwarves away |
 | `lua/ai-industry.lua` | Ore uncovered near the fort, by metal; mining a vein safely |
 | `lua/ai-mine-recall.lua`, `lua/ai-mine-recall-game.lua` | Owned mining ground, routes home, and saved dig marks. Dry report under `labor.mine_recall`. |
+| `lua/ai-mine-branch.lua`, `lua/ai-mine-branch-game.lua` | New guarded ore branches from stair landings. `mine_branch_on` defaults on. |
 | `lua/ai-trade.lua` | Caravans and the depot: the fort's crafts taken there for a caravan |
 | `lua/ai-nobles.lua` | The fort's offices: appointing the manager, bookkeeper, broker and chief medical dwarf |
 | `lua/ai-nobles-swap.lua`, `brain/planner_office_swap.py` | (r11 n1) The interim messenger swapped out for a free suitable citizen; a civilian office given to a far better-suited free citizen (all-or-nothing) |
