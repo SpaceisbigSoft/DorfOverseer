@@ -339,6 +339,47 @@ if LuaRuntime is not None:
         finally:
             LUA.execute(GAME_CLEAN)
 
+    @test("bridge: cistern retirement requests a shutoff until both gates are shut")
+    def _():
+        LUA.execute(GAME_FAKE)
+        try:
+            gate = LUA.execute("""
+                df.building_type[9] = 'Floodgate'; df.building_type.Floodgate = 9
+                local gate = MKS(80, 50, 60, 9, true)
+                gate.gate_flags = {closed = false}
+                return gate
+            """)
+            assert gate.gate_flags.closed is False
+            put_cistern(stage="done")
+            STORE["ai-overseer/cistern"].plan.gate2 = LUA.table_from({"x": 84, "y": 50, "z": 60})
+            LUA.execute("""
+                local B, main = ...
+                local previous, old_pull = B.reqscript, B.cistern_feed_pull
+                local second, pulls = 'open', 0
+                B.reqscript = function(name)
+                    if name == 'ai-water-second-gate' then return {state_of = function() return second end} end
+                    if name == 'ai-waterworks' then return {gate_moving = function() end} end
+                    return previous(name)
+                end
+                B.cistern_feed_pull = function(_, shut, instant)
+                    assert(shut and instant)
+                    pulls = pulls + 1
+                    return true
+                end
+                local ok, why = pcall(function()
+                    local attempt = B.cistern_retire(false, 'leaked twice')
+                    assert(not attempt.ok and pulls == 1 and B.cistern_data())
+                    second = 'shut'
+                    main.gate_flags.closed = true
+                    local retry = B.cistern_retire(false, 'leaked twice')
+                    assert(retry.retired and pulls == 2 and not B.cistern_data())
+                end)
+                B.reqscript, B.cistern_feed_pull = previous, old_pull
+                assert(ok, why)
+            """, B, gate)
+        finally:
+            LUA.execute(GAME_CLEAN)
+
     WW_SRC = module_src("ai-waterworks.lua")   # (r8) the hub and its parts
     WW_FAKE = _const("test_waterworks.py", "FAKE")
 

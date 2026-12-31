@@ -627,17 +627,17 @@ function cistern_retire(dry_run, why)
     end
     -- (0.105.36 D3) retired only with its floodgate shut (as the first-design
     -- retire): nothing watches that floodgate once it is retired
-    if gate and gate.built and not gate.closed and not d.lever_id then
+    if not p.gate2 and gate and gate.built and not gate.closed and not d.lever_id then
         return {ok = false, rejected = true, needs_player = true,
                 error = 'the cistern\'s floodgate is open and no lever is linked to it: the AI can\'t shut it, so it '
                         .. 'is not retired (it keeps watching it); shut it by hand'}
     end
     if dry_run then return {ok = true, dry_run = true, retire = true} end
-    if cistern_gate_states(p, gate) then
+    if p.gate2 or cistern_gate_states(p, gate) then
         if d.lever_id and lever_pull_pending(d.lever_id) then cancel_lever_pulls(d.lever_id) end
         local okp, out = cistern_feed_pull(d, true, true)
         local g2 = building_info(p.floodgate.x, p.floodgate.y, p.intake_z or p.cistern.z, 'Floodgate')
-        if cistern_gate_states(p, g2) or (not okp and not (g2 and g2.closed)) then
+        if (p.gate2 and cistern_gate_states(p, g2)) or (not okp and not (g2 and g2.closed)) then
             return {ok = false, error = 'the cistern\'s floodgate would not shut (lever pull failed: '
                         .. tostring(out) .. '): it is not retired until it is shut'}
         end
