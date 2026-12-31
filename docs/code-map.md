@@ -692,3 +692,4 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `lua/ai-dry-front-plan.lua`, `tests/test_dry_front_plan.py` | Pure `plan(front, snapshot)` and `validate_stage(plan, snapshot, stage)` for the stone apron and shallow ditch. Checks the reserved cells, worker and fort routes, both wagon bypasses and closed-gate underground clearance through every cut. |
 | `lua/ai-apron-canopy.lua`, `lua/ai-feat-apron_canopy.lua`, `brain/planner_apron_canopy.py` | Sweep live gate walls for a rooted canopy crossing. Use the felling budget and watch the owned cut for alarms. |
 | `lua/ai-ready-bolts.lua`, `brain/planner_ready_bolts.py` | Site a private bin-free pile by a covered loader and stop its stockpile link and hauls on alarm. |
+| `lua/ai-trade-siege-lane.lua`, `brain/planner_trade_siege_lane.py` | Read the current wagon claim for trap siting. Check live and pending lever targets before ordinary travel moves. |

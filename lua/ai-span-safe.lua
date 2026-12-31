@@ -92,7 +92,13 @@ local function look_lever(lever_id, r)
     local bridges = g.lever_bridges(lever_id)
     if #bridges == 0 then return false end
     local pending = g.lever_pull_pending(lever_id)
-    if pending and g.bridge_pull_hold(lever_id) then
+    local changed
+    if pending and g.travel_lever_ok then
+        for _, b in ipairs(bridges) do
+            if flags(b) == true and not g.travel_lever_ok(lever_id, b.id, 'pull') then changed = true; break end
+        end
+    end
+    if pending and (changed or g.bridge_pull_hold(lever_id)) then
         -- (a bridge under way counts as held too: a pull done now would only put the lever out of step)
         local n = g.remove_pulls(lever_id)
         DONE.taken_off = DONE.taken_off + n

@@ -468,3 +468,5 @@ from another path and verify the save clears the reservation with one message. T
 For `apron_canopy_on`, check a tree with live branches across a gate wall. Verify the climber route before and after felling, the fall footprint, and cancellation after DF starts the tree job.
 
 For `ready_bolts_on`, verify native transfer from a covered source stockpile, then watch a thrower load a loose stack while the return path stays clear.
+
+For `trade_siege_lane_on`, watch a wagon use the three-wide envelope while a side branch gains traps. Verify the travel lever targets only its gate and waits when a wagon is on the span.

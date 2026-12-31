@@ -782,12 +782,17 @@ end
 
 function DO.link(d, dry)
     local lv = look_at(d.lever)
+    local br = look_at(d.gate)
     local job = link_job(lv)
+    local G = G()
+    if G.travel_lever_ok and not G.travel_lever_ok(lv.id, br.id, job and 'resume' or 'link', nil, true) then
+        return {ok = false, rejected = true, error = 'the depot lever has another or unreadable target'}
+    end
     if job then                                -- suspended: resumed, not made twice
         if not dry then job.flags.suspend = false end
         return {ok = true, resumed = true, dry_run = dry or nil}
     end
-    return G().link_lever(lv.id, look_at(d.gate).id, dry)
+    return G.link_lever(lv.id, br.id, dry)
 end
 
 -- The passage as the map is now, or nil and the refusal (kept: the gate isn't held up for nothing)
@@ -801,15 +806,19 @@ local function passage_now(d, dry)
 end
 
 function DO.raise(d, dry)
+    local G = G()
+    if G.travel_lever_ok and not G.travel_lever_ok(look_at(d.lever).id, look_at(d.gate).id, 'pull', nil, true) then
+        return wait('the depot lever target changed or could not be read', 'raise')
+    end
     if not d.passage then                      -- (dug already: only the gate was lost)
         local p, refused = passage_now(d, dry)
         if not p then return refused end
     end
     if dry then return {ok = true, dry_run = true} end
-    G().name_at(d.lever, G().LEVER_NAME)       -- linked: the gates may pull it now
+    G.name_at(d.lever, G.LEVER_NAME)       -- linked: the gates may pull it now
     d.pulled, d.held = now(), true
     save(d)
-    if G().pull_instant(look_at(d.lever).id) == true then return {ok = true} end
+    if G.pull_instant(look_at(d.lever).id) == true then return {ok = true} end
     d.pulled, d.held = nil, nil                -- (0.118) not pulled: asked again, not waited for three days
     save(d)
     return {ok = false, error = 'the lever could not be pulled'}
@@ -866,10 +875,14 @@ end
 
 function DO.lower(d, dry)
     local br = look_at(d.gate)
+    local G = G()
     if br and br.moving then return wait('the bridge is moving', 'lower') end
-    if not br or G().bridge_occupied(br.b) or G().bridge_hold and G().bridge_hold(br.b, false) then return wait('someone stands where the bridge comes down', 'lower') end
+    if not br or G.bridge_occupied(br.b) or G.bridge_hold and G.bridge_hold(br.b, false) then return wait('someone stands where the bridge comes down', 'lower') end
+    if G.travel_lever_ok and not G.travel_lever_ok(look_at(d.lever).id, br.id, 'pull', nil, true) then
+        return wait('the depot lever target changed or could not be read', 'lower')
+    end
     if dry then return {ok = true, dry_run = true} end
-    if not G().pull_instant(look_at(d.lever).id) then return {ok = false, error = 'the lever could not be pulled'} end
+    if not G.pull_instant(look_at(d.lever).id) then return {ok = false, error = 'the lever could not be pulled'} end
     d.held = nil
     save(d)
     return {ok = true}

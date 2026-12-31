@@ -481,8 +481,6 @@ function bridge_hold(b, close, but)
     return false
 end
 
--- Every lever pull goes through here. DF drops signals to a moving bridge.
--- Standing beside a refuge bridge cannot hold every pull of its lever.
 function lever_bridges(lever_id)
     local out = {}
     pcall(function()
@@ -493,7 +491,7 @@ function lever_bridges(lever_id)
             end)
         end
     end)
-    return out
+    return travel_span_targets(lever_id, out)
 end
 
 -- One lever may work several bridges, one signal for all: with an enemy at ANY of them that is down, whoever is on the way
@@ -668,6 +666,7 @@ function just_pulled(id, shut)
 end
 
 local function set_bridge(e, g, b, close, pulled, at_once)
+    if not close and not travel_lever_ok(g.lever_id, b.id, 'pull', e) then return false end
     at_once = at_once or close and first_bridge(b)
     -- (0.105.153) a gate opened briefly and shut again: at once
     local instant = GATES.pull_now or at_once

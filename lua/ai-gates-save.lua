@@ -133,6 +133,7 @@ function open_saved_gates(saved)
                 local pending = saved_pull_pending(g, links)
                 if not ok or raised or moving or pending then
                     if ok and raised and not moving and not pending and g.lever_id and #b.jobs == 0
+                            and travel_lever_ok(g.lever_id, b.id, 'pull')
                             and not bridge_occupied(b) and not bridge_hold(b, false) and pull(g.lever_id) then
                         opened = opened + 1
                     end

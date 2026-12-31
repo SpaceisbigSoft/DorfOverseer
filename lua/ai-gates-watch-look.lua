@@ -24,6 +24,17 @@ function pending_bridge_lever(e, g, include_foreign)
     end
 end
 
+function travel_lever_ok(lever, target, mode, e, force)
+    local ok, mod = pcall(reqscript, 'ai-trade-siege-lane')
+    if not ok or not mod then return true end
+    return mod.check(lever, target, mode, e, force)
+end
+
+function travel_span_targets(lever, list)
+    pcall(function() reqscript('ai-trade-siege-lane').add_span_targets(lever, list) end)
+    return list
+end
+
 function remove_bridge_pulls(e, g)
     local n, lever = 0, pending_bridge_lever(e, g)
     while lever do
@@ -36,6 +47,7 @@ end
 
 -- Replace a queued move only after the safety check and after its job is gone.
 function pull_bridge_instant(e, g, b, close)
+    if not close and not travel_lever_ok(g.lever_id, b.id, 'pull', e) then return false end
     local function may_move(x)
         local ok, yes = pcall(function()
             local f = x.gate_flags

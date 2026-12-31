@@ -584,7 +584,10 @@ function open_way(id, o)
                     -- (0.106.3) or pulled at once just now (open_entrance above): a second
                     -- pull would send it back up
                     if G.just_pulled and G.just_pulled(g.id) then busy = true end
-                    if busy or not okq or (pending and not o.instant) then
+                    if G.travel_lever_ok and not G.travel_lever_ok(lid, g.id, 'pull', e) then
+                        out.waiting = out.waiting + 1
+                        table.insert(out.did, where .. ': the wagon lever target changed or could not be read')
+                    elseif busy or not okq or (pending and not o.instant) then
                         out.waiting = out.waiting + 1
                         table.insert(out.did, where .. ': already moving or a pull is on its way')
                     elseif not okoc or occ then

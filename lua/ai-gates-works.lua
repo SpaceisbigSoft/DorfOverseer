@@ -454,6 +454,9 @@ function link_lever(lever_id, target_id, dry_run, target_ok, item_ok)
     if not target or not LINK_TARGETS[tname] then
         return {ok = false, rejected = true, error = 'building ' .. tostring(target_id) .. ' is not a bridge, door or hatch'}
     end
+    if travel_lever_ok and not travel_lever_ok(lever_id, target_id, 'link') then
+        return {ok = false, rejected = true, error = 'the wagon gate needs a lever with no other or unreadable targets'}
+    end
     for _, b in ipairs({lever, target}) do
         if b:getBuildStage() < b:getMaxBuildStage() then
             return {ok = false, rejected = true, error = 'building ' .. b.id .. ' is not built yet'}
