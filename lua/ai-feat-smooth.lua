@@ -151,7 +151,7 @@ function section()
     return out
 end
 
-function keep_off(cells, z, ax, ay)
+function keep_off(cells, z, ax, ay, inspect_only)
     local ok, out = pcall(function()
         if not is_on() then return cells end
         local sites, free, held = GAME.sites(), {}, {}
@@ -161,6 +161,7 @@ function keep_off(cells, z, ax, ay)
             else table.insert(free, c) end
         end
         if #held == 0 then return cells end
+        if inspect_only then return free end
         local later = unpack_tiles(U.site_get(KEY, {}))
         for _, t in ipairs(held) do
             local k = tkey(t.x, t.y, t.z)

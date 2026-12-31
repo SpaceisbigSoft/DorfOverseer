@@ -35,6 +35,7 @@ from util import int_or_none as _int
 NAME = "showhalls"
 CONFIG = {
     "showhalls_on": True,
+    "showhalls_splendid_on": True,
     "showhalls_value": 2000,
     "showhalls_statues": 6,           # in one hall at most
     "showhalls_first_on": True,       # (0.118) the hall's next tiles done before other smoothing
@@ -52,6 +53,7 @@ CONFIG = {
     "showhalls_temple_cooldown_ticks": 14 * 1200,
 }
 ORDER = ("tavern", "temple", "dining", "guildhall", "library")
+HALL_TRAIT = {"temple": "piety", "tavern": "trade", "guildhall": "trade", "dining": "agriculture", "library": "wonder"}
 FEW = 3                               # so many tiles left over hold no hall up
 
 
@@ -94,6 +96,32 @@ def ranked(rows: list) -> list:
     for i in range(max((len(v) for v in by.values()), default=0)):
         out += [by[k][i] for k in ORDER if i < len(by[k])]
     return out
+
+
+def finish_order(s, rows, cfg):
+    ordered = ranked(rows)
+    if not opt(cfg, "showhalls_splendid_on") or not any(_n(h.get("occupants")) > 0 for h in ordered):
+        return ordered
+    if not quiet(s) or not fed(s, cfg) or _n(_d(s.get("labor")).get("adults")) < small_line(s):
+        return ordered
+    from planner_locations import _wish_met
+
+    required = set()
+    for w in _l(_d(s.get("petitions")).get("agreed")):
+        loc = _wish_met(s, w, cfg) if isinstance(w, dict) else None
+        if loc and _n(loc.get("tier")) < (_n(w.get("tier")) or 1):
+            required.update(z for z in _l(loc.get("zones")) if type(z) is int)
+    traits = _d(_d(s.get("settings")).get("traits"))
+    wonder = _n(traits.get("wonder"))
+
+    def score(h):
+        if h["zone"] in required:
+            return 1, 0, 0
+        use = max(0, _n(h.get("occupants")))
+        weight = 100 + max(0, _n(traits.get(HALL_TRAIT.get(h["kind"]))))  # a guess for the slider's weight
+        return 0, use * weight, _n(h.get("area")) if use and wonder > 0 else 0
+
+    return sorted(ordered, key=score, reverse=True)
 
 
 def book(memory) -> dict:
@@ -223,7 +251,7 @@ def note(s: dict, memory, cfg) -> list:
             b.pop("zone")
     b["say"] = say[-6:]
     if b.get("zone") is None and not young_fort(s, cfg):
-        for h in ranked(rows):
+        for h in finish_order(s, rows, cfg):
             if str(h["zone"]) in rest or finished(h, cfg):
                 continue
             b.update(zone=h["zone"], since=now, moved=now, tries={},
@@ -284,7 +312,10 @@ def work_rule(s, ctx, proposals, notes) -> None:
     # (0.118: the bridge reads the hall in hand each day, another each week, and knows of this one only by hall_work, which
     # reads it anew: the crew stood up to five days without a mark at each change of hall)
     if step and (_n(h.get("days")) <= 1 or x.get("at") != h["zone"]):
-        proposals.append(Proposal("showhalls_work", {"type": "hall_work", "zone_id": h["zone"], "step": step},
+        action = {"type": "hall_work", "zone_id": h["zone"], "step": step}
+        if step == "engrave" and opt(cfg, "showhalls_splendid_on"):
+            action["quiet_engrave"] = True
+        proposals.append(Proposal("showhalls_work", action,
                                   f"the {h['kind']} (zone {h['zone']}, worth {_n(h.get('value'))} of {opt(cfg, 'showhalls_value')}) is the "
                                   f"hall in hand: {step} {n} tiles", 5))
 
@@ -364,7 +395,7 @@ def _record(action, reply, memory, now) -> None:
         b.setdefault("given", {})[_key(action)] = [now, _n(b.get("spare"))]
     if action.get("type") == "place_in_zone" and action.get("what") == "statue" and _int(action.get("zone_id")) is not None and reply.get("ok") is True and not action.get("dry_run"):
         b["statues_at"] = {**{z: t for z, t in _d(b.get("statues_at")).items() if _n(t) > now - 28 * TICKS_PER_DAY}, str(action["zone_id"]): now}
-    if action.get("type") != "hall_work" or action.get("dry_run"):
+    if action.get("type") != "hall_work" or action.get("dry_run") or reply.get("waiting") is True:
         return
     tries = book(memory).setdefault("tries", {})
     # (one that took nothing: not asked over and over)

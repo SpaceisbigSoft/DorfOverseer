@@ -589,8 +589,13 @@ local function cmd_state(args)
         extra = {}
         for n in tostring(args[flags['--sections'] + 1] or ''):gmatch('[%w_]+') do table.insert(extra, n) end
     end
+    if flags['--no-prayer-access'] or flags['--no-splendid-room'] then
+        extra = extra or {}
+        extra.prayer_access = not flags['--no-prayer-access']
+        extra.splendid_room = not flags['--no-splendid-room']
+    end
     local start = os.clock()
-    local state = build_state(include_units, tier, extra, not flags['--no-prayer-access'])
+    local state = build_state(include_units, tier, extra)
     local built = os.clock()
     local build_ms = math.floor((built - start) * 1000 + 0.5)      -- (0.111) the writing counted once
     dfhack.filesystem.mkdir_recursive(OUT_DIR)

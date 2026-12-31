@@ -9,7 +9,7 @@ PART_VERSION = '0.110.0'
 -- time, and two or three dwarves do nothing else until it stands.
 --
 --   section show_halls    {halls = [{zone, kind, location, elevation, area, tiles, smooth, to_engrave, engraved, waiting,
---                         rough, plain, value, df_value (a location's, as DF last reckoned it), statues, statues_pending, days}], unread, at = the hall in hand,
+--                         rough, plain, value, df_value, statues, statues_pending, days, occupants}], unread, at = the hall in hand,
 --                         crew = [{id, name, job, days}], rebound = how often one of them had lost the work (0.118),
 --                         waits = {jobs, taken, held, far}: the open marks of the hall in hand (0.118)}
 --                         kind: tavern, temple, dining (a hall nobody owns), guildhall, library
@@ -181,8 +181,29 @@ function waits(d)
     return out
 end
 
-function section()
+local function room_use(list)
+    local counts = {}
+    for _, h in ipairs(list) do counts[h.id] = 0 end
+    local deadline = os.clock() + 0.05  -- a guess for one walk of the citizens
+    for _, u in ipairs(GAME.units()) do
+        if os.clock() > deadline then return end
+        local x, y, z = dfhack.units.getPosition(u)
+        if x then
+            for _, zone in ipairs(dfhack.buildings.findCivzonesAt(xyz2pos(x, y, z)) or {}) do
+                if counts[zone.id] then counts[zone.id] = counts[zone.id] + 1 end
+            end
+        end
+    end
+    return counts
+end
+
+function section(options)
     local d, now, list = state(), GAME.tick(), halls()
+    local used
+    if #list > 0 and (not options or options.splendid_room ~= false) then
+        local ok, counts = pcall(room_use, list)
+        if ok then used = counts end
+    end
     local due, there = {}, {}
     for _, h in ipairs(list) do
         there[h.id] = true
@@ -215,7 +236,8 @@ function section()
             table.insert(out.halls, {zone = r.zone, kind = r.kind, location = r.location, elevation = r.z + off, area = r.area,
                 tiles = r.tiles, smooth = r.smooth, to_engrave = r.to_engrave, engraved = r.engraved, waiting = r.waiting,
                 rough = r.rough, plain = r.plain, value = known_value(h.value, r.worth or r.value), df_value = tonumber(h.value),
-                statues = r.statues, statues_pending = r.statues_pending, days = (now - r.at) // DAY})
+                statues = r.statues, statues_pending = r.statues_pending, days = (now - r.at) // DAY,
+                occupants = used and used[r.zone] or nil})
         else
             out.unread = out.unread + 1
         end
@@ -241,6 +263,26 @@ function in_hand()
     return z and {id = at, x1 = z.x1, y1 = z.y1, x2 = z.x2, y2 = z.y2, z = z.z} or nil
 end
 
+local function quiet_cells(cells, z)
+    local Q = reqscript('ai-quiet')
+    local nearby, free = {}, {}
+    local function near(x1, y1, x2, y2, b)
+        return Q.near(x1, y1, x2, y2, z.z, z.z, b.x, b.y, b.x, b.y, b.z, b.z)
+    end
+    for _, b in ipairs(Q.read_beds()) do
+        if b.w >= 1 and near(z.x1 - 1, z.y1 - 1, z.x2 + 1, z.y2 + 1, b) then nearby[#nearby + 1] = b end
+    end
+    if #nearby == 0 then return cells end
+    for _, c in ipairs(cells) do
+        local held = false
+        for _, b in ipairs(nearby) do
+            if near(c.x, c.y, c.x, c.y, b) then held = true; break end
+        end
+        if not held then free[#free + 1] = c end
+    end
+    return free
+end
+
 function hall_work(a)
     local id, step = math.tointeger(a.zone_id), a.step
     if step ~= 'smooth' and step ~= 'engrave' then return no('hall_work needs step, smooth or engrave') end
@@ -251,15 +293,28 @@ function hall_work(a)
     local cells = step == 'smooth' and m.rough or m.plain
     if #cells == 0 then return no(('nothing left to %s in zone %d'):format(step, id)) end
     local out = {ok = true, zone_id = id, kind = h.kind, step = step, tiles = #cells, dry_run = a.dry_run or nil}
-    if a.dry_run then return out end
-    local free = reqscript('ai-feat-smooth').keep_off(cells, h.z.z, 0, 0)
+    local guarded = step == 'engrave' and a.quiet_engrave == true
+    if a.dry_run and not guarded then return out end
+    local candidates = guarded and quiet_cells(cells, h.z) or cells
+    local free = reqscript('ai-feat-smooth').keep_off(candidates, h.z.z, 0, 0, guarded)
     out.held = #cells - #free
+    local n = 0
+    if guarded then
+        -- Held engravings stay with this hall so they will be checked again before marking.
+        if #free == 0 then
+            out.waiting, out.designated = true, 0
+            return out
+        end
+        local ok, phase, stats = B().qf_try('dig', free, h.z.z, 0, 0, a.dry_run, #free)
+        if not ok then return no('the game would not mark the hall for engraving (' .. tostring(phase) .. ')') end
+        n = stats.dig_designated.value
+        if a.dry_run then return out end
+    end
     local d = state()
     d.at = id
     U.site_put(KEY, d)
     pcall(function() reqscript('ai-feat-decor').changed() end)
-    local n = 0
-    if #free > 0 then
+    if #free > 0 and not guarded then
         local okq, s = pcall(function() return B().quickfort_apply('dig', free, h.z.z, 0, 0) end)
         if not okq then return {ok = false, error = 'quickfort failed: ' .. tostring(s)} end
         pcall(function() n = s.dig_designated.value end)

@@ -38,9 +38,10 @@ LAND = ("found_fort", "start_project", "farm_plots", "cavern_farm", "place_well"
         "stair_sides", "second_stair", "widen_hall", "hall_link", "inner_bridge", "inner_bridge_switch",
         "inner_core", "inner_core_switch", "inner_depot", "wagon_way", "receiving", "receiving_switch", "work_steps",
         "seats_mode", "seats_mend", "water_safe_mode", "place_slabs", "entomb_dead", "fire_deck", "walled_yards", "flush_roof", "apron_canopy",
-        "blueprint_sites", "build_blueprint", "landmark_step", "stages_mode", "preserve_ore_monument", "ore_monument_mode")
+        "blueprint_sites", "build_blueprint", "landmark_step", "stages_mode", "hall_work", "preserve_ore_monument", "ore_monument_mode")
 PART_MARKS = ("receiving", "wagons_way", "inner_core", "seats", "work_places", "water_safe",
-              "cells", "wards", "shrines", "cottage_court", "memorial_rows", "fire_deck", "walled_yards", "flush_roof", "landmarks", "ore_monument")
+              "cells", "wards", "shrines", "cottage_court", "memorial_rows", "fire_deck", "walled_yards", "flush_roof", "landmarks",
+              "show_halls", "ore_monument")
 SECTIONS = ("water", "forestry", "founding", "deep", "waterworks", "map", "stairs", "halls_forms", "links", "siege_aftermath", "apron_canopy",
             "inner_bridges", "inner_depot", "stages", *PART_MARKS)
 WOODEN = ("bed", "barrel", "bin", "bucket", "wooden", "wood_", "training", "crutch", "splint", "charcoal")

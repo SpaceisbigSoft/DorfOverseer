@@ -292,6 +292,8 @@ class Bridge:
         from planner_config import PLANNER_CONFIG
         if not PLANNER_CONFIG.get("prayer_access_on", True):
             args.append("--no-prayer-access")
+        if not PLANNER_CONFIG.get("showhalls_splendid_on", True):
+            args.append("--no-splendid-room")
         join = getattr(self, "join_events", False) and _d_version(self).get("state_events") is True
         if join:
             args.append("--events")
