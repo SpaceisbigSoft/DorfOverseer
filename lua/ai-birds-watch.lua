@@ -29,13 +29,14 @@ WIDE = 30
 FLOCK, FLOCK_TILES = 3, 60
 FRESH = 12000                -- ...the alarm that just ended was that bird's
 V = 2                       -- (the brain asks for 'wide' from here on)
+BIRD_CITIZENS_ON = true
 
 -- The civilian this one is at, and how far ({u, d}); not one out hunting it.
-local function victim(u, reach)
+local function victim(u, reach, citizens_now)
     local ok, c, d = pcall(function()
         local id = u.opponent.unit_id
         if id < 0 then return nil end
-        for _, v in ipairs(dfhack.units.getCitizens(true)) do
+        for _, v in ipairs(citizens_now()) do
             if v.id == id then
                 local j = v.job.current_job
                 if v.military.squad_id >= 0 or dfhack.units.isDead(v) or j and j.job_type == df.job_type.Hunt then return nil end
@@ -98,6 +99,13 @@ function look(S, now, c)
         if B.about >= FLOCK then B.flock_seen = now
         elseif B.flock_told and now - (B.flock_seen or 0) >= HOLD then B.flock_told = nil end
     end
+    local citizens
+    local function citizens_now()
+        if citizens ~= nil then return citizens end
+        local list = dfhack.units.getCitizens(true)
+        if BIRD_CITIZENS_ON and (type(list) == 'table' or type(list) == 'userdata') then citizens = list end
+        return list
+    end
     for _, id in ipairs(B.list) do
         local u = df.unit.find(id)
         if u and not dfhack.units.isDead(u) and not (u.flags1.caged or u.flags1.chained) then
@@ -110,7 +118,7 @@ function look(S, now, c)
                     if not near or d < near then near = d end
                 end
             end
-            local hit, hd = victim(u, c.reach)
+            local hit, hd = victim(u, c.reach, citizens_now)
             if hit then r.hit = now elseif r.hit and now - r.hit >= HOLD then r.hit, r.told_hit = nil, nil end
             if near and near <= AWAY then r.about = now
             elseif r.told and now - (r.about or 0) >= HOLD then r.told = nil end
@@ -122,6 +130,8 @@ function look(S, now, c)
                 local ep = r.ep or {id = id, kind = 'agitated bird', alarm_tries = 0}
                 r.ep, ep.name = ep, okn and tostring(name):sub(1, 60) or 'an agitated bird'
                 c.sound(ep, now)
+                -- A failed alarm can leave another bird to check after game callbacks ran.
+                citizens = nil
                 B.why = ep.alarm_why
                 if ep.alarm_tick then
                     r.ep, r.told, r.about = nil, true, now
