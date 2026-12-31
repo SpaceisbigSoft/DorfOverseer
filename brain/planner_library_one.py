@@ -104,17 +104,18 @@ def rule(s, ctx, proposals, notes) -> None:
 
     kept = [proposal for proposal in proposals if not _fort_library_start(proposal)]
     has_start = len(kept) != len(proposals)
-    if not full(entry, cfg):
-        if has_start:
-            proposals[:] = kept
-            notes.append("one library for the fort's scholars: it has a seat free, no second is dug")
-        return
-
+    step = _step(data, zone)
     blocked = None
     if type(data["shut"].get(zone)) is int:
         blocked = "its zone has no free floor"
     elif sum(_count(count) for count in data["sets"].values()) >= _setting(cfg, "library_grow_max"):
         blocked = "the furniture set limit has been reached"
+    # A placed chair can free a seat before the set has its bookcase.
+    if not full(entry, cfg) and (step == 0 or blocked):
+        if has_start:
+            proposals[:] = kept
+            notes.append("one library for the fort's scholars: it has a seat free, no second is dug")
+        return
     if blocked:
         if has_start:
             notes.append(f"the library is full and {blocked}, so a second can be dug")
@@ -133,7 +134,6 @@ def rule(s, ctx, proposals, notes) -> None:
     if type(chests) is int and chests == 0:
         return
 
-    step = _step(data, zone)
     last = data["last"]
     delay = _setting(cfg, "library_grow_days") * TICKS_PER_DAY
     if step == 0 and delay and type(last) is int and (type(now) is not int or now - last < delay):

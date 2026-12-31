@@ -8,11 +8,13 @@ from harness import finish, have_lua, make_test, skip, test  # noqa: E402
 # Exercise library proposals, furniture replies, and saved growth limits.
 from types import SimpleNamespace
 from unittest.mock import patch
+import json
 
 import planner_library_one as library_one
 import planner_seats
-from planner_core import Proposal
+from planner_core import Memory, Proposal
 from planner_core_base import TICKS_PER_DAY
+from planner_record import record
 
 
 def library(zone=12, chairs=1, chests=1):
@@ -253,6 +255,98 @@ def _():
     proposals, _ = plan(s, ctx, [original], now=ready)
     assert data["shut"] == {}
     assert len(proposals) == 1 and proposals[0].action["what"] == "table"
+
+
+@test("a real library report still finishes the furniture set when its new chair frees a seat")
+def growing_library():
+    from harness import need_lua
+    need_lua()
+    from embark_world import Embark
+
+    game = Embark("flat")
+    zone = game.lua.execute("""
+        local W = ...
+        local z = 58
+        for x = 64, 71 do for y = 64, 70 do
+            W.set(x, y, z, 'FLOOR', {hidden=false, outside=false, sub=true})
+        end end
+        for _, u in ipairs(W.units) do u.pos = xyz2pos(66, 66, z) end
+        local zone = W.building('Civzone', 64, 64, 71, 70, z,
+                                {type=df.civzone_type.MeetingHall, name='The Library'})
+        zone.contained_buildings = {
+            W.building('Chair', 66, 65, 66, 65, z),
+            W.building('Chair', 67, 65, 67, 65, z),
+            W.building('Box', 65, 68, 65, 68, z),
+        }
+        local b = {id=1, flags={}, occupations={
+            {type=df.occupation_type.SCHOLAR, histfig_id=40, unit_id=-1},
+            {type=df.occupation_type.SCRIBE, histfig_id=41, unit_id=-1},
+        }}
+        function b:getContents() return {building_ids={zone.id}} end
+        function b:getType() return df.abstract_building_type.LIBRARY end
+        dfhack.world.getCurrentSite = function() return {id=1, name={}, buildings={b}} end
+        local quickfort = reqscript('quickfort')
+        local apply = quickfort.apply_blueprint
+        quickfort.apply_blueprint = function(p)
+            local bookcase
+            for _, level in pairs(p.data) do for _, row in pairs(level) do for x, text in pairs(row) do
+                if text == '~c' then
+                    -- Embark has no bookcase key. Use its chair footprint and set the reported furniture type.
+                    bookcase, row[x] = {row, x}, 'c'
+                end
+            end end end
+            local count = #W.buildings
+            local result = apply(p)
+            if bookcase then bookcase[1][bookcase[2]] = '~c' end
+            for i = count + 1, #W.buildings do
+                local piece = W.buildings[i]
+                if bookcase then
+                    piece.kind_, piece.text_ = 'Bookcase', '~c'
+                    piece.getType = function() return df.building_type.Bookcase end
+                end
+                zone.contained_buildings[#zone.contained_buildings + 1] = piece
+            end
+            return result
+        end
+        return zone
+    """, game.W)
+    bridge = game.mod("ai-bridge")
+    ctx = SimpleNamespace(cfg={"library_grow_max": 1}, memory=Memory())
+
+    def read(day):
+        return {"date": {"year": 250, "tick": day * TICKS_PER_DAY}, "locations": game.call(bridge.SECTIONS.locations)}
+
+    for day, piece in enumerate(("table", "chair", "bookcase")):
+        state = read(day)
+        entry, = library_one.libraries(state)
+        assert library_one.scholars(entry) == 2 and library_one.seats(entry) == (2 if day < 2 else 3), entry
+        if piece == "bookcase":
+            held = [start()]
+            library_one.rule({**state, "civ_alert": True}, ctx, held, [])
+            assert held == [] and library_one.state(ctx.memory)["step"][str(zone.id)] == 2
+        proposals, notes = [start()], []
+        library_one.rule(state, ctx, proposals, notes)
+        assert [p.action.get("what") for p in proposals] == [piece], (proposals, notes)
+        proposal, = proposals
+        args = {k: v for k, v in proposal.action.items() if k != "type"}
+        assert args["zone_id"] == zone.id
+        preview = game.act("place_in_zone", **args, dry_run=True)
+        assert preview["ok"] and preview["dry_run"] and len(zone.contained_buildings) == 3 + day, preview
+        reply = game.act("place_in_zone", **args)
+        assert reply["ok"] and (reply["x"], reply["y"]) == (preview["x"], preview["y"]), reply
+        record([(proposal, reply)], state, ctx.memory, ctx.cfg)
+        ctx.memory = Memory.from_dict(json.loads(json.dumps(ctx.memory.to_dict())))
+        marked = zone.contained_buildings[4 + day]
+        assert not marked.built_
+        marked.built_ = True  # The fake builders finish this marked construction.
+
+    state = read(3)
+    assert library_one.seats(library_one.libraries(state)[0]) == 3
+    assert [b.kind_ for b in zone.contained_buildings.values()][3:] == ["Table", "Chair", "Bookcase"]
+    assert library_one.state(ctx.memory)["sets"] == {str(zone.id): 1}
+    proposals = [start()]
+    library_one.rule(state, ctx, proposals, [])
+    assert proposals == []
 
 
 if __name__ == "__main__":
