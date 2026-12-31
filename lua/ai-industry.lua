@@ -966,12 +966,19 @@ function mine(metal, count, dry_run, prospect, quiet)
         return {ok = false, rejected = true, error = 'a tile of the vein is ' .. why .. ': left alone: it guards the underworld'}
     end
     if dry_run then return out end
-    for _, t in ipairs(marked) do
-        local d = dfhack.maps.getTileFlags(t.x, t.y, t.z)
-        d.dig = df.tile_dig_designation.Default
-        local block = dfhack.maps.getTileBlock(t.x, t.y, t.z)
-        if block then block.flags.designated = true end
-    end
+    local own = {}
+    local ok, err = pcall(function()
+        for _, t in ipairs(marked) do
+            local d = dfhack.maps.getTileFlags(t.x, t.y, t.z)
+            local new = d.dig == df.tile_dig_designation.No
+            d.dig = df.tile_dig_designation.Default
+            if new then own[#own + 1] = t end
+            local block = dfhack.maps.getTileBlock(t.x, t.y, t.z)
+            if block then block.flags.designated = true end
+        end
+    end)
+    pcall(function() reqscript('ai-mine-recall-game').record('mine_ore', own, nil, nil, true) end)
+    if not ok then error(err, 0) end
     if QUIET then QUIET.close('ore', U.now_tick(nil)) end
     if prospect then pcall(function() reqscript('ai-dig-stale').low(marked) end) end      -- (0.114) after all that is wanted
     return out

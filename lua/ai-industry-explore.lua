@@ -243,12 +243,19 @@ function explore(count, tunnels, dry_run)
     local out = {ok = true, tiles = #marked, tunnels = #taken, continued = continued, veins = veins, pending = pending,
                  x = first.x, y = first.y, z = first.z, dry_run = dry_run or nil}
     if dry_run then return out end
-    for _, t in ipairs(marked) do
-        local d = dfhack.maps.getTileFlags(t.x, t.y, t.z)
-        d.dig = df.tile_dig_designation.Default
-        local block = dfhack.maps.getTileBlock(t.x, t.y, t.z)
-        if block then block.flags.designated = true end
-    end
+    local own = {}
+    local ok, err = pcall(function()
+        for _, t in ipairs(marked) do
+            local d = dfhack.maps.getTileFlags(t.x, t.y, t.z)
+            local new = d.dig == df.tile_dig_designation.No
+            d.dig = df.tile_dig_designation.Default
+            if new then own[#own + 1] = t end
+            local block = dfhack.maps.getTileBlock(t.x, t.y, t.z)
+            if block then block.flags.designated = true end
+        end
+    end)
+    pcall(function() reqscript('ai-mine-recall-game').record('explore_dig', own, nil, nil, true) end)
+    if not ok then error(err, 0) end
     pcall(function() reqscript('ai-dig-stale').low(marked) end)      -- (0.114) after all that is wanted
     -- the new ends first, then the older ones not gone on from
     local ends = {}

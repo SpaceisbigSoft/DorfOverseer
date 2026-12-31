@@ -434,3 +434,5 @@ If farms or yards find no place, check whether the claimed ground was the reason
   when the full one runs out of free floor or reaches its furniture limit.
 - `dorm_reuse_on` — after 28 days with enough beds elsewhere, watch the oldest dormitory become a furniture stockpile, tavern, meeting room
   or hospital overflow. `dorm_use` shows the work in progress, and the journal names the new use when it is ready.
+
+For mining recall, compare the dry labor report's route and time with a miner's walk from the cavern way and a dug ore branch.
