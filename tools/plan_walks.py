@@ -10,6 +10,7 @@ import json
 import sys
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
+from itertools import chain
 from operator import itemgetter
 from pathlib import Path
 
@@ -99,8 +100,8 @@ def _marked_tiles(ground, marks, level, stride):
             left = bisect_left(xs, mark["x1"] + x_offset)
             right = bisect_right(xs, mark["x2"] + x_offset)
             marked[kind].update(y * stride + x for x in xs[left:right])
-    furniture = set().union(*(marked[kind] for kind in FURNITURE))
-    return marked["Bed"], marked["Door"], furniture
+    furniture = set().union(*(marked[kind] for kind in FURNITURE - {"Stockpile"}))
+    return marked["Bed"], marked["Door"], furniture, marked["Stockpile"]
 
 
 def _doorways(ground, walk, marked, stride):
@@ -140,16 +141,26 @@ def _widths(hall, stride):
     return best
 
 
-def _hall_tiles(ground, doors, big, stairs, furniture, adjacent, cardinal):
-    hall = set()
+def _hall_tiles(ground, doors, big, stairs, furniture, stockpiles, adjacent, cardinal):
+    def opens_into_hall(part):
+        touches = {other for tile in part for other in adjacent[tile]}
+        return not touches.isdisjoint(big) or len(touches & doors) >= 2
+
+    hall, passages = set(), set()
     for part in _parts(ground - doors - big, cardinal):
         if not part.isdisjoint(stairs):
             hall.update(part)
         elif part.isdisjoint(furniture):
-            touches = {other for tile in part for other in adjacent[tile]}
-            if not touches.isdisjoint(big) or len(touches & doors) >= 2:
-                hall.update(part)
-    return hall
+            if part.isdisjoint(stockpiles):
+                if opens_into_hall(part):
+                    hall.update(part)
+            else:
+                # A stockpile may share open ground with a passage to other rooms.
+                # Sample cuts only in the passage outside its marked footprint.
+                for passage in _parts(part - stockpiles, cardinal):
+                    if opens_into_hall(passage):
+                        passages.update(passage)
+    return hall, passages
 
 
 def _blind(horizontal, vertical, hall, big, stairs, walk, stride):
@@ -179,6 +190,13 @@ def _sections(runs, cross_lengths, stairs, stride, origin, horizontal):
         moving = origin + (row if horizontal else column) - 1
         if moving % 2 == 0:
             yield run
+
+
+def _cut_sections(horizontal, vertical, stairs, stride, level):
+    lengths_h = {tile: len(run) for run in horizontal for tile in run}
+    lengths_v = {tile: len(run) for run in vertical for tile in run}
+    yield from _sections(horizontal, lengths_v, stairs, stride, level["y"], True)
+    yield from _sections(vertical, lengths_h, stairs, stride, level["x"], False)
 
 
 def _flood(graph, sources, blocked):
@@ -317,28 +335,23 @@ def measure_level(level, marks, stair) -> dict | None:
 
     distances, adjacent, cut_graph = _ground(walk, sources, stride)
     ground = set(distances)
-    beds, marked_doors, furniture = _marked_tiles(ground, marks, level, stride)
+    beds, marked_doors, furniture, stockpiles = _marked_tiles(ground, marks, level, stride)
     doors = _doorways(ground, walk, marked_doors, stride) - stairs     # (a stair between two walls is no doorway)
     big = _big_tiles(ground - doors, stride)
-    hall = _hall_tiles(ground, doors, big, stairs, furniture, adjacent, cardinal)
+    hall, passages = _hall_tiles(ground, doors, big, stairs, furniture, stockpiles, adjacent, cardinal)
 
     horizontal = list(_runs(hall, 1))
     vertical = list(_runs(hall, stride))
-    lengths_h = {tile: len(run) for run in horizontal for tile in run}
-    lengths_v = {tile: len(run) for run in vertical for tile in run}
     widths = Counter(_widths(hall, stride).values())
     common_widths = [width for width, count in widths.items() if count >= 5]
 
     behind = beds_behind = one_way = 0
-    if hall:
-        sections = (
-            run
-            for runs, cross, origin, across in (
-                (horizontal, lengths_v, level["y"], True),
-                (vertical, lengths_h, level["x"], False),
+    if hall or passages:
+        sections = _cut_sections(horizontal, vertical, stairs, stride, level)
+        if passages:
+            sections = chain(
+                sections, _cut_sections(list(_runs(passages, 1)), list(_runs(passages, stride)), stairs, stride, level),
             )
-            for run in _sections(runs, cross, stairs, stride, origin, across)
-        )
         bed_doors = _bed_doorways(ground, hall, doors, beds, adjacent, cardinal)
         behind, beds_behind, one_way = _cuts(sections, cut_graph, sources, hall, beds, adjacent, doors, bed_doors)
 

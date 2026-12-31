@@ -76,6 +76,36 @@ def straight_cut():
     assert whole["behind_share"] == 0.933
 
 
+@test("A stockpile touching the hall does not hide a cut to the bedroom")
+def stocked_hall_cut():
+    drawing = corridor()
+    drawing["marks"].append({"kind": "Stockpile", "x1": 20, "x2": 20, "y1": 3, "y2": 3, "z": 4})
+    row = level_row(drawing)
+    assert row["beds"] == 1
+    assert row["far"] == 38
+    assert row["one_way"] == 1
+
+
+@test("A stockpile in a furnished room leaves hall and route measures alone")
+def stocked_room():
+    drawing = corridor()
+    before = level_row(drawing)
+    drawing["marks"].append({"kind": "Stockpile", "x1": 38, "x2": 40, "y1": 3, "y2": 5, "z": 4})
+    assert level_row(drawing) == before
+
+
+@test("A one-door stockpile room cannot add a cut to the bed routes")
+def isolated_stockpile():
+    drawing = corridor()
+    rows = drawing["levels"][0]["rows"]
+    for y, pocket in enumerate((".....", ".....", "##.##")):
+        rows[y] = rows[y][:16] + pocket + rows[y][21:]
+    drawing["marks"].append({"kind": "Door", "x1": 18, "x2": 18, "y1": 2, "y2": 2, "z": 4})
+    before = level_row(drawing)
+    drawing["marks"].append({"kind": "Stockpile", "x1": 16, "x2": 20, "y1": 0, "y2": 1, "z": 4})
+    assert level_row(drawing) == before
+
+
 @test("A cut at the bed's own doorway is left out of its two-ways measure")
 def doorway_exception():
     landing = ["......."] * 3 + [".X....."] + ["......."] * 3
