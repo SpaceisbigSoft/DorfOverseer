@@ -36,8 +36,11 @@ LAND = ("found_fort", "start_project", "farm_plots", "cavern_farm", "place_well"
         "quarry", "sand_zone", "clay_zone", "water_work", "cavern_way", "lake_cistern", "place_surface", "explore_dig", "mine_ore", "fell_near",
         "fruit_zone", "dig_stairwell", "build_gatehouse", "build_wings", "scan_entrances", "water_zone", "deep_depot", "build_killzone", "place_hall",
         "stair_sides", "second_stair", "widen_hall", "hall_link", "inner_bridge", "inner_bridge_switch",
-        "inner_core", "inner_core_switch", "wagon_way", "receiving", "receiving_switch", "work_steps")
-SECTIONS = ("water", "forestry", "founding", "deep", "waterworks", "map", "stairs", "halls_forms", "links", "inner_bridges", "inner_core", "wagons_way", "receiving", "work_places", "cells", "wards", "shrines")
+        "inner_core", "inner_core_switch", "inner_depot", "wagon_way", "receiving", "receiving_switch", "work_steps",
+        "seats_mode", "seats_mend", "water_safe_mode")
+PART_MARKS = ("receiving", "wagons_way", "inner_core", "seats", "work_places", "water_safe")
+SECTIONS = ("water", "forestry", "founding", "deep", "waterworks", "map", "stairs", "halls_forms", "links",
+            "inner_bridges", "inner_depot", "cells", "wards", "shrines", *PART_MARKS)
 WOODEN = ("bed", "barrel", "bin", "bucket", "wooden", "wood_", "training", "crutch", "splint", "charcoal")
 ROCKY = ("stone", "rock", "mechanisms", "block", "_mugs", "slab", "large_pot")
 LIVE = ("prepared_meals", "plants", "fish", "meat")
@@ -58,6 +61,8 @@ class Fort(FY.Fort):
         self.trees = _n(self.E.W.trees)
         self.asked, self.dry_days, self.hungry_days, self.runs, self.bought, self.wells, self.fields = {}, 0, 0, [0, 0, 0, 0], [], [], []
         self.rock, self.plots, self.well_day = False, 0, None
+        self.part_marks = {name: {"reads": 0, "reports": 0} for name in PART_MARKS}
+        self.unsupported_sections, self.unsupported_actions = set(), set()
         w = self.w
         for way in (("forestry", "surface"), ("forestry", "near")):
             FY._part(w, *way).update(trees=self.trees, reachable=self.trees, saplings=0)
@@ -74,12 +79,24 @@ class Fort(FY.Fort):
         """The land's own sections, as the bridge reads them off this map."""
         S = self.E.mod("ai-bridge").SECTIONS
         for k in SECTIONS:
+            read = S[k]
+            if read is None:
+                self.unsupported_sections.add(k)
+                continue
             try:
-                got = self.E.call(S[k], {"tier": "daily"}, seconds=60)
+                got = self.E.call(read, {"tier": "daily"}, seconds=60)
             except Exception as e:  # noqa: BLE001
                 self.asked.setdefault(f"section {k}", [self.day, 0, str(e)[:160]])[1] += 1
                 continue
             got = got[0] if isinstance(got, tuple) else got
+            marker = self.part_marks.get(k)
+            if marker is not None:
+                marker["reads"] += 1
+                if isinstance(got, dict) and not got.get("error"):
+                    marker["reports"] += 1
+                    marker["last"] = got
+            if got is None and marker is not None:
+                continue  # receiving has no court before the depot stands
             if not isinstance(got, dict) or got.get("error"):
                 self.asked.setdefault(f"section {k}", [self.day, 0, str(got)[:160]])[1] += 1
             elif k == "founding":
@@ -91,6 +108,9 @@ class Fort(FY.Fort):
         """The bridge's own answer to what the land has a say in; None: not the land's."""
         kind = a.get("type")
         if kind not in LAND or self.green and kind in ("gather_plants", "fruit_zone"):    # (the made-up maps have trees, no shrubs)
+            return None
+        if self.E.mod("ai-bridge").ACTIONS[kind] is None:
+            self.unsupported_actions.add(kind)
             return None
         args = {k: v for k, v in a.items() if k != "type"}
         if isinstance(args.get("site"), dict):
@@ -297,6 +317,8 @@ class Fort(FY.Fort):
         if self.runs[3] >= HUNGER_DAYS:
             dies.append(f"hunger ({self.runs[3]} days in a row without food)")
         return {"ground": self.name, "land": self.asked, "lua": self.E.errors, "dies": dies, "bought": self.bought, "dry": self.dry_days, "hungry": self.hungry_days,
+                "part_marks": self.part_marks, "unsupported_sections": sorted(self.unsupported_sections),
+                "unsupported_actions": sorted(self.unsupported_actions),
                 "well": self.wells, "plots": self.plots, "rock": self.rock, "waits_for": [[o.get("recipe"), o.get("amount_total")] for o in self.w.get("orders") or []],
                 "stock": {k: _n(st.get(k)) for k in ("drink", *LIVE, "wood", "boulders")}}
 

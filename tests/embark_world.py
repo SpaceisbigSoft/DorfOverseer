@@ -615,6 +615,10 @@ function quickfort.apply_blueprint(p)
             end
           end
           if kind == 'Trap' then b.trap_type = key == 'Tl' and 0 or 5 end
+          if p.mode == 'zone' and kind == 'Civzone' and (key == 'h' or key == 'm') then
+            b.type = df.civzone_type[key == 'h' and 'DiningHall' or 'MeetingHall']
+            b.assigned_unit_id = -1
+          end
           local nm = text:match('name="?([^"}]*)"?')
           if nm then b.name = nm end
         end
@@ -656,7 +660,7 @@ function dfhack.getDFHackVersion() return '53.17-r1' end
 function dfhack.getDFVersion() return 'v0.53.17' end
 function dfhack.getOSType() return 'windows' end
 function dfhack.getTickCount() return W.steps // (PER_S // 1000) end
-dfhack.world = {isFortressMode = function() return true end, getCurrentSite = function() return {id = 1, name = {}, pos = {x = 5, y = 5}} end, ReadPauseState = function() return true end, SetPauseState = function() end,
+dfhack.world = {isFortressMode = function() return true end, getCurrentSite = function() return {id = 1, name = {}, pos = {x = 5, y = 5}, buildings = vec{}} end, ReadPauseState = function() return true end, SetPauseState = function() end,
   ReadCurrentTick = function() return df.global.cur_year_tick end, ReadCurrentYear = function() return df.global.cur_year end}
 dfhack.translation = {translateName = function() return 'Madeup' end}
 dfhack.TranslateName = function() return 'Madeup' end
@@ -740,8 +744,15 @@ local world = {cur_savegame = {save_dir = 'madeup', map_header = {}}, world_data
     feature_x = vec(feature_xy), feature_y = vec(feature_xy)},
   status = {announcements = vec{}, reports = vec{}, popups = vec{}}, manager_orders = {all = vec{}}, activities = {all = vec{}}, squads = {all = vec{}}, artifacts = {all = vec{}}, incidents = {all = vec{}}, entities = {all = vec{}}, projectiles = {all = vec{}}, vermin = {all = vec{}, colonies = vec{}},
   nemesis = {all = vec{}}, armies = {all = vec{}}, army_controllers = {all = vec{}}, constructions = vec{}, crimes = {all = vec{}}, engravings = vec{}, event = {dirty_waters = vec{}}, veg_layers = nil}
+local ZONE_TYPES = {ZONE_DINING_HALL = df.civzone_type.DiningHall, ZONE_MEETING_HALL = df.civzone_type.MeetingHall}
 world.buildings = setmetatable({}, {__index = function(_, k) if k == 'all' then return vec(W.buildings) end
-  if k == 'other' then return setmetatable({}, {__index = function(_, n) local o = {} for _, b in real_ipairs(W.buildings) do if WHICH[n] == b.kind_ then o[#o + 1] = b end end return vec(o) end}) end end})
+  if k == 'other' then return setmetatable({}, {__index = function(_, n)
+    local o, zone_type = {}, ZONE_TYPES[n]
+    for _, b in real_ipairs(W.buildings) do
+      if WHICH[n] == b.kind_ or (zone_type and b.kind_ == 'Civzone' and zone_type == b.type) then o[#o + 1] = b end
+    end
+    return vec(o)
+  end}) end end})
 setmetatable(world.map, {__index = function(_, k) if k == 'map_blocks' then if not map_blocks then local l = {} for z = 0, Z - 1 do for by = 0, Y // 16 - 1 do for bx = 0, X // 16 - 1 do l[#l + 1] = block(bx, by, z) end end end map_blocks = vec(l) end return map_blocks end error('EMBARK: no world.map.' .. tostring(k), 2) end})
 df.global = strictly({cur_year = 100, cur_year_tick = 30000, cur_season = 0, cur_season_tick = 3000, pause_state = true, gamemode = 0, gametype = 0, flows = vec{}, window_x = 0, window_y = 0, window_z = 60, current_weather = grid(function() return 0 end), cur_rain = vec{}, cur_snow = vec{}, building_next_id = 1, job_next_id = 1,
   world = strictly(world, 'df.global.world'), plotinfo = strictly({civ_id = 1, group_id = 1, race_id = 1, site_id = 1, economic_stone = setmetatable({}, {__index = function() return false end, __len = function() return 5 end}), main = {fortress_entity = {id = 1, squads = vec{}, positions = {own = vec{}, assignments = vec{}}, assignments_by_type = {}, name = {}, resources = {}, histfig_ids = vec{}, entity_links = vec{}, relations = {}}, autosave_request = false, custom_difficulty = {}},
