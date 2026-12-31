@@ -92,7 +92,7 @@ def _():
     mode = feature.actions.stages_mode
     invalid = mode(lua.table(check="true", reload=0))
     assert invalid.ok is False and invalid.rejected is True
-    assert invalid.error == "stages_mode needs check or reload: true or false"
+    assert invalid.error == "stages_mode needs check, reload or live_rock: true or false"
 
     args = lua.table(check=True, reload=False)
     result = mode(args)
@@ -114,6 +114,18 @@ def _():
     assert result.check is False and result.reload is False
     assert stub.writes == 0
     assert stub.flags.check_off is True and stub.flags.reload_off is None
+
+
+@test("live rock ships on and can be switched off through the planner and bridge")
+def _():
+    lua, feature, stub = make_bridge()
+    row = feature.sections.stages()
+    assert row.live_rock is True
+    proposals = []
+    f_stages.mode_rule({"stages": {"live_rock": row.live_rock}}, make_context(stages_live_rock_on=False), proposals, [])
+    assert [p.action for p in proposals] == [{"type": "stages_mode", "live_rock": False}]
+    assert feature.actions.stages_mode(lua.table(live_rock=False)).ok
+    assert feature.sections.stages().live_rock is False and stub.flags.check_off is True
 
 
 @test("bridge report keeps the other parts when one part fails")

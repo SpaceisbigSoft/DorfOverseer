@@ -261,6 +261,14 @@ local function tall_dig(p, level, data, dry_run)
     local cut = stage_cells({}, dig, p.z, a.x, a.y)
     local refusal = stage_refusal('landmark', cut, {dry_run = dry_run, quiet = true})
     if refusal then return refusal end
+    if stages_on('live_rock') then
+        local points = {}
+        for x, col in pairs(tiles) do
+            for y in pairs(col) do points[#points + 1] = {x = x, y = y} end
+        end
+        local why = live_rock_fault(points, p.z, a.x, a.y, 'WALL')
+        if why then return {ok = false, waiting = true, stage = 'tall_dig', error = why} end
+    end
     local want = count(tiles)
     local good, failed, result = qf_try('dig', p.ruler and ruler_dig(dig) or dig, p.z, a.x, a.y, dry_run, want)
     if not good or stat(result, 'dig_designated') ~= want then
@@ -427,14 +435,29 @@ end
 -- fields, or nil and why.
 local function open_step(rec, data, dry_run)
     local cut, railed, levels = 0, 0, {}
+    local live_rock = stages_on('live_rock')
+    if live_rock then
+        for _, e in ipairs(rec.open) do
+            local st, act, lost = open_state(rec, e, data)
+            if st == 'ready' and (act == 'wave' or act == 'redo') then
+                local cells = act == 'wave' and e.waves[e.wave + 1] or lost
+                local why = live_rock_fault(cells, e.z, 0, 0, 'FLOOR')
+                if why then return nil, why, true end
+                if not qf_try('dig', cells, e.z, 0, 0, true, #cells) then
+                    return nil, ('the game would not cut all the openings of level %d'):format(e.level), true
+                end
+            end
+        end
+    end
     for _, e in ipairs(rec.open) do
         local st, act, lost = open_state(rec, e, data)
         if st == 'ready' then
             if act == 'wave' or act == 'redo' then
                 local w = act == 'wave' and e.wave + 1 or e.wave
                 local cells = act == 'wave' and e.waves[w] or lost
-                local good, failed, res = qf_try('dig', cells, e.z, 0, 0, dry_run)
-                if not good then
+                local good, failed, res = qf_try('dig', cells, e.z, 0, 0, dry_run, live_rock and #cells or nil)
+                if not good or live_rock and stat(res, 'dig_designated') ~= #cells then
+                    if live_rock and not dry_run and failed ~= 'dry' then undo_dig(cells, nil, e.z, {x = 0, y = 0}) end
                     return nil, ('the game %s the openings of level %d'):format(failed == 'dry' and 'would not cut' or 'refused', e.level)
                 end
                 cut = cut + stat(res, 'dig_designated')
@@ -508,8 +531,8 @@ function landmark_step(id, dry_run)
         end
         -- (E1) the openings: the next wave cut, or the rails built
         if opening_stage(rec, data) == 'open' and rock_status(rec, data) ~= 'dropped' then
-            local r, why = open_step(rec, data, dry_run)
-            if not r then return out({ok = false, stage = 'open', error = why}) end
+            local r, why, waiting = open_step(rec, data, dry_run)
+            if not r then return out({ok = false, stage = 'open', error = why, waiting = waiting}) end
             if not dry_run then rec.stage = 'open' save_landmarks(d) end
             return out({stage = 'open', cut = r.cut, railed = r.railed, levels = r.levels})
         end

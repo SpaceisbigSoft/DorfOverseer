@@ -38,11 +38,11 @@ LAND = ("found_fort", "start_project", "farm_plots", "cavern_farm", "place_well"
         "stair_sides", "second_stair", "widen_hall", "hall_link", "inner_bridge", "inner_bridge_switch",
         "inner_core", "inner_core_switch", "inner_depot", "wagon_way", "receiving", "receiving_switch", "work_steps",
         "seats_mode", "seats_mend", "water_safe_mode", "place_slabs", "entomb_dead", "fire_deck", "walled_yards", "flush_roof",
-        "blueprint_sites", "build_blueprint", "landmark_step")
+        "blueprint_sites", "build_blueprint", "landmark_step", "stages_mode")
 PART_MARKS = ("receiving", "wagons_way", "inner_core", "seats", "work_places", "water_safe",
               "cells", "wards", "shrines", "memorial_rows", "fire_deck", "walled_yards", "flush_roof", "landmarks")
 SECTIONS = ("water", "forestry", "founding", "deep", "waterworks", "map", "stairs", "halls_forms", "links", "siege_aftermath",
-            "inner_bridges", "inner_depot", *PART_MARKS)
+            "inner_bridges", "inner_depot", "stages", *PART_MARKS)
 WOODEN = ("bed", "barrel", "bin", "bucket", "wooden", "wood_", "training", "crutch", "splint", "charcoal")
 ROCKY = ("stone", "rock", "mechanisms", "block", "_mugs", "slab", "large_pot")
 LIVE = ("prepared_meals", "plants", "fish", "meat")

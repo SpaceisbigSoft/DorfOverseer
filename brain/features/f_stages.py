@@ -9,7 +9,10 @@ from stages_why import with_why  # noqa: F401
 CONFIG = {
     "stages_check_on": True,  # Check each dig stage before ordering it.
     "stages_reload_on": True,  # Check saved records after a load.
+    "stages_live_rock_on": True,  # Recheck a landmark's next cut at designation time.
 }
+
+MODES = {name: f"stages_{name}_on" for name in ("check", "reload", "live_rock")}
 
 WORDS = {
     "aquifer": "water-bearing rock",
@@ -37,17 +40,17 @@ WORDS = {
 def mode_rule(s, ctx, proposals, notes):
     sec = _d(s.get("stages"))
     action = {"type": "stages_mode"}
-    for name in ("check", "reload"):
+    for name, key in MODES.items():
         current = sec.get(name)
         if isinstance(current, bool):
-            wanted = bool(ctx.cfg.get(f"stages_{name}_on", True))
+            wanted = bool(ctx.cfg.get(key, CONFIG[key]))
             if current != wanted:
                 action[name] = wanted
 
     if len(action) > 1:
         reason = (
             "the bridge checks each stage of a dig before it is ordered, "
-            "and the records after a load (stages_check_on, stages_reload_on)"
+            "and the records after a load (stages_check_on, stages_reload_on, stages_live_rock_on)"
         )
         proposals.append(Proposal("stages_mode", action, reason, 5))
 

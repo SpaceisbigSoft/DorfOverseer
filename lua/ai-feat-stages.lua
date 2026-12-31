@@ -11,29 +11,31 @@ local PHASE_STATE = {
     cancelled = 'given up',
 }
 
+local MODES = {'check', 'reload', 'live_rock'}
 local function mode(a)
-    local set_check = type(a.check) == 'boolean'
-    local set_reload = type(a.reload) == 'boolean'
-    if not set_check and not set_reload then
-        return {ok = false, rejected = true, error = 'stages_mode needs check or reload: true or false'}
-    end
-
     local builder = reqscript('ai-builder')
-    local check = builder.stages_on('check')
-    local reload = builder.stages_on('reload')
-    if (not set_check or a.check == check) and (not set_reload or a.reload == reload) then
+    local out = {ok = true, dry_run = a.dry_run or nil}
+    local requested, changed = false, false
+    for _, name in ipairs(MODES) do
+        local current = builder.stages_on(name)
+        out[name] = current
+        if type(a[name]) == 'boolean' then
+            requested, changed, out[name] = true, changed or a[name] ~= current, a[name]
+        end
+    end
+    if not requested then
+        return {ok = false, rejected = true, error = 'stages_mode needs check, reload or live_rock: true or false'}
+    end
+    if not changed then
         return {ok = false, rejected = true, error = 'the bridge is set so already'}
     end
 
-    if set_check then check = a.check end
-    if set_reload then reload = a.reload end
     if not a.dry_run then
         local state = builder.stages_state()
-        state.check_off = not check or nil
-        state.reload_off = not reload or nil
+        for _, name in ipairs(MODES) do state[name .. '_off'] = not out[name] or nil end
         builder.site_put(builder.STAGES_KEY, state)
     end
-    return {ok = true, check = check, reload = reload, dry_run = a.dry_run or nil}
+    return out
 end
 
 local function report()
@@ -47,8 +49,9 @@ local function report()
         end
     end
 
-    read('check', function() return reqscript('ai-builder').stages_on('check') end)
-    read('reload', function() return reqscript('ai-builder').stages_on('reload') end)
+    for _, name in ipairs(MODES) do
+        read(name, function() return reqscript('ai-builder').stages_on(name) end)
+    end
     read('now', function() return reqscript('ai-builder').stages_row() end)
     read('load', function() return reqscript('ai-builder').reload_row() end)
     read('book', function() return reqscript('ai-stages-book').report(8) end)
