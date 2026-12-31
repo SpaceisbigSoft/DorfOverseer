@@ -48,7 +48,9 @@ function record(kind, tiles, id, home, marked)
         if not seen[R.key(p)] then ground.tiles[#ground.tiles + 1] = p; seen[R.key(p)] = true end
     end
     d.works[id] = ground
-    return save(d)
+    local stored = save(d)
+    if stored then pcall(function() reqscript('ai-inner-bridge').watch_ensure() end) end
+    return stored
 end
 
 function grounds(d)
@@ -211,7 +213,19 @@ local function io_for(ground, d)
             b.flags.designated = true
             return true
         end,
-        safe = function(p) return U.dig_forbidden(p.x, p.y, p.z) == nil end,
+        safe = function(p)
+            if U.dig_forbidden(p.x, p.y, p.z) then return false end
+            for dx = -1, 1 do
+                for dy = -1, 1 do
+                    for dz = -1, 1 do
+                        local f = dfhack.maps.getTileFlags(p.x + dx, p.y + dy, p.z + dz)
+                        if not f or f.flow_size > 0 or f.water_table or f.outside then return false end
+                        if ground.kind ~= 'cavern_way' and (f.feature_global or f.feature_local) then return false end
+                    end
+                end
+            end
+            return true
+        end,
         save = function(rows)
             d.recalled[ground.id] = #rows > 0 and rows or nil
             return save(d)

@@ -1,0 +1,357 @@
+"""D3 watcher policy with fake game reads and writes."""
+from harness import finish, need_lua, test
+from lua_modules_util import LUA_DIR
+
+
+def run(body):
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime()
+    lua.execute((LUA_DIR / "ai-mine-breach.lua").read_text(encoding="utf-8"))
+    lua.execute("""
+        s, v = {}, {on = true, now = 0, caution = 50, clear = false, bridge = true}
+        calls = {}
+        local function add(x) calls[#calls + 1] = x; return true end
+        safety = {outside = {}, egress = true, nearest = 8}
+        g = {
+            save = function() return add('save') end,
+            recall = function() return add('recall') end,
+            restore = function() return add('restore') end,
+            safety = function() return safety end,
+            note = function(names) return add(table.concat(names, ',')) end,
+            clear_goods = function() return add('goods') end,
+            walls = function(dry) return add(dry and 'dry' or 'wall') end,
+        }
+    """ + body)
+
+
+@test("mine breach: switching off leaves recall and closure idle")
+def _():
+    run("v.on = false; v.enemy = true; assert(look(s,v,g) == nil and #calls == 0)")
+
+
+@test("mine breach: a new cave tile recalls first and raises once when clear")
+def _():
+    run("""
+        v.breach = '15,2,3'
+        assert(look(s,v,g) == true and calls[2] == 'recall')
+        v.up, v.clear = true, true
+        assert(look(s,v,g) == false)
+        v.up = false
+        assert(look(s,v,g) == nil and calls[#calls-1] == 'restore')
+        assert(look(s,v,g) == nil)
+    """)
+
+
+@test("mine breach: a foe recalls a branch even before the bridge stands")
+def _():
+    run("v.enemy, v.bridge = true, false; assert(look(s,v,g) == nil and calls[2] == 'recall')")
+
+
+@test("mine breach: a dwarf closer than or tied with danger has time to come home")
+def _():
+    run("""
+        v.enemy = true
+        safety.outside = {{name='Urist', dist=8}}
+        assert(look(s,v,g) == nil)
+        v.now = 150
+        assert(look(s,v,g) == nil)
+    """)
+
+
+@test("mine breach: a nearer danger waits for a fresh reading 100 ticks later")
+def _():
+    run("""
+        v.enemy = true
+        safety.outside = {{name='Urist', dist=12}, {name='Domas', dist=6}}
+        assert(look(s,v,g) == nil)
+        v.now = 99; assert(look(s,v,g) == nil)
+        v.now = 100; assert(look(s,v,g) == true and calls[#calls] == 'Urist,Domas')
+    """)
+
+
+@test("mine breach: a dwarf stepping onto the span during the hold blocks closure")
+def _():
+    run("""
+        v.enemy = true
+        safety.outside = {{name='Urist', dist=12}}
+        assert(look(s,v,g) == nil)
+        v.now, safety.occupied = 100, true
+        assert(look(s,v,g) == nil)
+    """)
+
+
+@test("mine breach: an unread dwarf or route never wins a closure race")
+def _():
+    run("""
+        v.enemy = true
+        safety.outside = {{name='Urist'}}
+        assert(look(s,v,g) == nil)
+        v.now = 100; assert(look(s,v,g) == nil)
+        safety = nil; assert(look(s,v,g) == nil)
+    """)
+
+
+@test("mine breach: a threat gone or 25 tiles away lets the outsider return")
+def _():
+    run("""
+        v.enemy = true
+        assert(look(s,v,g) == true)
+        v.up = true
+        assert(look(s,v,g) == nil)
+        v.enemy, v.clear = false, true
+        assert(look(s,v,g) == false)
+    """)
+
+
+@test("mine breach: only 84 ore-free days at Caution 50 starts retirement")
+def _():
+    run("""
+        v.clear, v.empty, v.caution = true, true, 49
+        assert(look(s,v,g) == nil and s.empty_at == 0)
+        v.now = 84*1200 - 1; assert(look(s,v,g) == nil and #calls == 1)
+        v.now = 84*1200; assert(look(s,v,g) == nil and not s.retired)
+        v.caution = 50; assert(look(s,v,g) == nil and s.retired)
+    """)
+
+
+@test("mine breach: new ore resets the saved retirement clock")
+def _():
+    run("""
+        v.clear, v.empty = true, true
+        look(s,v,g)
+        v.now, v.empty = 84*1200, false
+        look(s,v,g)
+        assert(s.empty_at == nil and not s.retired)
+    """)
+
+
+@test("mine breach: goods are cleared before the branch is recalled and walled")
+def _():
+    run("""
+        s.empty_at, v.now, v.clear, v.empty = 0, 84*1200, true, true
+        g.clear_goods = function() return false end
+        look(s,v,g)
+        assert(not s.retired and #calls == 0)
+        g.clear_goods = function() return true end
+        look(s,v,g)
+        assert(s.retired and table.concat(calls, ',') == 'recall,dry,wall,save')
+    """)
+
+
+@test("mine breach: the fort's only way out blocks both raise and permanent walls")
+def _():
+    run("""
+        safety.egress = false
+        v.enemy = true
+        assert(look(s,v,g) == nil)
+        s = {empty_at=0}
+        v.enemy, v.clear, v.empty, v.now = false, true, true, 84*1200
+        look(s,v,g)
+        assert(not s.retired and calls[2] == 'recall')
+    """)
+
+
+def watched_mine():
+    from inner_world import Inner
+
+    w = Inner()
+    bridge = w.ready(who="mine")
+    src = {n: (LUA_DIR / f"ai-mine-{n}.lua").read_text() for n in ("breach", "egress", "breach-game")}
+    w.lua.execute("""
+        local w, src, id = ...
+        local key = 'test/mine'
+        w.site[key] = {
+            works = {mine = {id = 'mine', bridge = id, site = {x=48,y=50,z=100,dx=1,dy=0,half=1,home='near'},
+                             tiles = {{x=62,y=50,z=100},{x=63,y=50,z=100}},
+                             released = true}},
+            recalled = {},
+        }
+        w.mods['ai-overseer-settings'] = {
+            load_settings = function() return {mine_breach_on = not w.mine_off} end,
+            effective = function() return w.mine_caution or 0 end,
+        }
+        w.mods['ai-mine-recall-game'] = {
+            load = function() return w.U.site_get(key, {}) end,
+            grounds = function(d) return {d.works.mine} end,
+            save = function(d) w.U.site_put(key, d); return true end,
+            home = function() return {x=44,y=50,z=100} end,
+            folk = function()
+                local out = {}
+                for i, u in ipairs(w.folk) do
+                    out[i] = {id=i, name='Urist ' .. i, x=u.pos.x, y=u.pos.y, z=u.pos.z}
+                end
+                return out
+            end,
+            recall = function(plan)
+                local d = w.U.site_get(key, {})
+                d.recalled[plan.id] = d.recalled[plan.id] or {{pos=plan.tiles[1], mark={dig=1}}}
+                w.U.site_put(key, d)
+                w.recalls = (w.recalls or 0) + 1
+                return {ok=true}
+            end,
+            restore = function(plan)
+                local d = w.U.site_get(key, {})
+                d.recalled[plan.id] = nil
+                w.U.site_put(key, d)
+                w.restores = (w.restores or 0) + 1
+                return {ok=true}
+            end,
+        }
+        w.G.visible_dangers = function()
+            local out = {}
+            for _, p in ipairs(w.dangers) do out[#out+1] = {pos=p} end
+            return out, 0
+        end
+        for _, n in ipairs({'breach','egress','breach-game'}) do w.load('ai-mine-' .. n, src[n]) end
+    """, w.W, w.lt(src), bridge)
+    return w
+
+
+@test("mine breach watcher: a foe recalls within an hour, shuts for danger and lowers at 25")
+def _():
+    w = watched_mine()
+    w.foe(62, 50, 100)
+    w.pass_(50)
+    assert w.W.recalls and w.up() is True, w.W.IW.LOOK_ERROR
+    w.foe(72, 50, 100)
+    w.pass_(50)
+    assert w.up() is True
+    w.foe(73, 50, 100)
+    w.pass_(100)
+    assert w.up() is False and w.W.restores
+    assert w.W.IW.LOOK_ERROR is None
+
+
+@test("mine breach watcher: the edge proof distinguishes a new wall from an open outlet")
+def _():
+    w = watched_mine()
+    w.W.set(24, 24, 50, 50, 100, "WALL")
+    w.foe(62, 50, 100)
+    w.pass_(150)
+    assert w.W.recalls and w.up() is False and w.W.IW.LOOK_ERROR is None
+    w.W.set(24, 24, 50, 50, 100, "FLOOR")
+    w.pass_(1400)
+    assert w.up() is True and w.W.IW.LOOK_ERROR is None
+
+
+@test("mine breach watcher: off suppresses the recall and bridge action")
+def _():
+    w = watched_mine()
+    w.W.mine_off = True
+    w.foe(62, 50, 100)
+    w.pass_(100)
+    assert w.W.recalls is None and w.up() is False and w.W.IW.LOOK_ERROR is None
+
+
+@test("mine breach watcher: reload restarts the 100 tick check and names the outsider")
+def _():
+    w = watched_mine()
+    w.W.dwarf(65, 50, 100)
+    w.foe(62, 50, 100)
+    w.pass_(50)
+    assert w.up() is False
+    w.reload()
+    w.pass_(75)
+    assert w.up() is False
+    w.pass_(100)
+    assert w.up() is True
+    assert any("Urist 7" in line for line in w.W.lines.values())
+    assert w.W.IW.LOOK_ERROR is None
+
+
+@test("mine breach watcher: every retired link passes dry checks before any wall is marked")
+def _():
+    w = watched_mine()
+    w.W.mine_caution = 50
+    w.pass_(50)
+    w.lua.execute("""
+        local w = ...
+        local d = w.site['test/mine']
+        d.incidents.mine.empty_at = w.tick - 84*1200
+        w.dfh.maps.getTileBlock = function() return {items = {}} end
+        w.mods['ai-builder'] = {
+            tile_info = w.tile,
+            stat = function(stats) return stats end,
+            quickfort_apply = function(mode, cells, z, a, b, verb, dry)
+                assert(mode == 'build' and z == 100 and #cells == 2)
+                assert(cells[1].x == 62 and cells[2].x == 63)
+                if dry then w.wall_dry = true; return w.test_block and 0 or 2 end
+                assert(w.wall_dry)
+                w.wall_live = #cells
+                return #cells
+            end,
+        }
+    """, w.W)
+    w.W.test_block = True
+    w.pass_(50)
+    assert w.W.wall_dry is True and w.W.wall_live is None, w.W.IW.LOOK_ERROR
+    w.W.test_block = False
+    w.pass_(50)
+    assert w.W.wall_live == 2
+    assert w.W.site["test/mine"].incidents.mine.retired
+    assert w.W.IW.LOOK_ERROR is None
+
+
+@test("mine breach watcher: reload rechecks the outlet and retries a new independent route")
+def _():
+    w = watched_mine()
+    w.W.dwarf(65, 50, 100)
+    w.foe(62, 50, 100)
+    w.pass_(50)
+    w.reload()
+    w.W.set(24, 24, 50, 50, 100, "WALL")
+    w.pass_(175)
+    assert w.up() is False and w.W.IW.LOOK_ERROR is None
+
+    # A surface project opens a second outlet via its own gate.
+    w.W.set(40, 40, 58, 80, 100, "FLOOR")
+    w.W.set(40, 40, 80, 80, 100, "FLOOR", w.lt({"outside": True}))
+    w.lua.execute("""
+        local w = ...
+        w.G.gate_buildings = function()
+            return {{id=1800, x1=40, x2=40, y1=65, y2=65, z=100, closed=false}}
+        end
+    """, w.W)
+    w.pass_(225)
+    assert w.up() is True and w.W.IW.LOOK_ERROR is None
+
+
+@test("mine breach watcher: a stale bridge ID cannot raise a bridge at another mouth")
+def _():
+    w = watched_mine()
+    w.W.dwarf(65, 50, 100)
+    w.foe(62, 50, 100)
+    w.pass_(50)
+    w.W.site["test/mine"].works.mine.site.x = 47
+    w.reload()
+    pulls = w.W.pulls
+    w.pass_(175)
+    assert w.W.recalls and w.up() is False and w.W.pulls == pulls
+    assert w.W.site["test/mine"].recalled.mine[1].mark.dig == 1
+
+    # The right mouth returns. Start a new recheck and retry a failed restore.
+    w.lua.execute("""
+        local w = ...
+        w.site['test/mine'].works.mine.site.x = 48
+        local m = w.mods['ai-mine-recall-game']
+        local restore = m.restore
+        m.restore = function(plan)
+            if not w.restore_failed then w.restore_failed = true; return {ok=false} end
+            return restore(plan)
+        end
+    """, w.W)
+    w.pass_(75)
+    assert w.up() is False
+    w.pass_(100)
+    assert w.up() is True
+    w.foe()
+    w.pass_(150)
+    assert w.up() is False and w.W.restore_failed and w.W.restores
+    assert not w.W.site["test/mine"].incidents.mine.active
+    assert w.W.site["test/mine"].recalled.mine is None
+    assert w.W.IW.LOOK_ERROR is None
+
+
+if __name__ == "__main__":
+    finish()

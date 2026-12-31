@@ -317,7 +317,9 @@ local function decide(c, r)
         if r.up then return false, r.w.given_up end
         return
     end
+    local mine = c.mine and c.mine[r.w.id]
     if not r.w.tested then
+        if mine and mine.active and not r.up then return end
         r.testing = true
         return test_want(c, r)
     end
@@ -330,6 +332,10 @@ local function decide(c, r)
         return
     end
     if r.w.who == 'mine' then
+        if mine and mine.active then
+            r.far_danger = mine.want == true
+            return mine.want, mine.why
+        end
         if r.up then return false, 'the mine test is over' end
         return
     end
@@ -443,6 +449,8 @@ local function look_once()
         bridges[#bridges + 1] = r
     end
     if c.watching then c.dangers = read_list(c, 'dangers') end
+    local ok, mine = pcall(reqscript, 'ai-mine-breach-game')
+    if ok and mine and mine.look then try(mine.look, c, bridges) end
 
     for _, r in ipairs(bridges) do
         if r.watched then
@@ -520,4 +528,6 @@ end
 function unload()
     WATCH, TIMER, LAST, LOOK_ERROR = WATCH + 1, nil, nil, nil
     memory = {}
+    local ok, mine = pcall(reqscript, 'ai-mine-breach-game')
+    if ok and mine and mine.unload then try(mine.unload) end
 end

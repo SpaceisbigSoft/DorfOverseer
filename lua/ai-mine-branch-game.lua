@@ -154,6 +154,8 @@ end
 function advance(metal, dry)
     local d = M().load()
     local plan = pending(d, metal)
+    local incident = plan and d.incidents and d.incidents[plan.id]
+    if incident and incident.active then return rejected('miners are recalled from this branch') end
     if plan then return P.advance(plan, game(plan, d), dry) end
 end
 
@@ -167,6 +169,7 @@ function start(metal, marked, drift, dry, out)
     local d = M().load()
     if d.works[plan.id] then return rejected('that landing mouth already belongs to a mine') end
     local answer = P.start(plan, game(plan, d), dry)
+    if not dry and answer.ok then I().watch_ensure() end
     if not answer.ok then return answer end
     out.mine_branch, out.tiles = answer.mine_branch, 2
     return out
