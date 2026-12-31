@@ -610,24 +610,29 @@ local function lead(b, from, now, dry)
         if ok then return 'done', path, info end
         return 'error', nil, 'could not search for the wagons\' way'
     end
+    local checked
+    local function accept(found, found_info)
+        if not found then return true end
+        if winter_conflict(b, found) then return false end
+        local look, blocks = scan(b, found, 2)
+        local p = found[1]
+        if look.surface_block then
+            for dx = -1, 1 do for dy = -1, 1 do
+                if look.surface_block(p.x + dx, p.y + dy, p.z) then return false end
+            end end
+        end
+        if #blocks ~= found_info.cleared or not fixes_for(b, look, blocks) then return false end
+        checked = found
+        return true
+    end
     local ok, state, path, info = pcall(s.hunt, 'wagon_way', {
         key = ('%d,%d,%d,%s'):format(from.x, from.y, from.z, from.why),
         now = now,
         fn = find,
-        check = function(found, found_info)
-            if not found then return true end
-            if winter_conflict(b, found) then return false end
-            local look, blocks = scan(b, found, 2)
-            local p = found[1]
-            if look.surface_block then
-                for dx = -1, 1 do for dy = -1, 1 do
-                    if look.surface_block(p.x + dx, p.y + dy, p.z) then return false end
-                end end
-            end
-            return #blocks == found_info.cleared and fixes_for(b, look, blocks) ~= nil
-        end,
+        check = accept,
     })
     if not ok then return 'error', nil, 'could not search for the wagons\' way' end
+    if state == 'done' and path and checked ~= path and not accept(path, info) then state = 'changed' end
     if state == 'late' then return state, nil, TOO_LONG end
     if state == 'changed' then return state, nil, 'the ground changed while looking for the wagons\' way' end
     return state, path, info

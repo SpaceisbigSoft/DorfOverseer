@@ -207,6 +207,8 @@ function deep_wagon_check(d)
         for v = -1, 1 do
             local x, y = sx + u * dir[1] + v * px, sy + u * dir[2] + v * py
             if look.dry_front and look.dry_front(x, y, sz, true) then return block(x, y, sz, DRY_FRONT) end
+            local claim = look.surface_block and look.surface_block(x, y, sz)
+            if claim then return block(x, y, sz, claim) end
             local t = info(x, y, sz)
             local winter = look.winter and wagon_winter_block(t, x, y, sz)
             if winter then return block(x, y, sz, winter) end
@@ -228,6 +230,8 @@ function deep_wagon_check(d)
     -- 2. the road and the hall, as dug (the plan's own order: down the road)
     for _, p in ipairs(d.tiles) do
         if look.dry_front and look.dry_front(p.x, p.y, p.z, true) then return block(p.x, p.y, p.z, DRY_FRONT) end
+        local claim = look.surface_block and look.surface_block(p.x, p.y, p.z)
+        if claim then return block(p.x, p.y, p.z, claim) end
         local t = info(p.x, p.y, p.z)
         local winter = look.winter and wagon_winter_block(t, p.x, p.y, p.z)
         if winter then return block(p.x, p.y, p.z, winter) end

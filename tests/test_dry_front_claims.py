@@ -3,7 +3,7 @@
 from harness import ROOT, finish, need_lua, test
 
 SCRIPTS = ("ai-builder-deepdepot", "ai-builder-wagonroad", "ai-wagon-way", "ai-dry-front-claims",
-           "ai-walled-yards", "ai-flush-roof", "ai-fire-deck")
+           "ai-walled-yards", "ai-flush-roof", "ai-fire-deck", "ai-receiving")
 
 WORLD = r"""
 local sources = ...
@@ -54,8 +54,8 @@ end
 function w.ground(x, y, z, shape)
     ground[k(x, y, z)] = {shape = shape, material = 'STONE', outside = true}
 end
-function w.built(x, y, z)
-    local trap = {id = 9, kind = 'Trap', name = 'AI trap', occ = 'Obstacle', trap_type = 5}
+function w.built(x, y, z, name)
+    local trap = {id = 9, kind = 'Trap', name = name or 'AI trap', occ = 'Obstacle', trap_type = 5}
     buildings[k(x, y, z)], ids[trap.id] = trap, trap
 end
 df = {
@@ -103,6 +103,11 @@ end}
 local claims = module('ai-dry-front-claims')
 local way, yard = module('ai-wagon-way'), module('ai-walled-yards')
 local roof, deck = module('ai-flush-roof'), module('ai-fire-deck')
+module('ai-receiving')
+function w.bay(x, y, z)
+    w.site['ai-overseer/receiving'] = {store = {x1 = x, y1 = y, x2 = x + 1, y2 = y + 1, z = z,
+        neck = {p(x, y + 2, z), p(x + 1, y + 2, z)}, state = 'ready', bay = true, depot_id = 44, gate_id = 45}}
+end
 function w.deck_world()
     w.world = 'deck'
     e.x, e.y, e.z = 19, 20, 10
@@ -146,6 +151,58 @@ def _():
         local reply = way.step()
         assert(not reply.ok and reply.search_outcome == 'inconclusive')
         assert(w.saves == 0 and w.fixes == 0)
+    """)
+
+
+@test("a saved receiving bay takes precedence over a new or already searched wagon route")
+def _():
+    fixture("""
+        w.corridor = true
+        for x = 14, 16 do w.ground(x, 30, 10, 'WALL') end
+        w.bay(15, 10, 10)
+        assert(not way.step().led and w.fixes == 0)
+    """)
+    fixture("""
+        w.corridor, w.pause = true, true
+        assert(way.step().searching)
+        local p = w.candidate[2]
+        w.bay(p.x, p.y, p.z)
+        w.return_without_check = true
+        local reply = way.step()
+        assert(not reply.ok and reply.search_outcome == 'inconclusive')
+        assert(w.saves == 0 and w.fixes == 0)
+    """)
+
+
+@test("a joined depot's existing road checks the bay at its mouth and on the way down")
+def _():
+    fixture("""
+        local road = {start = p(15, 20, 10), dir = {0, 1}, depot = p(15, 24, 10),
+                      tiles = {{x = 15, y = 23, z = 10, r = 'd'}}}
+        for _, y in ipairs({19, 23}) do
+            w.bay(15, y, 10)
+            local r = b.deep_wagon_check(road)
+            assert(r.state == 'blocked' and r.block.what == 'the depot transfer bay' and not r.block.fix)
+        end
+        assert(w.fixes == 0)
+    """)
+
+
+@test("the wagon search avoids an existing gate trap and preserves it when rerouting is impossible")
+def _():
+    fixture("""
+        w.built(15, 10, 10, '')
+        assert(way.step().led)
+        for _, p0 in ipairs(w.site['ai-overseer/wagon_way'].path) do
+            assert(p0.z ~= 10 or math.max(math.abs(p0.x - 15), math.abs(p0.y - 10)) > 1)
+        end
+        assert(w.fixes == 0)
+    """)
+    fixture("""
+        w.corridor = true
+        for x = 14, 16 do w.ground(x, 30, 10, 'WALL') end
+        w.built(15, 10, 10, '')
+        assert(not way.step().led and w.fixes == 0)
     """)
 
 
