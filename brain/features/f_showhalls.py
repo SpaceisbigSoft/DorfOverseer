@@ -351,7 +351,7 @@ def temple_rule(s, ctx, proposals, notes) -> None:
         return
     from planner_locations import _wish_met, _wish_words
     for w in _l(_d(s.get("petitions")).get("agreed")):
-        if isinstance(w, dict) and w.get("loc") == "TEMPLE" and _god(w) and not _wish_met(s, w) \
+        if isinstance(w, dict) and w.get("loc") == "TEMPLE" and _god(w) and not _wish_met(s, w, cfg) \
                 and not _refused(b, _god(w), spare, now):
             proposals.append(Proposal("showhalls_temple", dict(_god(w), type="dedicate_spare"),
                                       f"the fort agreed to {_wish_words(w)}: one of its temples to every god is given to it", 5))

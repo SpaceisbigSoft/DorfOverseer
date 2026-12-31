@@ -401,7 +401,7 @@ function social_retired()
     return out
 end
 
-function social_consolidate(nt, ne, dry_run)
+function social_consolidate(nt, ne, dry_run, prayer_access)
     local d = social_state()
     -- a zone the AI retired that stands active again (or is gone): the player's
     for zid, lid in pairs(d.zones) do
@@ -421,6 +421,10 @@ function social_consolidate(nt, ne, dry_run)
         end
     end
     local keep = social_keep(cand, nt, ne, d.player)
+    if prayer_access then
+        local ok, prayer = pcall(function() return reqscript('ai-shrine').keeps(reqscript('ai-builder')) end)
+        if ok then for id in pairs(prayer) do keep[id] = true end end
+    end
     local off, on = {}, {}
     for _, e in ipairs(cand) do
         for _, bid in ipairs(e.zones) do

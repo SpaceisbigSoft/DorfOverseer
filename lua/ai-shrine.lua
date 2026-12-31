@@ -68,7 +68,7 @@ function zone(p)
             for _, id in ipairs(loc:getContents().building_ids) do
                 local z = df.building.find(id)
                 if z and z.z == p.z and z.x1 == x and z.x2 == x + tonumber(w) - 1
-                        and z.y1 == y and z.y2 == y + tonumber(h) - 1 and z.location_id == loc.id then return loc end
+                        and z.y1 == y and z.y2 == y + tonumber(h) - 1 and z.location_id == loc.id then return loc, z end
             end
         end
     end
@@ -96,13 +96,158 @@ local function roles(data, out)
     end
 end
 
-function report()
+local STEPS = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}}
+local FLOOR = {FLOOR = true, STAIR_UP = true, STAIR_DOWN = true, STAIR_UPDOWN = true, RAMP = true}
+local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
+
+-- Follow a short same-level walk. Each step is read live, even on a paused map.
+function walk_route(h, zone, read, contains)
+    if h.z ~= zone.z then return 'unreadable' end
+    local margin, limit, seconds = 3, 384, 0.08  -- guesses for the short walk from the landing
+    local x1, x2 = math.min(h.x, zone.x1) - margin, math.max(h.x, zone.x2) + margin
+    local y1, y2 = math.min(h.y, zone.y1) - margin, math.max(h.y, zone.y2) + margin
+    local queue, seen, uncertain, danger = {}, {}, false, false
+    local deadline = os.clock() + seconds
+    local function step(x, y, prev)
+        if x < x1 or x > x2 or y < y1 or y > y2 then return end
+        local k = key(x, y, h.z)
+        if seen[k] then return end
+        seen[k] = true
+        local state = read(x, y, h.z)
+        if state == 'open' then
+            queue[#queue + 1] = {x = x, y = y, z = h.z, prev = prev}
+        elseif state == 'dangerous' then
+            danger = true
+        elseif state ~= 'blocked' then
+            uncertain = true
+        end
+    end
+    step(h.x, h.y)
+    local i = 1
+    while i <= #queue do
+        if i > limit or os.clock() > deadline then return 'unreadable' end
+        local p = queue[i]
+        if p.x >= zone.x1 and p.x <= zone.x2 and p.y >= zone.y1 and p.y <= zone.y2 and contains(p.x, p.y) then
+            local path = {}
+            while p do path[#path + 1] = {x = p.x, y = p.y, z = p.z}; p = p.prev end
+            return 'reachable', path
+        end
+        for _, d in ipairs(STEPS) do step(p.x + d[1], p.y + d[2], p) end
+        i = i + 1
+    end
+    return danger and 'dangerous' or uncertain and 'unreadable' or 'blocked'
+end
+
+local function live_reader(B, h)
+    local U = reqscript('ai-util')
+    local spots, unread = U.danger_spots_read()
+    local alert = df.global.plotinfo.alerts.civ_alert_idx ~= 0
+    local w, ht = B.map_size()
+    local group = B.walk_group(h.x, h.y, h.z)
+    return function(x, y, z)
+        if alert then return 'dangerous' end
+        if x < 0 or y < 0 or x >= w or y >= ht then return 'blocked' end
+        local t = B.tile_info(x, y, z)
+        if not t then return 'unreadable' end
+        if t.shape == 'WALL' then return 'blocked' end
+        if t.hidden then return 'unreadable' end
+        if t.liquid or U.near_danger(spots, x, y, z) then return 'dangerous' end
+        if unread > 0 then return 'unreadable' end
+        if not FLOOR[t.shape] then return 'blocked' end
+        if t.building then
+            local _, occupancy = dfhack.maps.getTileFlags(x, y, z)
+            local occ = occupancy and df.tile_building_occ[occupancy.building]
+            if not occ then return 'unreadable' end
+            if occ == 'Obstacle' or occ == 'Impassable' or occ == 'Well' or occ == 'Planned' then return 'blocked' end
+            if occ == 'Dynamic' then
+                local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z))
+                local kind = b and df.building_type[b:getType()]
+                if kind == 'Door' or kind == 'Hatch' then
+                    if b.door_flags.forbidden then return 'blocked' end
+                elseif kind == 'Floodgate' or kind == 'GrateWall' or kind == 'BarsVertical' then
+                    if b.gate_flags.closed then return 'blocked' end
+                elseif kind ~= 'Trap' then
+                    return 'unreadable'
+                end
+            end
+        end
+        if group == 0 or B.walk_group(x, y, z) ~= group then return 'blocked' end
+        return 'open'
+    end
+end
+
+local function read_routes(B, data, h)
+    local out, path, active = {state = 'missing'}, nil, {}
+    if not h then return out, path, active end
+    local ok_read, read = pcall(live_reader, B, h)
+    local looked = 0
+    -- New rooms are last in saved order. Prefer a replacement only once it serves a live walk.
+    for i = #(data.list or {}), 1, -1 do
+        local p = data.list[i]
+        if p.kind == 'temple' and p.phase ~= 'cancelled' and (p.summary or {}).shrine_role == 'home' then
+            looked = looked + 1
+            if looked > 4 then break end  -- a guess for the number of old rooms to reread
+            local ok, loc, z = pcall(zone, p)
+            local state = 'unreadable'
+            if ok and loc and z then
+                if z.spec_sub_flag.active == true then
+                    active[loc.id] = true
+                    if ok_read and not path then
+                        local walked_ok, status, walked = pcall(walk_route, h, z, read,
+                            function(x, y) return dfhack.buildings.containsTile(z, x, y) end)
+                        if walked_ok then state = status end
+                        if walked_ok and walked then
+                            out.state, out.location_id, out.zone_id, out.project_id = state, loc.id, z.id, p.id
+                            path = walked
+                        end
+                    end
+                elseif z.spec_sub_flag.active == false then
+                    state = 'blocked'
+                end
+            elseif ok and (p.phase == 'dig' or p.phase == 'furnish') then
+                out.pending = out.pending or p.id
+                state = 'missing'
+            elseif ok then
+                state = 'blocked'
+            end
+            if not path and (out.state == 'missing' or state == 'dangerous' or state == 'unreadable' and out.state == 'blocked') then
+                out.state = state
+            end
+        end
+    end
+    return out, path, active
+end
+
+function route_read(B, data, h)
+    local ok, route, path, active = pcall(read_routes, B, data, h)
+    if ok then return route, path, active end
+    return {state = 'unreadable'}, nil, {}
+end
+
+function keeps(B)
+    local data = B.projects_read_only()
+    local route, path, active = route_read(B, data, home(data))
+    if path then return {[route.location_id] = true}, path end
+    return active
+end
+
+function claim(B, z)
+    local _, path = keeps(B)
+    local held = {}
+    for _, p in ipairs(path or {}) do
+        if p.z == z then held[key(p.x, p.y, p.z)] = true end
+    end
+    return function(x, y) return held[key(x, y, z)] == true end
+end
+
+function report(prayer_access)
     local B = reqscript('ai-builder')
     local data = B.projects_read_only()
     local out = {available = true, season = data.shrine_season}
     local h = home(data)
     if h then out.home = {elevation = h.z + B.elevation_offset(), project_id = h.project_id} end
     roles(data, out)
+    if prayer_access ~= false and h then out.home_route = route_read(B, data, h) end
     for _, p in ipairs(B.landmarks_data().list or {}) do
         if p.zone == 'temple' and stamp(p.started) and (not stamp(out.started) or stamp(p.started) > stamp(out.started)) then
             out.started = p.started

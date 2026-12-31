@@ -65,7 +65,7 @@ NAMES = ("upkeep", "squadown", "alarm", "beastgate", "beastbelow", "weres", "gat
          "renewal", "depot", "ambush", "grandplan", "orders", "tree", "marks", "smooth", "decor", "showhalls", "showpieces", "mansions", "fightrec", "health", "defence", "water", "stores", "crafts", "bees", "potash", "cartline", "zoo", "mandates", "tradewide", "court", "dig_crew", "finished", "idle", "works_finish", "floors_last", "taverns", "reuse", "asdug",
          "peoples", "agreements", "trademore", "tradefeel", "heirs", "homeland", "lurkers", "dryland", "barren", "friends", "freetime", "repairs", "lone_builder", "ownworks", "warway", "quarryway", "stages", "water_safe", "stairs", "links",
          "quiet_beds", "ore_budget", "bays", "giveway", "work_places", "nofarm", "dig_budget", "habits", "wonder", "inner_bridge", "receiving", "wagon_way", "guest_way", "inner_core", "alarm_test", "halls_forms", "dorm_reuse", "seats", "library", "cells",
-         "wards", "ruler", "shrine", "charter", "memorial_row", "fire_deck", "walled_yards", "flush_roof",
+         "wards", "ruler", "shrine", "prayer_access", "charter", "memorial_row", "fire_deck", "walled_yards", "flush_roof",
          "apron_canopy", "ore_monument")
 STAGES = ("safety", "needs", "works", "late", "filter")
 KEYS = {"name": str, "config": dict, "rules": (list, tuple), "classes": dict, "sections": dict, "words": dict,

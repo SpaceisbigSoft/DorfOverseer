@@ -42,18 +42,18 @@ function gc_pace(mb)
     return GC_PAUSE
 end
 
-function build_state(include_units, tier, extra)
+function build_state(include_units, tier, extra, prayer_access)
     -- (0.105.40 E3) the report's shared walks (REPORT_CTX, lua/ai-util.lua),
     -- cleared however the report ends: an action after it walks afresh
     report_ctx_begin()
-    local ok, state = pcall(build_state_body, include_units, tier, extra)
+    local ok, state = pcall(build_state_body, include_units, tier, extra, prayer_access)
     report_ctx_end()
     REPORT_MEMO = nil
     if not ok then error(state, 0) end
     return state
 end
 
-build_state_body = function(include_units, tier, extra)
+build_state_body = function(include_units, tier, extra, prayer_access)
     tier = tier or 'daily'
     local names
     local added    -- (F3a) the extra sections this report builds
@@ -94,7 +94,7 @@ build_state_body = function(include_units, tier, extra)
             names = ordered
         end
     end
-    local ctx = {tier = tier}       -- (0.105.48, A1) a section may budget its walk by the tier
+    local ctx = {tier = tier, prayer_access = prayer_access}  -- a section may budget its walk by the tier
     if tier == 'more' or added and #added >= 10 then ctx.tier = 'day' end
     local clock = os.clock
     local t0 = clock()

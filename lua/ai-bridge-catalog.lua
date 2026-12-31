@@ -185,7 +185,7 @@ ACTIONS = {
     kitchen_cheap = act_kitchen_cheap,     -- (0.105.119 item37) cheap ingredients kept from the cooks
     seed_reserve = act_seed_reserve,   -- (r2h6) low seeds kept from the cooks
     convict = act_convict,
-    repair_rooms = function(a) return reqscript('ai-builder').repair_rooms(a.dry_run == true) end,
+    repair_rooms = function(a) return reqscript('ai-builder').repair_rooms(a.dry_run == true, a.prayer_access == true) end,
     bootstrap_chair = act_bootstrap_chair,
     sync_offices = function(a) return reqscript('ai-nobles').sync_offices(a.dry_run == true) end,
     -- (0.105.41) a noble's room under its office's value: smoothed, then engraved (lua/ai-noble-demands.lua)

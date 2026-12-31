@@ -579,7 +579,7 @@ function zone_spots(area)
     return spots
 end
 
-function place_in_zone(zone_id, what, dry_run)
+function place_in_zone(zone_id, what, dry_run, prayer_access)
     OFFSET = elevation_offset()
     local f = ZONE_FURNITURE[what]
     if not f then return {ok = false, rejected = true, error = 'unknown furniture: ' .. tostring(what)} end
@@ -591,6 +591,12 @@ function place_in_zone(zone_id, what, dry_run)
         area.has = function(x, y) return inside(x, y) and side(x, y) end
     end
     local spots = zone_spots(area)
+    if prayer_access and what == 'statue' then
+        local held = reqscript('ai-shrine').claim(reqscript('ai-builder'), area.z)
+        local free = {}
+        for _, sp in ipairs(spots) do if not held(sp.x, sp.y) then free[#free + 1] = sp end end
+        spots = free
+    end
     if #spots == 0 then
         return {ok = false, rejected = true, error = 'no free floor in zone ' .. zone_id}
     end

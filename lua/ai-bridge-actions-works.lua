@@ -108,6 +108,7 @@ end
 function act_social_places(a)
     local nt, ne = int_in(a.taverns or 1, 1, 6), int_in(a.temples or 1, 1, 6)
     if not nt or not ne then return reject('social_places: taverns 1-6, temples 1-6') end
+    if a.prayer_access == true then return reqscript('ai-society-burrows').social_consolidate(nt, ne, a.dry_run == true, true) end
     return reqscript('ai-society-burrows').social_consolidate(nt, ne, a.dry_run == true)
 end
 

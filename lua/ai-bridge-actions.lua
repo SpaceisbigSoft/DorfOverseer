@@ -528,6 +528,7 @@ function act_start_project(a)
         if a.religion ~= nil then
             p.religion = whole_number(a.religion)
             if not p.religion or not df.historical_entity.find(p.religion) then return reject('no such religion') end
+            p.prayer_exact = a.prayer_exact == true or nil
         end
         if a.profession ~= nil then
             if type(a.profession) ~= 'string' or df.profession[a.profession] == nil or not a.profession:match('^[%u_]+$') then

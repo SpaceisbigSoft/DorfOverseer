@@ -403,7 +403,8 @@ function start_project(params, now, dry_run)
                   plots = params.plots, plot_w = params.plot_w,
                   name = params.name, style = params.style,
                   spare = params.spare, spare_for = params.spare_for,   -- (0.105.54) its free rooms
-                  deity_hf = params.deity_hf, religion = params.religion, profession = params.profession},
+                  deity_hf = params.deity_hf, religion = params.religion, profession = params.profession,
+                  prayer_exact = params.prayer_exact},
         stair = {x = stair.x, y = stair.y}, anchor = {x = a.x, y = a.y},
         z = site.z, area = site.area, corridor = site.corridor, new_corridor = site.new_corridor,
         stairs = stairs_cells, summary = L.summary, furniture = furniture,

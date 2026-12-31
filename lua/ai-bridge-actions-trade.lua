@@ -291,6 +291,7 @@ function act_retarget_hall(a)
     else
         return reject('retarget_hall needs profession, deity_hf or religion')
     end
+    t.prayer_exact = t.religion and a.prayer_exact == true or nil
     return reqscript('ai-builder').retarget_hall(id, t, a.dry_run == true)
 end
 

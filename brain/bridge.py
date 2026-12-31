@@ -289,6 +289,9 @@ class Bridge:
             args += ["--tier", tier]
         if sections:
             args += ["--sections", ",".join(sections)]
+        from planner_config import PLANNER_CONFIG
+        if not PLANNER_CONFIG.get("prayer_access_on", True):
+            args.append("--no-prayer-access")
         join = getattr(self, "join_events", False) and _d_version(self).get("state_events") is True
         if join:
             args.append("--events")

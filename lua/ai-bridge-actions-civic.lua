@@ -165,7 +165,7 @@ function act_place_in_zone(a)
     if not B.ZONE_FURNITURE[a.what] then
         return reject('place_in_zone: what must be one of ' .. table.concat(sorted_keys(B.ZONE_FURNITURE), ', '))
     end
-    return B.place_in_zone(id, a.what, a.dry_run == true)
+    return B.place_in_zone(id, a.what, a.dry_run == true, a.prayer_access == true)
 end
 
 function act_vacate_post(a)    -- (0.104.111) a doctor who is a patient gives his post back

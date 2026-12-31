@@ -163,19 +163,23 @@ def _wish_words(w: dict) -> str:
     return what
 
 
-def _wish_met(s: dict, w: dict) -> dict | None:
+def _wish_met(s: dict, w: dict, cfg=None) -> dict | None:
     """The fort's location that answers a petition's wish, if it has one
     (0.104.163: the highest tier of them, then the most valuable: Teacheroar
     has four miners' guildhalls, the first in the list not the best)."""
     best = None
+    religion, deity = w.get("religion"), w.get("deity_hf")
+    exact = _d(cfg).get("prayer_access_on", True)
     for e in _l(_d(s.get("locations")).get("list")):
         if not isinstance(e, dict):
             continue
-        if ((w.get("loc") == "GUILDHALL" and e.get("type") == "GUILDHALL"
-             and e.get("profession") == w.get("profession"))
-                or (w.get("loc") == "TEMPLE" and e.get("type") == "TEMPLE" and (
-                    (w.get("religion") is not None and e.get("religion") == w.get("religion"))
-                    or (w.get("deity_hf") is not None and e.get("deity_hf") == w.get("deity_hf"))))):
+        kind = e.get("type")
+        if kind != w.get("loc"):
+            continue
+        deity_match = (deity is not None and e.get("deity_hf") == deity
+                       and (not exact or religion is None and e.get("religion") is None))
+        if ((kind == "GUILDHALL" and e.get("profession") == w.get("profession"))
+                or (kind == "TEMPLE" and (religion is not None and e.get("religion") == religion or deity_match))):
             key = (int(e.get("tier") or 0), int(e.get("value") or 0))
             if best is None or key > (int(best.get("tier") or 0), int(best.get("value") or 0)):
                 best = e
@@ -245,11 +249,16 @@ def _location_petition_rules(s: dict, cfg: dict, proposals: list, notes: list, r
     # few minutes (Teacheroar, 1 Nov 14:29-14:51: miners' guildhalls 17, 18,
     # 19 and project 233 beside the old one, the petition still open; the
     # retarget then turned each hall miners -> Teshkad -> miners, 10 times).
+    def match(w):
+        return _wish_met(s, w, cfg)
+
     def met(w):
-        e = _wish_met(s, w)
+        e = match(w)
         return e is not None and int(e.get("tier") or 0) >= int(w.get("tier") or 1)
 
-    unbuilt = [w for w in agreed if not _wish_met(s, w)]
+    unbuilt = [w for w in agreed if not match(w)]
+    active_religions = {ded.get("religion") for p in open_ if p.get("kind") == "temple"
+                        and (ded := _d(p.get("dedication"))).get("religion") is not None}
     # (0.92) a hall still being dug whose own wish something else answered
     # meanwhile (the player's own guildhall): given to the next unbuilt wish
     for p in open_:
@@ -260,9 +269,11 @@ def _location_petition_rules(s: dict, cfg: dict, proposals: list, notes: list, r
             continue
         own = {"loc": "GUILDHALL" if ded.get("profession") else "TEMPLE", "profession": ded.get("profession"),
                "deity_hf": ded.get("deity_hf"), "religion": ded.get("religion")}
-        if not _wish_met(s, own):
+        if not match(own):
             continue
         nxt = [w for w in unbuilt if not (w.get("profession") and w.get("profession") == ded.get("profession"))]
+        if cfg.get("prayer_access_on", True):
+            nxt = [w for w in nxt if w.get("religion") not in active_religions]
         if not nxt:
             # (0.104.163) nothing to give it to, and no location petition
             # waits that might be: a hall the fort has already is not dug
@@ -283,12 +294,14 @@ def _location_petition_rules(s: dict, cfg: dict, proposals: list, notes: list, r
                 break
         if len(action) == 2:
             continue
+        if "religion" in action and cfg.get("prayer_access_on", True):
+            action["prayer_exact"] = True
         proposals.append(Proposal("petition_retarget", action,
                                   f"the hall being dug was for {_wish_words(own)}, which the fort now has: "
                                   f"make it {_wish_words(w)} instead", 4))
         return
     for w in agreed:
-        e = _wish_met(s, w)
+        e = match(w)
         need = cfg["location_value_tier2"] if int(w.get("tier") or 1) >= 2 else cfg["location_value_tier1"]
         if e and met(w):
             notes.append(f"{_wish_words(w)} (agreed {w.get('days')} days ago) stands at tier {e.get('tier')}: "
@@ -309,6 +322,8 @@ def _location_petition_rules(s: dict, cfg: dict, proposals: list, notes: list, r
                 action["size"] = "shrine"            # (0.110 4.4) the small hall: built only to end the asking
         elif w.get("religion") is not None:
             action["religion"] = w["religion"]
+            if cfg.get("prayer_access_on", True):
+                action["prayer_exact"] = True
         elif w.get("deity_hf") is not None:
             action["deity_hf"] = w["deity_hf"]
         else:
@@ -390,7 +405,7 @@ def _location_petition_rules(s: dict, cfg: dict, proposals: list, notes: list, r
         elif wish_key(w) in agreed_keys:
             reason = (f"a petition asks again for {_wish_words(w)}, already promised: agree (the hall promised "
                       "answers both; left unanswered it lapses and upsets the guild)")
-        elif hold and not _wish_met(s, w):
+        elif hold and not match(w):
             proposals.append(Proposal("petition_answer", {"type": "answer_petition", "id": w.get("id"),
                                                           "accept": False, "wish": wish_key(w)},
                                       f"a petition asks for {_wish_words(w)}, and the fort is in crisis (no new hall "
@@ -398,7 +413,7 @@ def _location_petition_rules(s: dict, cfg: dict, proposals: list, notes: list, r
                                       "upsets the guild)", 6))
             return
         elif len(unbuilt) < cfg["location_petitions_open"]:
-            if _wish_met(s, w):
+            if match(w):
                 reason = f"a petition asks for {_wish_words(w)}, and the fort has one: agree"
             else:
                 reason = f"a petition asks for {_wish_words(w)}: agree, and build it within the year"
@@ -552,7 +567,7 @@ def _location_value_rule(s: dict, cfg: dict, proposals: list, notes: list, memor
         return
     sup = _d(s.get("supplies"))
     for w in agreed:
-        e = _wish_met(s, w)
+        e = _wish_met(s, w, cfg)
         if not e or not _l(e.get("zones")):
             continue
         tier = int(w.get("tier") or 1)

@@ -26,11 +26,19 @@ def used(s, memory, now):
     return last == current or report.get("season") == current or (tick is not None and tick // SEASON == current)
 
 
-def target(s, traits, citizens):
+def target(s, traits, citizens, cfg=None):
     report = _d(s.get("shrines"))
     home = _d(report.get("home"))
     if type(home.get("elevation")) is not int:
         return None
+    route = _d(report.get("home_route")) if _d(cfg).get("prayer_access_on", True) else {}
+    if route:
+        if route.get("pending") is not None or s.get("civ_alert") is True:
+            return None
+        if route.get("state") in ("blocked", "missing"):
+            return "home"
+        if route.get("state") != "reachable":
+            return None
     if not report.get("home_shrine"):
         return "home"
     if ((traits.get("piety") or 0) >= 60 and (traits.get("verticality") or 0) >= 20
@@ -47,7 +55,7 @@ def offer(s, ctx, proposals, notes):
         return
     if {"projects", "stocks", "locations"} & _d(s.get("_errors")).keys():
         return
-    role = target(s, ctx.traits, ctx.citizens)
+    role = target(s, ctx.traits, ctx.citizens, ctx.cfg)
     if not role:
         return
     projects = _d(s.get("projects"))
@@ -59,6 +67,8 @@ def offer(s, ctx, proposals, notes):
         edge = 5 if (ctx.traits.get("piety") or 0) >= 60 else 3  # a guess for the smaller room's footprint
         action = dict(temple, size="shrine", shrine_role=role, shrine_width=edge)
         why = "the first bedroom landing is open: give the fort a small shrine"
+        if ctx.cfg.get("prayer_access_on", True) and _d(_d(s.get("shrines")).get("home_route")).get("state") == "blocked":
+            why = "the way to the home shrine is blocked: give the first bedroom landing another small shrine"
     else:
         action = dict(temple, size="grand", shrine_role=role)
         why = "the fort can hold a ceremonial temple on a different level from the home shrine"
@@ -82,7 +92,7 @@ def limit(s, ctx, proposals, notes):
         proposals[:] = [p for p in proposals if not prayer(p.action)]
         return
     skip = used(s, ctx.memory, ctx.now)
-    role = target(s, ctx.traits, ctx.citizens)
+    role = target(s, ctx.traits, ctx.citizens, ctx.cfg)
     if skip:
         pick = None
     elif role:
