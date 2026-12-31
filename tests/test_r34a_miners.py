@@ -510,6 +510,33 @@ def _():
     end""", setup=False)
 
 
+@test("(lua) drift reuses overlapping hazard reads and checks for water again on the next search")
+def _():
+    need_lua()
+    run_lua(DRIFT, """function(env)
+        local reads, wet = {}, false
+        local maps = env.dfhack.maps
+        local read = maps.getTileFlags
+        maps.getTileFlags = function(x, y, z)
+            if z == 9 then
+                local key = x .. ',' .. y
+                reads[key] = (reads[key] or 0) + 1
+                if wet then return {flow_size = 7} end
+            end
+            return read(x, y, z)
+        end
+        local area = {x1 = 0, y1 = 0, x2 = 15, y2 = 15, z1 = 9, z2 = 11, cx = 2, cy = 2, cz = 10}
+        local projects = {{x1 = 1, y1 = 1, x2 = 5, y2 = 4, z = 10}}
+        local drift = env.find_drift(area, 'IRON', projects, {[1] = true}, {[10] = true})
+        assert(drift and #drift.path == 6, 'the original six-tile drift did not fit')
+        assert(next(reads), 'no hazards read')
+        for _, count in pairs(reads) do assert(count == 1, 're-read a hazard ' .. count .. ' times') end
+        wet = true
+        local blocked, counts = env.find_drift(area, 'IRON', projects, {[1] = true}, {[10] = true})
+        assert(not blocked and counts.unsafe.water > 0, 'new water did not block the drift')
+    end""", setup=False)
+
+
 LEVELS_BODY = """function(env, dig, dug)
     env.reqscript = function() return {citizen_positions = function() return {{x = 2, y = 2, z = 10}} end} end
     local zs = env.fort_levels({{x1 = 0, y1 = 0, x2 = 3, y2 = 3, z = 12}, {z = 7}, {x1 = 1}})

@@ -329,23 +329,11 @@ end
 -- the spire, the underworld), 'edge' (off the map), 'water', 'aquifer',
 -- 'cavern' (a cavern or other feature), 'open' (open to the sky). The drift's
 -- refusal counts them, so the reason line says what turned the search back.
-local function unsafe_why(x, y, z)
+local function unsafe_why(x, y, z, hazards)
     if warm(x, y, z) then return 'hot' end
     -- (0.105.40b) never raw adamantine, the spire or the underworld, nor beside them
     if U.dig_forbidden(x, y, z) then return 'guard' end
-    for dz = -1, 1 do
-        for dy = -1, 1 do
-            for dx = -1, 1 do
-                local d = dfhack.maps.getTileFlags(x + dx, y + dy, z + dz)
-                if not d then return 'edge' end
-                if d.flow_size > 0 then return 'water' end
-                if d.water_table then return 'aquifer' end
-                if d.feature_global or d.feature_local then return 'cavern' end
-                if d.outside then return 'open' end
-            end
-        end
-    end
-    return nil
+    return U.dig_near_hazard(x, y, z, hazards)
 end
 
 local function safe(x, y, z)
@@ -591,12 +579,12 @@ function find_drift(a, metal, areas, groups, zs, filter)
     table.sort(seeds, function(p1, p2) return p1.d < p2.d end)
     -- (item6, R32 e) the rock checks kept for the whole search: a tile is
     -- looked at once however many searches pass it (safe and room_wall read ~50 tiles)
-    local rock_ok = {}
+    local rock_ok, hazards = {}, {}
     local function sound(x, y, z)
         local kk = k(x, y, z)
         local v = rock_ok[kk]
         if v == nil then
-            local why = unsafe_why(x, y, z)
+            local why = unsafe_why(x, y, z, hazards)
             if why then
                 c.unsafe[why] = (c.unsafe[why] or 0) + 1
                 v = false

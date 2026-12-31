@@ -431,6 +431,34 @@ end
 KEEP_OFF = KEEP_OFF or {}
 function dig_keep_off(name, tiles, why) KEEP_OFF[name] = tiles and {tiles = tiles, why = why} or nil end
 
+local function tile_hazard(x, y, z)
+    local d = dfhack.maps.getTileFlags(x, y, z)
+    if not d then return 'edge' end
+    if d.flow_size > 0 then return 'water' end
+    if d.water_table then return 'aquifer' end
+    if d.feature_global or d.feature_local then return 'cavern' end
+    if d.outside then return 'open' end
+    return false
+end
+
+-- The first hazard in the dig's neighborhood. A synchronous search can reuse observations.
+function dig_near_hazard(x, y, z, memo)
+    for dz = -1, 1 do
+        for dy = -1, 1 do
+            for dx = -1, 1 do
+                local tx, ty, tz = x + dx, y + dy, z + dz
+                local key = memo and (tx .. ',' .. ty .. ',' .. tz)
+                local why = key and memo[key]
+                if why == nil then
+                    why = tile_hazard(tx, ty, tz)
+                    if key then memo[key] = why end
+                end
+                if why then return why end
+            end
+        end
+    end
+end
+
 -- Why digging (x, y, z) is refused, or nil: kept off (dig_keep_off), the tile itself is the deep's,
 -- or one of the 8 beside it on its level, or the one over or under it.
 -- (0.105.40b fix) nil at once above the deep floor where levels z-1..z+1
