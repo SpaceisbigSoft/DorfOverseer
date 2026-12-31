@@ -135,7 +135,7 @@ def _():
     lua.execute("bars = {GOLD = 4, TIN = 2}; assert(not enabled('IRON')); bars.IRON = 1; assert(enabled('IRON'))")
 
 
-@test("mine branch: a refused mark save rolls back only the new approach marks")
+@test("mine branch: a refused mark save rolls back the approach, and release checks current rock")
 def _():
     need_lua()
     from lupa.lua53 import LuaRuntime
@@ -154,6 +154,7 @@ def _():
         local flags = {[11]={dig=0},[12]={dig=0},[13]={dig=0},[20]={dig=1}}
         local block = {flags={}}
         local saved, saves = {works={}}, 0
+        local ready, hazard
         local function empty() return {} end
         local quiet = {merge_beds=empty, read_beds=empty, project_beds=empty}
         local recall = {
@@ -166,7 +167,15 @@ def _():
             end,
         }
         local builder = {
-            tile_info=function(x) return {shape='WALL',designated=flags[x] and flags[x].dig ~= 0} end,
+            tile_info=function(x,y,z)
+                if hazard == 'ramp' and x == 13 and y == 11 and z == 9 then return {shape='RAMP'} end
+                if y == 10 and z == 10 then
+                    if ready and (x == 11 or x == 12) then return {shape='FLOOR'} end
+                    return {shape='WALL', designated=flags[x] and flags[x].dig ~= 0,
+                            warm=hazard == 'heat' and x == 13}
+                end
+                return {shape='WALL'}
+            end,
             job_tiles=function() return {} end,
             load_projects=function() return {list={}} end,
         }
@@ -175,7 +184,11 @@ def _():
             getTileFlags=function(x) return flags[x] end,
             getTileBlock=function() return block end,
         }}
-        local mods = {['ai-util']={dig_forbidden=function() return false end},
+        local mods = {['ai-util']={
+            dig_forbidden=function() return false end,
+            dig_near_hazard=function(x) if hazard == 'water' and x == 13 then return 'water' end end,
+        },
+            ['ai-inner-bridge']={state=function(id) assert(id == 5); return 'ready' end},
             ['ai-builder']=builder, ['ai-mine-recall-game']=recall, ['ai-mine-branch']=pure, ['ai-quiet']=quiet}
         local function reload()
             local env = setmetatable({reqscript=function(n) return assert(mods[n], n) end}, {__index=_G})
@@ -198,6 +211,15 @@ def _():
         plan = saved.works['mine_branch:11,10,10']
         assert(plan.tiles[1].kind == 'Default' and plan.tiles[2].kind == 'Default')
         assert(flags[11].dig == 1 and flags[12].dig == 1 and flags[13].dig == 0 and flags[20].dig == 1)
+        plan.bridge, ready = 5, true
+        for _, case in ipairs({'heat', 'water', 'ramp'}) do
+            hazard = case
+            assert(not branch.advance('IRON',true).ok, case .. ' passed the dry release check')
+            assert(not branch.advance('IRON',false).ok and flags[13].dig == 0, case .. ' released the vein')
+        end
+        hazard = nil
+        result = branch.advance('IRON',false)
+        assert(result.ok and result.mine_branch == 'ore' and flags[13].dig == 1, result.error)
     """, (LUA_DIR / "ai-mine-branch.lua").read_text(encoding="utf-8"),
         (LUA_DIR / "ai-mine-branch-game.lua").read_text(encoding="utf-8"))
 

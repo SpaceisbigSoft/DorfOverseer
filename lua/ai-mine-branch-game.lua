@@ -51,6 +51,12 @@ local function enclosed(plan)
                     local t = read(q)
                     if not t or t.shape ~= 'WALL' or t.designated then return false end
                 end
+                -- An adjacent ramp below can step onto the new floor from another level.
+                if not home_side and (dx ~= 0 or dy ~= 0) then
+                    q.z = q.z - 1
+                    local below = read(q)
+                    if below and below.shape == 'RAMP' then return false end
+                end
             end
         end
     end
@@ -100,12 +106,14 @@ local function game(plan, d)
         return M().save(d)
     end
     local function mark(tiles, dry)
-        local flags, jobs = {}, B().job_tiles(true)
+        local flags, jobs, hazards = {}, B().job_tiles(true), {}
         for _, p in ipairs(tiles) do
             local t = read(p)
             if not t then return false end
             if t.shape == 'WALL' then
-                if U.dig_forbidden(p.x, p.y, p.z) or t.aquifer or t.liquid or t.feature or t.outside then return false end
+                if t.warm or U.dig_forbidden(p.x, p.y, p.z) or U.dig_near_hazard(p.x, p.y, p.z, hazards) then
+                    return false
+                end
                 local f = dfhack.maps.getTileFlags(p.x, p.y, p.z)
                 local block = dfhack.maps.getTileBlock(p.x, p.y, p.z)
                 if not f or not block then return false end
