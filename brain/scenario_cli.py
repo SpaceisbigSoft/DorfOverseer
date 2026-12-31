@@ -106,11 +106,16 @@ def result_row(scenario: str, s: dict, out: Path) -> dict:
         r = {"reasons": [f"no result was written ({type(e).__name__})"]}
     if r.get("outcome") not in EXIT:
         r["outcome"] = "void"
+    probe_line = r.get("probe_line")
+    if scenario == "p1_recovery" and r.get("parts"):
+        part = next((piece for piece in r["parts"] if piece.get("name") == scenario), {})
+        if part.get("outcome") == r["outcome"] and (r["outcome"] == "void" or part.get("rewound") and part.get("checkpoint")):
+            probe_line = part.get("probe_line")
     return {"scenario": scenario, "slot_dir": s["slot_dir"], "save": s["save"], "result": str(out),
             "outcome": r["outcome"], "reasons": r.get("reasons") or [], "chain": r.get("chain"),
             "played_days": r.get("played_days"), "minutes": r.get("minutes"), "deaths": len(r.get("deaths") or []),
             "deaths_by_cause": r.get("deaths_by_cause"), "copy": r.get("copy"),
-            **({"probe_line": r["probe_line"]} if r.get("probe_line") else {}),
+            **({"probe_line": probe_line} if probe_line else {}),
             **({"processes": r["processes"]} if r.get("processes") else {})}
 
 
