@@ -44,7 +44,8 @@ local function set_on(script, opts, dry)
         return true, result
     end
     if type(result) == 'table' then
-        return result.ok == true, result.changed == true
+        local ok, changed = result.ok == true, result.changed
+        return ok, ok and (changed == true or type(changed) == 'table' and #changed > 0)
     end
     return false, false
 end

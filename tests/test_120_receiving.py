@@ -55,6 +55,7 @@ function b.now_tick() return s.tick end
 function b.site_get(k) assert(k == 'ai-overseer/receiving'); return s.record end
 function b.site_put(k, d)
     assert(k == 'ai-overseer/receiving')
+    if s.reject_save then return false, 'save refused' end
     s.record, s.writes = d, s.writes + 1
 end
 function b.qf_try(mode, cells, z, ox, oy, dry)
@@ -254,6 +255,39 @@ def _():
     assert len(kept) == 2 and all(b["why"] == "the receiving court" for b in kept)
     assert value(court.set_on(court.load("return {court = false}")(), False).changed) == ["court"]
     assert court.next(opts)[0] == "none" and value(court.boxes()) == kept
+
+
+@test("the receiving feature reports court switch changes only for a preview or a completed save")
+def _():
+    court, sim, opts = world()
+    ready(court, sim, opts)
+    take(court, opts, "store")
+    kept = value(court.boxes())
+    source = (ROOT / "lua" / "ai-feat-receiving.lua").read_text(encoding="utf-8")
+    feature = court.load("""
+        local source, court = ...
+        local env = setmetatable({reqscript = function(name)
+            assert(name == 'ai-receiving', name)
+            return court
+        end}, {__index = _G})
+        assert(load(source, 'ai-feat-receiving', 't', env))()
+        return env.FEATURE
+    """)
+    off, preview = court.load("return {court = false, guest = false}, {court = false, guest = false, dry_run = true}")()
+    switch = feature(source, court).actions.receiving_switch
+    writes = sim.writes
+    assert value(switch(preview)) == {"ok": True, "changed": True}
+    assert sim.writes == writes and sim.record.on.court and sim.record.on.guest
+    sim.reject_save = True
+    assert value(switch(off)) == {"ok": False, "changed": False}
+    assert sim.writes == writes and sim.record.on.court and sim.record.on.guest
+    sim.reject_save = False
+    assert value(switch(off)) == {"ok": True, "changed": True}
+    assert sim.writes == writes + 1 and not sim.record.on.court and not sim.record.on.guest
+    reloaded = feature(source, court)
+    reloaded.on_load()
+    assert value(reloaded.actions.receiving_switch(off)) == {"ok": True, "changed": False}
+    assert sim.writes == writes + 1 and value(court.boxes()) == kept
 
 
 @test("drops a failed bridge and asks for another after 28 days")
