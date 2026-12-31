@@ -142,6 +142,45 @@ local function dining(boxes, x, y)
     return false
 end
 
+local function walk_cells(stair, anchor, dx, dy, length)
+    local cells = {}
+    for i = 1, length do
+        table.insert(cells, {x = stair.x + dx * i - anchor.x, y = stair.y + dy * i - anchor.y})
+    end
+    return cells
+end
+
+-- Older shrine records saved the corridor cut, but not the floor already
+-- walked from the stair. Its first straight link gives the direction.
+function legacy_walk(p)
+    local role = (p.summary or {}).shrine_role
+    if not role or not p.stair or not p.anchor then return {} end
+    local corridor, cut = math.tointeger(p.corridor), math.tointeger(p.new_corridor)
+    if not corridor or not cut then return {} end
+    local length = corridor - cut - (role == 'ceremonial' and 2 or 0)
+    if length <= 0 then return {} end
+    local ax, ay = p.anchor.x - p.stair.x, p.anchor.y - p.stair.y
+    local first
+    for _, c in ipairs(p.links or {}) do
+        local dx, dy = ax + c.x, ay + c.y
+        local steps = math.abs(dx) + math.abs(dy)
+        if (dx == 0 or dy == 0) and steps > length and (not first or steps < first.steps) then
+            first = {dx = dx, dy = dy, steps = steps}
+        end
+    end
+    if not first and role == 'home' and (ax == 0 or ay == 0) then
+        local steps = math.abs(ax) + math.abs(ay)
+        if steps > length then first = {dx = ax, dy = ay, steps = steps} end
+    end
+    if not first then return {} end
+    return walk_cells(p.stair, p.anchor, first.dx // first.steps, first.dy // first.steps, length)
+end
+
+local function slab_at(x, y, z)
+    local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z))
+    return b and b:getType() == df.building_type.Slab
+end
+
 function site(B, L, params, data, stairs, reserved, ceil)
     local h = home(data)
     if not h then return nil, 'the first bedroom landing is not ready' end
@@ -166,8 +205,8 @@ function site(B, L, params, data, stairs, reserved, ceil)
             if dining(boxes[step], home_stair.x, home_stair.y) then return end
         end
         if ceil and z > ceil then return end
-        local grammar = {dogleg = turned, require_turn = turned, avenue = 1, doors = 'open',
-                         skip_walk = function(x, y) return dining(boxes[z], x, y) end}
+        local grammar = {dogleg = turned, require_turn = turned, avenue = 1, doors = 'open', keep_walk = true,
+                         skip_walk = function(x, y) return dining(boxes[z], x, y) or slab_at(x, y, z) end}
         local found = B.offset_sites(L, home_stair, z, reserved, function(ok, _, s)
             if os.clock() - noon > 0.45 then error('shrine search timed out') end  -- a guess
             if not ok or (not turned and s.corridor > 10) then return end  -- a guess for the landing path
@@ -178,7 +217,11 @@ function site(B, L, params, data, stairs, reserved, ceil)
             end
             return s
         end, nil, grammar, B.room_tiles(z, data))
-        if found then found.stair = home_stair end
+        if found then
+            found.stair = home_stair
+            local d = found.direction
+            found.shrine_walk = walk_cells(home_stair, found.anchor, d.x, d.y, found.walked)
+        end
         return found
     end
     local ok, found = pcall(function()

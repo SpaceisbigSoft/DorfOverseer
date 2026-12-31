@@ -13,7 +13,7 @@
 -- polish; founding), farms (plots, crops, water and sand zones, pastures),
 -- wells, cistern, surface (spots outside, crossings, the keep, the deep
 -- depot), rooms (walls back, workshops, feeders, stockpiles, zones,
--- slabs, planned buildings) and halls (0.105.30: the surface hall). DFHack
+-- slabs, planned buildings) and halls (including the shrine's existing approach). DFHack
 -- reloads a module when its own file
 -- changes: a change to a part alone is picked up once ai-builder.lua is
 -- touched too, or the game restarts.

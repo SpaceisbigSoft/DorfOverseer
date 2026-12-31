@@ -396,6 +396,7 @@ function start_project(params, now, dry_run)
         ward_from = params.ward_zone, ward_location = ward_location, ward_layout = params.ward_layout,
         ward_entry = site.ward_entry,
         shrine_claim = shrine and true or nil,
+        shrine_walk = site.shrine_walk,
         params = {rooms = params.rooms, room_size = params.room_size, tables = params.tables, beds = params.beds,
                   dormitory = params.dormitory,
                   piles = params.piles, shops = params.shops, size = params.size,

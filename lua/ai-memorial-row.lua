@@ -125,6 +125,12 @@ local function protected(data)
             if p.stair then out[key(p.stair.x, p.stair.y, p.z)] = true end
             for _, c in ipairs(p.links or {}) do protect(out, p, c) end
             if p.kind == 'temple' then
+                local walk = p.shrine_walk
+                if walk == nil and (p.summary or {}).shrine_role then
+                    local ok, cells = pcall(function() return reqscript('ai-shrine').legacy_walk(p) end)
+                    if ok then walk = cells end
+                end
+                for _, c in ipairs(walk or {}) do protect(out, p, c) end
                 for _, c in ipairs(p.cells and p.cells.dig or {}) do
                     local w, h = c.text:match('%((%d+)x(%d+)%)$')
                     for dx = 0, (tonumber(w) or 1) - 1 do

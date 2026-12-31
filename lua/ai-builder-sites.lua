@@ -633,6 +633,8 @@ function offset_sites(L, stair, z, reserved, try, dirs, grammar, rooms)
                 end
                 local site = try(ok, why, {z = z, extend = false, anchor = {x = ax, y = ay},
                                            extra = extra, area = area,
+                                           walked = grammar and grammar.keep_walk and walked or nil,
+                                           direction = grammar and grammar.keep_walk and d or nil,
                                            corridor = corridor + walked + (side ~= 0 and 2 or 0),
                                            -- (0.105.33) the new corridor alone (Spacing's
                                            -- scorecard line: walked tiles aren't dug)
