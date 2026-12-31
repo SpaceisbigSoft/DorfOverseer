@@ -35,3 +35,40 @@ function live_rock_fault(cells, z, ax, ay, shape)
         if why then return ('live rock at x%d y%d z%d: %s'):format(x, y, z, why) end
     end
 end
+
+local WORKSHOP_KEYS = {}
+for _, key in pairs(reqscript('ai-layouts').WORKSHOPS) do WORKSHOP_KEYS[key] = true end
+
+local function touches_wagon(x, y, z, w, h)
+    for yy = y, y + h - 1 do for xx = x, x + w - 1 do
+        if wagon_way_at(xx, yy, z) then return true end
+    end end
+    return false
+end
+
+function live_rock_furniture(levels)
+    local plan, skipped = {}, 0
+    for i, level in ipairs(levels) do
+        local furniture = {}
+        for _, c in ipairs(level.furnish) do
+            local rim = WORKSHOP_KEYS[c.text] and 1 or 0
+            if not touches_wagon(c.x - rim, c.y - rim, level.z, 1 + 2 * rim, 1 + 2 * rim) then
+                furniture[#furniture + 1] = c
+            elseif c.text == 's' then
+                skipped = skipped + 1
+            else
+                return nil, 'the wagon way crosses the landmark\'s furniture'
+            end
+        end
+        for _, c in ipairs(level.place) do
+            local w, h = c.text:match('%((%d+)x(%d+)%)$')
+            w, h = tonumber(w) or 1, tonumber(h) or 1
+            if w < 1 or h < 1 or w > 64 or h > 64 then return nil, 'the landmark\'s stockpile size is invalid' end
+            if touches_wagon(c.x, c.y, level.z, w, h) then
+                return nil, 'the wagon way crosses the landmark\'s stockpile'
+            end
+        end
+        plan[i] = furniture
+    end
+    return plan, nil, skipped
+end

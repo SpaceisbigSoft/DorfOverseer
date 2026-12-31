@@ -57,5 +57,52 @@ def _():
     assert result.ok and result.cut == 1 and fort.W.peek(x, y, z).designated, dict(result)
 
 
+def ready_furniture(*, required=False, legacy=False):
+    furniture = [{"x": 21, "y": 21, "text": "s"}, {"x": 21, "y": 23, "text": "s"}]
+    floors = [{"z": 80, "walls": [], "floor": [], "furnish": furniture, "place": [], "zone": []}]
+    if required:
+        floors.append({"z": 81, "furnish": [], "place": [{"x": 20, "y": 20, "text": "f(2x2)"}], "zone": []})
+    record = {"landmark_id": 1, "ground": "surface", "stage": "floor", "status": "building", "level": len(floors),
+              "surface": floors}
+    if legacy:
+        floors[-1].update({"walls": [], "floor": []})
+    else:
+        record.update({"steps": [], "step": 0})
+    fort.B.site_put("ai-overseer/landmarks", fort.lt({"next": 2, "list": [record]}))
+
+
+@test("a late wagon shoulder claim omits one statue and keeps the flank")
+def _():
+    ready_furniture()
+    old = fort.B.wagon_way_at
+    fort.B.wagon_way_at = fort.LUA.eval("function(x, y, z) return x == 21 and y == 21 and z == 80 end")
+    try:
+        dry = fort.B.landmark_step(1, True)
+        assert dry.ok and dry.skipped == 1 and len(fort.W.placed) == 0, dict(dry)
+        result = fort.B.landmark_step(1, False)
+        assert result.ok and result.skipped == 1 and result.placed == 1, dict(result)
+        assert [(c.x, c.y) for c in fort.lua_list(fort.W.placed)] == [(21, 23)]
+        assert len(fort.B.landmarks_data().list[1].surface[1].furnish) == 1
+    finally:
+        fort.B.wagon_way_at = old
+
+
+@test("a required pile's far corner holds all phases of furnishing")
+def _():
+    ready_furniture(required=True, legacy=True)
+    old = fort.B.wagon_way_at
+    fort.B.wagon_way_at = fort.LUA.eval("function(x, y, z) return x == 21 and y == 21 and z == 81 end")
+    try:
+        result = fort.B.landmark_step(1, False)
+        assert result.waiting and not result.ok and "wagon" in result.error, dict(result)
+        assert len(fort.W.placed) == 0
+        assert fort.B.landmarks_data().list[1].stage == "floor"
+        fort.B.site_put(fort.B.STAGES_KEY, fort.lt({"live_rock_off": True}))
+        result = fort.B.landmark_step(1, False)
+        assert result.ok and result.placed >= 3, dict(result)
+    finally:
+        fort.B.wagon_way_at = old
+
+
 if __name__ == "__main__":
     finish()

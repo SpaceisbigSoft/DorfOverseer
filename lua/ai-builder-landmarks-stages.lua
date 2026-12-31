@@ -592,16 +592,34 @@ function landmark_step(id, dry_run)
     end
     -- the furniture, stockpiles and zone, once the shape stands
     local function start_furnish()
+        local plan, why, skipped
+        if stages_on('live_rock') then
+            plan, why, skipped = live_rock_furniture(rec.surface)
+            if not plan then return out({ok = false, waiting = true, error = why}) end
+            if not dry_run then
+                for i, l in ipairs(rec.surface) do
+                    if #plan[i] > 0 and not qf_try('build', plan[i], l.z, 0, 0, true, #plan[i]) then
+                        return out({ok = false, waiting = true, error = 'the game would not place all the landmark\'s furniture'})
+                    end
+                    if #l.place > 0 and not qf_try('place', l.place, l.z, 0, 0, true, #l.place) then
+                        return out({ok = false, waiting = true, error = 'the game would not place all the landmark\'s stockpiles'})
+                    end
+                end
+            end
+        end
         local placed = 0
-        for _, l in ipairs(rec.surface) do
-            local nb, why = place(l.furnish, l.z, 'the landmark\'s furniture')
+        for i, l in ipairs(rec.surface) do
+            local nb, why = place(plan and plan[i] or l.furnish, l.z, 'the landmark\'s furniture')
             if not nb then return out({ok = false, error = why}) end
             local np, why2 = place(l.place, l.z, 'the landmark\'s stockpiles', 'place')
             if not np then return out({ok = false, error = why2}) end
             placed = placed + nb + np
         end
+        if not dry_run and skipped and skipped > 0 then
+            for i, l in ipairs(rec.surface) do l.furnish = plan[i] end
+        end
         advance('furnish')
-        return out({stage = 'furnish', placed = placed})
+        return out({stage = 'furnish', placed = placed, skipped = skipped and skipped > 0 and skipped or nil})
     end
     -- (E2) a landmark planned in steps (ai-blueprints.build_stages): each
     -- step placed once the last one's tiles stand; scaffolding taken down
@@ -691,16 +709,7 @@ function landmark_step(id, dry_run)
             advance('walls', {level = k + 1})
             return out({stage = 'next level', level = k + 1, placed = placed})
         end
-        local placed = 0
-        for _, l in ipairs(rec.surface) do
-            local nb, why = place(l.furnish, l.z, 'the landmark\'s furniture')
-            if not nb then return out({ok = false, error = why}) end
-            local np, why2 = place(l.place, l.z, 'the landmark\'s stockpiles', 'place')
-            if not np then return out({ok = false, error = why2}) end
-            placed = placed + nb + np
-        end
-        advance('furnish')
-        return out({stage = 'furnish', placed = placed})
+        return start_furnish()
     end
     if rec.stage == 'furnish' then
         local n = 0
