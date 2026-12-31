@@ -923,7 +923,15 @@ function act_mine_ore(a)
     -- (item6) prospect: exploratory mining goes on past a small pocket to the next
     local dry = a.dry_run == true
     local found, branch = pcall(reqscript, 'ai-mine-branch-game')
-    if found and branch and branch.enabled(a.metal) then
+    local guarded = false
+    if found and branch then
+        local readable, wants_guard = pcall(branch.enabled, a.metal)
+        if not readable or type(wants_guard) ~= 'boolean' then
+            return {ok = false, rejected = true, waiting = true, error = 'the mine branch eligibility could not be read'}
+        end
+        guarded = wants_guard
+    end
+    if guarded then
         local existing = branch.advance(a.metal, dry)
         if existing then return existing end
     else

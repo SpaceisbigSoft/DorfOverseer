@@ -231,5 +231,38 @@ def _():
         (LUA_DIR / "ai-mine-branch-game.lua").read_text(encoding="utf-8"))
 
 
+@test("mine branch: an unread guard is reported and confirmed poor stock still mines ordinarily")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime()
+    source = (LUA_DIR / "ai-bridge-actions-works.lua").read_text(encoding="utf-8")
+    start = source.index("function act_mine_ore(a)")
+    lua.execute(source[start:source.index("\nend", start) + len("\nend")])
+    lua.execute("""
+        local reads_fail, unguarded = true, 0
+        function int_in(n, lo, hi) return n >= lo and n <= hi and n or nil end
+        function reqscript(name)
+            if name == 'ai-mine-branch-game' then
+                return {enabled=function()
+                    if reads_fail then error('gear report unavailable') end
+                    return false
+                end}
+            end
+            assert(name == 'ai-industry')
+            return {mine=function(_, _, _, _, _, branch)
+                assert(branch == nil)
+                unguarded = unguarded + 1
+                return {ok=true}
+            end}
+        end
+        local held = act_mine_ore({metal='IRON'})
+        assert(held.ok == false and held.waiting and unguarded == 0)
+        reads_fail = false
+        assert(act_mine_ore({metal='IRON'}).ok and unguarded == 1)
+    """)
+
+
 if __name__ == "__main__":
     finish()
