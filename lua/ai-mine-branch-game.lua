@@ -50,7 +50,9 @@ local function enclosed(plan)
                 local home_side = p == mouth and (q.x - mouth.x) * plan.site.dx + (q.y - mouth.y) * plan.site.dy < 0
                 if not on[key(q)] and not home_side then
                     local t = read(q)
-                    if not t or t.shape ~= 'WALL' or t.designated then return false end
+                    if not t or type(t.shape) ~= 'string' then return false end
+                    if t.shape ~= 'WALL' then return false, true end
+                    if t.designated then return false end
                 end
                 -- An adjacent ramp below can step onto the new floor from another level.
                 if not home_side and (dx ~= 0 or dy ~= 0) then
@@ -164,7 +166,12 @@ local function game(plan, d)
             return t and t.shape == 'FLOOR' and far and far.shape == 'FLOOR'
         end,
         ask = function(site, dry)
-            if not enclosed(plan) then return rejected('the mine entrance gained another way in') end
+            local safe, bypass = enclosed(plan)
+            if not safe then
+                local reply = rejected('the mine entrance cannot be kept behind the bridge')
+                reply.terminal = bypass or nil
+                return reply
+            end
             local at = I().at(site.x, site.y, site.z)
             if type(at) == 'number' then
                 local gm = reqscript('ai-inner-game')
@@ -180,7 +187,10 @@ local function game(plan, d)
             return I().ask(site, dry)
         end,
         bridge_state = function(id) return I().state(id) end,
-        still_safe = function() return P.quiet(plan.tiles, beds()) and enclosed(plan) end,
+        still_safe = function()
+            if not P.quiet(plan.tiles, beds()) then return false end
+            return enclosed(plan)
+        end,
     }
 end
 

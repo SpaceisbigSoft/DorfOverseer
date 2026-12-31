@@ -186,6 +186,10 @@ def _():
         local builder = {
             tile_info=function(x,y,z)
                 if x == 10 and y == 10 and z == 10 then return {shape='STAIR_UP'} end
+                if x == 13 and y == 11 and z == 10 then
+                    if hazard == 'bypass' then return {shape='FLOOR'} end
+                    if hazard == 'unread' then return nil end
+                end
                 if hazard == 'ramp' and x == 13 and y == 11 and z == 9 then return {shape='RAMP'} end
                 if y == 10 and z == 10 then
                     if ready and (x == 11 or x == 12) then return {shape='FLOOR'} end
@@ -262,6 +266,14 @@ def _():
         assert(not result.ok and plan.abandoned and not plan.bridge, 'the dead bridge was adopted')
         assert(branch.advance('IRON',false) == nil and flags[13].dig == 0)
         assert(not branch.filter({[1]=true}).opens(11,10,10), 'abandoning released a physical claim')
+        plan.abandoned, plan.bridge, dead_bridge = nil, 5, nil
+        hazard = 'unread'
+        assert(not branch.advance('IRON',false).ok and not plan.abandoned)
+        hazard = 'bypass'
+        assert(not branch.advance('IRON',true).ok and not plan.abandoned)
+        assert(not branch.advance('IRON',false).ok and flags[13].dig == 0)
+        plan = saved.works['mine_branch:11,10,10']
+        assert(plan.abandoned and not plan.released and plan.bridge == 5, 'the open bypass kept the order pending')
     """, (LUA_DIR / "ai-mine-branch.lua").read_text(encoding="utf-8"),
         (LUA_DIR / "ai-mine-branch-game.lua").read_text(encoding="utf-8"))
 

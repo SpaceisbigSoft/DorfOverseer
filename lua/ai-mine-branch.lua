@@ -65,7 +65,9 @@ function advance(plan, g, dry)
     if stage == nil then return abandon(plan, g, dry, 'the saved mine bridge no longer exists') end
     if stage == 'given_up' then return abandon(plan, g, dry, 'the mine bridge was given up') end
     if stage ~= 'ready' then return waiting('the mine bridge must first be tested and lowered') end
-    if not g.still_safe(plan) then return waiting('the mine branch no longer fits behind its bridge') end
+    local safe, bypass = g.still_safe(plan)
+    if bypass then return abandon(plan, g, dry, 'a new opening bypasses the mine bridge') end
+    if not safe then return waiting('the mine branch no longer fits behind its bridge') end
     local rest = {}
     for i = 3, #plan.tiles do rest[#rest + 1] = plan.tiles[i] end
     if not g.mark(rest, true) then return waiting('the mine rock cannot be dug safely now') end
