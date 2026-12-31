@@ -120,7 +120,7 @@ def _():
 @test("the bridge builds and joins a four-bed bay beside the live first ward")
 def _():
     need_lua()
-    from test_120_work_join import place, ready_fort
+    from test_120_work_join import place, plain, ready_fort
     e = ready_fort()
     first = place(e, "hospital", beds=4, floor=False)
     builder = e.mod("ai-builder")
@@ -148,6 +148,15 @@ def _():
                              civzone_type = {[0] = 'MeetingHall'}, job_type = {Rest = 1200}}, {__index = M.df})
         z.site_id, z.location_id = 1, loc.id
     """, e.mod("ai-wards"), e.W, ward)
+    old_mode, old_boxes = builder.floor_mode, builder.floor_keep_boxes
+    e.lua.execute("""
+        local B, z = ...
+        B.floor_mode = function() return 'hallway' end
+        B.floor_keep_boxes = function() return {{x1 = 1, y1 = 1, x2 = 298, y2 = 298, z = z}} end
+    """, builder, z)
+    refused = plain(e.act("start_project", kind="hospital", beds=4, ward_zone=ward.id, dry_run=True))
+    builder.floor_mode, builder.floor_keep_boxes = old_mode, old_boxes
+    assert not refused["ok"], refused
     bay = place(e, "hospital", beds=4, ward_zone=ward.id)
     assert bay["z"] == z and bay["summary"]["ward_bay"], bay
     p = next(q for q in builder.load_projects().list.values() if q.id == bay["project_id"])

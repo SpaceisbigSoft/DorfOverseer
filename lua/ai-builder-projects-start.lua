@@ -194,10 +194,20 @@ function start_project(params, now, dry_run)
     local grand_why
     local ward_location, ward_remote
     local shrine_home
-    if params.shrine_role then
+    if params.shrine_role or params.ward_zone then
         if type(grand_boxes) == 'function' then
             for _, box in ipairs(grand_boxes()) do table.insert(reserved, box) end
         end
+        if type(floor_keep_boxes) == 'function' and type(floor_mode) == 'function'
+                and select(2, pcall(floor_mode)) == 'hallway' then
+            local ok, boxes = pcall(floor_keep_boxes, params, stairs)
+            if ok and type(boxes) == 'table' then
+                for _, box in ipairs(boxes) do table.insert(reserved, box) end
+            end
+        end
+        for _, box in ipairs(stair_column(stairs[1])) do table.insert(reserved, box) end
+    end
+    if params.shrine_role then
         site, why2, shrine_home = shrine.site(reqscript('ai-builder'), L, params, data, stairs, reserved, ceil and (ceil - OFFSET))
         if not site then return {ok = false, rejected = true, error = why2} end
     end
@@ -205,9 +215,6 @@ function start_project(params, now, dry_run)
         local W = reqscript('ai-wards')
         local ward, loc = W.find(params.ward_zone)
         if not ward then return {ok = false, rejected = true, error = 'the first ward is gone'} end
-        if type(grand_boxes) == 'function' then
-            for _, box in ipairs(grand_boxes()) do table.insert(reserved, box) end
-        end
         for _, p in ipairs(data.list) do
             if p.ward_from == ward.id and p.phase ~= 'cancelled' then
                 return {ok = false, rejected = true, error = 'the ward already has its expansion'}
