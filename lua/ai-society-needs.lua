@@ -1024,10 +1024,11 @@ function clothing_census(units)
     return out
 end
 
-function free_bones(limit, in_stacks)
-    local n, units = 0, 0            -- (0.114) in_stacks: the bones in those stacks (nil: unread); a job takes one of them
+local function count_free_bones(limit)
+    local n, units = 0, 0            -- units in the free stacks (nil: unread); a job takes one unit
     local ok, list = pcall(function() return df.global.world.items.other.CORPSEPIECE end)
-    if not ok or not list then return not in_stacks and 0 or nil end
+    if not ok or not list then return 0, nil end
+    -- Both report counts stop after this many eligible stacks.
     for _, item in ipairs(list) do
         if limit and n >= limit then break end
         local f = item.flags
@@ -1039,6 +1040,15 @@ function free_bones(limit, in_stacks)
             if not oku or type(k) ~= 'number' then units = nil elseif units then units = units + math.max(1, k) end
         end
     end
+    return n, units
+end
+
+function free_bone_counts(limit)
+    return count_free_bones(limit)
+end
+
+function free_bones(limit, in_stacks)
+    local n, units = count_free_bones(limit)
     if in_stacks then return units end
     return n
 end

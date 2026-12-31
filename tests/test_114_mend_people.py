@@ -117,9 +117,13 @@ def _():
     need_lua()
     from lupa.lua53 import LuaRuntime
     src = (ROOT / "lua" / "ai-society-needs.lua").read_text(encoding="utf-8")
-    fn = re.search(r"(?ms)^function free_bones\(.*?^end$", src).group(0)
     rt = LuaRuntime(unpack_returned_tuples=True)
-    out = rt.execute("df = {global = {world = {items = {other = {}}}}}\n" + fn + "\nreturn free_bones(9), tostring(free_bones(9, true))")
+    out = rt.execute("""
+        SOCIETY_PART_LOCALS = {}
+        df = {global = {world = {items = {other = {}}}}}
+        assert(load(...))()
+        return free_bones(9), tostring(free_bones(9, true))
+    """, src)
     assert out == (0, "nil"), out
 
 

@@ -238,6 +238,7 @@ end
 -- grades it) and badly (BADLY); prayer by deity; and the most stressed
 -- dwarves with their worst unmet needs.
 DISTRACTED, BADLY = -1000, -10000
+BONE_COUNTS_ON = true
 
 function get_needs(txt_fn)
     local t = txt_fn or txt
@@ -488,8 +489,17 @@ function get_needs(txt_fn)
     -- depot...) and the bones a craftsdwarf could carve: Teacheroar made ~15
     -- of each 20 ordered and the AI never saw one free
     pcall(function() out.trinket_census = reqscript('ai-society').trinket_census() end)
-    pcall(function() out.bones = reqscript('ai-society').free_bones(2000) end)
-    pcall(function() out.bone_units = reqscript('ai-society').free_bones(2000, true) end)      -- (0.114)
+    local ok_bones, bones, units
+    if BONE_COUNTS_ON then
+        ok_bones, bones, units = pcall(function() return reqscript('ai-society').free_bone_counts(2000) end)
+    end
+    if ok_bones then
+        out.bones = bones
+        out.bone_units = units
+    else
+        pcall(function() out.bones = reqscript('ai-society').free_bones(2000) end)
+        pcall(function() out.bone_units = reqscript('ai-society').free_bones(2000, true) end)  -- (0.114)
+    end
     -- (0.104.157) what stresses the fort (DF's thoughts) and the citizens' clothes
     pcall(function() out.stress_causes = reqscript('ai-society').stress_census() end)
     pcall(function() out.clothing = reqscript('ai-society').clothing_census() end)
