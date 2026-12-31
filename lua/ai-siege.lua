@@ -406,7 +406,10 @@ end
 -- (0.110) the archers' room's posts (ai-defence-works)
 function room_posts(e)
     local ok, l = pcall(function() return reqscript('ai-defence-works').posts(e) end)
-    return ok and l or {}
+    l = ok and l or {}
+    local okd, deck = pcall(function() return reqscript('ai-fire-deck').posts(e) end)
+    for _, p in ipairs(okd and deck or {}) do table.insert(l, p) end
+    return l
 end
 
 local function entrance_by_id(id)

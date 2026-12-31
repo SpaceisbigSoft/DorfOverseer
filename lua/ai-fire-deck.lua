@@ -1,0 +1,230 @@
+--@ module = true
+PART_VERSION = '0.110.0'
+
+-- Use rock over a horizontal gate mouth. Keep the shell intact and carve
+-- the slit last. Nothing replaces the old gate or the ground-level road.
+local KEY = 'ai-overseer/fire-deck'
+local ROCK = {STONE = true, MINERAL = true, LAVA_STONE = true}
+local DIRS = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}}
+local RANGE = 16 -- a guess for a stair within easy reach of a barracks
+
+local function at(x, y, z) return {x = x, y = y, z = z} end
+local function gid(x, y, z) return (z * 4096 + y) * 4096 + x end
+local function coord(k) return at(k % 4096, k // 4096 % 4096, k // (4096 * 4096)) end
+local function U() return reqscript('ai-util') end
+local function B() return reqscript('ai-builder') end
+local function G() return reqscript('ai-gates') end
+local function book() return U().site_get(KEY, {}) end
+
+local function sound(t)
+    return t and not (t.aquifer or t.liquid or t.feature or t.warm)
+end
+
+local function rock(t)
+    return sound(t) and ROCK[t.material] and not (t.designated or t.building)
+end
+
+local function shell(p, read)
+    local z = p.slit.z
+    for _, c in ipairs(p.rim) do
+        local t = read(c.x, c.y, z)
+        if not (rock(t) and t.shape == 'WALL') then return false end
+    end
+    for _, c in ipairs({p.slit, p.post, p.top}) do
+        local t = read(c.x, c.y, z + 1)
+        if not (rock(t) and (t.shape == 'WALL' or t.shape == 'FLOOR')) then return false end
+    end
+    local under = read(p.post.x, p.post.y, z - 1)
+    return sound(under) and (under.shape == 'FLOOR' or under.shape == 'WALL')
+end
+
+function next_step(p, read)
+    local blocked = {stage = 'blocked'}
+    if not shell(p, read) then return blocked end
+    local slice = {}
+    for _, name in ipairs({'foot', 'top', 'post', 'slit'}) do
+        local c = p[name]
+        slice[name] = read(c.x, c.y, c.z)
+        if not sound(slice[name]) then return blocked end
+    end
+    local a, b, c, d = slice.foot, slice.top, slice.post, slice.slit
+    if not (a.shape == 'FLOOR' or a.shape == 'STAIR_UP')
+        or not (b.shape == 'WALL' and ROCK[b.material] or b.shape == 'STAIR_DOWN')
+        or not (c.shape == 'WALL' and ROCK[c.material] or c.shape == 'FLOOR')
+        or not (d.shape == 'WALL' and ROCK[d.material] or d.shape == 'FORTIFICATION') then
+        return blocked
+    end
+    if a.shape == 'FLOOR' then return {stage = 'foot', pos = p.foot, mode = 'build', key = 'Cu'} end
+    if b.shape == 'WALL' then return {stage = 'stair', pos = p.top, mode = 'dig', key = 'j'} end
+    if c.shape == 'WALL' then return {stage = 'post', pos = p.post, mode = 'dig', key = 'd'} end
+    if c.building then return blocked end
+    if d.shape == 'FORTIFICATION' then return {stage = 'ready'} end
+    if not (d.smoothed or d.smooth) then return {stage = 'smooth', pos = p.slit, mode = 'dig', key = 's'} end
+    return {stage = 'slit', pos = p.slit, mode = 'dig', key = 'F'}
+end
+
+function plan(mouth, dx, dy, read, home, free)
+    local z = mouth.z + 1
+    local function tile(u, v)
+        return at(mouth.x + u * dx + v * dy, mouth.y + u * dy - v * dx, z)
+    end
+    local p = {slit = tile(0, 0), post = tile(-1, 0), top = tile(-2, 0), rim = {}}
+    p.foot = at(p.top.x, p.top.y, z - 1)
+    if not home(p.foot) then return end
+    local face = tile(1, 0)
+    local sky = read(face.x, face.y, z)
+    if not (sound(sky) and sky.shape == 'EMPTY' and sky.outside and not sky.building) then return end
+    for u = -3, 0 do
+        for v = -1, 1 do
+            if u == -3 or v ~= 0 then table.insert(p.rim, tile(u, v)) end
+        end
+    end
+    for _, c in ipairs({p.foot, p.top, p.post, p.slit}) do
+        local t = read(c.x, c.y, c.z)
+        if not (sound(t) and not (t.building or t.designated or t.smoothing) and (not free or free(c))) then return end
+        if c ~= p.foot and not (rock(t) and t.shape == 'WALL') then return end
+    end
+    local first = next_step(p, read)
+    if first.stage == 'foot' then return p end
+end
+
+local function read(x, y, z) return B().tile_info(x, y, z) end
+
+local function barracks_side(e)
+    local blocked = {}
+    local function exclude(x1, y1, x2, y2, z)
+        for x = x1, x2 do for y = y1, y2 do blocked[gid(x, y, z)] = true end end
+    end
+    for _, way in ipairs(G().GATES.entrances or {}) do
+        for _, k in ipairs(way.inside_list or {}) do blocked[k] = true end
+        for _, b in ipairs(way.equipment or {}) do exclude(b.x1, b.y1, b.x2, b.y2, b.z) end
+        for _, b in ipairs(way.outer or {}) do exclude(b.x1, b.y1, b.x2, b.y2, b.z) end
+    end
+    for _, w in ipairs(reqscript('ai-defence-works').report().works) do
+        local b = w.kind == 'line' and w.bridge
+        if b and b.z == e.z then
+            exclude(b.x, b.y, b.x + (b.w or 1) - 1, b.y + (b.h or 1) - 1, b.z)
+        end
+    end
+    local seen, queue = {}, {}
+    local function add(x, y)
+        if math.max(math.abs(x - e.x), math.abs(y - e.y)) > RANGE then return end
+        local k = gid(x, y, e.z)
+        if blocked[k] or seen[k] or not G().GATES.inside[k] or (e.porch or {})[k] then return end
+        local t = read(x, y, e.z)
+        if not (sound(t) and not t.outside and not t.hidden and not t.building
+            and (t.shape == 'FLOOR' or t.shape == 'STAIR_UP' or t.shape == 'STAIR_UPDOWN')) then return end
+        seen[k] = true
+        queue[#queue + 1] = {x, y}
+    end
+    for _, r in ipairs(reqscript('ai-military').barracks_report()) do
+        local b = df.building.find(r.id)
+        if b and b.z == e.z then add(b.centerx, b.centery) end
+    end
+    local i = 1
+    while i <= #queue do
+        local p = queue[i]
+        for _, d in ipairs(DIRS) do add(p[1] + d[1], p[2] + d[2]) end
+        i = i + 1
+    end
+    return function(p) return seen[gid(p.x, p.y, p.z)] == true end
+end
+
+local function find(e, home)
+    local function free(c) return not B().tile_taken(c.x, c.y, c.z) end
+    for _, k in ipairs(e.inside_list or {}) do
+        local m = coord(k)
+        if m.z == e.z then
+            for _, d in ipairs(DIRS) do
+                if (e.outs or {})[gid(m.x + d[1], m.y + d[2], m.z)] then
+                    local p = plan(m, d[1], d[2], read, home, free)
+                    if p then
+                        p.entrance = at(e.x, e.y, e.z)
+                        return p
+                    end
+                end
+            end
+        end
+    end
+end
+
+function step(a)
+    local saved = book()
+    if type(a.enabled) == 'boolean' then
+        if not saved.deck then return {ok = true, changed = false} end
+        local changed = (saved.enabled ~= false) ~= a.enabled
+        if changed and not a.dry_run then
+            saved.enabled = a.enabled
+            if not U().site_put(KEY, saved) then return {ok = false, error = 'could not set the deck switch'} end
+        end
+        return {ok = true, changed = changed, dry_run = a.dry_run or nil}
+    end
+    local e = G().entrance(a.entrance_id)
+    if not (e and e.kind == 'surface' and e.sealed and not e.deep_road and G().GATES.inside) then
+        return {ok = false, error = 'a working surface gate is required'}
+    end
+    local home, p = barracks_side(e), saved.deck
+    local entrance = p and p.entrance
+    if entrance and (entrance.x ~= e.x or entrance.y ~= e.y or entrance.z ~= e.z) then
+        return {ok = false, error = 'the firing deck belongs to another gate'}
+    end
+    p = p or find(e, home)
+    if not p or not home(p.foot) then return {ok = false, error = 'no roofed firing deck with a stair on the barracks side'} end
+    local j = next_step(p, read)
+    local out = {ok = j.stage ~= 'blocked', stage = j.stage, stair = p.foot, post = p.post, slit = p.slit,
+                 dry_run = a.dry_run or nil}
+    if not out.ok then out.error = 'the deck lost its rock shell or clear floor'; return out end
+    if not j.pos then return out end
+    local c = j.pos
+    local t = read(c.x, c.y, c.z)
+    if t.building or t.designated or t.smoothing or B().job_tiles()[('%d,%d,%d'):format(c.x, c.y, c.z)] then
+        out.waiting = true
+        return out
+    end
+    if j.mode == 'dig' and U().dig_forbidden(c.x, c.y, c.z) then
+        return {ok = false, error = 'the dig guard refused the deck tile'}
+    end
+    if not B().qf_try(j.mode, {{x = 0, y = 0, text = j.key}}, c.z, c.x, c.y, true, 1, false) then
+        return {ok = false, error = 'quickfort refused the deck tile'}
+    end
+    if a.dry_run then return out end
+    if not entrance and U().site_put(KEY, {deck = p}) == false then return {ok = false, error = 'could not claim the deck'} end
+    if not B().qf_try(j.mode, {{x = 0, y = 0, text = j.key}}, c.z, c.x, c.y, false, 1, false) then
+        return {ok = false, error = 'could not mark the deck tile'}
+    end
+    return out
+end
+
+function report()
+    local d = book()
+    local p = d.deck
+    local out = {enabled = d.enabled ~= false}
+    if p then
+        out.entrance, out.stage = p.entrance, next_step(p, read).stage
+        out.post, out.stair = p.post, p.foot
+    end
+    return out
+end
+
+function posts(e)
+    if book().enabled == false then return {} end
+    local r = report()
+    local p = r.entrance
+    if p and p.x == e.x and p.y == e.y and p.z == e.z and r.stage == 'ready' and barracks_side(e)(r.stair) then
+        return {r.post}
+    end
+    return {}
+end
+
+function boxes()
+    local p = book().deck
+    if not p then return {} end
+    local a, b, z = p.rim[1], p.rim[#p.rim], p.slit.z
+    local f = p.foot
+    local out = {{x1 = f.x, x2 = f.x, y1 = f.y, y2 = f.y, z = f.z, kind = 'fire_deck'}}
+    for level = z, z + 1 do
+        out[#out + 1] = {x1 = math.min(a.x, b.x), x2 = math.max(a.x, b.x), y1 = math.min(a.y, b.y), y2 = math.max(a.y, b.y),
+                         z = level, kind = 'fire_deck'}
+    end
+    return out
+end

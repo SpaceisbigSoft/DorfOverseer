@@ -30,6 +30,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `brain/planner_wards.py`, `brain/features/f_wards.py`, `lua/ai-wards.lua`, `lua/ai-feat-wards.lua` | `wards_on` reports the first ward's finished beds in use. It asks for four beds beside the ward or an open second stair with reachable water. |
 | `brain/planner_shrine.py`, `brain/features/f_shrine.py`, `lua/ai-shrine.lua`, `lua/ai-feat-shrine.lua` | `shrine_on` puts a compact shrine on the first bedroom landing and a ceremonial temple off a turned corridor on another floor. Their starts share a seasonal claim. |
 | `brain/planner_memorial_row.py`, `brain/features/f_memorial_row.py`, `lua/ai-memorial-row.lua`, `lua/ai-feat-memorial_row.lua` | `memorial_row_on` gives existing slabs and burials a named place beside qualifying tomb and drill halls. |
+| `brain/planner_fire_deck.py`, `lua/ai-fire-deck.lua` | `fire_deck_on` fits a rock-roofed firing deck above a hillside gate and connects it by a dedicated stair inside the gates. |
 | `lua/ai-gates.lua` | Maps entrances, finds what closes them, the gate watcher, doors and fortified gates |
 | `lua/ai-military.lua` | Squads, routines, kill orders, gear report |
 | `lua/ai-society.lua` | Shelter burrow, pastures, population cap, sending dwarves away |
