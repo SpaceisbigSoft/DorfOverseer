@@ -370,12 +370,16 @@ local OPEN_SHAPES = {FLOOR = true, STAIR_UP = true, STAIR_DOWN = true, STAIR_UPD
 -- (r9, audit A3 8) the inside (the wall ring left out) of every room on z
 -- the AI is still digging: its undug tiles will open up, so a corridor
 -- keeps off them as off open space
+local function unbuilt(p)
+    return p.phase == 'dig' or p.phase == 'landmark_wait'
+end
+
 local function planned_boxes(B, z)
     local out = {}
     local ok, data = pcall(function() return B.load_projects() end)
     if not ok or type(data) ~= 'table' then return out end
     for _, p in ipairs(type(data.list) == 'table' and data.list or {}) do
-        if p.phase == 'dig' then
+        if unbuilt(p) then
             local okA, areas = pcall(B.project_areas, p)
             for _, a in ipairs(okA and areas or {}) do
                 local az = math.tointeger(a.z) or math.tointeger(p.z)
@@ -487,7 +491,7 @@ local function join_levels_inner(dry_run)
     local seeds_by_z, zs = {}, {}
     for _, p in ipairs(B.load_projects().list or {}) do
         local z = math.tointeger(p.z)
-        if z and p.phase ~= 'dig' then
+        if z and not unbuilt(p) then
             if not seeds_by_z[z] then seeds_by_z[z] = {}; table.insert(zs, z) end
             for _, s in ipairs({p.anchor, p.stair}) do
                 if type(s) == 'table' and math.tointeger(s.x) and math.tointeger(s.y) then

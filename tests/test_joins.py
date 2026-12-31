@@ -194,5 +194,25 @@ def _():
     assert r is None and reads["n"] < 20, (why, reads["n"])
 
 
+@test("held landmark rock is reserved and does not seed a join")
+def _():
+    read, step = LUA.execute("""
+        local M = ...
+        local p = {phase = 'landmark_wait', z = 11, anchor = {x = 5, y = 5}}
+        local B = {
+            load_projects = function() return {list = {p}} end,
+            project_areas = function() return {{x1 = 3, y1 = 3, x2 = 8, y2 = 8, z = 11}} end,
+            tile_info = function() return {shape = 'WALL'} end,
+            natural_wall = function() return true end,
+        }
+        M.reqscript = function(n) assert(n == 'ai-builder', n) return B end
+        M.recent_tiles = function() return {} end
+        return M.game_reader(11), function() return M.join_levels(true) end
+    """, M)
+    assert read(5, 5).other and not read(1, 1).other
+    result = step()
+    assert result.ok and result.scanned == 0 and result.note == "no levels built yet", dict(result)
+
+
 if __name__ == "__main__":
     finish()
