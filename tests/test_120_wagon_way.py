@@ -229,6 +229,22 @@ def _():
     ]
 
 
+@test("a dry-front survey needs an intact current wagon envelope, even in the same tick")
+def _():
+    way, fake = setup()
+    fake.depot(30, 26)
+    assert way.step().led
+    writes = fake.writes
+    path, envelope = way.checked_route()
+    assert len(path) == 26 and envelope[(10 * 4096 + 4) * 4096 + 29]
+    fake.ground(29, 4, "new shoulder obstruction")
+    assert way.checked_route() is None and fake.writes == writes
+    fake.ground(29, 4, None)
+    fake.drop_depots()
+    fake.depot(31, 26)
+    assert way.checked_route() is None and fake.writes == writes
+
+
 @test("switching off releases the claim and keeps the recorded path")
 def _():
     way, fake = setup()

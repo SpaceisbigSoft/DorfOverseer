@@ -154,6 +154,7 @@ function plan_wings(e, keep_wagon)
     wall(-1, 0)
     for u = -1, len + 1 do wall(u, -1); wall(u, 1) end
     local keepouts = wing_keepouts(z) or {}
+    local reserved = gate_front_claim()
     local function kept_off(x, y)
         for _, r in ipairs(keepouts) do
             local m = (r.kind == 'zone' or r.kind == 'road') and 0 or WING_KEEP_OFF
@@ -182,6 +183,7 @@ function plan_wings(e, keep_wagon)
             elseif not WALL_GROUND[t.shape] or t.shape == 'EMPTY' or t.shape == 'RAMP_TOP' then
                 why = tostring(t.shape):lower():gsub('_', ' ')
             elseif not open_ground(x, y, z) then why = 'not open ground'
+            elseif reserved and reserved(x, y, z) then why = 'the dry front'
             elseif keep_wagon and gate_wagon_claimed(x, y, z) then why = 'the wagon road'
             elseif wet(x, y) then why = 'water near'
             else

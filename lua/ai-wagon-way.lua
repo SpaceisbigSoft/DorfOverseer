@@ -484,7 +484,7 @@ function set_winter(on, dry)
     return {ok = true, changed = changed, dry_run = dry and true or nil}
 end
 
-local function scan(b, path, first)
+local function scan(b, path, first, stop)
     local look = call(b.wagon_lookup) or {}
     local g = start_group(look, path[1])
     local blocks, seen, start_blocked = {}, {}, false
@@ -497,6 +497,7 @@ local function scan(b, path, first)
         end
     end
     for i = first, #path do
+        if stop and stop() then return nil end
         local p = path[i]
         local ok, detail = fits(b, look, p.x, p.y, p.z, g)
         if not ok then
@@ -519,6 +520,26 @@ local function scan(b, path, first)
         prev, lifts = p, ok and detail or nil
     end
     return look, blocks, start_blocked, unreadable, winter_origin
+end
+
+-- Fresh proof for a work that must leave the wagon route intact.
+function checked_route(stop)
+    forget()
+    local b = builder()
+    local r = record(b)
+    local path, from = r.path, preferred_origin(b)
+    if r.on == false or r.state ~= 'clear' or #path == 0 or not same(r.from, path[1])
+        or (from and (not same(from, r.from) or from.why ~= r.from.why))
+        or (not from and r.from.why ~= 'way in') then return end
+    local w, h = call(b.map_size)
+    local edge = path[#path]
+    if not w or not h or (edge.x ~= 1 and edge.y ~= 1 and edge.x ~= w - 2 and edge.y ~= h - 2) then return end
+    for i = 2, #path do
+        local a, p = path[i - 1], path[i]
+        if math.abs(p.x - a.x) + math.abs(p.y - a.y) ~= 1 or math.abs(p.z - a.z) > 1 then return end
+    end
+    local look, blocks = scan(b, path, 1, stop)
+    if look and #blocks == 0 then return path, tiles(path) end
 end
 
 local function fixes_for(b, look, blocks)

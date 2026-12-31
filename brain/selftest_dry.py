@@ -613,6 +613,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "apron_canopy": lambda f: {"count": 1},
     "preserve_ore_monument": lambda f: {"candidate": (f.s.get("ore_monument") or {}).get("candidate"), "bar_floor": 50},
     "ore_monument_mode": lambda f: {"on": True},
+    "dry_front": lambda f: [{}, {"enabled": False}],
     "receiving": lambda f: [{"want": True, "guests": True, "street": True}],
     "receiving_switch": lambda f: {"way": True, "court": True, "guest": True},
     "inner_bridge_switch": lambda f: {"switches": {"raise": True}},

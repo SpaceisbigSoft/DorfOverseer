@@ -33,7 +33,7 @@ NAMES = ("upkeep, squadown, alarm, weres, gates, caverns, arrivals, gear, muster
          "showhalls, showpieces, mansions, dig_crew, finished, bench_crew, idle, works_finish, court, way_back, "
          "taverns, reuse, dormuse, seats, asdug, cottage_court, world, friends, freetime, repairs, lone_builder, beastgate, "
          "stages, water_safe, stairs, halls_forms, work_places, links, inner_bridge, receiving, inner_core, cells, wards, shrine, memorial_row, "
-         "fire_deck, walled_yards, flush_roof, siege_aftermath, apron_canopy, ore_monument").split(", ")
+         "fire_deck, walled_yards, flush_roof, siege_aftermath, apron_canopy, ore_monument, dry_front").split(", ")
 
 GAME = r"""
 local dir = ...

@@ -152,7 +152,7 @@ local function add(list, have, p)
     if not have[k] then list[#list + 1], have[k] = p, true end
 end
 
-local function geometry(front, c)
+local function geometry(front, c, apron_only)
     local arms, px, py = standing_arms(front, c)
     local p = {front = point(front.x, front.y, front.z), pave = {}, cut = {}, jobs = {}, work = {}, support = {},
         access = {}, approach = {}, bypasses = {{}, {}}, footprint = {}}
@@ -184,9 +184,9 @@ local function geometry(front, c)
             local v = n * side
             job('pave', at(1, v), at(2, v))
             job('pave', at(2, v), at(1, v))
-            job('cut', at(3, v), at(2, v))
+            if not apron_only then job('cut', at(3, v), at(2, v)) end
         end
-        job('cut', at(4, side * (#arm + 1)), at(LANE_DEPTH, side * (#arm + 1)))
+        if not apron_only then job('cut', at(4, side * (#arm + 1)), at(LANE_DEPTH, side * (#arm + 1))) end
         -- Three lanes past each end, one more tile deep than the return.
         for n = #arm + 2, #arm + 4 do
             for u = 1, LANE_DEPTH do p.bypasses[i][#p.bypasses[i] + 1] = at(u, n * side) end
@@ -482,6 +482,30 @@ function validate_stage(saved, snapshot, stage)
         local p, pockets = geometry(saved.front, c)
         if not equal(p, saved) then refuse('saved dry-front footprint differs from its surveyed plan') end
         prove(p, pockets, c, stage == nil and #p.jobs or stage)
+    end)
+    if ok then return true, nil end
+    return nil, why
+end
+
+-- Paving stands on its own. The future ditch leaves no claim until it has its own live proof.
+function plan_apron(front, snapshot)
+    local ok, result = pcall(function()
+        local c = reader(snapshot)
+        if c.done ~= 0 then refuse('a new apron cannot start with completed jobs') end
+        local p, pockets = geometry(front, c, true)
+        prove(p, pockets, c, #p.pave)
+        return p
+    end)
+    if ok then return result, nil end
+    return nil, result
+end
+
+function validate_apron(saved, snapshot)
+    local ok, why = pcall(function()
+        local c = reader(snapshot)
+        local p, pockets = geometry(saved.front, c, true)
+        if not equal(p, saved) then refuse('the saved apron footprint differs from its surveyed plan') end
+        prove(p, pockets, c, #p.pave)
     end)
     if ok then return true, nil end
     return nil, why

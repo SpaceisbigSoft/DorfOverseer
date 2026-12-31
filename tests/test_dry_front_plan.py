@@ -176,5 +176,17 @@ def _():
     assert ok is None and "water" in reason, reason
 
 
+@test("the independent apron keeps the exit lanes and does not reserve or prove a ditch")
+def _():
+    planner, front, snapshot = fixture(tiles={"23,18,9": {"liquid": True}})
+    apron, reason = planner.plan_apron(front, snapshot)
+    assert apron is not None and reason is None, reason
+    assert len(apron.pave) == 12 and len(apron.jobs) == 12 and not len(apron.cut)
+    assert len(apron.approach) == 15 and all(len(apron.bypasses[i]) == 15 for i in (1, 2))
+    assert (23, 18, 9) not in cells(apron.footprint)
+    assert planner.validate_apron(apron, snapshot)[0] is True
+    assert planner.plan(front, snapshot)[0] is None
+
+
 if __name__ == "__main__":
     finish()

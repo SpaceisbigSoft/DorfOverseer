@@ -474,3 +474,5 @@ For `apron_canopy_on`, check a tree with live branches across a gate wall. Verif
 For `ready_bolts_on`, verify native transfer from a covered source stockpile, then watch a thrower load a loose stack while the return path stays clear.
 
 For `trade_siege_lane_on`, watch a wagon use the three-wide envelope while a side branch gains traps. Verify the travel lever targets only its gate and waits when a wagon is on the span.
+
+For `dry_front_on`, verify stone paving completes without blocking the center approach or either end bypass. The independent apron is live. Ditch designation still needs verified channel landings and walk links on the installed game.

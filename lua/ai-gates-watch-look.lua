@@ -785,6 +785,7 @@ end
 -- (0.104.81, 13c) a watcher that errors closes nothing: its error is kept
 -- for the report (the brain says it) instead of vanishing in the pcall
 local function follow_yards()
+    pcall(function() reqscript('ai-dry-front').follow(GATES) end)
     local ok, waiting = pcall(function() return reqscript('ai-walled-yards').follow(GATES) end)
     return ok and waiting == true
 end
@@ -1105,9 +1106,17 @@ function gate_wagon_claimed(x, y, z)
     return ok and claimed == true
 end
 
+function gate_front_claim()
+    local ok, claims = pcall(reqscript, 'ai-dry-front-claims')
+    if ok and claims then return claims.blocker() end
+end
+
 function wagon_trap_claim()
+    local front = gate_front_claim()
     local ok, mod = pcall(reqscript, 'ai-trade-siege-lane')
-    if ok and mod then return mod.trap_claim() end
+    local wagon = ok and mod and mod.trap_claim()
+    if front and wagon then return function(x, y, z) return front(x, y, z) or wagon(x, y, z) end end
+    return front or wagon or nil
 end
 
 function off_wagon_traps(list)

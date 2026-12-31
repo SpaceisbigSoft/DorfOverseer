@@ -429,6 +429,7 @@ WAITS = {
     "apron_canopy": ("occasion", "a live branch crossing with a reachable trunk and room in the felling budget", "apron_canopy"),
     "preserve_ore_monument": ("character", "a dry exposed vein by a used hall with bars to spare", "120_ore_monument"),
     "ore_monument_mode": ("occasion", "the ore monument switch changes", "120_ore_monument"),
+    "dry_front": ("occasion", "standing wing walls and clear approach, bypass, support and working ground for the apron", "dry_front"),
     "receiving": ("occasion", "a fort whose depot inside is joined, with Outsiders, Surface and Trade over -40; never played", "120_receiving_brain"),
     "receiving_switch": ("occasion", "a switch of the depot's court that differs from the fort's; never played", "120_receiving_brain"),
     "zoo_trained": ("gated", "an animal trained by an order of zoo_training's: told when the order is tidied away", "118_crafts_shown"),

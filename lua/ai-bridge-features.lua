@@ -32,7 +32,7 @@ FEATURE_NAMES = {
     'trade', 'benches', 'wood', 'built', 'homes', 'missions', 'speed', 'farms', 'saga', 'sixpage', 'seasons',
     'artifacts', 'drop', 'fps', 'scenario', 'firstyear', 'siege', 'years', 'bait', 'naming', 'renewal', 'depot', 'ambush', 'grandplan',
     'donow', 'tree', 'marks', 'smooth', 'decor', 'parley', 'health', 'seal', 'defence', 'water', 'stores', 'crafts', 'bees', 'sheltered_hives', 'potash', 'cartline', 'zoo', 'ruler-stance', 'showhalls', 'showpieces', 'mansions', 'dig_crew', 'finished', 'bench_crew', 'idle', 'works_finish', 'court', 'way_back', 'taverns', 'reuse', 'dormuse', 'seats', 'asdug', 'cottage_court', 'world', 'friends', 'freetime', 'repairs', 'lone_builder', 'beastgate', 'stages', 'water_safe', 'stairs', 'halls_forms', 'work_places', 'links', 'inner_bridge', 'receiving', 'inner_core', 'cells', 'wards', 'shrine', 'memorial_row', 'fire_deck', 'walled_yards', 'flush_roof',
-    'siege_aftermath', 'apron_canopy', 'ore_monument',
+    'siege_aftermath', 'apron_canopy', 'ore_monument', 'dry_front',
 }
 
 -- kept across commands (DFHack keeps a script's globals):
