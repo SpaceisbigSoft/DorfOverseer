@@ -1,39 +1,12 @@
--- ai-siege: the fort's answer to a siege beyond the gates, and the squads
--- sent out for the fort's people in the open (item5).
+-- ai-siege surveys gated entrances and reports fortifications, archer posts,
+-- engines, supplies and operators. Its actions fortify walls from inside,
+-- assign the AI archer burrow, and place engines and workshops on roofed floor.
+-- Engine ownership uses saved IDs or AI names. Squads on player orders are
+-- refused by ai-military. A survey reads each tile once and covers at most
+-- ENTRANCES_MAX entrances.
 --
---   report()              the `siege` section (daily, cached a day): each
---                         gated surface entrance's fortifications and the
---                         posts behind them, the natural walls beside it that
---                         could take fortifications (smooth, carve, or a dig
---                         to thin a 2-thick wall), a spot for a ballista; the
---                         siege engines (the AI's named "AI ballista"), their
---                         parts and arrows, the siege operators and engineers
---   fortify_post(...)     fortifications carved into the thin natural walls
---                         beside an entrance (smoothed first; a 2-thick wall
---                         thinned by digging its inner tile, from inside)
---   archer_post(...)      the "AI archer post" burrow over the floor behind
---                         an entrance's fortifications, the crossbow squads
---                         ordered to hold it (ai-military defend: the order
---                         is the AI's, recalled like the gate guard's)
---   place_engine(...)     a ballista (or catapult) on free roofed floor
---                         behind the fortifications, facing out, named
---   place_shop(...)       a siege workshop (5x5) on free roofed floor near
---                         a gated entrance, when the fort has none
---   field_watch()         the `field_watch` section (each pulse): hostiles
---                         near a caravan's merchants, and hostile wild
---                         animals (large predators, agitated ones) near the
---                         dwarves at work outside
---   invite_siege(dry)     (R29 W2; 0.105.123 in ai-siege-invite.lua) the Rules'
---                         "Invite a siege (test)": DFHack's `force` queues DF's
---                         own army event for the nearest civ at war, watched 7
---                         days for an army, then the next civ (3 at most); the
---                         record in the site data (field_watch's `invited`)
---
--- Nothing here touches the player's own: a siege engine counts as the AI's
--- only when it carries the AI's name, the post burrow is the AI's by name,
--- and squads on the player's orders are refused (ai-military defend).
--- Reads walk small boxes round at most ENTRANCES_MAX entrances (each tile
--- read once a survey); the units are walked once a pulse.
+-- field_watch reports hostiles near merchants and wildlife near dwarves outside.
+-- ai-siege-invite queues the test siege and keeps its record for field_watch.
 --@ module = true
 
 local U = reqscript('ai-util')
