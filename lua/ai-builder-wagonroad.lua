@@ -33,7 +33,7 @@ local DEEP_WANT = {h = 'the ramp\'s open top', ramp = 'a ramp', d = 'dug floor'}
 DEEP_REMOVING = DEEP_REMOVING or {}      -- building id -> true: its removal was ordered
 DEEP_CHECK = DEEP_CHECK or {}            -- {tick, at, res}: the report's last check
 local DRY_FRONT = 'the dry front'
-local function dry_front()
+local function road_dry_front()
     local ok, claims = pcall(reqscript, 'ai-dry-front-claims')
     return ok and claims.blocker() or nil
 end
@@ -47,7 +47,7 @@ local function overlaps(reserved, x1, y1, x2, y2, z)
 end
 
 local function road_claim(tiles)
-    local reserved = dry_front()
+    local reserved = road_dry_front()
     if reserved then
         for _, p in ipairs(tiles or {}) do
             if reserved(p.x, p.y, p.z) then return true end
@@ -61,7 +61,7 @@ function remove_building(id)
     local ok, r = pcall(function()
         local b = df.building.find(id)
         if not b then return false end
-        if overlaps(dry_front(), b.x1, b.y1, b.x2, b.y2, b.z) then return false end
+        if overlaps(road_dry_front(), b.x1, b.y1, b.x2, b.y2, b.z) then return false end
         dfhack.buildings.deconstruct(b)
         return true
     end)
@@ -306,7 +306,7 @@ end
 -- Clear a block: the number of tiles marked (or buildings taken down).
 local function deep_fix(b)
     local function reserved(p)
-        local block = dry_front()
+        local block = road_dry_front()
         return block and block(p.x, p.y, p.z)
     end
     local n = 0
@@ -513,7 +513,7 @@ function place_deep_depot(dry_run, opts)
             local n, now, refused = 0, deep_now(), type(d.refused) == 'table' and d.refused or {}
             for i = 1, math.min(#stalled, DEEP_REDIG_MAX) do
                 local s = stalled[i]
-                local reserved = dry_front()
+                local reserved = road_dry_front()
                 if not (reserved and reserved(s.x, s.y, s.z)) then
                     local ok, r = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = s.key .. (d.pri or '')}}, s.z, s.x, s.y)
                     local took = ok and stat(r, 'dig_designated') > 0
@@ -572,7 +572,7 @@ function place_deep_depot(dry_run, opts)
     end
     if any_depot() and not beside then return {ok = false, rejected = true, error = 'a trade depot already stands'} end
     local c = d.depot
-    if road_claim(d.tiles) or overlaps(dry_front(), c.x - 2, c.y - 2, c.x + 2, c.y + 2, c.z) then
+    if road_claim(d.tiles) or overlaps(road_dry_front(), c.x - 2, c.y - 2, c.x + 2, c.y + 2, c.z) then
         return {ok = false, error = 'the dry front claims part of the depot or its road'}
     end
     local good, failed = qf_try('build', {{x = 0, y = 0, text = 'D'}}, c.z, c.x, c.y, dry_run)
@@ -581,11 +581,11 @@ function place_deep_depot(dry_run, opts)
             return reqscript('ai-depot-spot').help(d, {info = info, built = wagon_building, remove = remove_building,
                 box = function(id) local b = df.building.find(id) return b and {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2} end,
                 try = function(x, y, z)
-                    if overlaps(dry_front(), x - 2, y - 2, x + 2, y + 2, z) then return false end
+                    if overlaps(road_dry_front(), x - 2, y - 2, x + 2, y + 2, z) then return false end
                     return (qf_try('build', {{x = 0, y = 0, text = 'D'}}, z, x, y, true))
                 end,
                 dig = function(x, y, z, k)
-                    local reserved = dry_front()
+                    local reserved = road_dry_front()
                     if reserved and reserved(x, y, z) then return false end
                     return (qf_try('dig', {{x = 0, y = 0, text = k}}, z, x, y))
                 end}, dry_run)
@@ -596,7 +596,7 @@ function place_deep_depot(dry_run, opts)
         if h.spot then
             d.depot = {x = h.spot.x, y = h.spot.y, z = c.z}
             c = d.depot
-            if overlaps(dry_front(), c.x - 2, c.y - 2, c.x + 2, c.y + 2, c.z) then
+            if overlaps(road_dry_front(), c.x - 2, c.y - 2, c.x + 2, c.y + 2, c.z) then
                 return {ok = false, error = 'the dry front claims part of the depot'}
             end
             good, failed = qf_try('build', {{x = 0, y = 0, text = 'D'}}, c.z, c.x, c.y, dry_run)
