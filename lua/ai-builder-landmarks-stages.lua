@@ -263,6 +263,7 @@ local function open_state(rec, e, data)
             if open_state(rec, above, data) ~= 'done' then return 'dig' end
         end
     end
+    local incomplete = false
     if e.wave > 0 and e.wave <= #e.waves then
         local jobs = job_tiles()
         local left, lost = 0, {}
@@ -278,9 +279,10 @@ local function open_state(rec, e, data)
             if #lost < left then return 'waiting', 'wave' end
             -- given up on the lost ones: the rails go up, the rest stays floor
         end
-        if left > 0 and rec.wall_finish then return 'stalled' end
+        incomplete = left > 0 and rec.wall_finish ~= nil
     end
-    if e.wave < #e.waves then return 'ready', 'wave' end
+    -- Stop cutting the hall, but finish the rails at the drops already cut.
+    if not incomplete and e.wave < #e.waves then return 'ready', 'wave' end
     if not e.railed then return 'ready', 'rails' end
     if #e.rails > 0 and waiting(e.rails, e.z) > 0 then return 'waiting', 'rails' end
     -- (0.118s) a rail called off left its floor bare beside the drop and counted as built: asked again
@@ -296,6 +298,7 @@ local function open_state(rec, e, data)
             return 'ready', 'rerail', lost
         end
     end
+    if incomplete then return 'stalled', ('level %d has an unfinished opening'):format(e.level) end
     return 'done'
 end
 
@@ -347,15 +350,16 @@ end
 local function opening_stage(rec, data)
     if type(rec.open) ~= 'table' then return nil end
     local any_ready, any_wait, any_dig, any_stall = false, false, false, false
+    local why
     for _, e in ipairs(rec.open) do
-        local st = open_state(rec, e, data)
+        local st, detail = open_state(rec, e, data)
         if st == 'ready' then any_ready = true
         elseif st == 'waiting' then any_wait = true
-        elseif st == 'stalled' then any_stall = true
+        elseif st == 'stalled' then any_stall, why = true, why or e.stall_why or detail
         elseif st == 'dig' then any_dig = true end
     end
     if any_ready then return 'open' end
-    if any_stall then return 'stalled' end
+    if any_stall then return 'stalled', why end
     if any_wait then return 'opening' end
     if any_dig then return 'dig' end
     return nil
@@ -457,9 +461,8 @@ function landmark_step(id, dry_run)
             return out({ok = false, rejected = true, waiting = true, stage = 'opening',
                         error = ('%s: the openings are being cut or railed'):format(rec.name or 'the landmark')})
         end
-        if st == 'building' and type(rec.open) == 'table' and opening_stage(rec, data) == 'stalled' then
-            local why
-            for _, e in ipairs(rec.open) do why = why or e.stall_why end
+        local opening, why = opening_stage(rec, data)
+        if st == 'building' and opening == 'stalled' then
             return out({ok = false, rejected = true, stage = 'stalled',
                         error = ('%s: %s'):format(rec.name or 'the landmark', why or 'the openings stalled')})
         end
@@ -652,15 +655,15 @@ function landmarks_report()
     local data
     local out = {}
     for _, l in ipairs(d.list) do
-        local status, stage = l.status, l.stage
+        local status, stage, why = l.status, l.stage
         if l.ground ~= 'surface' and status == 'building' then
             data = data or load_projects()
             local st = rock_status(l, data)
             if st ~= 'building' then status, stage = st, 'done' end
             -- (E1) the openings: 'open' when a step can be taken now
             if st == 'building' and type(l.open) == 'table' then
-                local ok, os_ = pcall(opening_stage, l, data)
-                if ok and os_ and os_ ~= 'dig' then stage = os_
+                local ok, os_, detail = pcall(opening_stage, l, data)
+                if ok and os_ and os_ ~= 'dig' then stage, why = os_, detail
                 elseif ok and (os_ == nil or l.wall_finish) then
                     -- (r2 h8) no step to take now: it goes on through its levels'
                     -- projects (the saved stage stayed 'open' after the openings
@@ -673,10 +676,6 @@ function landmarks_report()
                 if p then stage = 'tall_dig'
                 elseif finish and #finish > 0 then stage = 'tall_finish' end
             end
-        end
-        local why
-        if stage == 'stalled' then
-            for _, o in ipairs(l.open or {}) do why = why or o.stall_why end
         end
         local e = {id = l.landmark_id, name = l.name, purpose = l.purpose, status = status, stage = stage,
                    levels = l.levels, project_ids = l.project_ids, started = l.started, by = l.by,

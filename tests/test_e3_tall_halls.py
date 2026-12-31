@@ -48,7 +48,7 @@ def reload_without_drawing(landmark_id):
     return saved, {p["id"]: p["phase"] for p in projects["list"]}
 
 
-def cut_and_build(kind, wonder, levels, cuts, rails, *, reload_pending=False):
+def cut_and_build(kind, wonder, levels, cuts, rails, *, reload_pending=False, lose_wave=False):
     library = fort.blueprint.load_library_variants()
     drawing = kind + "_2"
     bp = library[kind][drawing]
@@ -128,6 +128,36 @@ def cut_and_build(kind, wonder, levels, cuts, rails, *, reload_pending=False):
         for level in levels_run:
             if level.wave and level.level > 1:
                 assert level.level - 1 in railed_levels, "the lower opening was cut before the upper rails stood"
+        if lose_wave and any(level.wave and level.wave > 1 for level in levels_run):
+            key = "ai-overseer/landmarks"
+            record = fort.py(fort.W.persist[key])
+            opening = record["list"][0]["open"][0]
+            lost, *others = opening["waves"][opening["wave"] - 1]
+            assert others
+            fort.W.set(lost["x"], lost["y"], opening["z"], fort.lt({"designated": False}))
+            fort.dig_all()
+            opening["gave_up"] = opening["wave"]
+            fort.W.persist[key] = fort.lt(json.loads(json.dumps(record)))
+            assert fort.report().stage == "open", dict(fort.report())
+            rail = api.act_landmark_step(fort.lt(step))
+            assert rail.ok and rail.railed == rails and rail.cut == 0, dict(rail)
+            pending = fort.lua_list(fort.W.placed)
+            cells = [c for c in pending if c.mode == "build" and c.text == "CF"]
+            assert len(cells) == rails
+            for cell in cells:
+                fort.W.set(cell.x, cell.y, cell.z, fort.lt({"building": True}))
+            assert fort.report().stage == "opening"
+            last, *rest = cells
+            for cell in rest:
+                fort.W.set(cell.x, cell.y, cell.z, fort.lt({"shape": "FORTIFICATION", "building": False}))
+            fort.W.set(last.x, last.y, last.z, fort.lt({"building": False}))
+            redo = api.act_landmark_step(fort.lt(step))
+            assert redo.ok and redo.railed == 1 and redo.cut == 0, dict(redo)
+            fort.W.set(last.x, last.y, last.z, fort.lt({"shape": "FORTIFICATION"}))
+            report = fort.report()
+            assert report.stage == "stalled" and report.status == "building" and report.why, dict(report)
+            assert fort.W.peek(lost["x"], lost["y"], opening["z"]).shape == "FLOOR"
+            return
         fort.dig_all()
         for level in levels_run:
             if not level.rails:
@@ -188,6 +218,11 @@ def _():
 @test("the memorial resumes without a drawing ID and respects both wall and rail waits")
 def _():
     cut_and_build(*DRAWINGS[2], reload_pending=True)
+
+
+@test("after reload a lost cut wave finishes and retries its rails before reporting stalled")
+def _():
+    cut_and_build(*DRAWINGS[0], lose_wave=True)
 
 
 if __name__ == "__main__":
