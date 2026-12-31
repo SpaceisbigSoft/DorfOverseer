@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "brain")]
 
 from harness import finish, need_lua, test  # noqa: E402
-from planner import Memory, PLANNER_CONFIG, plan  # noqa: E402
+from planner import Memory, PLANNER_CONFIG, abs_tick, plan, record, refusal_key, select  # noqa: E402
 from test_planner import fort  # noqa: E402
 
 
@@ -69,6 +69,53 @@ def _():
     assert not projects(s, m)
     s["date"]["tick"] += 1
     assert projects(s, m) and projects(s, m)[0]["shrine_season"]
+
+
+@test("a refused landing shrine leaves room for an agreed temple until the retry is due")
+def _():
+    s, m = home(), Memory()
+    s["petitions"] = {"pending": [], "agreed": [{"loc": "TEMPLE", "deity_hf": 535, "tier": 1, "days": 330}]}
+
+    def selected_temples(state, memory, cfg=PLANNER_CONFIG):
+        proposals, _ = plan(state, memory, cfg)
+        allowed, held = select(proposals, state, memory, dict(cfg, max_actions_per_cycle=len(proposals)))
+        return [p for p in allowed if p.action.get("type") == "start_project" and p.action.get("kind") == "temple"
+                and not p.action.get("profession")], held
+
+    before, held = selected_temples(s, m)
+    assert len(before) == 1 and before[0].action.get("shrine_role") == "home", (before, held)
+    shrine = before[0]
+    reply = {"ok": False, "error": "the first bedroom landing cannot be reached"}
+    key = refusal_key(shrine)
+    record([(shrine, reply)], s, m)
+    s["date"]["tick"] += m.refusals[key]["until"] - abs_tick(s)
+    retry, held = selected_temples(s, m)
+    assert [p.action for p in retry] == [shrine.action], (retry, held)
+    # A second refusal keeps the shrine waiting beyond the normal build cooldown.
+    record([(retry[0], reply)], s, m)
+    until = m.refusals[key]["until"]
+    assert abs_tick(s) < until
+    m = Memory.from_dict(m.to_dict())
+    assert m.refusals[key]["until"] == until
+    s["date"]["tick"] += until - abs_tick(s) - 1
+
+    off = dict(PLANNER_CONFIG, shrine_on=False)
+    legacy = dict(s)
+    legacy.pop("shrines")
+    legacy_picks, _ = selected_temples(legacy, m, off)
+    off_picks, held = selected_temples(s, m, off)
+    assert len(off_picks) == 1 and off_picks[0].rule == "petition_build", (off_picks, held)
+    petition = off_picks[0]
+    assert petition.action["deity_hf"] == 535 and "shrine_season" not in petition.action
+    assert [p.action for p in off_picks] == [p.action for p in legacy_picks]
+    assert refusal_key(petition) != key and refusal_key(petition) not in m.refusals
+
+    waiting, held = selected_temples(s, m)
+    assert [p.rule for p in waiting] == ["petition_build"], (waiting, held)
+    assert waiting[0].action == dict(petition.action, shrine_season=True)
+    s["date"]["tick"] += 1
+    due, held = selected_temples(s, m)
+    assert [p.action for p in due] == [shrine.action], (due, held)
 
 
 @test("a faster second bedroom project cannot take the first landing's shrine")

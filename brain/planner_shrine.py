@@ -41,7 +41,7 @@ def target(s, traits, citizens):
 
 def offer(s, ctx, proposals, notes):
     from planner_building_rooms import more_temple
-    from planner_core import Proposal, level_refused
+    from planner_core import Proposal, _refused_wait, level_refused
 
     if not enabled(ctx.traits, ctx.cfg) or used(s, ctx.memory, ctx.now) or level_refused(s, "temple", ctx.cfg):
         return
@@ -67,7 +67,11 @@ def offer(s, ctx, proposals, notes):
             god, hf, _ = wish
             action["deity_hf"] = hf
             why += f" for {god}"
-    proposals.append(Proposal("build", action, why, 4))
+    proposal = Proposal("build", action, why, 4)
+    # Leave the prayer-room slot free for agreed petitions during shrine backoff.
+    if ctx.memory is not None and _refused_wait(ctx.memory, proposal, ctx.now, s.get("bridge_version"), s) is not None:
+        return
+    proposals.append(proposal)
 
 
 def limit(s, ctx, proposals, notes):
