@@ -285,17 +285,18 @@ def newer(text: str) -> list[int]:
     return out
 
 
-@test("every file of the brain and the tools can be read by Python 3.10: no f-string with its own quotes, a backslash or a line break inside its braces")
+@test("the brain and the Python 3.10 tools avoid newer f-string syntax")
 def _():
+    # The standalone Atlas keeps its supplied Python 3.13 renderer verbatim.
+    atlas = ROOT / "tools" / "event_atlas.py"
+    paths = [p for d in ("brain", "tools") for p in sorted((ROOT / d).rglob("*.py")) if p != atlas]
     if sys.version_info < (3, 12):
-        for d in ("brain", "tools"):                            # (an older Python says it itself)
-            for p in sorted((ROOT / d).rglob("*.py")):
-                compile(p.read_text(encoding="utf-8"), str(p), "exec")
+        for p in paths:
+            compile(p.read_text(encoding="utf-8"), str(p), "exec")
         return
     bad = []
-    for d in ("brain", "tools"):
-        for p in sorted((ROOT / d).rglob("*.py")):
-            bad += [f"{p.relative_to(ROOT)}:{n}" for n in newer(p.read_text(encoding="utf-8"))]
+    for p in paths:
+        bad += [f"{p.relative_to(ROOT)}:{n}" for n in newer(p.read_text(encoding="utf-8"))]
     assert not bad, bad
     assert newer('x = f"{f"a"}"\n') and newer("y = f'{a[\"b\"]}'\n") == [] and newer('z = f"{d["k"]}"\n')
 
