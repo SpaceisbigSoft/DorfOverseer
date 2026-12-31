@@ -180,6 +180,7 @@ function step(a)
         end
         return {ok = true, changed = changed, dry_run = a.dry_run or nil}
     end
+    if saved.enabled == false then return {ok = false, rejected = true, error = 'the firing deck is switched off'} end
     local e = G().entrance(a.entrance_id)
     if not (e and e.kind == 'surface' and e.sealed and not e.deep_road and G().GATES.inside) then
         return {ok = false, error = 'a working surface gate is required'}

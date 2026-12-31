@@ -192,6 +192,29 @@ def deck_reserved_first():
     assert f.marks == before and f.claimed(30, 12, 10)
 
 
+@test("a saved deck switch blocks a stale job and lets the same deck resume when enabled")
+def deck_switch_enforced():
+    f = fort()
+    f.lane()
+    f.deck_site()
+    first = f.deck()
+    assert first.ok and first.stage == "foot"
+    f.finish_jobs()
+    assert f.deck_on(False).changed
+    f.reload()
+    marks = f.marks
+    for dry in (False, True):
+        result = f.deck(dry)
+        assert not result.ok and result.error == "the firing deck is switched off"
+        assert f.marks == marks
+    same_refusal(f.wagon, f)
+    assert f.deck_on(True).changed
+    resumed = f.deck()
+    assert resumed.ok and resumed.stage == "stair" and f.marks == marks + 1
+    assert (resumed.stair.x, resumed.stair.y, resumed.stair.z) == (first.stair.x, first.stair.y, first.stair.z)
+    assert f.egress(1)
+
+
 @test("G1 the yard cannot take the deck roof, with either claim first")
 def deck_and_yard():
     faults = []
