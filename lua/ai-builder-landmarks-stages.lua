@@ -457,16 +457,16 @@ function landmark_step(id, dry_run)
             return out({stage = 'open', cut = r.cut, railed = r.railed, levels = r.levels})
         end
         local st = rock_status(rec, data)
-        if st == 'building' and type(rec.open) == 'table' and opening_stage(rec, data) == 'opening' then
-            return out({ok = false, rejected = true, waiting = true, stage = 'opening',
-                        error = ('%s: the openings are being cut or railed'):format(rec.name or 'the landmark')})
-        end
-        local opening, why = opening_stage(rec, data)
-        if st == 'building' and opening == 'stalled' then
-            return out({ok = false, rejected = true, stage = 'stalled',
-                        error = ('%s: %s'):format(rec.name or 'the landmark', why or 'the openings stalled')})
-        end
         if st == 'building' then
+            local opening, why = opening_stage(rec, data)
+            if opening == 'opening' then
+                return out({ok = false, rejected = true, waiting = true, stage = 'opening',
+                            error = ('%s: the openings are being cut or railed'):format(rec.name or 'the landmark')})
+            end
+            if opening == 'stalled' then
+                return out({ok = false, rejected = true, stage = 'stalled',
+                            error = ('%s: %s'):format(rec.name or 'the landmark', why or 'the openings stalled')})
+            end
             local p, level, z, finish = tall_next(rec, data)
             if p then return out(tall_dig(p, level, data, dry_run)) end
             if finish and #finish > 0 then
@@ -676,6 +676,9 @@ function landmarks_report()
                 if p then stage = 'tall_dig'
                 elseif finish and #finish > 0 then stage = 'tall_finish' end
             end
+        end
+        if stage == 'stalled' and not why then
+            for _, o in ipairs(l.open or {}) do why = why or o.stall_why end
         end
         local e = {id = l.landmark_id, name = l.name, purpose = l.purpose, status = status, stage = stage,
                    levels = l.levels, project_ids = l.project_ids, started = l.started, by = l.by,
