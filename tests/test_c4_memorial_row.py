@@ -291,6 +291,8 @@ def _():
     if not need_lua():
         return
     lua, env, w = world()
+    w.person(3, 30, False, False)
+    w.person(5, 50, False, False)
     w.person(10, 100, False, False)
     w.person(20, 200, False, False)
     lua.execute(r"""
@@ -306,10 +308,13 @@ def _():
             return {id=id, x1=x, x2=x, y1=31, y2=31, z=55, assigned_unit_id=-1,
                     zone_settings={tomb={flags={}}}, contained_buildings=has_coffin and {c} or {}}
         end
-        local a, b = tomb(1, 22, true), tomb(2, 24, true)
+        local a, b, other = tomb(1, 22, true), tomb(2, 24, true), tomb(3, 26, true)
+        other.assigned_unit_id = 105
         E.df.building_type.Coffin = 'Coffin'
-        E.df.global.world.buildings.other.ZONE_TOMB = {b, a}
-        E.df.global.world.items.other.CORPSE = {{id=1,unit_id=120,flags={}}, {id=2,unit_id=110,flags={}}}
+        E.df.global.world.buildings.other.ZONE_TOMB = {b, a, other}
+        E.df.global.world.items.other.CORPSE = {
+            {id=1,unit_id=120,flags={}}, {id=2,unit_id=110,flags={}},
+        }
         E.dfhack.units.isDead = function() return true end
         E.dfhack.buildings.setOwner = function(z, u) z.assigned_unit_id = u.id; return true end
         local U = {
@@ -324,10 +329,14 @@ def _():
             return req(name)
         end
         assert(load(src, 'ai-welfare', 't', E))()
-        local dry = E.entomb_dead(2, true, true)
-        assert(dry.ok and dry.given[1].unit == 110 and dry.given[1].zone == 1 and dry.given[2].zone == 2)
-        assert(a.assigned_unit_id == -1 and b.assigned_unit_id == -1)
+        for _, old in ipairs({{id=3,unit_id=105,flags={in_building=true}}, {id=4,unit_id=103,flags={forbid=true}}}) do
+            E.df.global.world.items.other.CORPSE[3] = old
+            local dry = E.entomb_dead(2, true, true)
+            assert(dry.ok and dry.given[1].unit == 110 and dry.given[1].zone == 1 and dry.given[2].zone == 2)
+            assert(a.assigned_unit_id == -1 and b.assigned_unit_id == -1)
+        end
         assert(E.entomb_dead(2, false, true).ok and a.assigned_unit_id == 110 and b.assigned_unit_id == 120)
+        assert(other.assigned_unit_id == 105)
     """, env, w, (LUA / "ai-welfare.lua").read_text(encoding="utf-8"))
     ctx = SimpleNamespace(cfg={}, traits={"piety": 40})
     state = {"memorial_rows": {"recesses_planned": 1, "free_tombs": 1},

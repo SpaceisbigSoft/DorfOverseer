@@ -640,8 +640,13 @@ function entomb_dead(max, dry_run, row)
         local corpses = df.global.world.items.other.CORPSE
         local named, reserved = {}, {}
         if row then
+            local eligible = {}
+            for _, it in ipairs(corpses) do
+                local ok, u = pcall(entomb_takes, it, ctx, owned)
+                if ok and u then eligible[#eligible + 1] = it end
+            end
             local ok, prefer, sorted, held = pcall(function()
-                return reqscript('ai-memorial-row').burials(reqscript('ai-builder'), df.global.world.buildings.other.ZONE_TOMB, corpses)
+                return reqscript('ai-memorial-row').burials(reqscript('ai-builder'), df.global.world.buildings.other.ZONE_TOMB, eligible)
             end)
             if ok then named, corpses, reserved = prefer, sorted, held end
         end
