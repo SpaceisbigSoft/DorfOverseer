@@ -235,6 +235,28 @@ def _():
     assert w.up() is True and w.W.IW.LOOK_ERROR is None
 
 
+@test("mine breach watcher: a distant enemy on owned mining ground keeps recall active")
+def _():
+    w = watched_mine()
+    w.lua.execute("""
+        local w = ...
+        local tiles = w.site['test/mine'].works.mine.tiles
+        tiles[#tiles + 1] = {x=74,y=50,z=100}
+    """, w.W)
+    w.foe(62, 50, 100)
+    w.pass_(50)
+    assert w.up() is True and w.W.recalls
+    w.foe(74, 50, 100)
+    w.pass_(200)
+    saved = w.W.site["test/mine"]
+    assert saved.incidents.mine.active and saved.recalled.mine is not None
+    assert w.W.restores is None and w.up() is False, w.W.IW.LOOK_ERROR
+    w.foe(73, 50, 100)
+    w.pass_(150)
+    assert w.up() is False and w.W.restores
+    assert w.W.IW.LOOK_ERROR is None
+
+
 @test("mine breach watcher: off suppresses the recall and bridge action")
 def _():
     w = watched_mine()

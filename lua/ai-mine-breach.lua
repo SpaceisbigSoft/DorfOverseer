@@ -76,6 +76,7 @@ function look(s, v, g)
         if new_enemy and v.clear then return end
         if v.clear and (s.was_up or not s.opening or not v.bridge) then
             if v.up then return false, 'the mine danger has gone or drawn back' end
+            if v.enemy then return end    -- still on mining ground, even beyond the bridge's hold distance
             if g.restore() then
                 s.active, s.was_up, s.opening = nil, nil, nil
                 clear_retreat(s)
