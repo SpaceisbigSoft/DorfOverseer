@@ -397,6 +397,8 @@ def _():
 WANT = {"gate_hall": (15, 11, 1, "rock"), "god_hall": (23, 23, 1, "rock"), "great_hall": (31, 21, 1, "rock"),
         "descent": (15, 15, 4, "rock"), "necropolis": (25, 25, 2, "rock"), "ziggurat": (21, 21, 3, "surface"),
         "chronicle_hall": (21, 15, 2, "rock")}          # (E1) a hall two levels high, open in the middle
+VARIANTS = {"great_hall_2": (15, 11, 2, "rock"), "god_hall_2": (15, 15, 2, "rock"),
+            "chronicle_hall_2": (15, 13, 3, "rock")}
 LEGEND_NAMES = {"Statue", "Table", "Chair", "Bed", "Coffin", "Cabinet", "Chest", "Bookcase", "ArmorStand", "WeaponRack"}
 ROCK = set("_#.,@<>X^+*O")         # (E1) '*' open to the level below, 'O' a rail
 SURF = set("_.@WFRUDIO+")
@@ -483,14 +485,16 @@ def walk_check(bp: dict) -> list[str]:
     return probs
 
 
-@test("the library: six landmarks, one per preset's character, with the declared fields and sizes")
+@test("the library's primary drawings and three tall hall variants have their declared fields and sizes")
 def _():
     lib = library()
-    assert set(lib) == set(WANT), sorted(lib)
+    shapes = WANT | VARIANTS
+    assert set(lib) == set(shapes), sorted(lib)
     for stem, bp in lib.items():
-        w, h, n, ground = WANT[stem]
+        w, h, n, ground = shapes[stem]
         assert isinstance(bp.get("_doc"), str) and 10 <= len(bp["_doc"]) <= 200, stem
-        assert bp["kind"] == stem == bp["purpose"] and bp["kind"] in R.LANDMARK_KINDS, stem
+        kind = stem.removesuffix("_2")
+        assert bp["kind"] == kind == bp["purpose"] and kind in R.LANDMARK_KINDS, stem
         assert bp["v"] == 1 and bp["ground"] == ground, stem
         assert re.fullmatch(r"[A-Za-z' ]{1,40}", bp["name"]), stem
         assert len(bp["levels"]) == n and all(len(l["grid"]) == h and all(len(r) == w for r in l["grid"])

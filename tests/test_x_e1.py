@@ -369,7 +369,9 @@ def _():
     # (and merged0 refused every drawing with '*' or 'O' in the rock with SYMBOL:
     # E1_FIX are the only drawings that read those)
     old_ones = {k: v for k, v in FIX.items() if k not in E1_FIX}
-    old_ones.update({"lib_" + k: v for k, v in LIB.items() if k != "chronicle_hall"})
+    old_ones.update({"lib_" + k: v for k, v in LIB.items()
+                     if not any("*" in row or "O" in row for level in v["levels"] for row in level["grid"])
+                     or v["ground"] == "surface"})
     assert len(old_ones) >= 60, len(old_ones)
     got = {}
     for name, bp in old_ones.items():

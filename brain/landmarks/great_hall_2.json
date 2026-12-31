@@ -1,0 +1,63 @@
+{
+ "_doc": "An oval gallery with seats on its rim and a dining floor below.",
+ "kind": "great_hall",
+ "v": 1,
+ "name": "The Oval Dining Hall",
+ "purpose": "great_hall",
+ "ground": "rock",
+ "tall_hall": true,
+ "likes": {
+  "wonder": 40
+ },
+ "requires": {
+  "wonder": 40,
+  "verticality": 20
+ },
+ "levels": [
+  {
+   "grid": [
+    "#######@#######",
+    "###...c.....###",
+    "##..OOOOOOO..##",
+    "##.OO*****OO.##",
+    "#..O*******O..#",
+    "#.cO*******Oc.#",
+    "#..O*******O..#",
+    "##.OO*****OO.##",
+    "##.>OOOOOOOc.##",
+    "###.........###",
+    "###############"
+   ]
+  },
+  {
+   "grid": [
+    "###############",
+    "####.......####",
+    "###.........###",
+    "##....,,,....##",
+    "#...tc,,,ct...#",
+    "#.....,,,.....#",
+    "#...tc,,,ct...#",
+    "##....,,,....##",
+    "###<........###",
+    "####.......####",
+    "###############"
+   ]
+  }
+ ],
+ "legend": {
+  "c": "Chair",
+  "t": "Table"
+ },
+ "zone": {
+  "kind": "dining",
+  "level": 2
+ },
+ "finish": {
+  "smooth": 2,
+  "engrave": "halls"
+ },
+ "materials": {
+  "palette": "light"
+ }
+}
