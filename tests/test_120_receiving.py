@@ -31,8 +31,9 @@ for x = 38, 45 do s.open(x, 30); passage[#passage + 1] = point(x, 30) end
 for y = 29, 24, -1 do s.open(45, y); passage[#passage + 1] = point(45, y) end
 for x = 45, 47 do for y = 22, 24 do s.open(x, y) end end
 
-local b = {}
+local b, court = {}, nil
 function b.deep_depot_data()
+    if s.depot then return s.depot end
     return {hall = hall, passage = passage, door = passage[2], joined = 1,
         start = point(10, 34), tiles = road, dir = {dx = 1, dy = 0}, gate = 7}
 end
@@ -40,7 +41,7 @@ function b.tile_info(x, y, z)
     local k = key(x, y, z)
     return {shape = s.floors[k] and 'FLOOR' or 'WALL', material = 'STONE',
         liquid = false, aquifer = false, feature = false, building = false,
-        hidden = false, designated = s.marks[k] == true, outside = false}
+        hidden = false, designated = s.marks[k] == true, outside = false, subterranean = true}
 end
 function b.natural_wall(t) return t and t.shape == 'WALL' and not t.designated, 'not free rock' end
 function b.inside_any(boxes, x, y, z)
@@ -51,6 +52,9 @@ function b.inside_any(boxes, x, y, z)
 end
 function b.level_areas() return {} end
 function b.map_size() return 90, 70 end
+function b.walk_group(x, y, z) return s.floors[key(x, y, z)] and 1 or 0 end
+function b.tile_taken(x, y, z) return s.taken and s.taken[key(x, y, z)] == true or false end
+function b.deep_wagon_check() return {state = s.wagons_blocked and 'blocked' or 'clear'} end
 function b.now_tick() return s.tick end
 function b.site_get(k) assert(k == 'ai-overseer/receiving'); return s.record end
 function b.site_put(k, d)
@@ -65,6 +69,14 @@ function b.qf_try(mode, cells, z, ox, oy, dry)
     end
     if dry then return true end
     s[mode] = cells
+    if mode == 'place' and cells[1].text:find('AI depot transfer bay', 1, true) then
+        s.bay_placements = (s.bay_placements or 0) + 1
+        local c = cells[1]
+        local name = c.text:match('name="([^"]+)"')
+        s.pile = {id = 12, x1 = c.x, y1 = c.y, x2 = c.x + 1, y2 = c.y + 1, z = z, name = name,
+                  getName = function(self) return self.name end, getType = function() return 'Stockpile' end}
+        court.df.global.world.buildings.other.STOCKPILE[2] = s.pile
+    end
     if mode == 'dig' then
         s.last_dig = cells
         for _, c in ipairs(cells) do
@@ -91,16 +103,50 @@ function bridge.cancel(id, dry)
 end
 
 local function env() return setmetatable({}, {__index = _G}) end
-local plan, court = env(), env()
+local plan = env()
+court = env()
 assert(load(plan_src, '@ai-receiving-plan.lua', 't', plan))()
 local scripts = {['ai-builder'] = b, ['ai-inner-bridge'] = inner or bridge, ['ai-receiving-plan'] = plan,
     ['ai-feat-taverns'] = {adopt = function(box) s.adopted = box end}}
+function s.bay()
+    s.depot = b.deep_depot_data()
+    s.depot.depot, s.depot.gate, s.depot.lever = point(34, 34), point(29, 33), point(46, 24)
+    s.depot.gate.w, s.depot.gate.h = 1, 3
+    for x = 32, 33 do for y = 27, 29 do s.open(x, y) end end
+    s.taken, s.claimed = {}, {}
+    local down = {raised = false, raising = false, lowering = false}
+    scripts['ai-feat-depot'] = {
+        danger = function() return false end,
+        linked = function(lever, gate) return lever == 81 and gate == 82 end,
+        look_at = function(p)
+            if p.x == 34 and p.y == 34 then return {kind = 'TradeDepot', built = true, id = 80} end
+            if p.x == 46 and p.y == 24 then return {kind = 'Lever', built = true, id = 81} end
+            if p.x == 29 and p.y == 33 and not s.gate_missing then
+                local b = {gate_flags = down, x1 = 29, y1 = 33, x2 = 29, y2 = s.gate_narrow and 33 or 35, z = 10}
+                return {kind = 'Bridge', built = true, id = 82, b = b}
+            end
+            if p.x == 41 and p.y == 30 then return {kind = 'Bridge', built = true, id = 83, b = {gate_flags = down}} end
+            if p.x == 39 and p.y == 30 then
+                return {kind = 'Door', built = true, id = 84, b = {door_flags = {forbidden = false}}}
+            end
+        end,
+    }
+    scripts['ai-gates'] = {visible_dangers = function() return {}, 0 end}
+    scripts['ai-wagon-way'] = {claim_reader = function()
+        return function(x, y, z) return s.claimed[key(x, y, z)] == true end
+    end, report = function() return {on = not s.wagon_off, state = 'clear', from = s.depot.start} end}
+end
 court.reqscript = function(name) return assert(scripts[name], name) end
 court.df = {global = {world = {buildings = {other = {
     BED = {{x1 = 45, y1 = 23, z = 10}},
     STOCKPILE = {{x1 = 45, y1 = 22, x2 = 47, y2 = 24, z = 10}},
 }}}}}
-court.dfhack, court.xyz2pos = {}, function(x, y, z) return {x = x, y = y, z = z} end
+court.df.building_type = {Stockpile = 'Stockpile'}
+court.df.building = {find = function(id) return s.pile and s.pile.id == id and s.pile or nil end}
+court.dfhack = {buildings = {containsTile = function(p, x, y)
+    return not s.pile_hole and x >= p.x1 and x <= p.x2 and y >= p.y1 and y <= p.y2
+end}}
+court.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
 assert(load(court_src, '@ai-receiving.lua', 't', court))()
 return court, s
 """
@@ -138,6 +184,129 @@ def take(court, opts, action):
     r = court.step(opts, False)
     assert r.ok and r.step == action, value(r)
     return r
+
+
+@test('F08 a dry side bay reaches the transfer pile stage with no dig jobs')
+def _():
+    court, sim, opts = world()
+    sim.bay()
+    opts.bays = True
+    ready(court, sim, opts)
+    take(court, opts, 'store')
+    assert sim.record.store.state == 'ready' and sim.last_dig is None
+    take(court, opts, 'store_pile')
+    assert sim.record.store.pile_id == 12 and sim.last_dig is None
+    assert sim.place[1].text.startswith('g{')
+    held = court.wagon_blocker()
+    assert held(32, 27, 10) and held(32, 29, 10) is None
+
+
+@test('F08 a claimed wagon shoulder refuses the bay and uses the normal annex')
+def _():
+    court, sim, opts = world()
+    sim.bay()
+    opts.bays = True
+    sim.claimed['32,27,10'] = True
+    ready(court, sim, opts)
+    take(court, opts, 'store')
+    assert sim.record.store.state == 'digging' and sim.record.store.bay is None
+    assert sim.last_dig is not None and sim.place is None
+
+
+@test('F08 holds for a missing gate or blocked inner road and mutates no ground')
+def _():
+    court, sim, opts = world()
+    sim.bay()
+    opts.bays = True
+    ready(court, sim, opts)
+    sim.gate_missing = True
+    assert court.step(opts, False).waiting and sim.record.store is None
+    sim.gate_missing = False
+    sim.gate_narrow = True
+    assert court.step(opts, False).waiting and sim.record.store is None
+    sim.gate_narrow = False
+    sim.wagons_blocked = True
+    assert court.step(opts, False).waiting and sim.record.store is None
+    assert sim.last_dig is None and sim.place is None
+
+
+@test('F08 rechecks the saved candidate between dry and live placement')
+def _():
+    court, sim, opts = world()
+    sim.bay()
+    opts.bays = True
+    ready(court, sim, opts)
+    take(court, opts, 'store')
+    assert court.step(opts, True).bay and sim.place is None
+    sim.taken['32,27,10'] = True
+    take(court, opts, 'store_lost')
+    assert sim.record.store is None and sim.last_dig is None and sim.place is None
+    take(court, opts, 'store')
+    assert sim.record.store.state == 'digging' and sim.last_dig is not None
+
+
+@test('F08 reconciles its exact native pile after save failure and releases an edited footprint')
+def _():
+    court, sim, opts = world()
+    sim.bay()
+    opts.bays = True
+    ready(court, sim, opts)
+    take(court, opts, 'store')
+    sim.reject_save = True
+    assert not court.step(opts, False).ok and sim.pile.id == 12
+    assert sim.record.store.state == 'ready' and sim.bay_placements == 1
+    sim.reject_save = False
+    court.forget()
+    assert take(court, opts, 'store_pile').pile_id == 12
+    assert sim.record.store.state == 'done' and sim.bay_placements == 1
+    sim.pile_hole = True
+    take(court, opts, 'store_lost')
+    assert sim.record.store is None and sim.pile.id == 12
+    assert court.wagon_blocker()(32, 27, 10)
+
+
+@test('F08 a disabled wagon claim with stale clear status uses the old annex')
+def _():
+    court, sim, opts = world()
+    sim.bay()
+    opts.bays = True
+    ready(court, sim, opts)
+    sim.wagon_off = True
+    take(court, opts, 'store')
+    assert sim.record.store.state == 'digging' and sim.place is None
+
+
+@test('F08 releases an unmarked bay when its depot loses the joined passage')
+def _():
+    court, sim, opts = world()
+    sim.bay()
+    opts.bays = True
+    ready(court, sim, opts)
+    take(court, opts, 'store')
+    assert court.wagon_blocker()(32, 27, 10)
+    sim.depot.joined = False
+    take(court, opts, 'store_lost')
+    assert court.wagon_blocker() is None and sim.place is None
+
+
+@test('F08 off uses the dug store and an opted-out pending bay leaves no dig or pile')
+def _():
+    court, sim, opts = world()
+    sim.bay()
+    opts.bays = False
+    ready(court, sim, opts)
+    take(court, opts, 'store')
+    assert sim.record.store.state == 'digging' and sim.last_dig is not None
+
+    court, sim, opts = world()
+    sim.bay()
+    opts.bays = True
+    opts.want = False
+    ready(court, sim, opts)
+    take(court, opts, 'store')
+    opts.bays = False
+    take(court, opts, 'store_lost')
+    assert sim.record.store is None and sim.last_dig is None and sim.place is None
 
 
 def mine_at_court_bridge(inner):

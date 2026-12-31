@@ -25,6 +25,7 @@ ELSEWHERE = {"stair_wall_on": "planner_stair_wall", "army_round_on": "planner_ar
              "glass_uses_on": "planner_glass", "obsidian_on": "planner_glass", "bush_thresh_on": "planner_bushes", "urgent_vital_on": "urgent_pace",
              "call_batch_on": "cycle_calls", "early_report_on": "report_keep", "keeper_quick_on": "keeper", "memory_check_on": "fort_memory", "direct_line_on": "direct_line", "save_wait_on": "save_wait"}
 ELSEWHERE["winter_wells_roads_on"] = "planner_receiving"
+ELSEWHERE["deep_depot_bays_on"] = "planner_receiving"
 OWN_LINE = ("fresh_start_early_on", "restart_backup_on")      # the keeper's, read from config.json by their own names
 
 KEY_ON = "switches_on"

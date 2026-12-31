@@ -45,6 +45,48 @@ def actions(proposals):
     return [p.action for p in proposals]
 
 
+@test('F08 opts a joined plain Deep Mine into bays without opting it into annexes or guest rooms')
+def _():
+    from design_rules import PRESET_SLIDERS
+
+    deep = {k.casefold(): v for k, v in PRESET_SLIDERS['Deep mine'].items()}
+    s = fort(inner_depot={'joined': True})
+    ctx = Ctx(deep)
+    with patch.object(P, 'young_fort', return_value=False), patch.object(L, 'lane_quiet', return_value=True):
+        assert P.plain(deep, ctx.cfg)
+        assert actions(ask(P.court_rule, s, ctx)[0]) == [
+            {'type': 'receiving', 'want': False, 'guests': False, 'street': False, 'bays': True},
+        ]
+        assert actions(ask(P.court_rule, s, Ctx(deep, deep_depot_bays_on=False))[0]) == []
+        s['inner_depot']['joined'] = False
+        assert actions(ask(P.court_rule, s, Ctx(deep))[0]) == []
+
+        s['inner_depot']['joined'] = True
+        s['receiving'].update(stage='none', options={'want': False, 'guests': False, 'street': False},
+                              store={'state': 'ready', 'bay': True})
+        assert actions(ask(P.court_rule, s, Ctx(deep, deep_depot_bays_on=False))[0]) == [
+            {'type': 'receiving', 'want': False, 'guests': False, 'street': False, 'bays': False},
+        ]
+
+
+@test('F08 Merchant bays require the wagon switch and bay-only bridges do not reserve guest space')
+def _():
+    from design_rules import PRESET_SLIDERS
+
+    merchant = {k.casefold(): v for k, v in PRESET_SLIDERS['Merchant city'].items()}
+    s = fort(inner_depot={'joined': True})
+    with patch.object(P, 'young_fort', return_value=False), patch.object(L, 'lane_quiet', return_value=True):
+        on, = actions(ask(P.court_rule, s, Ctx(merchant))[0])
+        assert on['want'] and on['bays']
+        off, = actions(ask(P.court_rule, s, Ctx(merchant, wagon_way_on=False))[0])
+        assert off['want'] and 'bays' not in off
+
+    s['receiving'].update(bridge={'state': 'ready', 'bay_only': True}, options={'want': False})
+    assert not P.guest_coming(s, Ctx().cfg)
+    s['receiving']['options']['want'] = True
+    assert P.guest_coming(s, Ctx().cfg)
+
+
 @test("each of the three low sliders can give the fort a plain entry")
 def _():
     cfg = Ctx().cfg

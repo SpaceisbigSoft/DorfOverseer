@@ -414,6 +414,14 @@ function claimed(x, y, z)
     return tile_cache ~= false and tile_cache[key(x, y, z)] == true
 end
 
+-- A work taking floor reads one fresh claim, even if another caller has a cached copy.
+function claim_reader()
+    record_cache, tile_cache = nil, nil
+    local r = record()
+    local occupied = r.on ~= false and tiles(r.path) or {}
+    return function(x, y, z) return occupied[key(x, y, z)] == true end
+end
+
 function boxes()
     local r = record()
     local path, out = r.path, {}

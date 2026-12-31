@@ -299,6 +299,7 @@ local function surface_blocker()
     add('ai-walled-yards', 'blocker')
     add('ai-flush-roof', 'blocker')
     add('ai-fire-deck', 'wagon_blocker')
+    add('ai-receiving', 'wagon_blocker')
     local ok, claims = pcall(reqscript, 'ai-dry-front-claims')
     local dry_front = ok and claims.blocker() or nil
     if dry_front then

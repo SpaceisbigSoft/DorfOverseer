@@ -8,6 +8,7 @@ local function P() return reqscript('ai-receiving-plan') end
 local function I() return reqscript('ai-inner-bridge') end
 local function G() return reqscript('ai-gates') end
 local function D() return reqscript('ai-feat-depot') end
+local function W() return reqscript('ai-wagon-way') end
 
 local function try(fn, ...)
     local ok, a, b = pcall(fn, ...)
@@ -54,16 +55,18 @@ end
 local function load_record()
     local r = tab(call(B, 'site_get', KEY))
     local on = tab(r.on)
-    local d = {on = {court = on.court ~= false, guest = on.guest ~= false}, street = box(r.street)}
+    local d = {on = {court = on.court ~= false, guest = on.guest ~= false}, street = box(r.street), retired_bay = num(r.retired_bay)}
     d.bridge = point(r.bridge)
     if d.bridge then
         d.bridge.id = num(r.bridge.id)
+        d.bridge.bay_only = r.bridge.bay_only == true or nil
         if not d.bridge.id then d.bridge = nil end
     end
-    for _, name in ipairs({'bridge_no', 'store_no', 'guest_no'}) do d[name] = refusal(r[name]) end
+    for _, name in ipairs({'bridge_no', 'store_no', 'guest_no', 'bay_no'}) do d[name] = refusal(r[name]) end
     for _, name in ipairs({'store', 'guest'}) do
         local v, b = tab(r[name]), box(r[name])
-        if b and (v.state == 'digging' or v.state == 'done'
+        local bay = name == 'store' and v.bay == true and num(v.depot_id) and num(v.gate_id)
+        if b and (v.state == 'digging' or v.state == 'done' or bay and v.state == 'ready'
                 or name == 'guest' and (v.state == 'furnish' or v.state == 'zone')) then
             b.neck, b.state = list(v.neck, point), v.state
             if name == 'guest' then
@@ -71,6 +74,7 @@ local function load_record()
                 b.at = num(v.at) or 0
                 if #b.rooms == 3 and #b.doors == 3 and #b.neck > 0 and #b.all > 0 then d.guest = b end
             elseif #b.neck > 0 then
+                if bay then b.bay, b.depot_id, b.gate_id, b.pile_id = true, v.depot_id, v.gate_id, num(v.pile_id) end
                 d.store = b
             end
         end
@@ -118,7 +122,10 @@ local function grounds(d)
         b.what, b.reserved = what, reserved
         out[#out + 1] = b
     end
-    if d.store then add(d.store, 'store') end
+    if d.store then
+        add(d.store, 'store')
+        out[#out].receiving_bay = d.store.bay
+    end
     if d.guest then
         add(d.guest, 'guest')
         for _, room in ipairs(d.guest.rooms) do add(room, 'guest') end
@@ -136,7 +143,10 @@ local function bounds(d)
             b.x1, b.y1 = math.min(b.x1, p.x), math.min(b.y1, p.y)
             b.x2, b.y2 = math.max(b.x2, p.x), math.max(b.y2, p.y)
         end
-        if b then out[#out + 1] = b end
+        if b then
+            b.receiving_bay = place == d.store and place.bay or nil
+            out[#out + 1] = b
+        end
     end
     return out
 end
@@ -184,6 +194,23 @@ function boxes()
     return out
 end
 
+local function inside(b, x, y, z)
+    return b and z == b.z and x >= b.x1 and x <= b.x2 and y >= b.y1 and y <= b.y2
+end
+
+function wagon_blocker()
+    local d = load_record()
+    local b = d.store and d.store.bay and d.store or nil
+    local old = d.retired_bay and GAME.live_bay(d.retired_bay)
+    local old_box = old and try(function()
+        return box({x1 = old.x1, y1 = old.y1, x2 = old.x2, y2 = old.y2, z = old.z})
+    end)
+    if not (b or old_box) then return nil end
+    return function(x, y, z)
+        if inside(b, x, y, z) or inside(old_box, x, y, z) then return 'the depot transfer bay' end
+    end
+end
+
 local function blocked(bridge)
     return bridge and {[key(bridge)] = true} or {}
 end
@@ -191,6 +218,47 @@ end
 function shut_tiles() return blocked(load_record().bridge) end
 
 GAME = {}
+
+local function bay_name(b) return ('AI depot transfer bay %d'):format(b.depot_id) end
+
+function GAME.live_bay(id)
+    return try(function()
+        local p = df.building.find(id)
+        if p and df.building_type[p:getType()] == 'Stockpile' then return p end
+        return false
+    end)
+end
+
+-- An exact full tile mask and the name left by our placement identify a ready bay after a failed save.
+-- Once saved, its native id must match too. An edited or foreign pile remains its owner's.
+function GAME.bay_pile(b)
+    return try(function()
+        local function exact(p)
+            if tostring(p.name or '') ~= bay_name(b) or p.z ~= b.z or p.x1 ~= b.x1 or p.x2 ~= b.x2
+                    or p.y1 ~= b.y1 or p.y2 ~= b.y2 then return false end
+            for x = b.x1, b.x2 do for y = b.y1, b.y2 do
+                if not dfhack.buildings.containsTile(p, x, y) then return false end
+            end end
+            return true
+        end
+        if b.pile_id then
+            local p = GAME.live_bay(b.pile_id)
+            if p == false then return 'empty' end
+            if not p then return nil end
+            if exact(p) then return 'ours', p.id end
+            return 'taken'
+        end
+        local found
+        for _, p in ipairs(df.global.world.buildings.other.STOCKPILE) do
+            if p.z == b.z and p.x1 <= b.x2 and p.x2 >= b.x1 and p.y1 <= b.y2 and p.y2 >= b.y1 then
+                if found or not exact(p) then return 'taken' end
+                found = num(p.id)
+                if not found then return nil end
+            end
+        end
+        return found and 'ours' or 'empty', found
+    end)
+end
 
 function GAME.goals()
     return try(function()
@@ -284,11 +352,29 @@ end
 
 local function working(state) return state == 'ready' or state == 'up' end
 
+local function bay_allowed(opts, d, now)
+    return tab(opts).bays == true and rested(d.bay_no, now)
+        and (not d.retired_bay or GAME.live_bay(d.retired_bay) == false)
+end
+
 local function choose(d, depot, opts, now, state)
     opts = tab(opts)
+    if d.store and d.store.bay then
+        if d.store.state == 'done' then
+            local mark = GAME.bay_pile(d.store)
+            if mark == 'empty' or mark == 'taken' then return 'store_lost', 'the transfer bay no longer matches its pile' end
+        elseif opts.bays == false then
+            return 'store_pile'
+        end
+        if depot and not depot.joined or not depot and GAME.depot_missing(d.store.depot_id) then
+            return 'store_lost', 'the depot was lost'
+        end
+    end
     if not depot then return 'none', 'there is no deep depot' end
     if not depot.joined then return 'none', 'the depot is still being joined' end
-    if opts.want ~= true or not d.on.court then return 'none', 'the receiving court is switched off' end
+    local bays = bay_allowed(opts, d, now)
+    if not d.on.court or opts.want ~= true and opts.bays ~= true then return 'none', 'the receiving court is switched off' end
+    if opts.want ~= true and not bays and not (d.store and d.store.bay) then return 'done', d.bay_no and d.bay_no.why end
     if not d.bridge then
         if rested(d.bridge_no, now) then return 'bridge' end
         return 'done', d.bridge_no.why
@@ -297,6 +383,11 @@ local function choose(d, depot, opts, now, state)
         return 'bridge', state and 'the inner bridge was given up' or 'the inner bridge is missing', nil, true
     end
     if not working(state) then return 'wait', 'the inner bridge is being built' end
+    if d.store and d.store.bay and d.store.state == 'ready' then return 'store_pile' end
+    if opts.want ~= true then
+        if bays and not d.store then return 'store' end
+        return 'done'
+    end
     if rested(d.store_no, now) then
         if not d.store then return 'store' end
         if d.store.state == 'digging' then return digging('store', store_tiles(d.store), 'store_pile') end
@@ -362,6 +453,90 @@ local function pick(name, depot, d)
     })
 end
 
+local function same(a, b)
+    return a and b and a.x == b.x and a.y == b.y and a.z == b.z
+end
+
+local function lowered(br)
+    return br and br.built and br.kind == 'Bridge' and try(function()
+        local flags = br.b.gate_flags
+        return flags.raised == false and flags.raising == false and flags.lowering == false
+    end) == true
+end
+
+function GAME.depot_missing(id)
+    return try(function() return df.building.find(id) == nil end) == true
+end
+
+local function covers_gate(br, gate)
+    return lowered(br) and num(gate.w) and num(gate.h) and gate.w * gate.h == 3 and try(function()
+        local b = br.b
+        return b.x1 == gate.x and b.y1 == gate.y and b.z == gate.z
+            and b.x2 == gate.x + gate.w - 1 and b.y2 == gate.y + gate.h - 1
+    end) == true
+end
+
+local function bay_ground(d, depot, own_pile)
+    local hall, start = box(depot.hall), point(depot.start)
+    local passage, road, dir = list(depot.passage, point), list(depot.tiles, point), tab(depot.dir)
+    if not (hall and start and passage[1] and #road > 0 and point(depot.depot) and point(depot.gate) and point(depot.lever)
+            and point(depot.door)) then return nil, 'the joined depot plan is incomplete' end
+    if depot.door_locked or call(D, 'danger', depot) ~= false then return nil, 'the hall is on guard' end
+    local _, unread = call(G, 'visible_dangers')
+    if unread ~= 0 then return nil, 'the hall danger check is incomplete' end
+    local live, outer, lever = call(D, 'look_at', depot.depot), call(D, 'look_at', depot.gate), call(D, 'look_at', depot.lever)
+    if not (live and live.kind == 'TradeDepot' and live.built and num(live.id) and covers_gate(outer, depot.gate) and num(outer.id)
+            and lever and lever.kind == 'Lever' and lever.built and call(D, 'linked', lever.id, outer.id) == true) then
+        return nil, 'the depot and its working outer gate must be open'
+    end
+    local door = call(D, 'look_at', depot.door)
+    if not (door and door.kind == 'Door' and door.built and try(function() return door.b.door_flags.forbidden end) == false)
+            or d.bridge and not lowered(call(D, 'look_at', d.bridge)) then
+        return nil, 'the foot way to the fort must be open'
+    end
+
+    local claimed = call(W, 'claim_reader')
+    local way = call(W, 'report')
+    local reserved = call(B, 'level_areas')
+    if way and way.on == false then return nil, 'the shared wagon way is switched off', true end
+    if type(claimed) ~= 'function' or type(reserved) ~= 'table'
+            or not (way and way.on == true and way.state == 'clear' and same(way.from, start)) then
+        return nil, 'the shared wagon approach is not proved clear'
+    end
+    local check = call(B, 'deep_wagon_check', depot)
+    if not (check and check.state == 'clear') then return nil, 'the road and hall are not clear for a wagon' end
+
+    local memo = {}
+    local function tile(x, y, z)
+        local k = x .. ',' .. y .. ',' .. z
+        if memo[k] == nil then memo[k] = read(x, y, z) or false end
+        return memo[k] or nil
+    end
+    local tail = passage[#passage]
+    local group = call(B, 'walk_group', tail.x, tail.y, tail.z)
+    if not (group and group ~= 0) then return nil, 'the foot way has no walk group' end
+    for i, p in ipairs(passage) do
+        local t, prev = tile(p.x, p.y, p.z), passage[i - 1]
+        if not P().bay_floor(t) or p.z ~= hall.z or prev and math.abs(prev.x - p.x) + math.abs(prev.y - p.y) ~= 1
+                or t.building and not (same(p, depot.door) or same(p, d.bridge))
+                or call(B, 'walk_group', p.x, p.y, p.z) ~= group then
+            return nil, 'the foot way to the fort is obstructed or wet'
+        end
+    end
+
+    return {hall = hall, dir = dir, passage = passage, road = road, read = tile, depot_id = live.id, gate_id = outer.id,
+        free = function(t, x, y, z, in_pile)
+            if claimed(x, y, z) or call(B, 'walk_group', x, y, z) ~= group then return false end
+            local ours = own_pile and in_pile
+            if not ours and (t.building or t.items or call(B, 'tile_taken', x, y, z, true) ~= false) then return false end
+            for _, other in ipairs(reserved) do
+                if not other.receiving_bay and inside(other, x, y, z) then return false end
+            end
+            return true
+        end,
+    }
+end
+
 local function cell(x, y, key_text) return {x = x, y = y, text = key_text} end
 
 local function quick(mode, cells, z, dry)
@@ -420,6 +595,62 @@ local function sized(b, code)
     return cell(b.x1, b.y1, ('%s(%dx%d)'):format(code, b.x2 - b.x1 + 1, b.y2 - b.y1 + 1))
 end
 
+local function bay_wait(step, why)
+    return {ok = false, rejected = true, waiting = true, step = step, error = why}
+end
+
+local function lose_bay(d, now, why)
+    local b = d.store
+    if b and b.bay then
+        local status, found = GAME.bay_pile(b)
+        if status == 'ours' then d.retired_bay = found end
+        if b.pile_id and status ~= 'empty' then d.retired_bay = b.pile_id end
+    end
+    d.store = nil
+    record_no(d, 'bay', now, why)
+end
+
+local function finish_bay(d, depot, opts, now, dry)
+    local b, action = d.store, 'store_pile'
+    local status, id = GAME.bay_pile(b)
+    if not status then return bay_wait(action, 'the bay stockpile could not be read') end
+    if status == 'taken' or status == 'empty' and opts.bays ~= true then
+        lose_bay(d, now, 'the bay is taken or no longer requested')
+        return {ok = true, step = 'store_lost'}
+    end
+    if status == 'ours' and opts.bays ~= true then
+        b.state, b.pile_id = 'done', id
+        return {ok = true, step = action, bay = true, pile_id = id}
+    end
+    local ctx, why, off = bay_ground(d, depot, status == 'ours')
+    if off then
+        lose_bay(d, now, why)
+        return {ok = true, step = 'store_lost'}
+    end
+    if not ctx then return bay_wait(action, why) end
+    if ctx.depot_id ~= b.depot_id or ctx.gate_id ~= b.gate_id or not P().pick_bay(ctx.hall, ctx, b) then
+        b.pile_id = id
+        lose_bay(d, now, 'the bay floor or its depot changed')
+        return {ok = true, step = 'store_lost'}
+    end
+    if status == 'empty' then
+        local cells = {sized(b, ('g{name="%s"}'):format(bay_name(b)))}
+        local ok, err = quick('place', cells, b.z, true)
+        if not ok then
+            lose_bay(d, now, err)
+            return {ok = true, step = 'store_lost'}
+        end
+        if dry then return {ok = true, step = action, bay = true} end
+        ok, err = quick('place', cells, b.z, false)
+        if not ok then return bay_wait(action, err) end
+        status, id = GAME.bay_pile(b)
+        if status ~= 'ours' then return bay_wait(action, 'waiting to read the placed bay stockpile') end
+    end
+    b.state, b.pile_id, d.bay_no = 'done', id, nil
+    log(d, now, 'transfer bay marked')
+    return {ok = true, step = action, bay = true, pile_id = id}
+end
+
 local function zone(g, dry)
     local cells = {sized(g, 'm{location=tavern/guests allow=visitors}')}
     for _, room in ipairs(g.rooms) do cells[#cells + 1] = sized(room, 'b{location=tavern/guests}') end
@@ -430,9 +661,17 @@ local function zone(g, dry)
     return ok, why
 end
 
-local function work(d, depot, action, name, missing, now, dry)
+local function work(d, depot, action, name, missing, now, dry, opts)
     local r = {ok = true, step = action}
     if action == 'bridge' then
+        if opts.want ~= true and bay_allowed(opts, d, now) then
+            local ctx, why = bay_ground(d, depot, false)
+            if not ctx then return bay_wait(action, why) end
+            if not P().pick_bay(ctx.hall, ctx) then
+                record_no(d, 'bay', now, 'no dry side bay is free')
+                return {ok = false, rejected = true, step = action, error = d.bay_no.why}
+            end
+        end
         local p, why = P().bridge_spot(depot.passage, read)
         if not p then return nil, why end
         local request = {who = 'court', x = p.x, y = p.y, z = p.z, dx = p.dx, dy = p.dy, half = 0, home = 'far'}
@@ -441,9 +680,27 @@ local function work(d, depot, action, name, missing, now, dry)
             return nil, type(asked) == 'table' and asked.error or err or 'the inner bridge request was refused'
         end
         r.id, r.had = asked.id, asked.had
-        d.bridge = {id = asked.id, x = p.x, y = p.y, z = p.z}
+        d.bridge = {id = asked.id, x = p.x, y = p.y, z = p.z, bay_only = opts.want ~= true or nil}
         log(d, now, ('inner bridge %d requested'):format(r.id))
     elseif action == name then
+        if name == 'store' and bay_allowed(opts, d, now) then
+            local ctx, why, off = bay_ground(d, depot, false)
+            if not ctx and not (off and opts.want == true) then return bay_wait(action, why) end
+            local plan = ctx and P().pick_bay(ctx.hall, ctx)
+            if plan then
+                local b = plan.box
+                b.neck, b.state, b.bay, b.depot_id, b.gate_id = plan.neck, 'ready', true, ctx.depot_id, ctx.gate_id
+                local status = GAME.bay_pile(b)
+                if not status then return bay_wait(action, 'the bay stockpile could not be read') end
+                if status == 'empty' then
+                    d.store, d.store_no, d.retired_bay = b, nil, nil
+                    log(d, now, 'dry transfer bay kept')
+                    return {ok = true, step = action, bay = true}
+                end
+            end
+            record_no(d, 'bay', now, why or 'no dry side bay is free')
+            if opts.want ~= true then return {ok = false, rejected = true, step = action, error = d.bay_no.why} end
+        end
         local plan, why = pick(name, depot, d)
         if not plan then return nil, why end
         local b = box(plan.box)
@@ -467,10 +724,13 @@ local function work(d, depot, action, name, missing, now, dry)
         if not ok then return nil, why end
     elseif action == 'store_pile' then
         local b = d.store
+        if b.bay then return finish_bay(d, depot, opts, now, dry) end
         local ok, why = quick('place', {sized(b, 'g')}, b.z, dry)
         if not ok then return nil, why end
         b.state = 'done'
         log(d, now, 'transfer store finished')
+    elseif action == 'store_lost' then
+        lose_bay(d, now, 'the transfer bay no longer matches its pile')
     elseif action == 'guest_furnish' then
         local g = d.guest
         local ok, why = quick('build', furniture(g), g.z, dry)
@@ -505,13 +765,13 @@ function step(opts, dry)
             r.waiting, r.done = action == 'wait' or nil, action == 'done' or nil
         else
             local name = action:match('^[^_]+')
-            r, why = work(d, depot, action, name, missing, now, dry)
+            r, why = work(d, depot, action, name, missing, now, dry, tab(opts))
             if not r then
                 why = text(why) or 'no suitable ' .. name .. ' plan'
                 if not dry then record_no(d, name, now, why) end
                 r = rejected(action, why)
             end
-            changed = true
+            changed = changed or r.waiting ~= true
         end
     end
     if dry then
@@ -525,15 +785,15 @@ end
 
 function report(opts)
     local d, depot, now, state = read_court()
-    if not depot then return nil end
+    if not depot and not (d.store and d.store.bay) then return nil end
     local action, why = choose(d, depot, opts, now, state)
     local r = {on = d.on, stage = action, why = why, store = d.store, street = d.street, refused = {}, log = {}}
-    if d.bridge then r.bridge = {id = d.bridge.id, state = state} end
+    if d.bridge then r.bridge = {id = d.bridge.id, state = state, bay_only = d.bridge.bay_only} end
     if d.guest then
         r.guest = box(d.guest)
         r.guest.state, r.guest.ways = d.guest.state, ways(d, depot).n
     end
-    for _, name in ipairs({'bridge', 'store', 'guest'}) do
+    for _, name in ipairs({'bridge', 'store', 'guest', 'bay'}) do
         local no = d[name .. '_no']
         if no then r.refused[name] = no.why end
     end

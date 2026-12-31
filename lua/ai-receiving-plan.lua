@@ -15,6 +15,7 @@ local WALKABLE = {
 }
 local STAIR_UP = {STAIR_UP = true, STAIR_UPDOWN = true}
 local STAIR_DOWN = {STAIR_DOWN = true, STAIR_UPDOWN = true}
+local SIDES = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}}
 
 local function xyz(tile)
     return tile.x or tile[1], tile.y or tile[2], tile.z or tile[3]
@@ -239,6 +240,92 @@ function pick(kind, hall, ctx)
         why = refusal
     end
     return nil, why
+end
+
+function bay_floor(t)
+    return t and t.shape == 'FLOOR' and t.subterranean == true and not t.outside and not t.hidden
+        and not t.designated and not t.aquifer and not t.feature and dry(t) and (t.depth or 0) == 0
+        and t.material ~= 'FROZEN_LIQUID' and t.material ~= 'POOL' and t.material ~= 'RIVER' and t.material ~= 'BROOK'
+end
+
+-- Walk the dry hall from the passage mouth. The depot and any furniture stay out of this foot route.
+local function hall_walk(hall, ctx)
+    local seen, queue = {}, {}
+    local function enter(x, y)
+        local z = hall.z
+        local k = key(x, y, z)
+        if seen[k] or not in_box(x, y, z, hall) then return end
+        local t = ctx.read(x, y, z)
+        if not bay_floor(t) or t.building then return end
+        seen[k] = true
+        queue[#queue + 1] = {x, y}
+    end
+    local x, y, z = xyz(ctx.passage[1])
+    if z ~= hall.z then return seen end
+    enter(x, y)
+    for _, side in ipairs(SIDES) do enter(x + side[1], y + side[2]) end
+    local i = 1
+    while i <= #queue do
+        local p = queue[i]
+        for _, side in ipairs(SIDES) do enter(p[1] + side[1], p[2] + side[2]) end
+        i = i + 1
+    end
+    return seen
+end
+
+-- A two-by-two pile behind a two-wide mouth (sizes are a guess). A through room is a foot route, not a bay.
+local function spare_bay(plan, hall, ctx, road, passage)
+    local tiles = {}
+    add_box_tiles(tiles, plan.box)
+    for _, p in ipairs(plan.neck) do tiles[#tiles + 1] = p end
+    local own = tile_set(tiles)
+    for _, p in ipairs(tiles) do
+        local x, y, z = xyz(p)
+        local t, id = ctx.read(x, y, z), key(x, y, z)
+        if road[id] or passage[id] or not bay_floor(t) or not ctx.free(t, x, y, z, in_box(x, y, z, plan.box)) then
+            return false
+        end
+        for _, off in ipairs(NEIGHBOURS) do
+            local nx, ny = x + off[1], y + off[2]
+            if not own[key(nx, ny, z)] and not in_box(nx, ny, z, hall) then
+                local side = ctx.read(nx, ny, z)
+                if not safe_wall(side) or side.feature then return false end
+            end
+        end
+    end
+    return true
+end
+
+function pick_bay(hall, ctx, wanted)
+    local dx, dy = ctx.dir.dx or ctx.dir[1], ctx.dir.dy or ctx.dir[2]
+    if not (dx and dy and math.abs(dx) + math.abs(dy) == 1 and ctx.passage[1]) then return nil end
+    local walk = hall_walk(hall, ctx)
+    local road, passage = tile_set(ctx.road), tile_set(ctx.passage)
+    for _, side in ipairs(SIDES) do
+        local sx, sy = side[1], side[2]
+        if sx ~= -dx or sy ~= -dy then
+            local x, y = side_middle(hall, sx, sy)
+            local vx, vy = math.abs(sy), math.abs(sx)
+            local half = ((sx == 0 and hall.x2 - hall.x1 or hall.y2 - hall.y1) // 2) - 1
+            for t = -half, half - 1 do
+                local ax, ay = x + vx * t, y + vy * t
+                local bx, by = ax + vx, ay + vy
+                if walk[key(ax, ay, hall.z)] and walk[key(bx, by, hall.z)] then
+                    local left, top = ax + 2 * sx, ay + 2 * sy
+                    local right, bottom = bx + 3 * sx, by + 3 * sy
+                    local plan = {box = {x1 = math.min(left, right), x2 = math.max(left, right), z = hall.z,
+                        y1 = math.min(top, bottom), y2 = math.max(top, bottom)}, neck = {
+                        {x = ax + sx, y = ay + sy, z = hall.z}, {x = bx + sx, y = by + sy, z = hall.z},
+                    }}
+                    local b = plan.box
+                    if (not wanted or wanted.x1 == b.x1 and wanted.x2 == b.x2 and wanted.y1 == b.y1
+                            and wanted.y2 == b.y2 and wanted.z == b.z) and spare_bay(plan, hall, ctx, road, passage) then
+                        return plan
+                    end
+                end
+            end
+        end
+    end
 end
 
 local function shape_at(read, x, y, z)

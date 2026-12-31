@@ -443,6 +443,10 @@ If farms or yards find no place, check whether the claimed ground was the reason
 F07 `winter_wells_roads_on`. On a cold embark, watch dwarves draw from the underground cistern through freeze and thaw.
 Check that an actual wagon reaches the depot on a dry three-wide way, including at a glacier boundary. Reload with a saved winter route
 and check that its ground is inspected before it reports clear.
+
+F08 `deep_depot_bays_on`. Use a joined Merchant or Deep Mine depot with a dry pocket off the hall. Watch `receiving.store` go
+from `ready` to `done` with a `pile_id` and no dig jobs. Reload between those stages, then watch a wagon turn and unload while
+haulers use the bay. Check the return through the inner bridge and the gate's usual closure during danger.
 ## (0.120, package 5b) Seats, one library, the old dormitory: built and on, never seen
 - `seats_on` — in a new hall, each table has its own chair and each chair has a walk from the stair. In an old hall, watch `seats_mend`
   place a chair where one fits, and check that the dining shortage follows the count of usable seats.

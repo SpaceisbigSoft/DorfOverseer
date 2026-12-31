@@ -24,6 +24,7 @@ local function receiving(a)
     a = type(a) == 'table' and a or {}
     local dry = a.dry_run == true
     local opts = {want = a.want == true, guests = a.guests == true, street = a.street == true}
+    if type(a.bays) == 'boolean' then opts.bays = a.bays end
     if not dry then
         OPTS = opts
     end
@@ -33,7 +34,7 @@ end
 local function court_report()
     local report = call(COURT, 'report', OPTS)
     if type(report) == 'table' and not report.error then
-        report.options = {want = OPTS.want == true, guests = OPTS.guests == true, street = OPTS.street == true}
+        report.options = {want = OPTS.want == true, guests = OPTS.guests == true, street = OPTS.street == true, bays = OPTS.bays}
     end
     return report
 end

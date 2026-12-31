@@ -15,7 +15,7 @@ COURT_CONFIG = {
     "receiving_ward": 40,
     "receiving_cooldown_ticks": 1200,
 }
-CONFIG = {**WAY_CONFIG, **GUEST_CONFIG, **COURT_CONFIG, "winter_wells_roads_on": True}
+CONFIG = {**WAY_CONFIG, **GUEST_CONFIG, **COURT_CONFIG, "winter_wells_roads_on": True, "deep_depot_bays_on": True}
 _SEASON = 100800
 _RECHECK = ("clearing", "blocked", "none")
 _SWITCHES = {
@@ -26,6 +26,7 @@ _SWITCHES = {
 _COURT_WORDS = {
     "plan": "lay out the receiving court by the inner depot",
     "bridge": "make a bridge for the receiving court",
+    "store_lost": "check the missing transfer stockpile",
     "guest": "make a way to the guests' rooms past the inner bridge",
     "street": "keep the outer strip for a street or ward",
 }
@@ -76,6 +77,14 @@ def guests(s: dict, memory) -> bool:
         return planner_taverns.how(s, memory) == "public"
     except Exception:
         return False
+
+
+def depot_bays(traits: dict, cfg: dict) -> bool:
+    from design_rules import mix_of, nearest_preset
+
+    mixed = mix_of(traits)
+    kind = mixed[0][0] if mixed else nearest_preset(traits)
+    return _on(cfg, "deep_depot_bays_on") and kind in ("Deep mine", "Merchant city")
 
 
 def _section(s: dict, key: str) -> dict:
@@ -208,12 +217,19 @@ def court_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         notes.append(f"the guests' rooms have {ways} {unit} into the fort past the inner bridge")
 
     low = plain(traits, cfg)
+    joined = _section(s, "inner_depot").get("joined")
+    live_join = joined is True or _number(joined) is not None
+    bays = live_join and _on(cfg, "wagon_way_on") and depot_bays(traits, cfg)
+    reported = _d(sec.get("options"))
+    store = _d(sec.get("store"))
+    pending_bay = store.get("bay") is True and store.get("state") == "ready"
     if low is not None:
         book = _book(memory)
         if not book.get("plain"):
             notes.append(low)
             book["plain"] = True
-        return
+        if not bays and not pending_bay and reported.get("bays") is not True:
+            return
 
     stage = sec.get("stage")
     if not isinstance(stage, str) or not stage:
@@ -228,16 +244,16 @@ def court_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         notes.append(f"the receiving court waits ({why or 'no reason reported'})")
 
     opts = {
-        "want": True,
-        "guests": _on(cfg, "guest_way_on") and guests(s, memory),
-        "street": street(traits, cfg) or ward(traits, cfg),
+        "want": low is None,
+        "guests": low is None and _on(cfg, "guest_way_on") and guests(s, memory),
+        "street": low is None and (street(traits, cfg) or ward(traits, cfg)),
     }
-    joined = _section(s, "inner_depot").get("joined")
-    has_join = joined is True or _number(joined) is not None or bool(_d(sec.get("bridge")))
-    reported = _d(sec.get("options"))
-    reports_options = all(type(reported.get(key)) is bool for key in opts)
-    current = reported if reports_options else _book(memory).get("sent")
-    refresh = has_join and current != opts
+    if bays or pending_bay or reported.get("bays") is True:
+        opts["bays"] = bays
+    has_join = live_join or bool(_d(sec.get("bridge")))
+    reports_options = all(type(reported.get(key)) is bool for key in ("want", "guests", "street"))
+    current = reported if reports_options else _d(_book(memory).get("sent"))
+    refresh = has_join and any(current.get(key) != value for key, value in opts.items())
     if stage in ("none", "wait", "done") and not refresh:
         return
 
@@ -256,6 +272,9 @@ def guest_coming(s: dict, cfg: dict) -> bool:
     if not _on(cfg, "guest_way_on") or not _on(cfg, "receiving_court_on"):
         return False
     sec = _section(s, "receiving")
+    opts = _d(sec.get("options"))
+    if opts.get("want") is False and (opts.get("bays") is True or _d(sec.get("bridge")).get("bay_only") is True):
+        return False
     refused = sec.get("refused")
     return (
         _d(sec.get("bridge")).get("state") in ("ready", "up")
