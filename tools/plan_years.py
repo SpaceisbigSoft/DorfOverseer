@@ -65,6 +65,7 @@ def cell_marks(cells, x: int, y: int, z: int, pile: bool = False) -> list:
 class Fort(GY.Fort):
     def __init__(self, *a, **k):
         self.drawn, self.furniture = set(), []
+        self.dining_plans = {}
         self.ore, self.bars = 0.0, 0.0
         super().__init__(*a, **k)
 
@@ -75,6 +76,8 @@ class Fort(GY.Fort):
             if q.id in self.drawn or not q.cells or not q.anchor:
                 continue
             self.drawn.add(q.id)
+            if q.kind == "dining" and (self.w.get("seats") or {}).get("mode") is True:
+                self.dining_plans[q.id] = (q.z, q.anchor.x, q.anchor.y, plain(q.cells.build), plain(q.cells.zone))
             for name in ("place", "build"):
                 marks = cell_marks(plain(q.cells[name] or {}) or [], q.anchor.x, q.anchor.y, q.z, name == "place")
                 if q.kind == "jail":
@@ -83,6 +86,27 @@ class Fort(GY.Fort):
                             mark["use"] = "jail"
                 self.furniture.extend(marks)
         super()._finish()
+
+    def did(self, a: dict, r: dict) -> None:
+        super().did(a, r)
+        project_id = r.pop("_embark_project", None)
+        if project_id is not None:
+            self.w["projects"]["open"][-1]["_embark_project"] = project_id
+
+    def _stands(self, q: dict) -> None:
+        super()._stands(q)
+        plan = self.dining_plans.pop(q.get("_embark_project"), None)
+        if plan is None:
+            return
+        # The stock model counts the hall at this point. Put the same hall on the map for the Lua seat audit.
+        z, x, y, build, zone = plan
+        builder = self.E.mod("ai-builder")
+        for mode, cells in (("build", build), ("zone", zone)):
+            if cells:
+                self.E.call(builder.quickfort_apply, mode, cells, z, x, y)
+        self.E.work()
+        audit = self.E.call(self.E.mod("ai-bridge").SECTIONS.seats, {"tier": "daily"})
+        self.w["seats"] = audit[0] if isinstance(audit, tuple) else audit
 
     @contextmanager
     def at_the_stair(self):
@@ -155,6 +179,9 @@ class Fort(GY.Fort):
         sent = floor_action(a, self.w, self.memory)
         r = super().answer(sent, p)
         masterplan.note_result(self.memory, a, r, self.w)
+        if r and r.get("project_id") in self.dining_plans:
+            # The replay writer gives its project a different id from the one on the map.
+            r["_embark_project"] = r["project_id"]
         if os.environ.get("DFAI_PLAN_SAY"):
             print("LEVEL", self.day, a.get("kind"), sent.get("floor"), (r or {}).get("elevation"), (r or {}).get("floor") or (r or {}).get("floor_why") or (r or {}).get("error"), flush=True)
         return r
