@@ -821,12 +821,18 @@ function gate_link_load()
 end
 
 local function link_job_target(job)
-    local ok, target = pcall(function()
+    local ok, target, missing = pcall(function()
         for _, ref in ipairs(job.general_refs) do
-            if ref:getType() == df.general_ref_type.BUILDING_TRIGGERTARGET then return ref.building_id end
+            local kind = ref:getType()
+            if type(kind) ~= 'number' then return end
+            if kind == df.general_ref_type.BUILDING_TRIGGERTARGET then
+                local id = ref.building_id
+                return type(id) == 'number' and id >= 0 and id or nil
+            end
         end
+        return nil, true
     end)
-    return ok and target or nil
+    if ok then return target, missing end
 end
 
 local function stale_link(why)
@@ -836,8 +842,11 @@ end
 function fix_link_job(lever_id, cancel, dry_run, opts)
     opts = opts or {}
     local expected_job, expected_target, load = opts.link_job, opts.link_target, opts.link_load
-    local checked = cancel or expected_job ~= nil or expected_target ~= nil or load ~= nil
-    if checked and (type(expected_job) ~= 'number' or type(expected_target) ~= 'number' or load ~= gate_link_load()) then
+    local missing_target = opts.link_target_missing == true
+    local checked = cancel or missing_target or expected_job ~= nil or expected_target ~= nil or load ~= nil
+    local target_expected = missing_target and cancel and expected_target == nil
+        or not missing_target and type(expected_target) == 'number'
+    if checked and (type(expected_job) ~= 'number' or not target_expected or load ~= gate_link_load()) then
         return stale_link('the link job was not identified on this load')
     end
     local okb, lv = pcall(df.building.find, tonumber(lever_id))
@@ -848,7 +857,10 @@ function fix_link_job(lever_id, cancel, dry_run, opts)
     for _, j in ipairs(lv.jobs) do
         if j.job_type == df.job_type.LinkBuildingToTrigger and (not checked or j.id == expected_job) then job = j end
     end
-    if not job or (checked and (link_job_target(job) ~= expected_target or #(lv.linked_mechanisms or {}) > 0)) then
+    local target, missing
+    if checked and job then target, missing = link_job_target(job) end
+    local same_target = missing_target and missing or not missing_target and target == expected_target
+    if not job or (checked and (not same_target or #(lv.linked_mechanisms or {}) > 0)) then
         return stale_link(('the link job at lever %d changed'):format(lv.id))
     end
     if cancel then
@@ -860,6 +872,7 @@ function fix_link_job(lever_id, cancel, dry_run, opts)
         end
         GATES.rescan = true
         return {ok = true, cancelled_link = 1, lever_id = id, job_id = job_id, target_id = expected_target,
+                target_missing = missing_target or nil,
                 link_load = load, stale = {'entrances'}}
     end
     if not job.flags.suspend then
@@ -882,7 +895,9 @@ function link_job_report(lever)
         if j.job_type == df.job_type.LinkBuildingToTrigger then job = j end
     end
     if not job then return nil end
-    local out = {job_id = job.id, target = link_job_target(job), load = gate_link_load(), suspended = job.flags.suspend == true}
+    local target, missing = link_job_target(job)
+    local out = {job_id = job.id, target = target, target_missing = missing, load = gate_link_load(),
+                 suspended = job.flags.suspend == true}
     pcall(function() out.worker = dfhack.job.getWorker(job) ~= nil end)
     local okt, t = pcall(df.building.find, out.target)
     t = okt and t or nil

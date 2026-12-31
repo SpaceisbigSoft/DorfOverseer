@@ -487,6 +487,39 @@ def _():
     assert call(args).rejected and L.eval("#removed") == 1
 
 
+@test("N1.1: a verified targetless job can be cancelled, unlike an unread or replaced target")
+def _():
+    L = link_lua()
+    if L is None:
+        return
+    call = L.eval("act_free_gate_jobs")
+    L.execute("lever.jobs[1].general_refs = {}")
+    report = L.eval("link_job_report(lever)")
+    assert report.target is None and report.target_missing is True
+    state = lever_fort({"job_id": report.job_id, "target_missing": True, "load": report.load})
+    memory = peace()
+    proposals, notes = links(state, memory)
+    proposal, = proposals
+    assert proposal.action["link_target_missing"] is True and proposal.action["cancel_link"] is True
+    assert "link_retry" not in proposal.action and not notes
+    args = L.table_from(proposal.action)
+    L.execute("lever.jobs[1].general_refs = {{getType = function() error('unread target') end}}")
+    unread = L.eval("link_job_report(lever)")
+    assert not unread.target_missing and unread.target is None
+    assert call(args).rejected and L.eval("#removed") == 0
+    assert not links(lever_fort({"job_id": 7, "load": report.load}), peace())[0]
+    L.execute("lever.jobs = {make_job(7, 501)}")
+    assert call(args).rejected and L.eval("#removed") == 0
+    L.execute("lever.jobs[1].general_refs = {}")
+    args.dry_run = True
+    assert call(args).would_cancel_link == 1 and L.eval("#removed") == 0
+    args.dry_run = False
+    result = call(args)
+    assert result.ok and result.target_missing is True and L.eval("#removed") == 1
+    planner.record([(proposal, dict(result))], state, memory)
+    assert not memory.gate_failure_ticks
+
+
 @test("N1.1: the old load's delayed cancellation reply cannot hold a relink after reload")
 def _():
     L = link_lua()

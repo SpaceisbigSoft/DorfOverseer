@@ -116,6 +116,8 @@ def link_verdict(lv: dict, link: dict, days: int, free=None):
     "unsuspend" or None (it waits); cause in words."""
     lid, tid = lv.get("id"), link.get("target")
     what = link.get("target_kind") or "gate"
+    if tid is None and link.get("target_missing") is True:
+        return "cancel", f"lever {lid}'s link job has no target"
     if link.get("way"):
         return "cancel", (f"lever {lid}'s link job is for the cavern way's own {what} {tid}: the way links its "
                           "own lever to it, and the AI gate lever's linker never gets there (the way's gate shut "
@@ -167,19 +169,24 @@ def link_jobs_rule(s: dict, memory, proposals: list, notes: list) -> bool:
     for lv, link in _link_levers(s):
         lid, tid = lv["id"], link.get("target")
         job_id, load = link.get("job_id"), link.get("load")
-        if type(job_id) is not int or type(tid) is not int or not isinstance(load, str) or not load:
+        target_missing = tid is None and link.get("target_missing") is True
+        if type(job_id) is not int or not (type(tid) is int or target_missing) or not isinstance(load, str) or not load:
             continue
         days = _link_age(s, memory, lid, job_id, load)
         remedy, cause = link_verdict(lv, link, days, free)
         if remedy is None:
             continue
-        act = {"type": "free_gate_jobs", "link_lever": lid, "link_target": tid, "link_job": job_id, "link_load": load}
+        act = {"type": "free_gate_jobs", "link_lever": lid, "link_job": job_id, "link_load": load}
+        if target_missing:
+            act["link_target_missing"] = True
+        else:
+            act["link_target"] = tid
         serves = [i for i in _l(lv.get("serves")) if isinstance(i, int)]
         if serves:
             act["entrance_id"] = serves[0]
         if remedy == "cancel":
             act["cancel_link"] = True
-            if not link.get("way"):
+            if not target_missing and not link.get("way"):
                 act["link_retry"] = True
         ent = next((x for x in _l(_d(s.get("entrances")).get("entrances"))
                     if isinstance(x, dict) and x.get("id") == act.get("entrance_id")), None)
