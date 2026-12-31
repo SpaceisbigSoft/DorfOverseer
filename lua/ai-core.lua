@@ -269,9 +269,11 @@ function GAME.water_safe()
     end)
 end
 
-function GAME.steps(starts, most, blocked)
+function GAME.steps(starts, most, blocked, targets)
     return try(function()
         local g, steps, queue, stop = G(), {}, {}, {}
+        local remaining = targets and 0 or nil
+        if targets then for _ in pairs(targets) do remaining = remaining + 1 end end
         g.cache, g.edge_cache = {}, {}
         most = math.min(MOST, whole(most) or MOST)
         for _, p in ipairs(blocked or {}) do stop[g.key(p.x, p.y, p.z)] = true end
@@ -282,11 +284,12 @@ function GAME.steps(starts, most, blocked)
             local t = g.T(x, y, z)
             if not t or n > 0 and not t.walk or t.hidden then return end      -- (a raised bridge's own tiles)
             steps[k] = {n = n, start = start}
+            if targets and targets[k] then remaining = remaining - 1 end
             queue[#queue + 1] = {x = x, y = y, z = z, t = t, n = n, start = start}
         end
         for i, p in ipairs(starts) do add(p.x, p.y, p.z, 0, i) end
         local i = 1
-        while i <= #queue and #queue < WALK_MAX do
+        while i <= #queue and #queue < WALK_MAX and (not remaining or remaining > 0) do
             local p = queue[i]
             if p.n >= most then break end
             g.moves(p.x, p.y, p.z, p.t, function(x, y, z) add(x, y, z, p.n + 1, p.start) end)
@@ -546,15 +549,26 @@ local function alarm_report(s, gates, inner)
         for _, o in pairs(s.core.openings or {}) do          -- (a way in no gate closes: one gets in there too)
             if o.x and o.kind ~= 'cavern' then starts[#starts + 1], from[#from + 1] = {x = o.x, y = o.y, z = o.z}, 'gate' end
         end
-        local steps, folk = GAME.steps(starts, MOST, s.blocked), GAME.folk()
-        if not steps or not folk then return nil end
-        local key = G().key
+        local folk = GAME.folk()
+        if not folk then return nil end
+        local key, targets, outside = G().key, {}, {}
         for _, u in ipairs(folk) do
             local at = point(u)
             local inside = at ~= nil and s.core.has(u.x, u.y, u.z) == true
-            local step = at and not inside and steps[key(u.x, u.y, u.z)] or nil
-            f.folk[#f.folk + 1] = {id = u.id, name = u.name, inside = inside, stays = not not u.stays,
-                steps = step and step.n, last = step and from[step.start]}
+            local i = #f.folk + 1
+            if at and not inside then
+                local k = key(at.x, at.y, at.z)
+                targets[k], outside[i] = true, k
+            end
+            f.folk[i] = {id = u.id, name = u.name, inside = inside, stays = not not u.stays}
+        end
+        if next(targets) then
+            local steps = GAME.steps(starts, MOST, s.blocked, targets)
+            if not steps then return nil end
+            for i, k in pairs(outside) do
+                local step = steps[k]
+                if step then f.folk[i].steps, f.folk[i].last = step.n, from[step.start] end
+            end
         end
         return plain(P().alarm(f))
     end)

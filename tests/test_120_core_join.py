@@ -284,6 +284,39 @@ def _():
     assert (left["id"], left["why"], left.get("steps")) == (1, "no way", None), left
 
 
+@test("The alarm needs no route search when all citizens are inside")
+def _():
+    w = CoreFort()
+    w.lua.execute("""local g, h = ...; local steps = g.steps
+        g.steps = function(...) h.step_calls = (h.step_calls or 0) + 1; return steps(...) end""", w.core.GAME, w.h)
+    alarm = w.survey()["alarm"]
+    assert alarm["ok"] and alarm["n_in"] == len(w.W.folk), alarm
+    assert not w.h.step_calls, w.h.step_calls
+
+
+@test("The shorter alarm search keeps the same first bridge and distance for each outside citizen")
+def _():
+    w = CoreFort()
+    old, short, old_visits, short_visits = w.lua.execute("""
+        local W, game = ...
+        local G, visits = W.G, 0
+        local moves = G.moves
+        G.moves = function(...) visits = visits + 1; return moves(...) end
+        local starts = {{x = 42, y = 50, z = 100}, {x = 46, y = 50, z = 100}}
+        local first, second = G.key(44, 50, 100), G.key(46, 51, 100)
+        local old = assert(game.steps(starts, 80, {}))
+        local old_visits = visits
+        visits = 0
+        local short = assert(game.steps(starts, 80, {}, {[first] = true, [second] = true}))
+        local short_visits = visits
+        G.moves = moves
+        return {old[first], old[second]}, {short[first], short[second]}, old_visits, short_visits
+        """, w.W, w.core.GAME)
+    assert len(old) == len(short) == 2
+    assert back(short) == back(old)
+    assert short_visits < old_visits // 2, (old_visits, short_visits)
+
+
 @test("Without an inner bridge the core is the whole fort inside")
 def _():
     w = CoreFort(bridge=False)
