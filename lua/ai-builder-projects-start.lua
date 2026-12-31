@@ -405,14 +405,17 @@ function quiet_classic(params, data, site, L, stairs, reserved, plan, ceil_z)
     local first = Q.weigh(ctx, site, site.z)
     if ctx.work then work_weigh(ctx, first, site, L) end      -- (0.120 p5) a fallback shop asks the same walking limit
     local far = first.walk and first.walk > ctx.work.ask.limit
-    if far or first.points > Q.TOLERATE then
+    local noisy = first.points > Q.TOLERATE
+    if noisy or far and ctx.work.budget.left > 0 then
         local more, whole = {}, SEARCH_SECONDS
         for _, r in ipairs(reserved) do more[#more + 1] = r end
         for _, b in ipairs(Q.noisy_boxes(ctx)) do more[#more + 1] = b end
         for _, b in ipairs(far and Q.site_boxes(site) or {}) do more[#more + 1] = b end
-        SEARCH_SECONDS = math.min(whole, QUIET_SECONDS)
+        local began = os.clock()
+        SEARCH_SECONDS = math.min(whole, QUIET_SECONDS, noisy and QUIET_SECONDS or ctx.work.budget.left)
         local ok, s2 = pcall(choose_site, L, stairs, more, plan, ceil_z)
         SEARCH_SECONDS = whole
+        if not noisy then ctx.work.budget.left = math.max(0, ctx.work.budget.left - (os.clock() - began)) end
         if ok and s2 then
             local second = Q.weigh(ctx, s2, site.z)
             if ctx.work then work_weigh(ctx, second, s2, L) end
@@ -433,6 +436,7 @@ end
 start_project_level = start_project
 function start_project(params, now, dry_run)
     GAVE = nil
+    if type(work_begin) == 'function' then work_begin(params) end
     local r = start_project_level(params, now, dry_run)
     if GAVE and type(r) == 'table' and r.ok then give_way_done(r, dry_run) end      -- (0.120, mends)
     if type(params) == 'table' and params.ruler == true and not dry_run then mark_ruler(r) end   -- (0.109)

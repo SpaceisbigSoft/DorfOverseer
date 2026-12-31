@@ -3,8 +3,8 @@
 if not PART_VERSIONS then qerror('ai-builder-workplace is a part of ai-builder; run ai-builder') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-workplace'] = '0.110.0'   -- bumped with BRIDGE_VERSION
 
-WORK_SECONDS = 1.2 -- A guess for the time to spend on one order's walks.
-WORK_TRIES = 2
+WORK_SECONDS = 1.0 -- A guess for the time to spend on one order's walks; leave time for the reply.
+local WORK_BUDGET = setmetatable({}, {__mode = 'k'})
 WORK_GOOD = 12 -- A guess for a walk short enough to stop looking.
 
 local WORK_KEY = 'ai-overseer/work-places'
@@ -16,6 +16,21 @@ local SIDE = 4096
 
 local function work_table(v)
     return type(v) == 'table' and v or EMPTY
+end
+
+function work_begin(params)
+    local work = work_table(work_table(params).work)
+    if work.on == true then WORK_BUDGET[work] = {left = WORK_SECONDS} end
+end
+
+local function work_budget(params)
+    return WORK_BUDGET[work_table(params.work)] or {left = WORK_SECONDS}
+end
+
+local function work_clock(budget)
+    local deadline = os.clock() + budget.left
+    return function() return os.clock() >= deadline end,
+           function() budget.left = math.max(0, deadline - os.clock()) end
 end
 
 local function work_read(f, ...)
@@ -57,9 +72,10 @@ local function work_middle(b)
     return (b.x1 + b.x2) // 2, (b.y1 + b.y2) // 2
 end
 
-local function work_covered(list, b, shop)
+local function work_covered(list, b, shop, late)
     local x, y = work_middle(b)
-    for _, item in ipairs(list) do
+    for i, item in ipairs(list) do
+        if late and i % 128 == 0 and late() then return true end
         local other = shop and item.box or item
         if (not shop or item.shop == shop) and other.z == b.z
             and x >= other.x1 and x <= other.x2 and y >= other.y1 and y <= other.y2 then
@@ -69,20 +85,20 @@ local function work_covered(list, b, shop)
     return false
 end
 
-local function work_add_store(things, flag, b, planned)
+local function work_add_store(things, flag, b, planned, late)
     if not b or not work_name(flag) then return end
     local list = things.stores[flag]
     if not list then
         list = {}
         things.stores[flag] = list
     end
-    if not planned or not work_covered(list, b) then list[#list + 1] = b end
+    if not planned or not work_covered(list, b, nil, late) then list[#list + 1] = b end
 end
 
-local function work_add_shop(things, shop, b, planned)
+local function work_add_shop(things, shop, b, planned, late)
     if not b or not work_name(shop) then return end
     local list = things.shops
-    if not planned or not work_covered(list, b, shop) then list[#list + 1] = {shop = shop, box = b} end
+    if not planned or not work_covered(list, b, shop, late) then list[#list + 1] = {shop = shop, box = b} end
 end
 
 local function work_empty_things()
@@ -102,10 +118,16 @@ end
 local function work_standing(late)
     local things = work_empty_things()
     local flags = work_table(work_table(layouts).STOCKPILES)
+    local core = work_table(work_read(reqscript, 'ai-core'))
+    local court = work_table(work_read(reqscript, 'ai-receiving'))
+    local reserved = {}
+    for _, box in ipairs(work_table(work_read(court.ground))) do
+        if box.what == 'store' then reserved[#reserved + 1] = box end
+    end
     work_buildings('STOCKPILE', function(sp)
         local b = work_box(sp.x1, sp.y1, sp.x2, sp.y2, sp.z)
         local settings = sp.settings.flags
-        if not b or not settings then return end
+        if not b or not settings or work_covered(reserved, b) or work_read(core.owns_store, sp.name) then return end
         for flag in pairs(flags) do
             if work_read(function() return settings[flag] end) == true then
                 work_add_store(things, flag, b)
@@ -148,7 +170,7 @@ local function work_cells(things, anchor, z, cells, keys, planned, late)
                     local shop = keys.build[c.text]
                     if shop then
                         local r = shop == 'Quern' and 0 or shop == 'Siege' and 2 or 1
-                        work_add_shop(things, shop, work_box(x - r, y - r, x + r, y + r, z), planned)
+                        work_add_shop(things, shop, work_box(x - r, y - r, x + r, y + r, z), planned, late)
                     end
                 else
                     local key, width, height = c.text:match('^(.-)%((%d+)x(%d+)%)$')
@@ -156,7 +178,7 @@ local function work_cells(things, anchor, z, cells, keys, planned, late)
                     if key then w, h = work_int(width), work_int(height) end
                     local flag = keys.place[key or c.text]
                     if flag and w and h and w > 0 and h > 0 then
-                        work_add_store(things, flag, work_box(x, y, x + (w - 1), y + (h - 1), z), planned)
+                        work_add_store(things, flag, work_box(x, y, x + (w - 1), y + (h - 1), z), planned, late)
                     end
                 end
             end
@@ -171,14 +193,15 @@ local function work_project_cells(things, p, keys, with_places, late)
     work_cells(things, anchor, p.z, {build = build, place = place}, keys, true, late)
 end
 
-function work_things(data)
+function work_things(data, late)
     if data == nil then data = work_read(load_projects) end
-    local things, keys = work_standing(), work_cell_keys()
+    local things, keys = work_standing(late), work_cell_keys()
     -- Fall back to drawings when the standing buildings cannot be read.
     local blind = #things.shops == 0 and next(things.stores) == nil
     for _, value in ipairs(work_table(work_table(data).list)) do
         local p = work_table(value)
-        if PLANNED[p.phase] or blind and p.phase == 'done' then work_project_cells(things, p, keys, true) end
+        if late and late() then break end
+        if PLANNED[p.phase] or blind and p.phase == 'done' then work_project_cells(things, p, keys, true, late) end
         if p.phase ~= 'cancelled' and (p.kind == 'dining' or p.kind == 'tavern') then
             local b = work_area(p.area, p.z)
             if b then things.eat[#things.eat + 1] = b end
@@ -292,18 +315,21 @@ function work_env(site, L, stair_group, memo)
 end
 
 function work_context(params, data, ctx)
+    params = work_table(params)
+    local budget = work_budget(params)
+    local late, spent = work_clock(budget)
     local ok, result = pcall(function()
-        params = work_table(params)
         if (params.kind ~= 'workshops' and params.kind ~= 'storage')
-            or params.urgent == true or params.ruler == true or params.grand == true then return ctx end
+            or params.urgent == true or params.ruler == true or params.grand == true or late() then return ctx end
         local A = reqscript('ai-worksteps').ask(params.work)
         if not A then return ctx end
-        local things = work_things(data)
-        if not next(things.stores) and #things.shops == 0 then return ctx end
+        local things = work_things(data, late)
+        if late() or not next(things.stores) and #things.shops == 0 then return ctx end
         local out = ctx or {role = 'none', beds = {}, cuts = {}, q = {}, cands = {}, kind = params.kind, tries = 0}
-        out.work = {ask = A, things = things, left = WORK_SECONDS, memo = {}}
+        out.work = {ask = A, things = things, budget = budget, memo = {}}
         return out
     end)
+    spent()
     if ok then return result end
     return ctx
 end
@@ -322,11 +348,14 @@ local function work_candidate_stair(site, groups)
     return work_box(sx, sy, sx, sy, z), group
 end
 
-local function work_store_goals(stores)
+local function work_store_goals(stores, late)
     local goals = {}
     for _, boxes in pairs(stores) do
         local group = {}
-        for _, box in ipairs(boxes) do group[#group + 1] = {box = box} end
+        for i, box in ipairs(boxes) do
+            if i % 128 == 0 and late() then return goals end
+            group[#group + 1] = {box = box}
+        end
         goals[#goals + 1] = group
     end
     return goals
@@ -335,10 +364,8 @@ end
 function work_weigh(ctx, cand, site, L)
     ctx = work_table(ctx)
     local w = work_table(ctx.work)
-    local left = work_number(w.left)
-    if not left or left <= 0 or type(cand) ~= 'table' then return end
-    local started = os.clock()
-    local function late() return os.clock() >= started + left end
+    if not w.budget or w.budget.left <= 0 or type(cand) ~= 'table' then return end
+    local late, spent = work_clock(w.budget)
 
     local ok, weighed, walk = pcall(function()
         local W = reqscript('ai-worksteps')
@@ -358,23 +385,26 @@ function work_weigh(ctx, cand, site, L)
             for flag, boxes in pairs(things.stores) do stores[flag] = boxes end
             for flag, boxes in pairs(own.stores) do
                 local merged = {}
-                for _, b in ipairs(stores[flag] or EMPTY) do merged[#merged + 1] = b end
+                for i, b in ipairs(stores[flag] or EMPTY) do
+                    if i % 128 == 0 and late() then return end
+                    merged[#merged + 1] = b
+                end
                 for _, b in ipairs(boxes) do merged[#merged + 1] = b end
                 stores[flag] = merged
             end
             for _, entry in ipairs(own.shops) do
-                local goals = W.shop_goals(entry.shop, stores, things.eat, A)
+                local goals = W.shop_goals(entry.shop, stores, things.eat, A, late)
                 local at = work_flood(W, entry.box, env, A, late, goals)
                 if late() then return end
-                local t, n = W.shop_cost(entry.shop, at, stores, things.eat, stair, A)
+                local t, n = W.shop_cost(entry.shop, at, stores, things.eat, stair, A, late)
                 total, loads = total + t, loads + n
             end
         elseif ctx.kind == 'storage' then
             for flag, boxes in pairs(own.stores) do
-                local goals = W.store_goals(flag, things.shops, things.eat, stair, A)
+                local goals = W.store_goals(flag, things.shops, things.eat, stair, A, late)
                 local at = work_flood(W, boxes[1], env, A, late, goals)
                 if late() then return end
-                local t, n = W.store_cost(flag, at, things.shops, things.eat, stair, A)
+                local t, n = W.store_cost(flag, at, things.shops, things.eat, stair, A, late)
                 total, loads = total + t, loads + n
             end
         end
@@ -385,9 +415,9 @@ function work_weigh(ctx, cand, site, L)
         return score, steps
     end)
 
-    local elapsed = os.clock() - started
-    w.left = math.max(0, left - elapsed)
-    if ok and elapsed < left and weighed ~= nil and walk ~= nil then
+    local finished = not late()
+    spent()
+    if ok and finished and weighed ~= nil and walk ~= nil then
         cand.work, cand.walk = weighed, walk
     end
 end
@@ -435,8 +465,7 @@ end
 function work_done(ctx)
     ctx = work_table(ctx)
     if type(ctx.work) ~= 'table' then return nil end
-    local left = work_number(ctx.work.left)
-    if left and left <= 0 then return true end
+    if ctx.work.budget.left <= 0 then return true end
     local cands = work_table(ctx.cands)
     local cand = work_table(cands[#cands])
     local points, score = work_number(cand.points), work_number(cand.work)
@@ -485,15 +514,15 @@ function work_note(cand, limit)
 end
 
 function work_near_first(cands, params)
+    params = work_table(params)
+    local late, spent = work_clock(work_budget(params))
     local ok, moved = pcall(function()
-        if type(cands) ~= 'table' then return 0 end
-        local deadline = os.clock() + WORK_SECONDS
-        local function late() return os.clock() >= deadline end
+        if type(cands) ~= 'table' or late() then return 0 end
         local W = reqscript('ai-worksteps')
-        params = work_table(params)
         local A = W.ask(params.work)
         if not A then return 0 end
-        local stores = work_things(work_read(load_projects) or EMPTY).stores
+        local stores = work_things(work_read(load_projects) or EMPTY, late).stores
+        if late() then return 0 end
         local known = {}
         for _, shop in ipairs(work_table(params.shops)) do
             if work_name(shop) then
@@ -504,7 +533,7 @@ function work_near_first(cands, params)
         end
         if not next(known) then return 0 end
 
-        local goals, memo = work_store_goals(known), {}
+        local goals, memo = work_store_goals(known, late), {}
         local groups = work_memo(memo, 0).groups
         local near, far = {}, {}
         for i, value in ipairs(cands) do
@@ -522,7 +551,7 @@ function work_near_first(cands, params)
                     local at = work_flood(W, box, env, A, late, goals)
                     if not late() then
                         for _, boxes in pairs(known) do
-                            local steps = W.nearest(at, boxes)
+                            local steps = W.nearest(at, boxes, nil, late)
                             if steps == nil or steps > A.limit then
                                 is_far = true
                                 break
@@ -540,6 +569,7 @@ function work_near_first(cands, params)
         for i, p in ipairs(far) do cands[#near + i] = p end
         return #far
     end)
+    spent()
     return ok and moved or 0
 end
 
@@ -565,7 +595,7 @@ local function work_shop_group(box, late, groups)
 end
 
 function work_steps(o, dry_run)
-    local deadline = os.clock() + 1.0
+    local deadline = os.clock() + WORK_SECONDS
     local function late() return os.clock() >= deadline end
     local pairs_out = {}
     local answer = {ok = true, pairs = pairs_out, dry_run = dry_run == true}
@@ -605,11 +635,11 @@ function work_steps(o, dry_run)
                         local group = work_shop_group(box, late, groups)
                         local env = work_env(nil, nil, group, memo)
                         local _, complete
-                        at, _, complete = work_flood(W, box, env, A, late, work_store_goals(stores))
+                        at, _, complete = work_flood(W, box, env, A, late, work_store_goals(stores, late))
                         if late() then return end
                         if complete == false then answer.partial = true end
                     end
-                    local steps = W.nearest(at, boxes) or W.MAX
+                    local steps = W.nearest(at, boxes, nil, late) or W.MAX
                     if late() then return end
                     pairs_out[#pairs_out + 1] = {shop = entry.shop, x = x, y = y, z = box.z,
                                                  flag = pair.flag, way = pair.way, steps = steps}

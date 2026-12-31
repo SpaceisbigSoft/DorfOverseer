@@ -107,13 +107,15 @@ local function box_bounds(box, own)
            math.min(EDGE - ring, x2) + ring, math.min(EDGE - ring, y2) + ring, z
 end
 
-local function goal_levels(goals)
+local function goal_levels(goals, late)
     if type(goals) ~= 'table' then return EMPTY, nil end
     local levels, remaining = {}, 0
     for i = 1, rawlen(goals) do
+        if late and late() then return end
         local group = as_table(rawget(goals, i))
         local sound = false
         for j = 1, rawlen(group) do
+            if late and j % 128 == 0 and late() then return end
             local goal = as_table(rawget(group, j))
             local x1, y1, x2, y2, z = box_bounds(rawget(goal, 'box'), rawget(goal, 'own'))
             if in_range(z) and x1 <= x2 and y1 <= y2 then
@@ -143,7 +145,7 @@ function flood(starts, env, opts)
     if type(late) ~= 'function' then late = nil end
 
     -- Zero is refused. The sign of cost plus one records whether the tile has settled.
-    local tiles, buckets = {}, {[0] = {}}
+    local tiles, buckets, reached = {}, {[0] = {}}, {}
     local seen = 0
 
     local function at(x, y, z)
@@ -151,7 +153,7 @@ function flood(starts, env, opts)
         local value = key and tiles[key]
         if value and value < 0 then return -value - 1 end
     end
-    FLOOD_AT[at] = true
+    FLOOD_AT[at] = reached
 
     local function offer(key, x, y, z, cost)
         local old = tiles[key]
@@ -177,6 +179,7 @@ function flood(starts, env, opts)
             if not in_range(z) or x1 > x2 or y1 > y2 then return end
             for y = y1, y2 do
                 for x = x1, x2 do
+                    if late and (x - x1) % 128 == 0 and late() then return false end
                     offer((z * SIDE + y) * SIDE + x, x, y, z, 0)
                     if #buckets[0] > tile_cap then return end
                 end
@@ -184,6 +187,7 @@ function flood(starts, env, opts)
             return
         end
         for i = 1, rawlen(starts) do
+            if late and i % 128 == 0 and late() then return false end
             local start = as_table(rawget(starts, i))
             local x = integer(rawget(start, 'x'))
             local y = integer(rawget(start, 'y'))
@@ -194,9 +198,9 @@ function flood(starts, env, opts)
     end
 
     local function search()
-        local levels, remaining = goal_levels(rawget(opts, 'goals'))
+        local levels, remaining = goal_levels(rawget(opts, 'goals'), late)
         local met = {}
-        seed()
+        if not levels or seed() == false then return false end
 
         for cost = 0, max_cost do
             local bucket = buckets[cost] or EMPTY
@@ -211,10 +215,13 @@ function flood(starts, env, opts)
                     if late and seen % 256 == 0 and late() == true then return false end
 
                     local x, y, z = key % SIDE, (key // SIDE) % SIDE, key // PLANE
+                    reached[z] = true
                     local list = levels[z]
                     if list and remaining > 0 then
-                        local j = 1
+                        local j, checked = 1, 0
                         while j <= #list do
+                            checked = checked + 1
+                            if late and checked % 128 == 0 and late() then return false end
                             local goal = list[j]
                             if not met[goal.group] and x >= goal.x1 and x <= goal.x2 and y >= goal.y1 and y <= goal.y2 then
                                 met[goal.group] = true
@@ -262,18 +269,21 @@ function flood(starts, env, opts)
     return at, seen, ok and complete == true
 end
 
-local function box_distance(at, box, own)
+local function box_distance(at, box, own, late)
     local x1, y1, x2, y2, z = box_bounds(box, own)
     if not z then return nil, false end
     if type(at) ~= 'function' or not in_range(z) then return nil, true end
 
-    local read = at
-    if not FLOOD_AT[at] then
+    local read, reached = at, FLOOD_AT[at]
+    if reached then
+        if not reached[z] then return nil, true end
+    else
         read = function(x, y, level) return call(at, x, y, level) end
     end
     local best
     for y = y1, y2 do
         for x = x1, x2 do
+            if late and (x - x1) % 128 == 0 and late() then return nil, true end
             local d = number(read(x, y, z))
             if d == 0 then return 0, true end
             if d and d > 0 and (not best or d < best) then best = d end
@@ -287,11 +297,12 @@ function box_steps(at, box, own)
     return steps
 end
 
-local function nearest_box(at, boxes, own)
+local function nearest_box(at, boxes, own, late)
     boxes = as_table(boxes)
     local best, index, found = nil, nil, false
     for i = 1, rawlen(boxes) do
-        local d, valid = box_distance(at, rawget(boxes, i), own)
+        if late and late() then break end
+        local d, valid = box_distance(at, rawget(boxes, i), own, late)
         if valid then found = true end
         if d and (not best or d < best) then best, index = d, i end
         if best == 0 then break end
@@ -299,8 +310,8 @@ local function nearest_box(at, boxes, own)
     return best, index, found
 end
 
-function nearest(at, boxes, own)
-    local steps, index = nearest_box(at, boxes, own)
+function nearest(at, boxes, own, late)
+    local steps, index = nearest_box(at, boxes, own, late)
     return steps, index
 end
 
@@ -323,33 +334,35 @@ function pairs_of(shop, q)
     return out
 end
 
-local function add_goal_group(goals, boxes, own)
+local function add_goal_group(goals, boxes, own, late)
     boxes = as_table(boxes)
     local group = {}
     for i = 1, rawlen(boxes) do
+        if late and i % 128 == 0 and late() then return end
         local box = rawget(boxes, i)
         if type(box) == 'table' then group[#group + 1] = {box = box, own = own} end
     end
     if #group > 0 then goals[#goals + 1] = group end
 end
 
-function shop_goals(shop, stores, eat, A)
+function shop_goals(shop, stores, eat, A, late)
     stores = as_table(stores)
     local goals, flags = {}, {}
     for _, pair in ipairs(pairs_of(shop, A)) do
         if not flags[pair.flag] then
             flags[pair.flag] = true
-            add_goal_group(goals, rawget(stores, pair.flag), true)
+            add_goal_group(goals, rawget(stores, pair.flag), true, late)
         end
     end
-    if shop == 'Kitchen' then add_goal_group(goals, eat) end
+    if shop == 'Kitchen' then add_goal_group(goals, eat, nil, late) end
     return goals
 end
 
-function store_goals(flag, shops, eat, stair, A)
+function store_goals(flag, shops, eat, stair, A, late)
     shops = as_table(shops)
     local goals = {}
     for i = 1, rawlen(shops) do
+        if late and late() then break end
         local shop = as_table(rawget(shops, i))
         for _, pair in ipairs(pairs_of(rawget(shop, 'shop'), A)) do
             if pair.flag == flag then
@@ -358,22 +371,22 @@ function store_goals(flag, shops, eat, stair, A)
             end
         end
     end
-    if flag == 'food' then add_goal_group(goals, eat) end
+    if flag == 'food' then add_goal_group(goals, eat, nil, late) end
     if type(stair) == 'table' then goals[#goals + 1] = {{box = stair}} end
     return goals
 end
 
-function shop_cost(shop, at, stores, eat, _stair, q)
+function shop_cost(shop, at, stores, eat, _stair, q, late)
     stores = as_table(stores)
     local total, loads = 0, 0
     for _, pair in ipairs(pairs_of(shop, q)) do
-        local d, _, found = nearest_box(at, rawget(stores, pair.flag), true)
+        local d, _, found = nearest_box(at, rawget(stores, pair.flag), true, late)
         if found then
             total = total + pair.loads * 2.0 * (d or MAX)
             loads = loads + pair.loads
         end
         if shop == 'Kitchen' and pair.way == 'out' then
-            local hall, _, has_hall = nearest_box(at, eat)
+            local hall, _, has_hall = nearest_box(at, eat, nil, late)
             if has_hall then
                 local served = KITCHEN_SERVES * pair.loads
                 total = total + served * 2 * (hall or MAX)
@@ -384,10 +397,11 @@ function shop_cost(shop, at, stores, eat, _stair, q)
     return total, loads
 end
 
-function store_cost(flag, at, shops, eat, stair, q)
+function store_cost(flag, at, shops, eat, stair, q, late)
     shops, q = as_table(shops), as_table(q)
     local total, loads, inputs = 0, 0, 0
     for i = 1, rawlen(shops) do
+        if late and late() then break end
         local shop = as_table(rawget(shops, i))
         local used, input = 0, 0
         for _, pair in ipairs(pairs_of(rawget(shop, 'shop'), q)) do
@@ -397,7 +411,7 @@ function store_cost(flag, at, shops, eat, stair, q)
             end
         end
         if used > 0 then
-            local d, valid = box_distance(at, rawget(shop, 'box'))
+            local d, valid = box_distance(at, rawget(shop, 'box'), nil, late)
             if valid then
                 total = total + used * 2.0 * (d or MAX)
                 loads = loads + used
@@ -407,14 +421,14 @@ function store_cost(flag, at, shops, eat, stair, q)
     end
     local serve = clamp(integer(rawget(q, 'serve')) or 0, 0, 5000)
     if flag == 'food' and serve > 0 then
-        local d, _, found = nearest_box(at, eat)
+        local d, _, found = nearest_box(at, eat, nil, late)
         if found then
             total = total + serve * 2.0 * (d or MAX)
             loads = loads + serve
         end
     end
     if inputs > 0 then
-        local d, valid = box_distance(at, stair)
+        local d, valid = box_distance(at, stair, nil, late)
         if valid then total = total + RESTOCK * inputs * 2 * (d or MAX) end
     end
     return total, loads

@@ -231,6 +231,19 @@ def _() -> None:
     """)
 
 
+@test("Reading a wide stockpile stops when the walk budget runs out")
+def _():
+    run("""
+        local reads = 0
+        local box = {x1 = 0, y1 = 0, x2 = 299, y2 = 299, z = 1}
+        local function at()
+            reads = reads + 1
+        end
+        local steps = nearest(at, {box}, true, function() return reads >= 1000 end)
+        assert(steps == nil and reads >= 1000 and reads < 1300, tostring(reads))
+    """)
+
+
 @test("A goal finishes its cost bucket so the first box still wins a tie")
 def _() -> None:
     run("""

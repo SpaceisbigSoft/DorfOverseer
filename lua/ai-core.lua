@@ -25,6 +25,13 @@ local PILES = {
     {n = 'meals', name = 'AI refuge core meals', kind = 'FOOD', each = 5, low = 4, high = 16},
 }
 
+function owns_store(name)
+    for _, spec in ipairs(PILES) do
+        if name == spec.name then return true end
+    end
+    return false
+end
+
 local function tab(v) return type(v) == 'table' and v or {} end
 local function text(v) if type(v) == 'string' and v ~= '' then return v end end
 local function whole(v)

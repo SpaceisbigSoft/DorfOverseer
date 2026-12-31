@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import sys
 from functools import cache
+from types import SimpleNamespace
 
 from harness import finish, need_lua, test
 
@@ -210,6 +211,100 @@ def _():
     report = plain(builder.work_places_report())
     assert isinstance(report, dict) and report.get("n") == len(pairs), (r, report)
     assert not E.errors, E.errors
+
+
+@test("only ordinary food and finished goods piles count as workshop partners")
+def _():
+    E = ready_fort()
+    builder = E.mod("ai-builder")
+    z = 59
+    for flag, x, name in (
+        ("food", 10, "AI refuge core meals"),
+        ("food", 14, "AI refuge core drink"),
+        ("food", 50, ""),
+        ("finished_goods", 18, ""),
+        ("finished_goods", 54, ""),
+    ):
+        pile = E.W.building("Stockpile", x, 30, x + 1, 31, z)
+        pile.name = name
+        pile.settings.flags[flag] = True
+    store = {"x1": 18, "y1": 30, "x2": 19, "y2": 31, "z": z,
+             "state": "done", "neck": [{"x": 20, "y": 30, "z": z}]}
+    builder.site_put("ai-overseer/receiving", E.table({"store": store}))
+    assert len(E.mod("ai-receiving").ground()) == 1
+    stores = builder.work_things(E.table({"list": []})).stores
+    assert [pile.x1 for pile in stores.food.values()] == [50]
+    assert [pile.x1 for pile in stores.finished_goods.values()] == [54]
+
+
+@test("eight seasons of twenty percent demand swings change the preferred store once")
+def _():
+    from planner_core_base import TICKS_PER_DAY
+    from planner_work_places import CONFIG, SEASON, loads, note, work_action
+
+    E = EW.Embark("flat")
+    W = E.mod("ai-worksteps")
+    memory = SimpleNamespace(ext={})
+    choose = E.lua.eval("""function(W, q)
+        local shops = {
+            {shop = 'Kitchen', box = {x1 = 20, y1 = 30, x2 = 20, y2 = 30, z = 1}},
+            {shop = 'Still', box = {x1 = 70, y1 = 30, x2 = 70, y2 = 30, z = 1}},
+        }
+        local function score(x)
+            local function steps(to) return math.abs(to - x) end
+            local total, load = W.store_cost('food', steps, shops, nil, nil, q)
+            return W.mean(total, load, q)
+        end
+        return W.better(score(20), score(70)) and 'Still' or 'Kitchen'
+    end""")
+    names = []
+    for season in range(8):
+        kitchen = 24 if season % 2 == 0 else 16
+        for day in range(0, SEASON, 7):
+            s = {
+                "date": {"year": 103 + season // 4, "tick": ((season % 4) * SEASON + day) * TICKS_PER_DAY},
+                "dwarves": {"total": 60},
+                "settings": {"traits": {}},
+                "orders": [{"recipe": "prepare_easy_meal", "amount_left": kitchen},
+                           {"recipe": "brew_drink", "amount_left": 40 - kitchen}],
+                "buildings": {"workshops": {"Kitchen": 1, "Still": 1}},
+            }
+            note(s, memory, CONFIG)
+        action = work_action({"type": "start_project", "kind": "storage"}, s, memory, CONFIG)
+        names.append(choose(W, W.ask(E.table(action["work"]))))
+    assert names == ["Kitchen"] + ["Still"] * 7, names
+    assert loads(memory) == {"Kitchen": 2, "Still": 2}
+
+
+@test("checking existing workshop floors and weighing a new floor share the work budget")
+def _():
+    E = ready_fort()
+    B, W = E.mod("ai-builder"), E.mod("ai-worksteps")
+    pile = E.W.building("Stockpile", 20, 30, 20, 30, 59)
+    pile.settings.flags.food = True
+    E.lua.execute("""
+        local B, W, layout = ...
+        local params = {kind = 'workshops', shops = {'Kitchen'}, work = {on = true}}
+        local floor = {z = 59, anchor = {x = 10, y = 30}, stair = {x = 10, y = 30, z_bottom = 59},
+                       area = {x1 = 10, y1 = 30, x2 = 10, y2 = 30}}
+        local time = 0
+        local old_os, old_flood, old_nearest, old_cost = B.os, W.flood, W.nearest, W.shop_cost
+        B.os = {clock = function() return time end}
+        W.flood = function() time = time + 0.65; return function() return 12 end, 1, true end
+        W.nearest = function() return 70 end
+        W.shop_cost = function() return 24, 1 end
+        local ok, why = pcall(function()
+            if B.work_begin then B.work_begin(params) end
+            assert(B.work_near_first({floor}, params) == 1)
+            local fallback = {kind = params.kind, work = params.work}
+            local ctx = B.work_context(fallback, {list = {}})
+            local cand = {}
+            B.work_weigh(ctx, cand, floor, {build = {{x = 0, y = 0, text = layout.WORKSHOPS.Kitchen}}})
+            assert(cand.walk == nil and B.work_done(ctx), 'the second decision exceeded the shared budget')
+        end)
+        B.os, W.flood, W.nearest, W.shop_cost = old_os, old_flood, old_nearest, old_cost
+        assert(ok, why)
+    """, B, W, E.mod("ai-layouts"))
 
 
 @test("a kitchen near a standing food store and dining hall has fewer than 60 work steps")
