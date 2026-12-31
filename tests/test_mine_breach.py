@@ -352,6 +352,10 @@ def _():
         local w = ...
         local d = w.site['test/mine']
         d.incidents.mine.empty_at = w.tick - 84*1200
+        local dig_keep_off = w.U.dig_keep_off
+        w.U.dig_keep_off = function(name, tiles, why)
+            if name == 'mine_breach' then w.retire_reserved = tiles else dig_keep_off(name, tiles, why) end
+        end
         local tiles = d.works.mine.tiles
         tiles[#tiles + 1] = {x=69,y=50,z=100}
         w.set(69,69,50,50,100,'FLOOR')
@@ -390,9 +394,17 @@ def _():
     w.W.partial = True
     w.pass_(50)
     assert w.W.wall_live == 1 and not w.W.site["test/mine"].incidents.mine.retired
+    assert set(w.W.retire_reserved or {}) == {"62,50,100", "63,50,100"}
     miner = w.W.dwarf(65, 50, 100)
     w.W.site["test/mine"].incidents.mine.retired = True  # The old watcher booked the planned walls as complete.
+    w.do("unload")
+    assert w.W.retire_reserved is None
+    w.W.mine_off = True
     w.reload()
+    w.pass_(75)
+    assert set(w.W.retire_reserved or {}) == {"62,50,100", "63,50,100"}
+    assert w.W.wall_live == 1
+    w.W.mine_off = False
     w.W.partial = False
     w.W.set(70, 70, 50, 50, 100, "FLOOR")
     w.W.changed()
@@ -401,6 +413,7 @@ def _():
     w.W.folk[miner].pos = w.lt({"x": 44, "y": 50, "z": 100})
     w.pass_(200)
     assert w.W.wall_live == 3 and w.W.pending_walls[69] is True
+    assert set(w.W.retire_reserved or {}) == {"62,50,100", "63,50,100", "69,50,100"}
     assert not w.W.site["test/mine"].incidents.mine.retired
     w.W.set(62, 63, 50, 50, 100, "WALL")
     w.W.changed()

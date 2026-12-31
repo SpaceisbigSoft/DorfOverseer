@@ -14,7 +14,18 @@ local past, escape, from = {}, {}, 1
 local DAY, FAR = 1200, 25
 local EDGE_RETRY = 100  -- (guess) give a newly opened outlet another look within a short wait
 
-function unload() past, escape, from = {}, {}, 1 end
+local function keep_retirement_ground(d)
+    local tiles = {}
+    for _, plan in pairs(d.works) do
+        for _, p in ipairs(plan.retire_tiles or {}) do tiles[key(p)] = true end
+    end
+    U.dig_keep_off('mine_breach', next(tiles) and tiles or nil, 'a mine retirement wall')
+end
+
+function unload()
+    past, escape, from = {}, {}, 1
+    U.dig_keep_off('mine_breach', nil)
+end
 
 local function near(p, q)
     return math.max(math.abs(p.x - q.x), math.abs(p.y - q.y), math.abs(p.z - q.z))
@@ -312,6 +323,7 @@ local function check(c, d, plan, row, caution)
                 if #safe.tiles > #(prior or {}) then
                     plan.retire_tiles = safe.tiles
                     if not M.save(d) then plan.retire_tiles = prior; return false end
+                    keep_retirement_ground(d)
                 end
                 for _, p in ipairs(safe.tiles) do c.reserved[#c.reserved + 1] = p end
             end
@@ -344,8 +356,9 @@ end
 function look(c, bridges)
     local settings = reqscript('ai-overseer-settings')
     local s = settings.load_settings()
-    if s.mine_breach_on == false then return end
     local d = M.load()
+    keep_retirement_ground(d)
+    if s.mine_breach_on == false then return end
     local plans = M.grounds(d)
     if #plans == 0 then return end
     d.incidents = d.incidents or {}
