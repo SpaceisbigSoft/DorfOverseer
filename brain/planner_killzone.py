@@ -191,7 +191,9 @@ def _crisis(memory) -> bool:
 
 def _link_rule(s: dict, kz: dict, proposals: list, memory=None, cfg: dict = PLANNER_CONFIG) -> bool:
     """A zone's drawbridge built with no lever linked, and a free AI lever: linked."""
+    from planner_gate_waits import link_failure
     from planner_gates import _free_gate_levers, _lever_far_enough
+    entrances = _d(s.get("entrances"))
     for e in _rows(kz):
         br = _d(e.get("drawbridge"))
         if br.get("built") and isinstance(br.get("id"), int) and br.get("linked") is False:
@@ -201,10 +203,10 @@ def _link_rule(s: dict, kz: dict, proposals: list, memory=None, cfg: dict = PLAN
                           and _lever_far_enough(lv, br)), None)
             if lever is None:
                 continue
-            key, free = f"lever:{lever['id']}>{br['id']}", _d(s.get("entrances")).get("free_mechanisms")
-            when = _d(getattr(memory, "gate_failure_ticks", None)).get(key)
+            _, when = link_failure(memory, lever["id"], br["id"], entrances.get("link_load"))
             if isinstance(when, int) and 0 <= abs_tick(s) - when < cfg["gate_retry_ticks"]:
                 continue
+            free = entrances.get("free_mechanisms")
             if isinstance(free, int) and not isinstance(free, bool) and free < 2:      # (0.111) asked of the game each cycle in vain
                 if not queued(s, {"mechanisms"}) and not any(p.rule == "mechanisms" for p in proposals):
                     proposals.append(Proposal("mechanisms", {"type": "work_order", "recipe": "mechanisms", "amount": 2 - free},

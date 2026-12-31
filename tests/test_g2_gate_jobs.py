@@ -268,6 +268,14 @@ def _():
     s["entrances"]["unlinked_levers"] = []
     s["entrances"]["free_levers"] = [{"id": 223, "x": 111, "y": 148, "z": 167}]
     cfg = dict(CFG, gate_retry_ticks=3 * D)
+    from planner_killzone import _link_rule
+
+    killzones = {"entrances": [dict(e, drawbridge={"id": 500, "built": True, "linked": False})]}
+    assert not _link_rule(at(s, 70 + 3 * D - 1), killzones, [], m, cfg)
+    zone_retry = []
+    assert _link_rule(at(s, 70 + 3 * D), killzones, zone_retry, m, cfg)
+    assert zone_retry[0].action["target_id"] == 500
+    assert _link_rule(s, killzones, [], None, cfg)
     retry = []
     PG._lever_rule(s, m, cfg, [e], abs_tick(receipt_state) + 3 * D - 1, retry)
     assert not retry

@@ -47,12 +47,14 @@ def link_cancel_key(lever, target, load: str) -> str:
 
 
 def link_failure(memory, lever, target, load) -> tuple:
+    failures = _d(getattr(memory, "gate_failures", None))
+    ticks = _d(getattr(memory, "gate_failure_ticks", None))
     key = f"lever:{lever}>{target}"
     if isinstance(load, str) and load:
         cancelled = link_cancel_key(lever, target, load)
-        if cancelled in memory.gate_failures:
+        if cancelled in failures:
             key = cancelled
-    return memory.gate_failures.get(key), memory.gate_failure_ticks.get(key)
+    return failures.get(key), ticks.get(key)
 
 
 def ground_refused_near(s: dict, e: dict, memory, cfg: dict, now: int):
