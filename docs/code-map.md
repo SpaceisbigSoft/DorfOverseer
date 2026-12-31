@@ -27,6 +27,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `lua/ai-moods.lua`, `ai-missions.lua`, `ai-mission-send.lua`, `ai-camera.lua` | a mood's missing materials; the missions report; sending the messenger by the World screen; the camera director |
 | `lua/ai-builder.lua`, `ai-layouts.lua` (hub; `ai-layouts-kinds`, `ai-layouts-rooms`), `ai-blueprints.lua` (hub; `-translate`, `-stages`) | Digging and furnishing projects; room layouts for each kind; the landmarks' blueprint format |
 | `brain/planner_cells.py`, `brain/features/f_cells.py`, `lua/ai-cells.lua`, `lua/ai-feat-cells.lua` | `cells_on` sizes ordinary jails by Justice. Each cell has a bed, a chain and a hall door. The hall serves a food and drink pantry. The `cells` report counts furnished blocks and their planned cells. |
+| `brain/planner_wards.py`, `brain/features/f_wards.py`, `lua/ai-wards.lua`, `lua/ai-feat-wards.lua` | `wards_on` reports the first ward's finished beds in use. It asks for four beds beside the ward or an open second stair with reachable water. |
 | `lua/ai-gates.lua` | Maps entrances, finds what closes them, the gate watcher, doors and fortified gates |
 | `lua/ai-military.lua` | Squads, routines, kill orders, gear report |
 | `lua/ai-society.lua` | Shelter burrow, pastures, population cap, sending dwarves away |

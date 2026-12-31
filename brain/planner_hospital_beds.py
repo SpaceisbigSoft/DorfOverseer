@@ -76,6 +76,9 @@ def hospital_beds_rule(s: dict, traits: dict, cfg: dict, proposals: list, notes:
     if not zones:
         return
     cit = int(_d(s.get("dwarves")).get("total") or 0)
+    from planner_wards import report as ward_report
+    if ward_report(s, cfg):
+        return  # The ward plan sets the beds at the edge of its clear lane.
     want, have = hospital_bed_target(cit, traits, cfg), hospital_beds_have(s)
     if have >= want:
         return

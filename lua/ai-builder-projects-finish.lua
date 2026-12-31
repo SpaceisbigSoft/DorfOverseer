@@ -595,6 +595,7 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     if stalled and prog.dug >= STALLED_SHARE * prog.total and prog.shaft_open ~= false then
         accept_rock = true
     end
+    if p.ward_from or p.ward_layout then accept_rock = false end  -- all of the lanes must be open
     if prog.dug < prog.total and not accept_rock then
         return {ok = false, rejected = true,
                 error = ('digging not finished (%d of %d tiles)'):format(prog.dug, prog.total)}
@@ -642,13 +643,27 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
         end
     end
     local results, qf_build = {}, nil
+    local wards = (p.ward_from or p.ward_layout) and reqscript('ai-wards')
+    if p.ward_location then
+        local ok, parent = pcall(wards.parent, p)
+        if not ok then return {ok = false, retry = true, project_id = id, error = 'the first ward could not be read'} end
+        if not parent then
+            cancel_project(id)
+            return {ok = false, rejected = true, project_id = id, error = 'the first ward is gone, so its bay was cancelled'}
+        end
+    end
     local modes = filled_zone and {'build', 'place'} or {'build', 'place', 'zone'}
     if p.zone_tries then modes = {'zone'} end      -- (0.107.4) its furniture is placed: only the zone again
     for _, mode in ipairs(modes) do
         local cells = cells_of(p, mode)
         if #cells > 0 then
-            local ok, s = pcall(quickfort_apply, mode, cells, p.z, anchor_of(p).x, anchor_of(p).y)
-            results[mode] = ok and stat(s, mode .. '_designated') or ('failed: ' .. tostring(s))
+            local ok, s
+            if mode == 'zone' and wards and wards.placed_zone(p) then
+                ok, results.zone = true, 1
+            else
+                ok, s = pcall(quickfort_apply, mode, cells, p.z, anchor_of(p).x, anchor_of(p).y)
+                results[mode] = ok and stat(s, mode .. '_designated') or ('failed: ' .. tostring(s))
+            end
             -- (0.105.24) quickfort's own counts for a well (which of its tests said no)
             if mode == 'build' and p.kind == 'well' and ok and type(s) == 'table' then
                 qf_build = {}
@@ -699,6 +714,21 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     -- (0.107.4) a hospital whose zone the game did not take is a room with beds and no
     -- hospital: nothing asked for the zone again, and the brain dug a second hospital
     -- level. The zone alone again on the next asks, HOSPITAL_ZONE_TRIES in all.
+    if p.ward_location then
+        local ok, joined = pcall(function() return wards.join(p, wards.placed_zone(p)) end)
+        if not (ok and joined) then
+            p.zone_tries = (tonumber(p.zone_tries) or 0) + 1
+            if p.zone_tries >= HOSPITAL_ZONE_TRIES then
+                local cancelled = cancel_project(id)
+                if cancelled.ok then
+                    return {ok = false, rejected = true, project_id = id, placed = results,
+                            error = 'the bay could not join the first ward and the project was cancelled'}
+                end
+            end
+            save_projects(data, true)
+            return {ok = false, retry = true, project_id = id, placed = results, error = 'the bay has not joined the first ward'}
+        end
+    end
     if p.kind == 'hospital' and #cells_of(p, 'zone') > 0 and (tonumber(results.zone) or 0) < 1
             and (tonumber(p.zone_tries) or 0) + 1 < HOSPITAL_ZONE_TRIES then
         p.zone_tries = (tonumber(p.zone_tries) or 0) + 1

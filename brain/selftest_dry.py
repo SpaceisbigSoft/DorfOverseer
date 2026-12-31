@@ -317,6 +317,7 @@ ARGS: dict[str, Builder] = {
         {"kind": "storage", "piles": ["food"], "room_size": 7},
         {"kind": "dining", "tables": 10},
         {"kind": "hospital", "beds": 4},
+        {"kind": "hospital", "beds": 4, "ward_layout": True},
         {"kind": "tombs", "coffins": 6},
         {"kind": "jail", "cells": 2, "cells_furnished": True},
         {"kind": "temple", "size": "shrine"},

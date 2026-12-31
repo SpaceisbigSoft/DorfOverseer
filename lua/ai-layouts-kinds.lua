@@ -710,6 +710,13 @@ end
 -- end, and a hospital zone.
 function hospital(p)
     local L = new_layout('hospital', p)
+    if p.ward_turn ~= nil then
+        reqscript('ai-wards').layout(L, p.ward_turn, dig_rect, add)
+        return finish(L)
+    end
+    if p.ward_layout or p.ward_zone then
+        L.style.hall, L.style.bays = 'plain', nil
+    end
     local beds, _, width, H = bed_hall(L, clamp(p.beds, 4, 20), nil, nil, nil, nil, function(far)
         add(L, 'build', far, 0, 't', 'Table')
         add(L, 'build', far, -1, 'h', 'Box')
@@ -908,7 +915,7 @@ function make(kind, params)
     if not fn then return nil, ('unknown level kind: %s'):format(tostring(kind)) end
     local L, err = fn(params)
     if not L then return nil, err end
-    return orient_layout(L, L.style.orient)
+    return orient_layout(L, params.ward_turn == nil and L.style.orient or 0)
 end
 
 -- The set of tiles a list of dig cells covers ('d' or 'd(WxH)'), as

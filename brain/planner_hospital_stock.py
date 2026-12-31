@@ -95,9 +95,15 @@ def hospital_targets(s: dict, cfg: dict) -> tuple[list, int, int]:
     per = max(0, _int(cfg.get("hospital_stock_per_patient"), 1))
     top = max(0, _int(cfg.get("hospital_stock_max"), 5))
     n = min(top, base + per * _stitch_waiting(s))
-    caps = []
-    for i, e in enumerate(_hospitals(s)):
-        caps.append({"id": e["id"], "thread": n if i == 0 else 0, "cloth": n if i == 0 else 0})
+    from planner_wards import report as ward_report
+    ward = ward_report(s, cfg)
+    hl = _hospitals(s)
+    pair = [ward.get("location_id"), ward.get("second_location")]
+    if all(any(e["id"] == i for e in hl) for i in pair) and pair[0] != pair[1]:
+        counts = dict(zip(pair, ((n + 1) // 2, n // 2)))
+    else:
+        counts = {hl[0]["id"]: n} if hl else {}
+    caps = [{"id": e["id"], "thread": counts.get(e["id"], 0), "cloth": counts.get(e["id"], 0)} for e in hl]
     return caps, (n if caps else 0), (n if caps else 0)
 
 

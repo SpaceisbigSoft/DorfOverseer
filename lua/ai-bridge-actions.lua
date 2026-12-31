@@ -527,6 +527,13 @@ function act_start_project(a)
     elseif a.kind == 'hospital' or a.kind == 'barracks' then
         p.beds = int_in(a.beds, 4, 20)
         if not p.beds then return reject(a.kind .. ' needs beds 4-20') end
+        p.ward_layout = a.kind == 'hospital' and a.ward_layout == true or nil
+        if a.kind == 'hospital' and a.ward_zone ~= nil then
+            p.ward_zone = whole_number(a.ward_zone)
+            if not p.ward_zone or p.ward_zone < 0 or p.beds ~= 4 then
+                return reject('the hospital ward needs a zone id and four beds')
+            end
+        end
     elseif a.kind == 'archery' then
         p.lanes = int_in(a.lanes or 2, 1, 3)
         p.length = int_in(a.length or 12, 8, 16)

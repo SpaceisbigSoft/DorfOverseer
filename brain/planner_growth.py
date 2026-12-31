@@ -715,6 +715,9 @@ def growth_candidates(s: dict, traits: dict, cfg: dict, memory, allow: dict, kin
         elif kind == "library":
             action = {"type": "start_project", "kind": "library", "bookcases": 6}
         elif kind == "hospital":
+            from planner_wards import report as ward_report
+            if ward_report(s, cfg):
+                continue
             action = {"type": "start_project", "kind": "hospital", "beds": max(4, min(12, citizens // 20))}
         elif kind == "archery":
             action = {"type": "start_project", "kind": "archery", "lanes": 3, "length": 12}

@@ -113,6 +113,7 @@ function save_projects(data, keep)
     -- (0.118) given-up levels are counted apart: 16 of F's 26 last ones were given up, and crowded all but 10 finished
     -- ones off the list; and the newest royal suite stays: the next monarch's court must find it (ai-court-rooms)
     local closed, given_up, kept_free, royal = 0, 0, 0, false
+    local kept_wards = 0
     data.old_areas = type(data.old_areas) == 'table' and data.old_areas or {}
     -- (0.105.33, industry 2) finished projects dropped from the list, so the
     -- report's done_total never stops at KEEP_CLOSED_PROJECTS; an older save
@@ -133,8 +134,10 @@ function save_projects(data, keep)
         if free_level then kept_free = kept_free + 1 end
         local suite = not royal and p.phase ~= 'cancelled' and type(p.summary) == 'table' and p.summary.royal == true
         royal = royal or suite
+        local ward = p.phase ~= 'cancelled' and (p.ward_from or p.ward_layout) and kept_wards < 2
+        if ward then kept_wards = kept_wards + 1 end
         if p.phase ~= 'dig' and p.phase ~= 'furnish' and p.phase ~= 'decorate' and not cavern_well
-                and not free_level and not suite then
+                and not free_level and not suite and not ward then
             local over
             if p.phase == 'cancelled' then
                 given_up = given_up + 1

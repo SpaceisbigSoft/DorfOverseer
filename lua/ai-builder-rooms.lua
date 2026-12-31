@@ -585,6 +585,11 @@ function place_in_zone(zone_id, what, dry_run)
     if not f then return {ok = false, rejected = true, error = 'unknown furniture: ' .. tostring(what)} end
     local area = zone_area(zone_id)
     if not area then return {ok = false, rejected = true, error = 'no zone ' .. tostring(zone_id)} end
+    local ok, side = pcall(function() return reqscript('ai-wards').side_slots(zone_id) end)
+    if ok and side then
+        local inside = area.has
+        area.has = function(x, y) return inside(x, y) and side(x, y) end
+    end
     local spots = zone_spots(area)
     if #spots == 0 then
         return {ok = false, rejected = true, error = 'no free floor in zone ' .. zone_id}

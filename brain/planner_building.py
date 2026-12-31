@@ -536,7 +536,15 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     generous = None   # (0.105.113) Welfare's extra hospital, the season's build only if none other
     if can_use("stocks") and "buildings" not in s["_errors"] and "locations" not in s["_errors"] \
             and len(open_) < (pr.get("max_open") or 2) + 2 and not any(p.get("kind") == "hospital" for p in open_):
-        hp = hospital_shortfall(s, traits, cfg)
+        import planner_wards
+        managed = planner_wards.report(s, cfg)
+        if managed and player_rules(s)["levels"].get("hospital", True):
+            ward = planner_wards.proposal(s, traits, cfg, memory)
+            if ward and ward.action.get("urgent"):
+                proposals.append(ward)
+            elif ward and len(open_) < (pr.get("max_open") or 2) and settled_times(s, memory, traits, cfg):
+                generous = ward
+        hp = None if managed else hospital_shortfall(s, traits, cfg)
         if hp and hp.get("generous") and player_rules(s)["levels"].get("hospital", True):
             # (0.105.113 item11) Welfare's generosity: no slot of its own, after the
             # needs (the wounded's case above keeps its urgent slot)

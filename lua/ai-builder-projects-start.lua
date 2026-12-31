@@ -118,7 +118,7 @@ function start_project(params, now, dry_run)
     -- (floor_site, ai-builder-floors.lua), and placed as before when the floor says no. Off
     -- (the Rules switch at classic, a kind that stays classic, the floor parts absent, the
     -- settings unreadable) nothing below runs differently.
-    local floors_on = type(floor_site) == 'function' and type(floor_mode) == 'function'
+    local floors_on = not params.ward_zone and type(floor_site) == 'function' and type(floor_mode) == 'function'
         and FLOOR_KINDS and FLOOR_KINDS[kind] and params.floor ~= false and params.join ~= false
         and floor_mode() == 'hallway'
     -- (0.105.54) a workshop goes into a standing workshops level first (join_workshop_level)
@@ -134,8 +134,10 @@ function start_project(params, now, dry_run)
     end
     params.join_steps = nil
     -- (0.111 6.4) then rooms that stand empty, before new rock
-    local oke, er = pcall(function() return reqscript('ai-feat-reuse').take(params, data, now, dry_run) end)
-    if oke and er then return er end
+    if not (params.ward_zone or params.ward_layout) then
+        local oke, er = pcall(function() return reqscript('ai-feat-reuse').take(params, data, now, dry_run) end)
+        if oke and er then return er end
+    end
     local stairs, why = find_stairs(STAIRS_TO_TRY)
     -- (0.107 firstyear) the dwarves all away from the stairs (out gathering, in the shelter)
     if not stairs and params.near_stairs_only ~= true and type(known_stairs) == 'function' then
@@ -186,7 +188,36 @@ function start_project(params, now, dry_run)
     local site, why2, floor_why, floor_marks, floor_big
     -- (0.109 u1) the fort's own plan first (params.grand); every other level keeps off its ground
     local grand_why
-    if params.grand == true and type(grand_site) == 'function' then
+    local ward_location, ward_remote
+    if params.ward_zone then
+        local W = reqscript('ai-wards')
+        local ward, loc = W.find(params.ward_zone)
+        if not ward then return {ok = false, rejected = true, error = 'the first ward is gone'} end
+        if type(grand_boxes) == 'function' then
+            for _, box in ipairs(grand_boxes()) do table.insert(reserved, box) end
+        end
+        for _, p in ipairs(data.list) do
+            if p.ward_from == ward.id and p.phase ~= 'cancelled' then
+                return {ok = false, rejected = true, error = 'the ward already has its expansion'}
+            end
+        end
+        local builder = reqscript('ai-builder')
+        local full = L
+        ward_remote = function() return W.second_site(builder, full, stairs, reserved, ceil and (ceil - OFFSET)), full end
+        local bay
+        if not ceil or ward.z <= ceil - OFFSET then
+            site, bay = W.bay_site(builder, ward, stairs, reserved, params.style)
+        end
+        if site then
+            L, ward_location = bay, loc.id
+        else
+            site, L = ward_remote()
+            if not site then
+                return {ok = false, rejected = true, error = 'no safe bay beside the ward or second stair with nearby water'}
+            end
+        end
+    end
+    if not site and params.grand == true and type(grand_site) == 'function' then
         local okg, s1, L1 = pcall(grand_site, params, reserved, data, ceil and (ceil - OFFSET) or nil)
         if okg and s1 then site, L = s1, L1 else grand_why = tostring(okg and L1 or s1):sub(1, 200) end
     end
@@ -276,6 +307,13 @@ function start_project(params, now, dry_run)
     if not site then return {ok = false, error = why2, not_on_floor = floor_why} end
 
     local dig_plan, failure = check_dig(L, site, params, own_place, dry_run)
+    if not dig_plan and ward_location and not failure.searching then
+        local remote, full = ward_remote()
+        if remote then
+            site, L, ward_location = remote, full, nil
+            dig_plan, failure = check_dig(L, site, params, own_place, dry_run)
+        end
+    end
     if not dig_plan then return failure end
     if core_alternate then
         local ok, checked = pcall(check_dig, L, core_alternate, params, own_place, true)
@@ -312,6 +350,7 @@ function start_project(params, now, dry_run)
     local done, result = pcall(function()
         local real = quickfort_apply('dig', dig, site.z, a.x, a.y)
         local n = stat(real, 'dig_designated')
+        if params.ward_zone and n ~= expected then error('the ward dig was only partly designated') end
         for _, c in ipairs(stairs_cells) do
             local s = quickfort_apply('dig', {{x = 0, y = 0, text = c.text}}, c.z, stair.x + (c.dx or 0), stair.y + (c.dy or 0))
             if stat(s, 'dig_designated') ~= 1 then
@@ -329,6 +368,8 @@ function start_project(params, now, dry_run)
         id = data.next_id, kind = kind, phase = 'dig',
         urgent = params.urgent == true or nil,     -- (0.105.48, A3 14) the report's row carries it
         crossbows = params.crossbows == true or nil,   -- (r2h4) the crossbow squad's Bowyer's: one open at a time
+        ward_from = params.ward_zone, ward_location = ward_location, ward_layout = params.ward_layout,
+        ward_entry = site.ward_entry,
         params = {rooms = params.rooms, room_size = params.room_size, tables = params.tables, beds = params.beds,
                   dormitory = params.dormitory,
                   piles = params.piles, shops = params.shops, size = params.size,

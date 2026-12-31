@@ -127,7 +127,8 @@ def choose(s, traits, cfg) -> tuple[str, str, str]:
 
     scores = []
     try:
-        hospital = hospital_shortfall(s, traits, cfg)
+        from planner_wards import report as ward_report
+        hospital = None if ward_report(s, cfg) else hospital_shortfall(s, traits, cfg)
     except (AttributeError, LookupError, TypeError, ValueError, ArithmeticError):
         hospital = None
     if isinstance(hospital, dict):
