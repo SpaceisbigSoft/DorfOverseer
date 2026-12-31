@@ -80,13 +80,19 @@ function is_gem(idx)
 end
 GEM_METALS = {'GEM'}        -- what each_vein hands on for a gem's vein (mine's `metal` 'GEM')
 
--- Each mineral vein event in the area: calls fn(block, ev, metals).
+-- Each mineral vein event in the area calls fn(block, ev, metals, event_index).
 -- (item4) gems true: a gem's vein too, with metals {'GEM'}
 local function each_vein(a, fn, gems)
-    local function one(block, ev)
-        local metals = metals_of(ev.inorganic_mat)
-        if #metals > 0 then fn(block, ev, metals)
-        elseif gems and is_gem(ev.inorganic_mat) then fn(block, ev, GEM_METALS) end
+    local function visit(block)
+        local n = 0
+        for _, ev in ipairs(block.block_events) do
+            n = n + 1
+            if df.block_square_event_mineralst:is_instance(ev) then
+                local metals = metals_of(ev.inorganic_mat)
+                if #metals > 0 then fn(block, ev, metals, n)
+                elseif gems and is_gem(ev.inorganic_mat) then fn(block, ev, GEM_METALS, n) end
+            end
+        end
     end
     -- (0.104.140) only the area's own blocks, looked up by position, where
     -- DFHack can (the whole map's blocks were walked: ~460 ms a rebuild)
@@ -96,11 +102,7 @@ local function each_vein(a, fn, gems)
             for by = a.y1 // 16, a.y2 // 16 do
                 for bx = a.x1 // 16, a.x2 // 16 do
                     local block = dfhack.maps.getBlock(bx, by, z)
-                    if block then
-                        for _, ev in ipairs(block.block_events) do
-                            if df.block_square_event_mineralst:is_instance(ev) then one(block, ev) end
-                        end
-                    end
+                    if block then visit(block) end
                 end
             end
         end
@@ -109,9 +111,7 @@ local function each_vein(a, fn, gems)
     for _, block in ipairs(df.global.world.map.map_blocks) do
         local p = block.map_pos
         if p.z >= a.z1 and p.z <= a.z2 and p.x + 15 >= a.x1 and p.x <= a.x2 and p.y + 15 >= a.y1 and p.y <= a.y2 then
-            for _, ev in ipairs(block.block_events) do
-                if df.block_square_event_mineralst:is_instance(ev) then one(block, ev) end
-            end
+            visit(block)
         end
     end
 end
@@ -153,9 +153,18 @@ end
 -- map by the block's place and the event's index and material
 EVENT_TILES = EVENT_TILES or {}
 EVENT_TILES_KEY = EVENT_TILES_KEY or nil
+if dfhack and dfhack.onStateChange then
+    dfhack.onStateChange['ai-industry-ore-masks'] = function(change)
+        if change == SC_MAP_UNLOADED then EVENT_TILES, EVENT_TILES_KEY = {}, nil end
+    end
+end
 local function map_key()
     local ok, k = pcall(U.dig_guard_map_key)
     return ok and k or 'map'
+end
+local function ready_events()
+    local key = map_key()
+    if EVENT_TILES_KEY ~= key then EVENT_TILES, EVENT_TILES_KEY = {}, key end
 end
 local function event_tiles(block, i, ev)
     local p = block.map_pos
@@ -271,9 +280,7 @@ end
 function survey()
     local a = area()
     if not a then return {ores = {}, ore_stock = 0} end
-    if EVENT_TILES_KEY ~= map_key() then
-        EVENT_TILES, EVENT_TILES_KEY = {}, map_key()
-    end
+    ready_events()
     local S = slices_module()
     local ores, nocache, sliced
     if S and dfhack.maps and dfhack.maps.getBlock ~= nil then
@@ -543,33 +550,29 @@ function find_drift(a, metal, areas, groups, zs, filter)
     if now and type(last) == 'table' and last.tick and now >= last.tick and now - last.tick < DRIFT_RETRY_TICKS then
         return nil, {cached = true, why = last.why, days = (now - last.tick) // 1200}
     end
+    ready_events()
     local function k(x, y, z) return x .. ',' .. y .. ',' .. z end
     local c = {veins = 0, on_levels = 0, usable = 0, searched = 0, visited = 0, room = 0, level = 0, unsafe = {}}
     local seen_cache = {}
     local seeds = {}
-    each_vein(a, function(block, ev, metals)
+    each_vein(a, function(block, ev, metals, index)
         local has = false
         for _, m in ipairs(metals) do if m == metal then has = true end end
         if not has then return end
         local p = block.map_pos
         local vein_id = tostring(ev)
-        for x = 0, 15 do
-            for y = 0, 15 do
-                local tx, ty = p.x + x, p.y + y
-                if dfhack.maps.getTileAssignment(ev.tile_bitmask, x, y) then
-                    c.veins = c.veins + 1
-                    -- (review) only on the fort's levels: elsewhere no drift
-                    -- can open onto the fort, and the search budget is spent
-                    if not zs or zs[p.z] then
-                        c.on_levels = c.on_levels + 1
-                        if not near_levels(tx, ty, p.z, areas, 2) and seen_near(seen_cache, tx, ty, p.z, DRIFT_MAX)
-                                and not (QUIET and QUIET.stop(tx, ty, p.z)) then
-                            c.usable = c.usable + 1
-                            table.insert(seeds, {x = tx, y = ty, z = p.z, mat = ev.inorganic_mat, vein = vein_id,
-                                                 d = math.abs(tx - a.cx) + math.abs(ty - a.cy) + 3 * math.abs(p.z - a.cz)
-                                                     + (QUIET and QUIET.away(tx, ty, p.z) or 0)})
-                        end
-                    end
+        local tiles = event_tiles(block, index, ev)
+        c.veins = c.veins + #tiles
+        if not zs or zs[p.z] then
+            c.on_levels = c.on_levels + #tiles
+            for _, tile in ipairs(tiles) do
+                local tx, ty = p.x + tile // 16, p.y + tile % 16
+                if not near_levels(tx, ty, p.z, areas, 2) and seen_near(seen_cache, tx, ty, p.z, DRIFT_MAX)
+                        and not (QUIET and QUIET.stop(tx, ty, p.z)) then
+                    c.usable = c.usable + 1
+                    table.insert(seeds, {x = tx, y = ty, z = p.z, mat = ev.inorganic_mat, vein = vein_id,
+                                         d = math.abs(tx - a.cx) + math.abs(ty - a.cy) + 3 * math.abs(p.z - a.cz)
+                                             + (QUIET and QUIET.away(tx, ty, p.z) or 0)})
                 end
             end
         end
@@ -815,6 +818,7 @@ end
 function mine(metal, count, dry_run, prospect, quiet, branch)
     local a = area()
     if not a then return {ok = false, error = 'no citizens'} end
+    ready_events()
     count = math.max(1, math.min(VEIN_MAX, count or VEIN_MAX))
     local areas = project_areas()
     local groups = {}
@@ -825,34 +829,33 @@ function mine(metal, count, dry_run, prospect, quiet, branch)
     QUIET = quiet_miner(quiet, areas)
     local best, best_d, best_mat
     local filter = branch and branch.filter(groups)
-    if not filter then each_vein(a, function(block, ev, metals)
+    if not filter then each_vein(a, function(block, ev, metals, index)
         local has = false
         for _, m in ipairs(metals) do if m == metal then has = true end end
         if not has then return end
         local p = block.map_pos
-        for x = 0, 15 do
-            for y = 0, 15 do
-                local tx, ty = p.x + x, p.y + y
-                if dfhack.maps.getTileAssignment(ev.tile_bitmask, x, y) and not block.designation[x][y].hidden
-                        and block.designation[x][y].dig == df.tile_dig_designation.No and is_wall(tx, ty, p.z) then
-                    -- (0.114) its distance first: a tile no nearer than the best is not looked at further (some 60 reads each)
-                    local d = math.abs(tx - a.cx) + math.abs(ty - a.cy) + 3 * math.abs(p.z - a.cz)
-                    if QUIET and (not best_d or d < best_d) then d = d + QUIET.away(tx, ty, p.z) end      -- (0.120) beds in use: later
-                    local nearer = not best_d or d < best_d
-                    -- uncovered from a walkable tile the citizens can reach
-                    local reach = false
-                    for dy = -1, nearer and 1 or -2 do
-                        for dx = -1, 1 do
-                            if (dx ~= 0 or dy ~= 0) and walkable(tx + dx, ty + dy, p.z) then
-                                local g = dfhack.maps.getWalkableGroup(xyz2pos(tx + dx, ty + dy, p.z))
-                                if g and groups[g] then reach = true end
-                            end
+        for _, tile in ipairs(event_tiles(block, index, ev)) do
+            local x, y = tile // 16, tile % 16
+            local tx, ty = p.x + x, p.y + y
+            if not block.designation[x][y].hidden
+                    and block.designation[x][y].dig == df.tile_dig_designation.No and is_wall(tx, ty, p.z) then
+                -- (0.114) its distance first: a tile no nearer than the best is not looked at further (some 60 reads each)
+                local d = math.abs(tx - a.cx) + math.abs(ty - a.cy) + 3 * math.abs(p.z - a.cz)
+                if QUIET and (not best_d or d < best_d) then d = d + QUIET.away(tx, ty, p.z) end      -- (0.120) beds in use: later
+                local nearer = not best_d or d < best_d
+                -- uncovered from a walkable tile the citizens can reach
+                local reach = false
+                for dy = -1, nearer and 1 or -2 do
+                    for dx = -1, 1 do
+                        if (dx ~= 0 or dy ~= 0) and walkable(tx + dx, ty + dy, p.z) then
+                            local g = dfhack.maps.getWalkableGroup(xyz2pos(tx + dx, ty + dy, p.z))
+                            if g and groups[g] then reach = true end
                         end
                     end
-                    if reach and not by_levels(tx, ty, p.z, areas) and safe(tx, ty, p.z) and not room_wall(tx, ty, p.z)
-                            and not (QUIET and QUIET.stop(tx, ty, p.z)) then
-                        best, best_d, best_mat = {x = tx, y = ty, z = p.z}, d, ev.inorganic_mat
-                    end
+                end
+                if reach and not by_levels(tx, ty, p.z, areas) and safe(tx, ty, p.z) and not room_wall(tx, ty, p.z)
+                        and not (QUIET and QUIET.stop(tx, ty, p.z)) then
+                    best, best_d, best_mat = {x = tx, y = ty, z = p.z}, d, ev.inorganic_mat
                 end
             end
         end

@@ -75,7 +75,8 @@ env.df = {
     block_square_event_mineralst = {is_instance = function(_, ev) return ev._cls == MINERAL end},
     tile_dig_designation = {No = 0, Default = 1},
 }
-env.dfhack = {maps = {
+env.SC_MAP_UNLOADED = 'unload'
+env.dfhack = {onStateChange = {}, maps = {
     -- (0.104.19) 'B': a floor with a building on it (a bed, a door); 'S': a smoothed wall
     getTileType = function(x, y, z) local c = at(x, y, z).ch
         return (c == '.' or c == 'w' or c == 'B') and 2 or (c == 'S' and 3 or 1) end,
@@ -193,6 +194,46 @@ def _():
     # isn't followed there; (0.105.9) a 1-wide drift opens at x6 to the vein
     # beyond the margin (x8), and the vein is followed only outside it
     assert r.ok and r.drift == 2 and dig(6, 2) == 1 and dig(7, 2) == 1 and dig(7, 3) == 0, dict(r)
+
+@test("repeated dry mining reads live ground but reuses the immutable ore mask")
+def _():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    env, dig = lua.execute(FAKE, SRC, lua.table_from(MAP))
+    first, second, cold, warm = lua.execute("""
+        local I = ...
+        local maps, reads = I.dfhack.maps, 0
+        local mask = maps.getTileAssignment
+        maps.getTileAssignment = function(...) reads = reads + 1; return mask(...) end
+        local first = I.mine('IRON', 3, true)
+        local cold = reads
+        reads = 0
+        local second = I.mine('IRON', 3, true)
+        return first, second, cold, reads
+        """, env)
+    assert first.ok and second.ok and first.tiles == second.tiles and first.ore == second.ore
+    assert 0 <= warm < cold // 2, (cold, warm)
+    assert dig(6, 2) == 0
+
+
+@test("an unload clears ore masks even when the next map has the same size and site coordinates")
+def _():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    env, _ = lua.execute(FAKE, SRC, lua.table_from(MAP))
+    first, second, cold, reloaded = lua.execute("""
+        local I = ...
+        local maps, reads = I.dfhack.maps, 0
+        local mask = maps.getTileAssignment
+        maps.getTileAssignment = function(...) reads = reads + 1; return mask(...) end
+        local first = I.mine('IRON', 3, true)
+        local cold = reads
+        I.dfhack.onStateChange['ai-industry-ore-masks'](I.SC_MAP_UNLOADED)
+        reads = 0
+        local second = I.mine('IRON', 3, true)
+        return first, second, cold, reads
+        """, env)
+    assert first.ok and second.ok and first.tiles == second.tiles and first.ore == second.ore
+    assert reloaded == cold, (cold, reloaded)
+
 
 @test("0.105.9: every vein in a level's walls: a drift through plain rock to a hidden vein, then the vein")
 def _():
