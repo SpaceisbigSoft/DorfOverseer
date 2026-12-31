@@ -422,6 +422,7 @@ WAITS = {
     "fire_deck": ("character", "a fortified fort with 40 citizens and a roofed deck site over a working gate", "f1_fire_deck"),
     "walled_yards": ("character", "a farming or herding fort with a completed walled court and free flats beside it", "f2_walled_yards"),
     "walled_yards_mode": ("occasion", "a switch toggle after a yard claims ground", "f2_walled_yards"),
+    "flush_roof": ("character", "a recessed gated opening with ground-level support and free wagon clearance", "f3_flush_roof"),
     "receiving": ("occasion", "a fort whose depot inside is joined, with Outsiders, Surface and Trade over -40; never played", "120_receiving_brain"),
     "receiving_switch": ("occasion", "a switch of the depot's court that differs from the fort's; never played", "120_receiving_brain"),
     "zoo_trained": ("gated", "an animal trained by an order of zoo_training's: told when the order is tidied away", "118_crafts_shown"),

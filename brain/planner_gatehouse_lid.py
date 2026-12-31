@@ -30,6 +30,12 @@ GATEHOUSE_REBUILDS = 2          # a gatehouse lost is built again this many time
 WAGON_WORDS = "the embark wagon"
 
 
+def flush_roof_wanted(traits: dict, cfg: dict) -> bool:
+    return cfg.get("flush_roof_on", True) and (
+        (traits.get("surface") or 0) <= -20 or (traits.get("outsiders") or 0) <= -20 or (traits.get("caution") or 0) >= 40
+    )
+
+
 def _near(spot: str, x, y, z) -> bool:
     try:
         sx, sy, sz = (int(v) for v in str(spot).split(","))

@@ -96,8 +96,11 @@ local function find(c, kind, yards)
     local b = B()
     local road = G().deep_road_keys(true)
     local wagon = reqscript('ai-wagon-way')
+    local ok, roof_boxes = pcall(function() return reqscript('ai-flush-roof').boxes() end)
+    roof_boxes = ok and roof_boxes or {}
     local function ground(x, y, z, inner)
         if road[tile_key(x, y, z)] or wagon.claimed(x, y, z) or yard_at(yards, x, y, z) then return false end
+        for _, box in ipairs(roof_boxes) do if contains(box, x, y, z) then return false end end
         local t = b.tile_info(x, y, z)
         if not (t and t.shape == 'FLOOR' and t.outside and not (t.hidden or t.liquid or t.aquifer
             or t.feature or t.building or t.designated) and not b.tile_taken(x, y, z)) then return false end

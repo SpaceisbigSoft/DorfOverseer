@@ -32,6 +32,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `brain/planner_memorial_row.py`, `brain/features/f_memorial_row.py`, `lua/ai-memorial-row.lua`, `lua/ai-feat-memorial_row.lua` | `memorial_row_on` gives existing slabs and burials a named place beside qualifying tomb and drill halls. |
 | `brain/planner_fire_deck.py`, `lua/ai-fire-deck.lua` | `fire_deck_on` fits a rock-roofed firing deck above a hillside gate and connects it by a dedicated stair inside the gates. |
 | `brain/planner_walled_yards.py`, `lua/ai-walled-yards.lua` | `walled_yards_on` reserves a plot or pen beside the finished garden court. The gate follows the fort's surface gates. |
+| `brain/planner_flush_roof.py`, `lua/ai-flush-roof.lua` | `flush_roof_on` keeps a hatch as a movable ground-level cap or builds a supported floor above a recessed opening. |
 | `lua/ai-gates.lua` | Maps entrances, finds what closes them, the gate watcher, doors and fortified gates |
 | `lua/ai-military.lua` | Squads, routines, kill orders, gear report |
 | `lua/ai-society.lua` | Shelter burrow, pastures, population cap, sending dwarves away |

@@ -517,6 +517,12 @@ local function lead(b, from, now, dry)
         check = function(found, found_info)
             if not found then return true end
             local look, blocks = scan(b, found, 2)
+            local p = found[1]
+            if look.surface_block then
+                for dx = -1, 1 do for dy = -1, 1 do
+                    if look.surface_block(p.x + dx, p.y + dy, p.z) then return false end
+                end end
+            end
             return #blocks == found_info.cleared and fixes_for(b, look, blocks) ~= nil
         end,
     })

@@ -1,0 +1,168 @@
+"""A bank-level cap preserves the old gate and the wagon's clearance."""
+
+from pathlib import Path
+from harness import finish, need_lua, test
+from types import SimpleNamespace
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "brain"))
+
+
+@test("F3 chooses the flush roof at each inclusive threshold")
+def threshold():
+    from planner_gatehouse_lid import flush_roof_wanted
+
+    neutral = {"surface": -19, "outsiders": -19, "caution": 39}
+    assert not flush_roof_wanted(neutral, {})
+    for k, v in (("surface", -20), ("outsiders", -20), ("caution", 40)):
+        traits = dict(neutral, **{k: v})
+        assert flush_roof_wanted(traits, {})
+        assert not flush_roof_wanted(traits, {"flush_roof_on": False})
+
+
+@test("F3 planner leaves a covered gate alone and waits during danger")
+def planner_gate():
+    from digest import normalize
+    from planner import Memory, PLANNER_CONFIG
+    from planner_flush_roof import offer
+
+    ctx = SimpleNamespace(traits={"caution": 40}, cfg=dict(PLANNER_CONFIG), rules={}, now=100, memory=Memory())
+    e = {"id": 3, "x": 4, "y": 5, "z": 6, "kind": "surface", "sealed": True}
+    state = {"civ_alert": False, "others_on_map": {"threats": []}, "flush_roof": {"supported": True, "done": {"4,5,6": "hatch"}},
+             "entrances": {"entrances": [e]}}
+    picked = []
+    offer(state, ctx, picked, [])
+    assert picked == []
+    state["flush_roof"] = {"supported": True, "done": {}}
+    state["civ_alert"] = True
+    offer(state, ctx, picked, [])
+    assert picked == []
+    state["civ_alert"] = False
+    ctx.cfg["flush_roof_on"] = False
+    offer(state, ctx, picked, [])
+    assert picked == []
+    ctx.cfg["flush_roof_on"] = True
+    current = state.pop("flush_roof")
+    offer(normalize(state), ctx, picked, [])
+    assert picked == []
+    state["flush_roof"] = current
+    offer(state, ctx, picked, [])
+    assert [p.action for p in picked] == [{"type": "flush_roof", "entrance_id": 3}]
+
+
+@test("F3 refuses a vertical exit and a ramp top and claims above a wagon lane")
+def geometry():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute((ROOT / "lua" / "ai-flush-roof.lua").read_text(encoding="utf-8"))
+    lua.execute("""
+        local cap = {x=10,y=10,z=10}
+        local upper = {shape='EMPTY', outside=true}
+        local lower = {shape='STAIR_DOWN'}
+        local wall = {shape='WALL'}
+        local function read(x,y,z)
+            if x == 10 and y == 10 and z == 10 then return upper end
+            if x == 10 and y == 10 and z == 9 then return lower end
+            if x == 11 and y == 10 and z == 10 then return {shape='FLOOR', outside=true} end
+            if x == 11 and y == 10 and z == 9 then return wall end
+            if x == 10 and y == 10 and z == 8 then return {shape='RAMP'} end
+        end
+        local function clear() return false end
+        local p = assert(plan_cap(cap,read,clear,clear))
+        assert(p.z == 10 and p.clear_z == 9)
+        assert(not plan_cap(cap,read,function(_,_,z) return z == 9 end,clear))
+        assert(not plan_cap(cap,read,clear,function() return true end))
+        wall.shape = 'FLOOR'
+        assert(not plan_cap(cap,read,clear,clear))
+        wall.shape = 'WALL'
+        upper.shape = 'RAMP_TOP'
+        assert(not plan_cap(cap,read,clear,clear))
+        upper.shape = 'EMPTY'
+        lower.shape = 'RAMP_TOP'
+        p = assert(plan_cap(cap,read,clear,clear))
+        assert(p.clear_z == 8)
+        reqscript = function(name)
+            assert(name == 'ai-util')
+            return {site_get=function() return {roofs={p}} end}
+        end
+        local block = blocker()
+        assert(block(10,10,8) and block(10,10,9) and block(10,10,10))
+        assert(not block(10,10,7) and not block(11,10,10))
+    """)
+
+
+@test("F3 dry and live cap respect the gate and defend the 3-wide footprint in both claim orders")
+def claim_order():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    source = ROOT / "lua"
+    lua.globals().ROOF_SOURCE = (source / "ai-flush-roof.lua").read_text(encoding="utf-8")
+    lua.globals().WAGON_SOURCE = (source / "ai-builder-deepdepot.lua").read_text(encoding="utf-8")
+    lua.execute("""
+        local roof = setmetatable({}, {__index=_G})
+        assert(load(ROOF_SOURCE,'roof','t',roof))()
+        local function k(x,y,z) return (z*4096+y)*4096+x end
+        local e = {id=4,x=9,y=10,z=9,kind='surface',sealed=true,
+                   inside_list={k(9,10,9)},outs={[k(8,10,9)]=true}}
+        local g = {GATES={entrances={e},inside={[k(10,10,9)]=true}}}
+        function g.entrance(id) if id == 4 then return e end end
+        local hatch_only = true
+        function g.lid_hatch() if hatch_only then return {x=10,y=10,z=10} end end
+        function g.deep_road_keys() return {} end
+        local built, reserved, wagon_first = false, nil, false
+        function reqscript(name)
+            if name == 'ai-gates' then return g end
+            if name == 'ai-builder' then return builder end
+            if name == 'ai-flush-roof' then return roof end
+            if name == 'ai-walled-yards' then return {blocker=function() end} end
+            if name == 'ai-wagon-way' then return {claimed=function(x,y,z)
+                return wagon_first and x == 10 and y == 10 and z == 9
+            end} end
+            assert(name == 'ai-util')
+            return {site_get=function() return reserved or {} end,
+                    site_put=function(_,d) reserved = d; return true end}
+        end
+        builder = setmetatable({PARTS={}}, {__index=_G})
+        function builder.tile_info(x,y,z)
+            if x == 10 and y == 10 and z == 10 then
+                if hatch_only then return {shape='STAIR_DOWN',building=true} end
+                return built and {shape='FLOOR',material='CONSTRUCTION'} or {shape='EMPTY',outside=true}
+            end
+            if x == 10 and y == 10 and z == 9 then return {shape='STAIR_DOWN'} end
+            if x == 11 and y == 10 and z == 10 then return {shape='FLOOR',outside=true} end
+            if x == 11 and y == 10 and z == 9 then return {shape='WALL'} end
+        end
+        function builder.tile_taken() return false end
+        function builder.qf_try(mode,cells,z,x,y,dry)
+            assert(mode == 'build' and #cells == 1 and cells[1].text == 'Cf')
+            assert(x == 10 and y == 10 and z == 10)
+            if not dry then assert(reserved); built = true end
+            return true
+        end
+        assert(load(WAGON_SOURCE,'wagon','t',builder))()
+        assert(roof.step({entrance_id=4}).stage == 'hatch' and not reserved and not built)
+        hatch_only = false
+        assert(roof.step({entrance_id=4,dry_run=true}).ok and not reserved and not built)
+        wagon_first = true
+        assert(not roof.step({entrance_id=4}).ok and not reserved and not built)
+        wagon_first = false
+        assert(roof.step({entrance_id=4}).ok and reserved and built)
+        assert(e.sealed and e.outs[k(8,10,9)] and roof.step({entrance_id=4}).stage == 'roofed')
+        local look = builder.wagon_lookup()
+        look.tile = function() return {shape='FLOOR'} end
+        look.group = function() return 1 end
+        look.building = function() end
+        local fits, blockers = builder.wagon_fits_with(look, 11, 11, 9, 1)
+        assert(not fits and #blockers == 1 and blockers[1].surface_claim)
+        assert(blockers[1].x == 10 and blockers[1].y == 10)
+        assert(builder.wagon_fits_with(look, 12, 11, 9, 1))
+    """)
+
+
+if __name__ == "__main__":
+    finish()

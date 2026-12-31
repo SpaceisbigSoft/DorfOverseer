@@ -253,8 +253,11 @@ end
 
 -- The map look-ups the wagon check uses: `info` a cached tile_info.
 local function surface_blocker()
-    local ok, block = pcall(function() return reqscript('ai-walled-yards').blocker() end)
-    if ok then return block end
+    local oky, yard = pcall(function() return reqscript('ai-walled-yards').blocker() end)
+    local okr, roof = pcall(function() return reqscript('ai-flush-roof').blocker() end)
+    yard, roof = oky and yard or nil, okr and roof or nil
+    if yard and roof then return function(x, y, z) return yard(x, y, z) or roof(x, y, z) end end
+    return yard or roof
 end
 
 local function wagon_look(info)
@@ -449,6 +452,8 @@ local function deep_plan_ok(plan, surf, reserved, info)
     local function planned(x, y, z) return mine[(z * 4096 + y) * 4096 + x] end
     for _, p in ipairs(plan.tiles) do
         if p.x < 2 or p.y < 2 or p.x > mw - 3 or p.y > mh - 3 then return false, 'off the map\'s edge' end
+        local cap = surface_block and surface_block(p.x, p.y, p.z)
+        if cap then return false, cap end
         if p.z == surf then                     -- (0.109) a pond beside the channel runs down the road
             for ddx = -1, 1 do
                 for ddy = -1, 1 do

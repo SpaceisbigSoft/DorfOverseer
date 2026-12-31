@@ -770,6 +770,7 @@ function add_work_boxes(list)
     pcall(depot_way, list)
     pcall(function() for _, b in ipairs(reqscript('ai-wagon-way').boxes()) do table.insert(list, b) end end)         -- (0.120, 8a)
     pcall(function() for _, b in ipairs(reqscript('ai-walled-yards').boxes()) do table.insert(list, b) end end)
+    pcall(function() for _, b in ipairs(reqscript('ai-flush-roof').boxes()) do table.insert(list, b) end end)
     pcall(function() for _, b in ipairs(reqscript('ai-receiving').boxes()) do table.insert(list, b) end end)
     pcall(function() for _, b in ipairs(shafts().kept_boxes(shafts().load())) do table.insert(list, b) end end)   -- (0.120) the second staircase's
     pcall(function() for _, b in ipairs(shafts().work_boxes(shafts().load())) do table.insert(list, b) end end)   -- (p2b) planned side steps, a second stair that stands
