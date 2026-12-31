@@ -650,10 +650,14 @@ function work_steps(o, dry_run)
     if not ok or late() then answer.partial = true end
 
     if not answer.dry_run then
-        local saved = pcall(function()
-            site_put(WORK_KEY, {v = 1, tick = now_tick(), pairs = pairs_out, partial = answer.partial})
+        local called, saved, why = pcall(function()
+            return site_put(WORK_KEY, {v = 1, tick = now_tick(), pairs = pairs_out, partial = answer.partial})
         end)
-        if not saved then answer.partial = true end
+        if not called or saved ~= true then
+            local detail = called and why or saved
+            answer.ok = false
+            answer.error = work_name(detail) and detail or 'the workplace survey could not be saved'
+        end
     end
     return answer
 end

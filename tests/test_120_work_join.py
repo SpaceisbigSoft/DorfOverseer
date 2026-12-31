@@ -213,6 +213,37 @@ def _():
     assert not E.errors, E.errors
 
 
+@test("a workplace survey that cannot save keeps the prior report and asks for a retry")
+def _():
+    E, _, _ = scored_storage()
+    builder = E.mod("ai-builder")
+    args = {"level": 4, "limit": 60}
+    assert plain(E.act("work_steps", **args))["ok"]
+    before = plain(builder.work_places_report())
+    unpatch, tries = E.lua.execute("""
+        local persistent = dfhack.persistent
+        local old, tries = persistent.saveSiteData, 0
+        persistent.saveSiteData = function(key, value)
+            if key == 'ai-overseer/work-places' then tries = tries + 1; error('cannot save the survey') end
+            return old(key, value)
+        end
+        return function() persistent.saveSiteData = old end, function() return tries end
+        """)
+    try:
+        E.W.tick(1200)
+        assert plain(E.act("work_steps", **args, dry_run=True))["ok"]
+        assert tries() == 0
+        for _ in range(2):
+            result = plain(E.act("work_steps", **args))
+            assert not result["ok"] and "cannot save the survey" in result.get("error", ""), result
+            assert plain(builder.work_places_report()) == before
+        assert tries() == 2
+    finally:
+        unpatch()
+    assert plain(E.act("work_steps", **args))["ok"]
+    assert plain(builder.work_places_report())["looked"] > before["looked"]
+
+
 @test("only ordinary food and finished goods piles count as workshop partners")
 def _():
     E = ready_fort()

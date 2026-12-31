@@ -306,6 +306,9 @@ def _():
     unknown = dict(s, buildings={"workshops": {"Still": 1}})
     out = _proposals(unknown, ctx)
     assert [p.action for p in out] == [_look()]
+    for population in (7, 200):
+        alarm = dict(s, dwarves={"total": population}, civ_alert=True)
+        assert [p.action for p in _proposals(alarm, _ctx(_memory()))] == [_look()]
     assert out[0].reason == "see how far the shops walk to their stores"
     action = out[0].action
 
