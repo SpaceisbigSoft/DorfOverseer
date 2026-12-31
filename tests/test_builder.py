@@ -148,6 +148,23 @@ LAYOUTS = load_module(layouts_src, 'ai-layouts')
 local B = load_module(builder_src, 'ai-builder')
 -- (the tile itself, not a copy: the module never writes to what tile_info gives)
 B.tile_info = W.peek
+-- The outdoor height survey reads the native shape and sky flag from the fake ground.
+local surface_levels = B.surface_levels
+local surface_df = {tiletype = {attrs = setmetatable({}, {__index = function(_, shape)
+  return {shape = shape}
+end})}, tiletype_shape = setmetatable({}, {__index = function(_, shape) return shape end})}
+local surface_maps = {
+  getTileType = function(x, y, z) local tile = W.peek(x, y, z); return tile and tile.shape end,
+  getTileFlags = function(x, y, z) return W.peek(x, y, z) end,
+}
+B.surface_levels = function(area)
+  local saved_df, saved_maps = _G.df, dfhack.maps
+  _G.df, dfhack.maps = surface_df, surface_maps
+  local ok, levels = pcall(surface_levels, area)
+  _G.df, dfhack.maps = saved_df, saved_maps
+  assert(ok, levels)
+  return levels
+end
 B.map_size = function() return W.size[1], W.size[2], W.size[3] end
 B.stair_shape = function(x,y,z) local t = W.peek(x,y,z)
   return t and (t.shape:find('^STAIR') and t.shape) or nil end

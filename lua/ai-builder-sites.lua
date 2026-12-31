@@ -980,12 +980,18 @@ function surface_levels(area)
     for x = area.x1, area.x2, 6 do
         for y = area.y1, area.y2, 6 do
             for z = top, 0, -1 do
-                local t = tile_info(x, y, z)
-                if t and t.shape == 'FLOOR' and t.outside then
-                    count[z] = (count[z] or 0) + 1
-                    break
-                elseif t and t.shape ~= 'EMPTY' and t.shape ~= 'NONE' and not t.outside then
-                    break
+                local tt = dfhack.maps.getTileType(x, y, z)
+                local shape = tt and df.tiletype_shape[df.tiletype.attrs[tt].shape]
+                -- Air cannot end the column. Other shapes need only the sky flag.
+                if tt and shape ~= 'EMPTY' and shape ~= 'NONE' then
+                    local flags = dfhack.maps.getTileFlags(x, y, z)
+                    if flags then
+                        if not flags.outside then break end
+                        if shape == 'FLOOR' then
+                            count[z] = (count[z] or 0) + 1
+                            break
+                        end
+                    end
                 end
             end
         end

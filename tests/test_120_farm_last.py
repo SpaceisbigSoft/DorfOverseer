@@ -39,6 +39,39 @@ def ask(E, **more):
     return r[0] if isinstance(r, tuple) else r
 
 
+@test("surface survey reads shape and exposure without inspecting temperature")
+def _():
+    E = embark(GARDEN)
+    builder = E.mod("ai-builder")
+    levels, block_reads = E.lua.eval("""
+        function(B, W)
+            local z = 179
+            local sky = {outside = true}
+            for x = 120, 138, 6 do
+                W.set(x, 120, z, 'EMPTY', sky)
+                W.set(x, 120, z - 1, 'EMPTY', sky)
+            end
+            W.set(120, 120, z - 2, 'FLOOR', sky)
+            W.set(126, 120, z - 2, 'FLOOR', sky)
+            W.set(132, 120, z - 1, 'FLOOR', sky)
+            W.set(138, 120, z - 1, 'WALL', {outside = false})
+            W.set(138, 120, z - 2, 'FLOOR', sky)
+            local maps = B.dfhack.maps
+            local real_block, reads = maps.getTileBlock, 0
+            maps.getTileBlock = function(...)
+                reads = reads + 1
+                return real_block(...)
+            end
+            local ok, result = pcall(B.surface_levels, {x1 = 120, x2 = 138, y1 = 120, y2 = 120})
+            maps.getTileBlock = real_block
+            assert(ok, result)
+            return result, reads
+        end
+    """)(builder, E.W)
+    assert list(levels.values()) == [177, 178], list(levels.values())
+    assert block_reads == 0, block_reads
+
+
 def farm_level(r):
     assert r["ok"], r
     level = r["level"]
