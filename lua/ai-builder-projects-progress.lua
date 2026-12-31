@@ -585,7 +585,11 @@ function slot_cap(open)
     for _, p in ipairs(open or {}) do
         if p.phase == 'landmark_wait' and p.params and p.params.landmark_id then held[p.params.landmark_id] = true end
     end
-    local stalled = next(held) and tall_wall_stalls(held) or {}
+    local stalled = {}
+    if next(held) then
+        local ok, found = pcall(tall_wall_stalls, held)
+        if ok and type(found) == 'table' then stalled = found end
+    end
     local lent, again, seen, parked, needs, bow, own = 0, 0, {}, 0, 0, 0, 0
     for _, p in ipairs(open or {}) do
         local lid = p.kind == 'landmark' and type(p.params) == 'table' and p.params.landmark_id or nil

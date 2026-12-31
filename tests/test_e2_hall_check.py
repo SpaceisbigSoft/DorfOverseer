@@ -160,6 +160,22 @@ def _():
         fort.B.now_tick, fort.B.tile_info = clock, read
 
 
+@test("the ordinary building cap survives an unread tall hall record")
+def _():
+    import test_x_e1 as fort
+
+    unfinished_hall(fort)
+    open_ = fort.B.open_projects(fort.B.load_projects())
+    assert any(p.phase == "landmark_wait" for p in fort.lua_list(open_))
+    cap = fort.B.slot_cap(open_)
+    read = fort.B.landmarks_data
+    try:
+        fort.B.landmarks_data = fort.LUA.eval("function() error('could not read the landmark record') end")
+        assert fort.B.slot_cap(open_) == cap
+    finally:
+        fort.B.landmarks_data = read
+
+
 @test("the smoothing cap leaves required wall jobs and still sets other jobs aside")
 def _():
     import test_x_e1 as fort
