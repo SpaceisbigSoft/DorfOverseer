@@ -152,6 +152,30 @@ def _():
     """)
 
 
+@test("mine breach: an unsafe recalled mark can stay saved through safe empty-mine retirement")
+def _():
+    run("""
+        s.active, v.clear, v.empty = true, true, true
+        local attempts, standing = 0, false
+        g.restore = function() attempts = attempts + 1; return false end
+        g.walls = function(dry)
+            if not dry then v.retiring = true end
+            return true, standing
+        end
+        look(s,v,g)
+        assert(s.empty_at == 0 and not v.retiring and attempts == 1)
+        v.now, safety.egress = 84*1200, false
+        look(s,v,g)
+        assert(not s.retired and not v.retiring and attempts == 2)
+        safety.egress = true
+        look(s,v,g)
+        assert(not s.retired and v.retiring and attempts == 3)
+        standing = true
+        look(s,v,g)
+        assert(s.retired and s.walls_confirmed and attempts == 3)
+    """)
+
+
 def watched_mine():
     from inner_world import Inner
 

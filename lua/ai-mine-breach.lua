@@ -36,7 +36,7 @@ local function close(s, v, g)
     return true, 'the danger will reach the mine bridge first'
 end
 
-local function retire(s, v, g)
+local function retire(s, v, g, recalled)
     if not v.empty then
         if s.empty_at then s.empty_at = nil; g.save() end
         return
@@ -46,10 +46,11 @@ local function retire(s, v, g)
     local safe = g.safety(true)
     if not safe or not safe.egress or safe.occupied then return end
     if not g.clear_goods() or #safe.outside > 0 then return end
-    if not g.recall() or not g.walls(true) then return end
+    if (not recalled and not g.recall()) or not g.walls(true) then return end
     local marked, standing = g.walls(false)
     if not (marked and standing) then return end
     s.retired, s.walls_confirmed = true, true
+    s.active, s.was_up, s.opening = nil, nil, nil
     g.save()
 end
 
@@ -79,10 +80,13 @@ function look(s, v, g)
         if v.clear and (s.was_up or not s.opening or not v.bridge) then
             if v.up then return false, 'the mine danger has gone or drawn back' end
             if v.enemy then return end    -- still on mining ground, even beyond the bridge's hold distance
-            if g.restore() then
+            if not v.retiring and g.restore() then
                 s.active, s.was_up, s.opening = nil, nil, nil
                 clear_retreat(s)
                 g.save()
+            else
+                -- An empty mine can be sealed with its unsafe marks still held in the recall record.
+                retire(s, v, g, true)
             end
             return
         end

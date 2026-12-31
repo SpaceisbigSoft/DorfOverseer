@@ -334,7 +334,8 @@ local function check(c, d, plan, row, caution)
     if not plan.site then clear = c.foes ~= nil and not enemy end
     local want, why = P.look(s, {on = true, now = now, enemy = enemy, readable = c.foes ~= nil, clear = clear,
                                  up = row and row.up, bridge = ready, breach = land.breach,
-                                 caution = plan.released and caution or 0, empty = land.empty}, g)
+                                 caution = plan.released and caution or 0, empty = land.empty,
+                                 retiring = plan.retire_tiles ~= nil}, g)
     mem.wait_at, mem.stranded = s.wait_at, s.stranded
     s.wait_at, s.stranded = nil, nil
     if row and (s.active or want ~= nil) then
