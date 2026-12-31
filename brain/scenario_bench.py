@@ -1273,6 +1273,11 @@ def run_cmd(scenario: str, s: dict, out: Path, days, args: dict, spend: bool = F
 def batch_end(rows: list[dict], out_dir: Path, more: dict, first: str) -> int:
     for row in rows:
         scenario_probe_trade.tell(row, SCENARIOS.get(row.get("scenario"), {}))
+        sc = SCENARIOS.get(row.get("scenario"), {})
+        if sc.get("probe_code") and not row.get("probe_line"):
+            from scenario_probe_services import stamp
+            stamp(row, sc)
+            say(row["probe_line"])
     count = {k: sum(1 for r in rows if r["outcome"] == k) for k in EXIT}
     named = {f"{i + 1} {r[first]}": r for i, r in enumerate(rows)}
     slow = [f"{n}: {t}" for n, r in named.items() for t in scenario_pace.words(n, r, named)]        # (0.119) the first ones could not know

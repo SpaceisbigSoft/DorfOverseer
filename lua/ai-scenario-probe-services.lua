@@ -2,7 +2,7 @@
 -- The copy-only scenario bridge calls this sampler after checking the run mark.
 VERSION_MARK = '0.110.0'
 
-local PARTS = {p1 = 'ai-scenario-pr1'}
+local PARTS = {p1 = 'ai-scenario-pr1', p6 = 'ai-scenario-pr6'}
 local BEAT, SLICE = 25, 0.18  -- guesses for catching short jobs without holding a frame long
 RUN = RUN or nil
 

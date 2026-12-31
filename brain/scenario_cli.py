@@ -115,7 +115,7 @@ def result_row(scenario: str, s: dict, out: Path) -> dict:
             "outcome": r["outcome"], "reasons": r.get("reasons") or [], "chain": r.get("chain"),
             "played_days": r.get("played_days"), "minutes": r.get("minutes"), "deaths": len(r.get("deaths") or []),
             "deaths_by_cause": r.get("deaths_by_cause"), "copy": r.get("copy"),
-            **({"probe_line": probe_line} if probe_line else {}),
+            **({"probe_code": probe_line.split()[0], "probe_line": probe_line} if probe_line else {}),
             **({"dry_run": True} if r.get("dry_run") is True else {}),
             **({"processes": r["processes"]} if r.get("processes") else {})}
 

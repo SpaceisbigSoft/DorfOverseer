@@ -46,6 +46,7 @@ import scenario_works as SWO     # (0.111) a water or magma work to its end, a l
 import scenario_pr1 as SP1
 import scenario_p3 as SP3
 import scenario_probe_trade
+import scenario_pr6 as SP6
 
 from util import as_dict
 
@@ -137,6 +138,7 @@ SCENARIOS: dict[str, dict] = {
     **SP1.SCENARIOS,
     **SP2.SCENARIOS,
     **SP3.SCENARIOS,
+    **SP6.SCENARIOS,
 }
 
 

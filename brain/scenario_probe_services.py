@@ -15,7 +15,7 @@ def scene(code, family, trial, about, days, needs, **extra):
 
 
 def number(v):
-    return type(v) in (int, float) and isfinite(v)
+    return type(v) is int or type(v) is float and isfinite(v)
 
 
 def judge(tr, rule, final):
@@ -23,6 +23,8 @@ def judge(tr, rule, final):
     staged = _d(tr.staged_reply.get("identity"))
     if not facts:
         return ("void", ["no native probe readback"]) if final else None
+    if type(staged.get("site")) is not int or not isinstance(staged.get("load"), str) or type(staged.get("start")) is not int:
+        return "void", ["the staged copy identity was incomplete"]
     if facts.get("trial") != rule["trial"] or not staged or any(facts.get(k) != staged.get(k) for k in ("site", "load", "start")):
         return "void", ["the observation did not match the staged site, load and start tick"]
     if facts.get("void"):
@@ -49,7 +51,7 @@ KINDS = {KIND: judge}
 
 def stamp(out, sc, facts=None):
     code = sc.get("probe_code")
-    if not code or out.get("outcome") not in VERDICTS:
+    if not code:
         return
     f = _d(facts)
     nums = {k: v for k, v in _d(f.get("numbers")).items() if number(v)}
@@ -57,10 +59,12 @@ def stamp(out, sc, facts=None):
         if number(f.get(k)):
             nums[k] = f[k]
     nums["reads"] = f["reads"] if number(f.get("reads")) else 0
+    out["probe_code"] = code
     out["probe_facts"] = f or None
     readings = " ".join(f"{k}={v}" for k, v in sorted(nums.items()))
     reason = ". ".join(str(r) for r in out.get("reasons", ())).replace("\r", " ").replace("\n", " ")
-    out["probe_line"] = f"{code} {VERDICTS[out['outcome']]}: {readings}" + (f". {reason}" if reason else "")
+    verdict = VERDICTS.get(out.get("outcome"), "VOID")
+    out["probe_line"] = f"{code} {verdict}: {readings}" + (f". {reason}" if reason else "")
 
 
 def fake_stage(slot, q):
