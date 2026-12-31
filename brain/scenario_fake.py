@@ -66,6 +66,8 @@ class FakeSlot:
                            "ruler_hang": {"hangs": 0}, "ruler_dry": {"spent": 0}, "ruler_live": {"tokens": 0},
                            "beast_bait": {"room": None}, "beast_prey": {"room": None}, "beast_ambush": {"room": None}, "siege": {}}.get(
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
+        if SCENARIOS[name].get("probe_code"):
+            self.s.update(place=True, die=[])
         if scenario_scenes.grouped(name):        # (0.111)
             self.s.update(scenario_scenes.fake_script(name, play))
         if scenario_hatch.grouped(name) or scenario_waited.grouped(name) or scenario_thrower.grouped(name) or scenario_lane.grouped(name) or scenario_archers.grouped(name) or scenario_brook.grouped(name) or scenario_dry.grouped(name) or scenario_short.grouped(name) or scenario_stair.grouped(name) or scenario_fetch.grouped(name):         # (0.113)
@@ -92,6 +94,8 @@ class FakeSlot:
         self.second_at, self.enemies = None, []       # (0.107.1) a second staging, beside the first
         self.start_report = self._report(0)
         self.info = {"run_id": "fake", "copy": "(none: a dry run)"}
+        if SCENARIOS[name].get("probe_code"):
+            self.info["dry_run"] = True
         self.calls: list[str] = []
 
     # time
@@ -206,6 +210,9 @@ class FakeSlot:
                 return fake_stage(self, q)
             if op == "watch":
                 return dict(self.watch(), probe_services=fake_facts(self, SCENARIOS[self.name]["rule"]))
+        if op == "round3_probe":
+            from scenario_probe_fake import stage
+            return stage(self, q["args"]["trial"], q.get("dry") is True)
         if op == "watch":
             return self.watch()
         if op == "fate":
@@ -301,6 +308,13 @@ class FakeSlot:
         own = self.s["own_danger"] is not None and self.past_start(self.s["own_danger"])
         curse = self.staged if self.kind == "were" else []
         named = self.kind == "first" and self.s["first_days"] is not None and self.past_start(self.s["first_days"])
+        if SCENARIOS[self.name].get("probe_code"):
+            from scenario_probe_fake import facts
+            scene = facts(self, SCENARIOS[self.name], t)
+        else:
+            readers = (scenario_hatch, scenario_thrower, scenario_lane, scenario_archers, scenario_waited, scenario_brook,
+                       scenario_dry, scenario_short, scenario_stair, scenario_fetch, scenario_scenes)
+            scene = next(m for m in readers if m is scenario_scenes or m.grouped(self.name)).fake(self.name, self.play, self.stage_at, t)
         return {"names": {"zones": {"30": "Copperwake"}, "squads": {"7": "Ash and Iron"}} if named else {"zones": [], "squads": []},
                 "ok": True, "year": t // YEAR, "tick": t % YEAR, "halted": False, "phase": phase, "alarm": alarm,
                 "artifacts": 4 + int(mood_over and not self.s.get("mood_mad")), "citizens": living,
@@ -326,7 +340,7 @@ class FakeSlot:
                 "siege": scenario_siegerun.fake(self.play, self.stage_at, t)[0] if self.kind == "siege" and self.stage_at else None,
                 "dangers_told": scenario_dangers.fake(self.name, self.play, self.stage_at, t) if scenario_dangers.grouped(self.name) else
                 scenario_dangers.fake({"thief_night": "thief", "wounded_out": "patient"}.get(self.name, ""), self.play, self.stage_at, t),
-                "scene": next(m for m in (scenario_hatch, scenario_thrower, scenario_lane, scenario_archers, scenario_waited, scenario_brook, scenario_dry, scenario_short, scenario_stair, scenario_fetch, scenario_scenes) if m.grouped(self.name) or m is scenario_scenes).fake(self.name, self.play, self.stage_at, t),
+                "scene": scene,
                 "stair": {"state": "ready", "x": 133, "y": 127, "z": 165} if self.past_start(9) else {"state": "waiting", "why": "the old stair is not closed yet"},
                 "works_told": scenario_works.fake(self.name, self.play, self.stage_at, t) if scenario_works.grouped(self.name) else None,
                 **({k: {"state": "ready" if self.s.get("room") is not None and self.past_start(self.s["room"]) else "building"}

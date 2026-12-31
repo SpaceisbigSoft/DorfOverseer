@@ -171,7 +171,7 @@ def _():
     assert hits.pop("ai-dry-front-plan", None) == 1
     assert hits.pop("ai-ore-monument", None) == 1
     assert hits.pop("probes/probe-infant-carriers", None) == 1
-    for part in ("ai-scenario-probe-services", "ai-scenario-pr1"):
+    for part in ("ai-scenario-probe-services", "ai-scenario-pr1", "ai-scenario-probe", "ai-scenario-pr2"):
         assert hits.pop(part, None) == 1
     assert hits == {"ai-bridge": 1, **{n: 1 for n in MARKED + FEATURE_FILES + ["ai-scenario-people", "ai-builder-floors-levels", "ai-inner-plan", "ai-inner-game", "ai-inner-bridge", "ai-inner-watch", "ai-weres-vaults", "ai-gatewatch-split", "ai-dig-stale", "ai-builder-shafts", "ai-builder-giveway", "ai-giveway", "ai-builder-farmlast", "ai-farmfield", "ai-bays", "ai-builder-stages", "ai-builder-stages-reload", "ai-builder-stairs-wide", "ai-builder-stairs-second", "ai-builder-halls-wide", "ai-floorhabit", "ai-hallforms", "ai-floorlinks", "ai-floorlinks-find", "ai-builder-halllinks", "ai-magma-orders", "ai-trade-feel", "ai-core-plan", "ai-core", "ai-receiving-plan", "ai-receiving", "ai-seats", "ai-wagon-way", "ai-water-safe-works", "ai-water-safe", "ai-builder-workplace", "ai-water-drain", "ai-cistern-drain", "ai-water-second-gate", "ai-cells", "ai-wards", "ai-shrine", "ai-cottage-court", "ai-sheltered-hives", "ai-memorial-row", "ai-mine-recall", "ai-mine-recall-game", "ai-mine-branch", "ai-mine-branch-game", "ai-mine-breach", "ai-mine-breach-game", "ai-mine-egress", "ai-fire-deck", "ai-walled-yards", "ai-flush-roof"]}}, hits   # (0.112) a part of ai-feat-scenario
 

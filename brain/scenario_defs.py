@@ -33,6 +33,8 @@ import scenario_lane as SLN     # (0.119) an open gate ending at a raised bridge
 import scenario_fetch as SFE    # (0.118y) one lost in the caverns fetched through the lock
 import scenario_firsts as SF     # (0.109) built features never seen working in a game
 import scenario_orders as SO    # (0.109.1) what DF does with orders and do-now; birds, the leash
+import scenario_pr2 as SP2
+import scenario_probe as SP
 import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rules and what they follow
 import scenario_ruler as SRU     # (0.109) the ruler's
 import scenario_scenes as SSC   # (0.111) what no game has shown yet: shut out, breach, refuge, second line
@@ -131,6 +133,7 @@ SCENARIOS: dict[str, dict] = {
     **SST.SCENARIOS,
     **SWO.SCENARIOS,
     **SP1.SCENARIOS,
+    **SP2.SCENARIOS,
 }
 
 
@@ -631,7 +634,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
          **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **STH.KINDS, **SAR.KINDS, **SBR.KINDS, **SFE.KINDS, **SDR.KINDS, **SSH.KINDS, **SLN.KINDS, **SST.KINDS, **SWO.KINDS,
-         **SP1.KINDS}
+         **SP1.KINDS, **SP.KINDS}
 
 
 def missing_evidence(tr: Track, evidence: dict) -> list[str]:

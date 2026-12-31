@@ -87,6 +87,7 @@ import scenario_dangers  # noqa: E402
 import scenario_firsts  # noqa: E402
 import scenario_orders  # noqa: E402
 import scenario_pace  # noqa: E402
+import scenario_probe  # noqa: E402
 import scenario_works  # noqa: E402
 import scenario_rules  # noqa: E402
 import scenario_ruler  # noqa: E402
@@ -1116,8 +1117,12 @@ class Play:
             pass
         out.update(s.info, ended=datetime.now().isoformat(timespec="seconds"))
         if self.sc.get("probe_code"):
-            from scenario_probe_services import stamp
-            stamp(out, self.sc, tr.last.get("probe_services") if tr is not None else None)
+            out["probe_code"] = self.sc["probe_code"]
+            if self.sc["rule"]["kind"] == "round3_probe":
+                out["probe_line"] = scenario_probe.evidence_line(out, out["probe_code"])
+            else:
+                from scenario_probe_services import stamp
+                stamp(out, self.sc, tr.last.get("probe_services") if tr is not None else None)
         return out
 
 

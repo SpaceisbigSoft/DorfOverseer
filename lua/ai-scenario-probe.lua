@@ -1,0 +1,36 @@
+--@module = true
+PART_VERSION = '0.110.0'
+-- The scenario owner checks the copy mark before asking us to stage.
+
+local BEAT = 25  -- a guess for sampling short native jobs
+local READERS = {haunted_jobs = 'ai-scenario-pr2', plant_supply = 'ai-scenario-pr2', moon_recall = 'ai-scenario-pr2'}
+
+local function refuse(reason, may_change)
+    return {ok = false, rejected = true, never = not may_change, error = reason}
+end
+
+function stage(a, dry, T)
+    local script = READERS[a.trial]
+    if not script then return refuse('unknown numbered probe trial') end
+    local trial = reqscript(script)[a.trial]
+    local ok, anchor, why = pcall(trial.anchor, T)
+    if not ok then return refuse('native staging could not be read: ' .. tostring(anchor):sub(1, 180)) end
+    if not anchor then return refuse(why or 'no native witness for this trial', dry and trial.try_later) end
+    if dry then return {ok = true, dry_run = true, what = a.trial} end
+    if trial.start then
+        local started, result, fault = pcall(trial.start, anchor)
+        if not started then return refuse('native staging was refused: ' .. tostring(result):sub(1, 180)) end
+        if not result then return refuse(fault or 'native stage did not take') end
+    end
+    local state = {trial = a.trial, values = {samples = 0}}
+    reqscript('ai-scenario-scenes').begin_scene(a.trial, state, BEAT, function(_, scene)
+        local read, values, fault = pcall(trial.read, anchor, scene.values, T)
+        if not read or not values then
+            scene.unread = tostring(read and fault or values or 'native observations could not be read'):sub(1, 200)
+            return
+        end
+        values.samples = scene.values.samples + 1
+        scene.values, scene.unread = values, nil
+    end, T)
+    return {ok = true, what = a.trial, witness = anchor.witness}
+end

@@ -254,6 +254,7 @@ BRIDGE_MODULES = {
     'ai-thrower', 'ai-thrower-feed', 'ai-thrower-fire', 'ai-thrower-hand', 'ai-bolt-store', 'ai-gate-first', 'ai-gate-were', 'ai-scenario-thrower', 'ai-scenario-lane',
     'ai-scenario-waited', 'ai-scenario-brook', 'ai-scenario-prey',   -- (0.118)
     'ai-scenario-fetch',
+    'ai-scenario-probe', 'ai-scenario-pr2',
     'ai-scenario-dry', 'ai-scenario-stair', 'ai-scenario-short',   -- (0.119)
     'ai-scenario-probe-services', 'ai-scenario-pr1',
     'ai-dig-stale', 'ai-minds-moves', 'ai-store-watch',   -- (0.114)

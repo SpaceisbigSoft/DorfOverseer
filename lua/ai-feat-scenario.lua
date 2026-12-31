@@ -937,6 +937,7 @@ for _, op in ipairs({'vampire', 'walking_dead', 'surface_fire', 'thief', 'patien
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-dangers').stage(op, a, dry, TOOLS) end
 end
 TOOLS.shut_below, TOOLS.untrappable = shut_below, untrappable
+STAGE.round3_probe = function(a, dry) return reqscript('ai-scenario-probe').stage(a, dry, TOOLS) end
 STAGE.hurry = function(a, dry) return reqscript('ai-scenario-hurry').stage(a, dry, TOOLS) end      -- (0.111) the caverns' works finished at once
 -- (0.111) lua/ai-scenario-scenes.lua
 for _, op in ipairs({'shut_out', 'breach', 'refuge', 'line', 'held', 'reserve', 'reserve_after', 'sites'}) do
