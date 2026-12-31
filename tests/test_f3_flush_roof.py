@@ -94,6 +94,23 @@ def geometry():
     """)
 
 
+@test("F3 skips blocked gates and gives each eligible gate a turn")
+def planner_turns():
+    from planner import Memory, PLANNER_CONFIG
+    from planner_flush_roof import offer
+
+    ctx = SimpleNamespace(traits={"caution": 40}, cfg=dict(PLANNER_CONFIG), rules={}, now=100, memory=Memory())
+    gates = [{"id": i, "x": i, "y": 5, "z": 6, "kind": "surface", "sealed": True} for i in (1, 2, 3)]
+    state = {"civ_alert": False, "others_on_map": {"threats": []},
+             "flush_roof": {"supported": True, "ready": {"2,5,6": True, "3,5,6": True}},
+             "entrances": {"entrances": gates}}
+    picked = []
+    for _ in range(3):
+        offer(state, ctx, picked, [])
+        ctx.now += ctx.cfg["flush_roof_cooldown_ticks"]
+    assert [p.action["entrance_id"] for p in picked] == [2, 3, 2]
+
+
 @test("F3 protects the wagon footprint and resumes the saved roof with its original support")
 def claim_order():
     need_lua()
@@ -199,16 +216,23 @@ def wide_opening():
         local marker = '9,10,9'
         local old_cap = {x=10,y=10,z=10,clear_z=9,support={x=11,y=10}}
         local data = {roofs={[marker]=old_cap}}
-        local built = false
-        local g = {GATES={entrances={e},inside={[k(10,10,9)]=true,[k(10,11,8)]=true}}}
+        local built, refuse, bank, separate = false, false, true, false
+        df = {global={cur_year=251, cur_year_tick=0}}
+        local g = {GATES={entrances={e},inside={[k(10,10,9)]=true,[k(10,11,8)]=true,[k(10,13,9)]=true}}}
         function g.entrance() return e end
         function g.lid_hatch() end
         function g.deep_road_keys() return {} end
         local builder = {}
         function builder.tile_info(x,y,z)
+            if separate and y == 13 then
+                if x == 10 and z == 10 then return {shape='EMPTY',outside=true} end
+                if x == 10 and z == 9 then return {shape='STAIR_DOWN'} end
+                if x == 11 and z == 10 then return {shape='FLOOR',outside=true} end
+                if x == 11 and z == 9 then return {shape='WALL'} end
+            end
             if y ~= 10 and y ~= 11 then return end
-            if x == 11 and z == 10 then return {shape='FLOOR',outside=true} end
-            if x == 11 and z == 9 then return {shape='WALL'} end
+            if x == 11 and z == 10 and (bank or y == 10) then return {shape='FLOOR',outside=true} end
+            if x == 11 and z == 9 and (bank or y == 10) then return {shape='WALL'} end
             if x ~= 10 then return end
             if z == 10 then
                 if y == 10 or built then return {shape='FLOOR',material='CONSTRUCTION'} end
@@ -220,6 +244,7 @@ def wide_opening():
         function builder.tile_taken() return false end
         function builder.qf_try(_,_,z,x,y,dry)
             assert(x == 10 and y == 11 and z == 10)
+            if not dry and refuse then return false end
             if not dry then built = true end
             return true
         end
@@ -229,15 +254,41 @@ def wide_opening():
             if name == 'ai-wagon-way' then return {claimed=function() end} end
             if name == 'ai-walled-yards' then return {blocker=function() end} end
             assert(name == 'ai-util')
-            return {site_get=function() return data end,
+            return {TICKS_PER_DAY=1200, abs_tick=function() return df.global.cur_year * 403200 end,
+                    site_get=function() return data end,
                     site_put=function(_,d) data = d; return true end}
         end
+        bank = false
+        assert(not report().done[marker], 'the adjacent ramp is open even with no safe bank')
+        separate = true
+        assert(not report().ready[marker], 'the separate aperture cannot supply a cap for this one')
+        bank = true
         assert(not report().done[marker], 'the ramp next to the saved stair cap is still open')
+        assert(report().ready[marker])
         assert(step({entrance_id=4,dry_run=true}).y == 11 and not built)
+        refuse = true
+        assert(not step({entrance_id=4}).ok and blocker()(10,11,10))
+        bank = false
+        assert(not step({entrance_id=4,dry_run=true}).ok and blocker()(10,11,10))
+        assert(not step({entrance_id=4}).ok and not blocker()(10,11,10), 'release the cap when its bank is lost')
+        local no_bank = report()
+        assert(not no_bank.ready[marker] and not no_bank.done[marker], 'an open ramp without a bank is still uncovered')
+        bank = true
+        assert(not step({entrance_id=4}).ok and blocker()(10,11,10))
+        assert(not step({entrance_id=4}).ok and blocker()(10,11,10))
+        assert(not step({entrance_id=4}).ok and not blocker()(10,11,10), 'release a cap Quickfort keeps refusing')
+        local status = report()
+        assert(not status.ready[marker] and not status.done[marker])
+        assert(not step({entrance_id=4}).ok and not blocker()(10,11,10))
+        df.global.cur_year = 252
+        refuse = false
+        assert(report().ready[marker])
         assert(step({entrance_id=4}).y == 11 and built)
         assert(report().done[marker] == 'roofed')
         local claim = blocker()
         assert(claim(10,10,9) and claim(10,11,8))
+        assert(not claim(10,13,10), 'the other opening is separate')
+        assert(step({entrance_id=4}).stage == 'roofed')
         assert(#boxes() == 6)
     """)
 

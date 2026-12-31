@@ -4,12 +4,15 @@ PART_VERSION = '0.110.0'
 local KEY = 'ai-overseer/flush-roofs'
 local DIRS = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}}
 local REACH = 3 -- a guess for how far from the gate a cap still belongs to it
+local RETRIES = 3 -- a guess for how many Quickfort refusals to give one tile
+local REST_DAYS = 28 -- a guess for how long to rest a refused tile
 local function B() return reqscript('ai-builder') end
 local function U() return reqscript('ai-util') end
 local function G() return reqscript('ai-gates') end
 local function book()
     local d = U().site_get(KEY, {})
     d.roofs = d.roofs or {}
+    d.refused = d.refused or {}
     for key, caps in pairs(d.roofs) do
         if caps.x then d.roofs[key] = {caps} end -- saves with one cap
     end
@@ -22,18 +25,23 @@ local function sound(t)
     return t and not (t.liquid or t.aquifer or t.designated or t.feature or t.hidden)
 end
 
+local function recess(x, y, z, read)
+    local lower = read(x, y, z - 1)
+    if lower and lower.shape == 'STAIR_DOWN' then return z - 1, lower end
+    if lower and lower.shape == 'RAMP_TOP' then
+        local ramp = read(x, y, z - 2)
+        if ramp and ramp.shape == 'RAMP' then return z - 2, lower, ramp end
+    end
+end
+
 -- A one-tile cap beside standing ground. A down stair under it never
 -- walks up to the cap. A ramp keeps its top on the level below the cap.
 function plan_cap(c, read, claimed, is_exit, pending, support_taken)
     local x, y, z = c.x, c.y, c.z
-    local t, lower = read(x, y, z), read(x, y, z - 1)
-    if not (sound(t) and t.shape == 'EMPTY' and t.outside and (pending or not t.building) and sound(lower)) then return end
-    local clear_z = z - 1
-    if lower.shape == 'RAMP_TOP' then
-        local ramp = read(x, y, z - 2)
-        if not (sound(ramp) and ramp.shape == 'RAMP' and not ramp.building) then return end
-        clear_z = z - 2
-    elseif lower.shape ~= 'STAIR_DOWN' then return end
+    local t = read(x, y, z)
+    if not (sound(t) and t.shape == 'EMPTY' and t.outside and (pending or not t.building)) then return end
+    local clear_z, lower, ramp = recess(x, y, z, read)
+    if not (clear_z and sound(lower) and (not ramp or sound(ramp) and not ramp.building)) then return end
     if is_exit(x, y, z) then return end
     for zz = clear_z, z do if claimed(x, y, zz) then return end end
     local saved_support = type(pending) == 'table' and pending.support or nil
@@ -92,7 +100,7 @@ local function hatch(e)
     end
 end
 
-local function find(e, prior)
+local function find(e, caps, prior, refused)
     local g = G()
     local exits, horizontal = {}, false
     for _, way in ipairs(g.GATES.entrances or {}) do
@@ -115,27 +123,65 @@ local function find(e, prior)
     end
     local function is_exit(x, y, z) return exits[gid(x, y, z)] end
     local function support_taken(x, y, z) return yard and (yard(x, y, z) or yard(x, y, z - 1)) end
-    local function check(c)
-        local k = gid(c.x, c.y, c.z - 1)
-        local r = gid(c.x, c.y, c.z - 2)
-        if (e.porch or {})[k] or (e.porch or {})[r] then return end
-        if not prior and B().tile_taken(c.x, c.y, c.z) then return end
-        local p = plan_cap(c, read, claimed, is_exit, prior, support_taken)
-        if p and g.GATES.inside[gid(c.x, c.y, p.clear_z)] then return p end
+    local function aperture(x, y, z)
+        if is_exit(x, y, z) or (e.porch or {})[gid(x, y, z - 1)] or (e.porch or {})[gid(x, y, z - 2)] then return end
+        local t = read(x, y, z)
+        if not (t and t.shape == 'EMPTY' and t.outside) then return end
+        local clear_z = recess(x, y, z, read)
+        return clear_z and g.GATES.inside[gid(x, y, clear_z)]
     end
-    if prior then return check(prior) end
-    for z = e.z, e.z + 2 do
-        for dist = 0, REACH do
-            for x = e.x - dist, e.x + dist do
-                for y = e.y - dist, e.y + dist do
-                    if math.max(math.abs(x - e.x), math.abs(y - e.y)) == dist then
-                        local p = check({x = x, y = y, z = z})
-                        if p then return p end
+    local function match(c)
+        local refusal = refused and refused[tostring(gid(c.x, c.y, c.z))]
+        if refusal and refusal.until_tick and U().abs_tick() < refusal.until_tick then return end
+        local p = plan_cap(c, read, claimed, is_exit, prior, support_taken)
+        if p and (prior or not B().tile_taken(c.x, c.y, c.z)) then return p end
+    end
+    if prior then
+        if aperture(prior.x, prior.y, prior.z) then return match(prior) end
+        return
+    end
+
+    -- Start at the nearest opening. Later passes follow its edge from the
+    -- saved caps, so another hole near the gate does not become part of it.
+    local queue, seen = {}, {}
+    local function add(x, y, z)
+        if math.max(math.abs(x - e.x), math.abs(y - e.y)) > REACH then return end
+        local k = gid(x, y, z)
+        if not seen[k] then
+            seen[k] = true
+            queue[#queue + 1] = {x = x, y = y, z = z}
+        end
+    end
+    local function seed()
+        for z = e.z, e.z + 2 do
+            for dist = 0, REACH do
+                for x = e.x - dist, e.x + dist do
+                    for y = e.y - dist, e.y + dist do
+                        if math.max(math.abs(x - e.x), math.abs(y - e.y)) == dist and aperture(x, y, z) then
+                            add(x, y, z)
+                            return
+                        end
                     end
                 end
             end
         end
     end
+    if #caps == 0 then seed() end
+    for _, p in ipairs(caps) do
+        for _, d in ipairs(DIRS) do add(p.x + d[1], p.y + d[2], p.z) end
+    end
+    local uncovered, i = false, 1
+    while i <= #queue do
+        local c = queue[i]
+        i = i + 1
+        if aperture(c.x, c.y, c.z) then
+            uncovered = true
+            local p = match(c)
+            if p then return p, uncovered end
+            for _, d in ipairs(DIRS) do add(c.x + d[1], c.y + d[2], c.z) end
+        end
+    end
+    return nil, uncovered
 end
 
 local function roof_built(p)
@@ -144,9 +190,30 @@ local function roof_built(p)
 end
 
 local function pending(caps)
-    for _, p in ipairs(caps or {}) do
-        if not roof_built(p) then return p end
+    for i, p in ipairs(caps) do
+        if not roof_built(p) then return p, i end
     end
+end
+
+local function floor_job(p)
+    local t = read(p.x, p.y, p.z)
+    if not (t and t.building) then return false end
+    local ok, found = pcall(function()
+        local b = dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
+        return b and b:getType() == df.building_type.Construction and b.type == df.construction_type.Floor
+    end)
+    return ok and found
+end
+
+local function tile_key(p) return tostring(gid(p.x, p.y, p.z)) end
+
+local function refused(d, p)
+    local key = tile_key(p)
+    local old = d.refused[key]
+    local n = old and not old.until_tick and old.n + 1 or 1
+    local gave_up = n >= RETRIES
+    d.refused[key] = {n = n, until_tick = gave_up and U().abs_tick() + REST_DAYS * U().TICKS_PER_DAY or nil}
+    return gave_up
 end
 
 function step(a)
@@ -158,47 +225,72 @@ function step(a)
     if hatch(e) then return {ok = true, stage = 'hatch', dry_run = a.dry_run or nil} end
     local d, key = book(), spot(e)
     local caps = d.roofs[key] or {}
-    local prior = pending(caps)
-    local p = find(e, prior)
-    if not p and not prior and #caps > 0 then return {ok = true, stage = 'roofed', dry_run = a.dry_run or nil} end
-    if not p then return {ok = false, error = 'no supported ground-level cap off the old gated route and wagon road'} end
-    if prior and (prior.support.x ~= p.support.x or prior.support.y ~= p.support.y) then
-        return {ok = false, error = 'the roof lost its original support'}
+    local prior, index = pending(caps)
+    if prior and floor_job(prior) then return {ok = true, waiting = true, stage = 'roof', dry_run = a.dry_run or nil} end
+    local p, uncovered = find(e, caps, prior, d.refused)
+    local error_msg
+    if prior and p and (prior.support.x ~= p.support.x or prior.support.y ~= p.support.y) then
+        error_msg = 'the roof lost its original support'
+    elseif not p then
+        if not prior and #caps > 0 and not uncovered then return {ok = true, stage = 'roofed', dry_run = a.dry_run or nil} end
+        error_msg = 'no supported ground-level cap off the old gated route and wagon road'
+    elseif read(p.x, p.y, p.z).building then
+        error_msg = 'a different building stands where the roof goes'
     end
-    local t = read(p.x, p.y, p.z)
-    if t.building then
-        local b = dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
-        if b and b:getType() == df.building_type.Construction and b.type == df.construction_type.Floor then
-            return {ok = true, waiting = true, stage = 'roof', dry_run = a.dry_run or nil}
+    if error_msg then
+        if prior and not a.dry_run then
+            table.remove(caps, index)
+            d.refused[tile_key(prior)] = nil
+            if not U().site_put(KEY, d) then return {ok = false, error = 'could not release the flush roof'} end
         end
-        return {ok = false, error = 'a different building stands where the roof goes'}
+        return {ok = false, error = error_msg}
+    end
+    local function refusal(message)
+        if not a.dry_run then
+            if refused(d, p) and index and not (floor_job(p) or roof_built(p)) then table.remove(caps, index) end
+            if not U().site_put(KEY, d) then return {ok = false, error = 'could not save the flush roof refusal'} end
+        end
+        return {ok = false, error = message}
     end
     local cells = {{x = 0, y = 0, text = 'Cf'}}
     if not B().qf_try('build', cells, p.z, p.x, p.y, true, 1, false) then
-        return {ok = false, error = 'quickfort refused the flush roof'}
+        return refusal('quickfort refused the flush roof')
     end
     local out = {ok = true, stage = 'roof', x = p.x, y = p.y, z = p.z, dry_run = a.dry_run or nil}
     if a.dry_run then return out end
     if not prior then
         caps[#caps + 1] = p
+        index = #caps
         d.roofs[key] = caps
         if not U().site_put(KEY, d) then return {ok = false, error = 'could not reserve the flush roof'} end
     end
     if not B().qf_try('build', cells, p.z, p.x, p.y, false, 1, false) then
-        return {ok = false, error = 'could not mark the flush roof'}
+        return refusal('could not mark the flush roof')
+    end
+    if d.refused[tile_key(p)] then
+        d.refused[tile_key(p)] = nil
+        U().site_put(KEY, d)
     end
     return out
 end
 
 function report()
-    local d, done = book(), {}
-    for _, e in ipairs(G().GATES.entrances or {}) do
-        if e.kind == 'surface' and e.sealed and not e.deep_road then
+    local g = G()
+    local d, done, ready = book(), {}, {}
+    for _, e in ipairs(g.GATES.entrances or {}) do
+        if e.kind == 'surface' and e.sealed and not e.deep_road and g.GATES.inside then
             local key = spot(e)
-            local caps = d.roofs[key]
+            local caps = d.roofs[key] or {}
+            local prior = pending(caps)
             if hatch(e) then done[key] = 'hatch'
-            elseif caps and #caps > 0 and not pending(caps) and not find(e) then done[key] = 'roofed' end
+            elseif prior then
+                if not floor_job(prior) then ready[key] = true end
+            else
+                local p, uncovered = find(e, caps, nil, d.refused)
+                if p then ready[key] = true
+                elseif #caps > 0 and not uncovered then done[key] = 'roofed' end
+            end
         end
     end
-    return {supported = true, done = done}
+    return {supported = true, done = done, ready = ready}
 end
