@@ -565,5 +565,27 @@ def _():
     run_lua(ROOM, ZONES_BODY, setup=False)
 
 
+@test("(lua) a drift reuses visible room reads but finds a newly claimed room on the next search")
+def _():
+    need_lua()
+    run_lua(DRIFT, """function(env)
+        local reads, claimed = {}, false
+        env.dfhack.buildings.findCivzonesAt = function(pos)
+            local key = pos.x .. ',' .. pos.y .. ',' .. pos.z
+            reads[key] = (reads[key] or 0) + 1
+            return claimed and {{id = 1}} or {}
+        end
+        local area = {x1 = 0, y1 = 0, x2 = 15, y2 = 15, z1 = 9, z2 = 11, cx = 2, cy = 2, cz = 10}
+        local projects = {{x1 = 1, y1 = 1, x2 = 5, y2 = 4, z = 10}}
+        local drift = env.find_drift(area, 'IRON', projects, {[1] = true}, {[10] = true})
+        assert(drift and #drift.path == 6, 'the original six-tile drift did not fit')
+        assert(next(reads), 'no visible room was checked')
+        for _, count in pairs(reads) do assert(count == 1, 're-read a room tile ' .. count .. ' times') end
+        claimed = true
+        local blocked, counts = env.find_drift(area, 'IRON', projects, {[1] = true}, {[10] = true})
+        assert(not blocked and counts.room > 0, 'new room claim did not block the drift')
+    end""", setup=False)
+
+
 if __name__ == "__main__":
     finish()

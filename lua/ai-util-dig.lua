@@ -441,22 +441,45 @@ local function tile_hazard(x, y, z)
     return false
 end
 
+local function cached_neighbor(read, memo, x, y, z)
+    if not memo then return read(x, y, z) end
+    local key = x .. ',' .. y .. ',' .. z
+    local value = memo[key]
+    if value == nil then
+        value = read(x, y, z)
+        memo[key] = value
+    end
+    return value
+end
+
 -- The first hazard in the dig's neighborhood. A synchronous search can reuse observations.
 function dig_near_hazard(x, y, z, memo)
     for dz = -1, 1 do
         for dy = -1, 1 do
             for dx = -1, 1 do
-                local tx, ty, tz = x + dx, y + dy, z + dz
-                local key = memo and (tx .. ',' .. ty .. ',' .. tz)
-                local why = key and memo[key]
-                if why == nil then
-                    why = tile_hazard(tx, ty, tz)
-                    if key then memo[key] = why end
-                end
+                local why = cached_neighbor(tile_hazard, memo, x + dx, y + dy, z + dz)
                 if why then return why end
             end
         end
     end
+end
+
+local function room_tile(x, y, z)
+    local flags, occupancy = dfhack.maps.getTileFlags(x, y, z)
+    if occupancy and occupancy.building ~= df.tile_building_occ.None then return true end
+    -- Zones only lie on ground the dwarves have seen.
+    if flags and flags.hidden then return false end
+    local ok, zones = pcall(function() return dfhack.buildings.findCivzonesAt(xyz2pos(x, y, z)) end)
+    return not not (ok and zones and #zones > 0)
+end
+
+function dig_near_room(x, y, z, radius, memo)
+    for dy = -radius, radius do
+        for dx = -radius, radius do
+            if cached_neighbor(room_tile, memo, x + dx, y + dy, z) then return true end
+        end
+    end
+    return false
 end
 
 -- Why digging (x, y, z) is refused, or nil: kept off (dig_keep_off), the tile itself is the deep's,

@@ -381,21 +381,9 @@ local function smoothed(x, y, z)
     return ok and (sp == 'SMOOTH' or sp == 'SMOOTH_DEAD')
 end
 
-function room_wall(x, y, z)
+function room_wall(x, y, z, rooms)
     if smoothed(x, y, z) then return true end
-    for dy = -ROOM_GUARD, ROOM_GUARD do
-        for dx = -ROOM_GUARD, ROOM_GUARD do
-            local fl, occ = dfhack.maps.getTileFlags(x + dx, y + dy, z)
-            if occ and occ.building ~= df.tile_building_occ.None then return true end
-            -- (r34a) zones lie on ground the dwarves have seen: a hidden tile's
-            -- zone lookup (the costliest read of a drift's search) is skipped
-            if not (fl and fl.hidden) then
-                local okz, zs = pcall(function() return dfhack.buildings.findCivzonesAt(xyz2pos(x + dx, y + dy, z)) end)
-                if okz and zs and #zs > 0 then return true end
-            end
-        end
-    end
-    return false
+    return U.dig_near_room(x, y, z, ROOM_GUARD, rooms)
 end
 
 local function by_levels(x, y, z, areas)
@@ -579,7 +567,7 @@ function find_drift(a, metal, areas, groups, zs, filter)
     table.sort(seeds, function(p1, p2) return p1.d < p2.d end)
     -- (item6, R32 e) the rock checks kept for the whole search: a tile is
     -- looked at once however many searches pass it (safe and room_wall read ~50 tiles)
-    local rock_ok, hazards = {}, {}
+    local rock_ok, hazards, rooms = {}, {}, {}
     local function sound(x, y, z)
         local kk = k(x, y, z)
         local v = rock_ok[kk]
@@ -588,7 +576,7 @@ function find_drift(a, metal, areas, groups, zs, filter)
             if why then
                 c.unsafe[why] = (c.unsafe[why] or 0) + 1
                 v = false
-            elseif room_wall(x, y, z) then
+            elseif room_wall(x, y, z, rooms) then
                 c.room = c.room + 1
                 v = false
             else
