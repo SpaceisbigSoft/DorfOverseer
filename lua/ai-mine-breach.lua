@@ -46,8 +46,10 @@ local function retire(s, v, g)
     local safe = g.safety(true)
     if not safe or not safe.egress or safe.occupied then return end
     if not g.clear_goods() or #safe.outside > 0 then return end
-    if not g.recall() or not g.walls(true) or not g.walls(false) then return end
-    s.retired = true
+    if not g.recall() or not g.walls(true) then return end
+    local marked, standing = g.walls(false)
+    if not (marked and standing) then return end
+    s.retired, s.walls_confirmed = true, true
     g.save()
 end
 

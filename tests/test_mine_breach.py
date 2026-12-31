@@ -20,7 +20,7 @@ def run(body):
             safety = function() return safety end,
             note = function(names) return add(table.concat(names, ',')) end,
             clear_goods = function() return add('goods') end,
-            walls = function(dry) return add(dry and 'dry' or 'wall') end,
+            walls = function(dry) return add(dry and 'dry' or 'wall'), not dry end,
         }
     """ + body)
 
@@ -343,7 +343,7 @@ def _():
     assert w.W.IW.LOOK_ERROR is None
 
 
-@test("mine breach watcher: every retired link passes dry checks before any wall is marked")
+@test("mine breach watcher: retirement resumes partial walls across reload and waits for standing walls")
 def _():
     w = watched_mine()
     w.W.mine_caution = 50
@@ -352,17 +352,34 @@ def _():
         local w = ...
         local d = w.site['test/mine']
         d.incidents.mine.empty_at = w.tick - 84*1200
+        local tiles = d.works.mine.tiles
+        tiles[#tiles + 1] = {x=69,y=50,z=100}
+        w.set(69,69,50,50,100,'FLOOR')
         w.dfh.maps.getTileBlock = function() return {items = {}} end
+        w.df.building_type = {Construction=1}
+        w.df.construction_type = {Wall=2}
+        local wall = {getType=function() return 1 end, getSubtype=function() return 2 end}
+        w.pending_walls = {}
+        local find = w.dfh.buildings.findAtTile
+        w.dfh.buildings.findAtTile = function(p)
+            if p.y == 50 and p.z == 100 and w.pending_walls[p.x] then return wall end
+            return find(p)
+        end
         w.mods['ai-builder'] = {
             tile_info = w.tile,
             stat = function(stats) return stats end,
             quickfort_apply = function(mode, cells, z, a, b, verb, dry)
-                assert(mode == 'build' and z == 100 and #cells == 2)
-                assert(cells[1].x == 62 and cells[2].x == 63)
-                if dry then w.wall_dry = true; return w.test_block and 0 or 2 end
+                assert(mode == 'build' and z == 100)
+                if dry then w.wall_dry = true; return w.test_block and 0 or #cells end
                 assert(w.wall_dry)
-                w.wall_live = #cells
-                return #cells
+                local count = w.partial and 1 or #cells
+                for i = 1, count do
+                    local x = cells[i].x
+                    assert(not w.pending_walls[x] and (x == 62 or x == 63 or x == 69))
+                    w.pending_walls[x] = true
+                end
+                w.wall_live = (w.wall_live or 0) + count
+                return count
             end,
         }
     """, w.W)
@@ -370,9 +387,29 @@ def _():
     w.pass_(50)
     assert w.W.wall_dry is True and w.W.wall_live is None, w.W.IW.LOOK_ERROR
     w.W.test_block = False
+    w.W.partial = True
     w.pass_(50)
-    assert w.W.wall_live == 2
-    assert w.W.site["test/mine"].incidents.mine.retired
+    assert w.W.wall_live == 1 and not w.W.site["test/mine"].incidents.mine.retired
+    miner = w.W.dwarf(65, 50, 100)
+    w.W.site["test/mine"].incidents.mine.retired = True  # The old watcher booked the planned walls as complete.
+    w.reload()
+    w.W.partial = False
+    w.W.set(70, 70, 50, 50, 100, "FLOOR")
+    w.W.changed()
+    w.pass_(100)
+    assert w.W.wall_live == 1 and not w.W.site["test/mine"].incidents.mine.retired
+    w.W.folk[miner].pos = w.lt({"x": 44, "y": 50, "z": 100})
+    w.pass_(200)
+    assert w.W.wall_live == 3 and w.W.pending_walls[69] is True
+    assert not w.W.site["test/mine"].incidents.mine.retired
+    w.W.set(62, 63, 50, 50, 100, "WALL")
+    w.W.changed()
+    w.pass_(75)
+    assert not w.W.site["test/mine"].incidents.mine.retired
+    w.W.set(69, 69, 50, 50, 100, "WALL")
+    w.W.changed()
+    w.pass_(75)
+    assert w.W.site["test/mine"].incidents.mine.walls_confirmed
     assert w.W.IW.LOOK_ERROR is None
 
 

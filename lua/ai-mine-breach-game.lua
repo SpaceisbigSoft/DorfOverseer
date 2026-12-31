@@ -157,8 +157,11 @@ local function clear_goods(plan, land, sides)
 end
 
 local function links(plan, land)
-    if plan.retire_tiles then return plan.retire_tiles end
     local out, seen = {}, {}
+    for _, p in ipairs(plan.retire_tiles or {}) do
+        local k = key(p)
+        if not seen[k] then out[#out + 1] = p; seen[k] = true end
+    end
     for k, p in pairs(land.edges) do
         if k == key(plan.site) then p = plan.tiles[2]; k = key(p) end
         if not seen[k] then out[#out + 1] = p; seen[k] = true end
@@ -167,13 +170,23 @@ local function links(plan, land)
     return out
 end
 
+local function walls_stand(tiles)
+    if #tiles == 0 then return false end
+    for _, p in ipairs(tiles) do
+        local t = B().tile_info(p.x, p.y, p.z)
+        if not t or t.shape ~= 'WALL' or t.hidden or t.liquid or t.outside then return false end
+    end
+    return true
+end
+
 local function walls(tiles, dry)
     if #tiles == 0 then return false end
     local build = B()
-    local by_z = {}
+    local by_z, standing = {}, true
     for _, p in ipairs(tiles) do
         local t = build.tile_info(p.x, p.y, p.z)
         if not t or t.liquid or t.hidden or t.outside then return false end
+        if t.shape ~= 'WALL' then standing = false end
         local b = dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
         if b then
             if b:getType() ~= df.building_type.Construction or b:getSubtype() ~= df.construction_type.Wall then return false end
@@ -188,7 +201,7 @@ local function walls(tiles, dry)
         local stats = build.quickfort_apply('build', cells, z, 0, 0, 'run', dry)
         if build.stat(stats, 'build_designated') < #cells then return false end
     end
-    return true
+    return true, standing
 end
 
 local function dangers()
@@ -248,7 +261,16 @@ end
 local function check(c, d, plan, row, caution)
     local s = d.incidents[plan.id] or plan.breach or {}
     d.incidents[plan.id] = s
-    if s.retired then return end
+    if s.retired then
+        if s.walls_confirmed or not plan.retire_tiles then return end
+        -- Older records declared retirement as soon as Quickfort marked the walls.
+        if walls_stand(plan.retire_tiles) then
+            s.walls_confirmed = true
+        else
+            s.retired = nil
+        end
+        if not M.save(d) or s.retired then return end
+    end
     c.watching = true
     local now = c.game.tick()
     local land = terrain(plan, s)
@@ -285,10 +307,13 @@ local function check(c, d, plan, row, caution)
         note = function(names) c.game.say('Mine bridge: outside are ' .. table.concat(names, ', ')) end,
         clear_goods = function() return clear_goods(plan, land, safe and safe.sides) end,
         walls = function(dry)
-            if not dry then for _, p in ipairs(safe.tiles) do c.reserved[#c.reserved + 1] = p end end
-            if not dry and not plan.retire_tiles then
-                plan.retire_tiles = safe.tiles
-                if not M.save(d) then return false end
+            if not dry then
+                local prior = plan.retire_tiles
+                if #safe.tiles > #(prior or {}) then
+                    plan.retire_tiles = safe.tiles
+                    if not M.save(d) then plan.retire_tiles = prior; return false end
+                end
+                for _, p in ipairs(safe.tiles) do c.reserved[#c.reserved + 1] = p end
             end
             return walls(safe.tiles, dry)
         end,
