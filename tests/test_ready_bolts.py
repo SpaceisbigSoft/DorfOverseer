@@ -48,5 +48,38 @@ def _():
     """, source)
 
 
+@test("a later dry-front claim can reject one bolt flank or close the loader")
+def _():
+    path = Path(__file__).resolve().parents[1] / "lua/ai-ready-bolts.lua"
+    lua = LuaRuntime()
+    lua.execute(r"""
+        local env = setmetatable({}, {__index = _G})
+        assert(load(..., 'ready-bolts', 't', env))()
+        local blocked
+        local defs = {
+            ['ai-fire-deck'] = {bolt_approach = function()
+                return function() return true end, {x = 12, y = 10, z = 4}, {z = 3}
+            end},
+            ['ai-thrower-feed'] = {GAME = {engine = function()
+                return {centerx = 10, centery = 10, z = 3, resting_orientation = 1}
+            end}},
+            ['ai-builder'] = {tile_info = function() return {shape = 'FLOOR', outside = false} end,
+                              wagon_way_at = function() return false end, tile_taken = function() return false end},
+            ['ai-dry-front-claims'] = {blocker = function() return blocked end},
+        }
+        env.reqscript = function(name) return defs[name] end
+        env.dfhack = {buildings = {findAtTile = function() end}}
+        env.df = {siegeengine_orientation = {[1] = 'East'}}
+        env.xyz2pos = function() end
+        local d = {engine = 1}
+        local first = assert(env.GAME.site(d))
+        blocked = function(x, y, z) return x == first.x and y == first.y and z == first.z + 1 end
+        local second = assert(env.GAME.site(d))
+        assert(second.y ~= first.y, 'the claimed roof must be kept clear')
+        blocked = function(x, y, z) return x == 9 and y == 10 and z == 3 end
+        assert(not env.GAME.site(d), 'the loader is claimed')
+    """, path.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     finish()

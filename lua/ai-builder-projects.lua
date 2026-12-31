@@ -234,6 +234,7 @@ function level_areas()
     pcall(function() for _, b in ipairs(reqscript('ai-defence-works').boxes()) do table.insert(out, b) end end)   -- (0.110)
     pcall(function() for _, b in ipairs(reqscript('ai-fire-deck').boxes()) do table.insert(out, b) end end)
     pcall(function() for _, b in ipairs(reqscript('ai-inner-bridge').boxes()) do table.insert(out, b) end end)     -- (0.120)
+    pcall(function() for _, b in ipairs(reqscript('ai-dry-front-claims').boxes()) do table.insert(out, b) end end)
     return add_work_boxes(out)
 end
 

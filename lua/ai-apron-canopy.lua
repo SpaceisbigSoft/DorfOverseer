@@ -118,7 +118,22 @@ function GAME.clear(p, pending)
             if route.claimed(x, y, p.z) then return false end
         end
     end
+    local front, read = reqscript('ai-dry-front-claims').load()
+    if not read then return false end
+    local job = front and front.pending and front.plan and front.plan.pave[(front.done or 0) + 1]
+    local function near_work(q)
+        return q.x >= x1 and q.x <= x2 and q.y >= y1 and q.y <= y2 and q.z >= p.z - 1 and q.z < p.z + p.height
+    end
+    if job and (near_work(job) or near_work(job.stands[1])) then return false end
     return true
+end
+
+function pending_blocker()
+    local p = GAME.load().pending
+    if not p then return end
+    return function(x, y, z)
+        return math.abs(p.x - x) <= p.rx and math.abs(p.y - y) <= p.ry and z >= p.z - 1 and z < p.z + p.height
+    end
 end
 
 local function fell_job(p)

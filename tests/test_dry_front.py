@@ -105,8 +105,14 @@ def _():
         local builder = {tile_info = tile, add_work_boxes = function() return {} end, projects_read_only = function() return {list = {}} end,
                          job_tiles = function() return {} end, zone_types = function() return {} end, work_at = function() end}
         local none = function() return {} end
-        local modules = {['ai-gates'] = gates, ['ai-wagon-way'] = way, ['ai-builder'] = builder, ['ai-fire-deck'] = {dry_front_boxes = none},
-                         ['ai-feat-siege'] = {records = none}}
+        local bay, canopy, bolts
+        local modules = {
+            ['ai-gates'] = gates, ['ai-wagon-way'] = way, ['ai-builder'] = builder, ['ai-fire-deck'] = {dry_front_boxes = none},
+            ['ai-feat-siege'] = {records = none},
+            ['ai-receiving'] = {boxes = none, wagon_blocker = function() return bay end},
+            ['ai-apron-canopy'] = {pending_blocker = function() return canopy end},
+            ['ai-ready-bolts'] = {boxes = function() return bolts or {} end},
+        }
         env.reqscript = function(name) return modules[name] or {boxes = none} end
         env.xyz2pos = p
         env.df = {building_type = {Bridge = 1, Hatch = 2}, global = {world = {units = {active = {}}}}}
@@ -122,6 +128,18 @@ def _():
         snap = assert(env.GAME.context(front, 0))
         apron, why = plan_apron(front, snap)
         assert(not apron and why:find('wagon envelope'), why)
+        bounds[key(21, 18, 10)] = nil
+        bay = function(x, y, z) return x == 21 and y == 18 and z == 10 end
+        apron, why = plan_apron(front, assert(env.GAME.context(front, 0)))
+        assert(not apron and why:find('depot transfer bay'), why)
+        bay = nil
+        canopy = function(x, y, z) return x == 21 and y == 18 and z == 10 end
+        apron, why = plan_apron(front, assert(env.GAME.context(front, 0)))
+        assert(not apron and why:find('tree is being felled'), why)
+        canopy = nil
+        bolts = {{x1 = 21, x2 = 21, y1 = 18, y2 = 18, z = 9}}
+        apron, why = plan_apron(front, assert(env.GAME.context(front, 0)))
+        assert(not apron and why:find('competing work'), why)
         br.gate_flags.raised = true
         assert(not env.GAME.front(), 'a raised bridge is unavailable')
     """, (root / "lua/ai-dry-front-game.lua").read_text(encoding="utf-8"),

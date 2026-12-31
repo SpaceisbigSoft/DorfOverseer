@@ -14,6 +14,9 @@ local function B() return reqscript('ai-builder') end
 local function DECK() return reqscript('ai-fire-deck') end
 local function at(x, y, z) return {x = x, y = y, z = z} end
 local function b_at(p) return dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z)) end
+local function no_conflict(claim, p)
+    return not claim or not (claim(p.x, p.y, p.z) or claim(p.x, p.y, p.z + 1))
+end
 
 local function pile_safe(b)
     if b.storage.max_bins ~= 0 or b.stockpile_flag.use_links_only ~= true then return false end
@@ -69,7 +72,7 @@ function GAME.pile(d)
         and b.x1 == p.x and b.x2 == p.x and b.y1 == p.y and b.y2 == p.y and b.z == p.z then return b end
 end
 
-local function local_check(b, e, home, own, aim)
+local function local_check(b, e, home, own, aim, claim)
     local dir = direction(b)
     if not dir then return end
     local v = centre(b)
@@ -78,7 +81,7 @@ local function local_check(b, e, home, own, aim)
         or math.abs((aim.x - v.x) * dy - (aim.y - v.y) * dx) > 1 or aim.z ~= v.z + 1 then return end
     local p, loader = flank(v, dx, dy, function(p)
         local old = own and own.x1 == p.x and own.y1 == p.y and own.z == p.z
-        return home(p) and covered(p) and not B().wagon_way_at(p.x, p.y, p.z)
+        return home(p) and covered(p) and no_conflict(claim, p) and not B().wagon_way_at(p.x, p.y, p.z)
             and (old or not B().tile_taken(p.x, p.y, p.z) and not b_at(p))
     end)
     if not p then return end
@@ -92,7 +95,8 @@ function GAME.site(d, own)
     if not home then return end
     local engine = reqscript('ai-thrower-feed').GAME.engine(d.engine, true)
     if not engine then return end
-    local p, loader, rear = local_check(engine, e, home, own, aim)
+    local claim = reqscript('ai-dry-front-claims').blocker()
+    local p, loader, rear = local_check(engine, e, home, own, aim, claim)
     if not p or d.pos and (d.pos.x ~= p.x or d.pos.y ~= p.y or d.pos.z ~= p.z) then return end
     local open, seen = {p}, {[p.x .. ',' .. p.y] = true}
     local i = 1
@@ -102,7 +106,7 @@ function GAME.site(d, own)
         for _, m in ipairs(STEPS) do
             local t = at(q.x + m[1], q.y + m[2], q.z)
             local key = t.x .. ',' .. t.y
-            if not seen[key] and math.abs(t.x - p.x) + math.abs(t.y - p.y) <= 6 and rear(t) and covered(t)
+            if not seen[key] and math.abs(t.x - p.x) + math.abs(t.y - p.y) <= 6 and rear(t) and covered(t) and no_conflict(claim, t)
                 and not B().wagon_way_at(t.x, t.y, t.z) then
                 seen[key] = true
                 open[#open + 1] = t
@@ -216,7 +220,9 @@ local function place(dry)
     local ok, why = W().GAME.build(piece, true)
     if not ok then return {ok = false, error = why} end
     if dry then return {ok = true, dry_run = true, pos = p, source = d.source} end
-    if not GAME.calm() or not W().GAME.build(piece, false) then return {ok = false, error = 'the game refused the ready bolt pile'} end
+    d.pos = p
+    if not GAME.calm() or not GAME.site(d) then return {ok = false, error = 'the ready bolt flank changed after its dry run'} end
+    if not W().GAME.build(piece, false) then return {ok = false, error = 'the game refused the ready bolt pile'} end
     local found = W().GAME.look(piece)
     if not found or not found.b then return {ok = false, error = 'new ready bolt pile not read back'} end
     b = found.b
@@ -224,13 +230,33 @@ local function place(dry)
         W().GAME.placed(piece)
         return W().GAME.pile_right(b, 'ready_bolts')
     end)
-    d.pile, d.pos = b.id, p
+    d.pile, d.loader = b.id, loader
     if not set or not good or not GAME.save(d) then
         pcall(dfhack.buildings.deconstruct, b)
         return {ok = false, error = 'could not verify and save the dedicated bin-free pile'}
     end
     ensure()
     return {ok = true, pile = b.id, source = d.source}
+end
+
+function boxes()
+    local d, out = GAME.load(), {}
+    if not GAME.pile(d) then return out end
+    local loader = d.loader
+    local engine = reqscript('ai-thrower-feed').GAME.engine(d.engine, true)
+    local dir = engine and direction(engine)
+    if not loader and dir then loader = at(engine.centerx - dir[1], engine.centery - dir[2], engine.z) end
+    local function add(p)
+        for z = p.z, p.z + 1 do
+            out[#out + 1] = {x1 = p.x, x2 = p.x, y1 = p.y, y2 = p.y, z = z, why = 'the ready bolt flank'}
+        end
+    end
+    add(d.pos)
+    if loader then
+        add(loader)
+        if dir then add(at(loader.x - dir[1], loader.y - dir[2], loader.z)) end
+    end
+    return out
 end
 
 function step(dry)

@@ -129,6 +129,10 @@ function GAME.context(front, done, owned)
         for _, box in ipairs(reqscript(name).boxes()) do boxes[#boxes + 1] = box end
     end
     for _, box in ipairs(reqscript('ai-fire-deck').dry_front_boxes()) do boxes[#boxes + 1] = box end
+    for _, box in ipairs(reqscript('ai-ready-bolts').boxes()) do boxes[#boxes + 1] = box end
+    local receiving = reqscript('ai-receiving')
+    local bay = receiving.wagon_blocker and receiving.wagon_blocker()
+    local canopy = reqscript('ai-apron-canopy').pending_blocker()
     for _, project in ipairs(b.projects_read_only().list) do
         if project.area and project.phase ~= 'cancelled' then
             local a = project.area
@@ -187,6 +191,8 @@ function GAME.context(front, done, owned)
         if late() then return nil end
         local p, k = at(x, y, z), g.key(x, y, z)
         if envelope[k] and role ~= 'approach' and role ~= 'bypass' then return 'the wagon envelope' end
+        if bay and bay(x, y, z) then return 'the depot transfer bay' end
+        if canopy and canopy(x, y, z) then return 'an apron tree is being felled' end
         if road[k] or lane[k] or bounds(boxes, p) or #b.zone_types(x, y, z) > 0 or b.work_at(x, y, z) then return 'competing work' end
         if jobs[id(p)] and not (owned and same(p, owned)) then return 'another job' end
         return false
