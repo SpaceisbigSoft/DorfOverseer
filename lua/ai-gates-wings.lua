@@ -134,7 +134,7 @@ end
 
 -- The wings for an entrance whose gatehouse stands: {arms = {{keys}, ...},
 -- walls = {keys}, dropped = {why...}, len, dir} or nil and why.
-function plan_wings(e)
+function plan_wings(e, keep_wagon)
     if e.gatehouse ~= 'standing' then return nil, 'no gatehouse stands there' end
     local h = lid_hatch(e)
     local br = e.gatehouse_bridge
@@ -182,6 +182,7 @@ function plan_wings(e)
             elseif not WALL_GROUND[t.shape] or t.shape == 'EMPTY' or t.shape == 'RAMP_TOP' then
                 why = tostring(t.shape):lower():gsub('_', ' ')
             elseif not open_ground(x, y, z) then why = 'not open ground'
+            elseif keep_wagon and gate_wagon_claimed(x, y, z) then why = 'the wagon road'
             elseif wet(x, y) then why = 'water near'
             else
                 local k = kept_off(x, y)
@@ -249,25 +250,28 @@ function plan_wings(e)
 end
 
 -- Build the wings (plan_wings): walls only, any material (buildingplan).
-function build_wings(id, dry_run)
+function build_wings(id, dry_run, reinforce)
     local e = entrance(id)
     if not e then return {ok = false, rejected = true, error = 'no such entrance (scan first)'} end
     if e.gatehouse ~= 'standing' then return {ok = false, rejected = true, error = 'wings go on a gatehouse that stands'} end
     cache, edge_cache = {}, {}            -- the map may have changed since the scan
-    local plan, why = plan_wings(e)
+    local plan, why = plan_wings(e, reinforce)
     if not plan then return {ok = false, rejected = true, error = why} end
     local arms = {}
     for _, arm in ipairs(plan.arms) do table.insert(arms, #arm) end
     local note = #plan.dropped > 0 and table.concat(plan.dropped, '; ') or nil
+    local wall_key = gate_wall_key(plan.walls, reinforce)
     if dry_run then
-        return {ok = true, dry_run = true, walls = #plan.walls, arms = arms, blocks_needed = #plan.walls, note = note}
+        return {ok = true, dry_run = true, walls = #plan.walls, arms = arms, blocks_needed = #plan.walls, note = note,
+                reinforced = wall_key == 'CW' and #plan.walls or nil}
     end
     local out = {walls = 0, arms = arms, pieces = {}, blocks_needed = #plan.walls, note = note}
     local failed = {}
     for _, k in ipairs(plan.walls) do
         local x, y, z = unkey(k)
-        local ok, w = place('Cw', {x = x, y = y, z = z})
+        local ok, w, strong = place_gate_wall(wall_key, {x = x, y = y, z = z})
         if ok then
+            if strong then out.reinforced = (out.reinforced or 0) + 1 end
             out.walls = out.walls + 1
             table.insert(out.pieces, ('%d,%d,%d'):format(x, y, z))
         else

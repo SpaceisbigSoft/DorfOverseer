@@ -376,7 +376,7 @@ function act_build_wings(a)
     if not id then return reject('build_wings needs entrance_id') end
     local f, r = construct_call('ai-gates', 'build_wings', 'build_wings')
     if not f then return r end
-    return f(id, a.dry_run == true)
+    return f(id, a.dry_run == true, a.reinforce == true)
 end
 
 -- Block floors over the soil of a finished project (lua/ai-builder-rooms.lua

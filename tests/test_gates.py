@@ -1688,5 +1688,56 @@ def _():
         M.name_hook = None
         M.GATES = LUA.table_from({"scanned": False})
 
+@test("planned gatehouse walls use reinforcement only after a full dry run and with spare bars")
+def _():
+    s0 = shaft_world()
+    W.buildings = LUA.table_from({1: LUA.table_from(hatch_b())})
+    es, _, _ = M.find_entrances(s0, W.buildings)
+    e = es[1]
+    M.GATES = LUA.table_from({"entrances": LUA.table_from({1: e})})
+    check = LUA.eval("""function(m, starts)
+        local placed, checked, spare, blocked, threat = {}, {}, 15, false, false
+        local old_dangers, old_reqscript = m.visible_dangers, m.reqscript
+        m.visible_dangers = function() return threat and {{}} or {}, 0 end
+        m.reqscript = function(name)
+            if name == 'ai-defence-breach' then
+                return {reinforcement_spare = function() return spare end}
+            end
+            return old_reqscript(name)
+        end
+        m.place_hook = function(kind, pos, dry)
+            if dry then
+                table.insert(checked, kind)
+                return not blocked or #checked ~= 2
+            end
+            table.insert(placed, kind)
+            return true
+        end
+        m.name_hook = function() end
+        local ok, err = pcall(function()
+            local preview = m.build_gatehouse(1, 'cage', 0, true, starts, true)
+            assert(preview.reinforced == 15 and #placed == 0 and #checked == 15, 'strong preview')
+            checked = {}
+            local result = m.build_gatehouse(1, 'cage', 0, false, starts, true)
+            assert(result.reinforced == 15 and #checked == 15 and placed[2] == 'CW', 'strong placement')
+            for _, case in ipairs({'reserve', 'blocked', 'danger', 'off'}) do
+                placed, checked = {}, {}
+                spare, blocked, threat = case == 'reserve' and 0 or 15, case == 'blocked', case == 'danger'
+                result = m.build_gatehouse(1, 'cage', 0, false, starts, case ~= 'off')
+                assert(result.walls == 15 and placed[2] == 'Cw' and not result.reinforced, case)
+                assert(#checked == (case == 'blocked' and 2 or 0), case)
+            end
+        end)
+        m.place_hook, m.name_hook = nil, nil
+        m.visible_dangers, m.reqscript = old_dangers, old_reqscript
+        return ok, err
+    end""")
+    try:
+        ok, err = check(M, s0)
+        assert ok, err
+    finally:
+        M.GATES = LUA.table_from({"scanned": False})
+
+
 if __name__ == "__main__":
     finish()

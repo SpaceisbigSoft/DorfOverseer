@@ -355,7 +355,11 @@ def _wings_rule(s: dict, memory, cfg: dict, es: list, now: int, traits: dict, pr
     if not pend:
         return
     e, spot = pend[0]
-    proposals.append(Proposal("wings", {"type": "build_wings", "entrance_id": e.get("id")},
+    from planner_gates import reinforce_gate
+    action = {"type": "build_wings", "entrance_id": e.get("id")}
+    if reinforce_gate(cfg):
+        action["reinforce"] = True
+    proposals.append(Proposal("wings", action,
                               f"a fortified fort (Fortification {int(traits.get('fortification', 0)):+d}): "
                               f"wall arms of up to {cfg['wings_len']} tiles from the gatehouse at x{e.get('x')} "
                               f"y{e.get('y')}, a funnel to its drawbridge", 6))

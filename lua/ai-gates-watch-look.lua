@@ -1066,13 +1066,16 @@ function ai_planned_building(b)
     return false
 end
 
-local function place_raw(key_text, pos)
-    if place_hook then return place_hook(key_text, pos) end
+local function place_raw(key_text, pos, dry_run)
+    if place_hook then
+        if dry_run then return place_hook(key_text, pos, true) end
+        return place_hook(key_text, pos)
+    end
     local qf = reqscript('quickfort')
     -- the same data shape ai-builder uses: {[z] = {[y] = {[x] = text}}}
     local data = {[pos.z] = {[pos.y] = {[pos.x] = key_text}}}
     local ok, stats = pcall(qf.apply_blueprint, {mode = 'build', data = data,
-                                                 pos = {x = 0, y = 0, z = 0}, command = 'run'})
+                                                 pos = {x = 0, y = 0, z = 0}, command = 'run', dry_run = dry_run})
     if not ok then return false, tostring(stats):sub(1, 80) end
     if stats.build_designated and stats.build_designated.value > 0 then return true end
     local why = {}
@@ -1085,10 +1088,38 @@ local function place_raw(key_text, pos)
     return false, (#why > 0 and table.concat(why, ',') or 'not placed') .. (seen and (' ' .. seen) or '')
 end
 
+function gate_wagon_claimed(x, y, z)
+    local ok, claimed = pcall(function() return reqscript('ai-wagon-way').claimed(x, y, z) end)
+    return ok and claimed == true
+end
+
+function gate_wall_key(walls, reinforce)
+    if not reinforce or #walls == 0 then return 'Cw' end
+    local ok, safe = pcall(function()
+        local dangers, unread = visible_dangers()
+        if #dangers > 0 or unread ~= 0 then return false end
+        if reqscript('ai-defence-breach').reinforcement_spare() < #walls then return false end
+        for _, k in ipairs(walls) do
+            local x, y, z = unkey(k)
+            if not place_raw('CW', {x = x, y = y, z = z}, true) then return false end
+        end
+        return true
+    end)
+    return ok and safe and 'CW' or 'Cw'
+end
+
 local function place(key_text, pos)
     local ok, why = place_raw(key_text, pos)
     if ok then pcall(note_gate_planned, pos) end       -- (v35 fix) the AI's own, recorded
     return ok, why
+end
+
+function place_gate_wall(wall_key, pos)
+    if wall_key == 'CW' then
+        local ok, placed = pcall(place, 'CW', pos)
+        if ok and placed then return true, nil, true end
+    end
+    return place('Cw', pos)
 end
 
 -- (0.109) for ai-feat-depot: a gate piece of the AI's placed and recorded as its own

@@ -508,7 +508,7 @@ end
 -- The layout for one way out from the hatch and one length, or nil and why.
 -- wagons_ok (0.105.51): the embark wagon's tiles count as ground; the plan's
 -- wagons {id = building} are the ones in the way.
-local function gatehouse_layout(h, d, len, wagons_ok, roof)
+local function gatehouse_layout(h, d, len, wagons_ok, roof, keep_wagon)
     local px, py = math.abs(d[2]), math.abs(d[1])
     local function at(u, v) return h.x + d[1] * u + px * v, h.y + d[2] * u + py * v end
     local plan = {walls = {}, natural = 0, corridor = {}, len = len}
@@ -519,12 +519,15 @@ local function gatehouse_layout(h, d, len, wagons_ok, roof)
     for u = -1, len + 1 do table.insert(wall_uv, {u, -1}); table.insert(wall_uv, {u, 1}) end
     -- (0.105.30) nothing of it on the depot's wagon road or in front of its mouth
     local road = deep_road_keys(true)
-    if next(road) then
+    if keep_wagon or next(road) then
         for u = -1, len + 3 do
             for v = -1, 1 do
                 local x, y = at(u, v)
                 if road[key(x, y, h.z)] then
                     return nil, ('x%d y%d is the underground depot\'s wagon road'):format(x, y)
+                end
+                if keep_wagon and gate_wagon_claimed(x, y, h.z) then
+                    return nil, ('x%d y%d is on the wagon road'):format(x, y)
                 end
             end
         end
@@ -567,7 +570,7 @@ end
 -- that fits. Returns the plan, or nil and why.
 -- wagons_ok (0.105.51): a plan that needs the embark wagon taken down first
 -- (plan.wagons) counts too.
-function plan_gatehouse(e, h, wagons_ok)
+function plan_gatehouse(e, h, wagons_ok, keep_wagon)
     h = h or lid_hatch(e)
     if not h then return nil, 'no hatch over a stair to build a gatehouse in front of' end
     local W, H = map_size()
@@ -581,7 +584,7 @@ function plan_gatehouse(e, h, wagons_ok)
     local names = {['1,0'] = 'east', ['-1,0'] = 'west', ['0,1'] = 'south', ['0,-1'] = 'north'}
     for _, len in ipairs(GATEHOUSE_LENGTHS) do
         for _, dd in ipairs(dirs) do
-            local plan, w = gatehouse_layout(h, dd.d, len, wagons_ok, roof)
+            local plan, w = gatehouse_layout(h, dd.d, len, wagons_ok, roof, keep_wagon)
             if plan then return plan end
             -- (0.105.47) every way out's own reason (only the first was told)
             local nm = names[dd.d[1] .. ',' .. dd.d[2]] or '?'

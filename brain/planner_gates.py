@@ -30,6 +30,12 @@ STRANDED_CONFIG = {
     "stranded_cooldown_ticks": 300,
 }
 PLANNER_CONFIG.update({k: v for k, v in STRANDED_CONFIG.items() if k not in PLANNER_CONFIG})
+
+GATE_REINFORCEMENT_CONFIG = {"gate_reinforcement_on": True}
+
+
+def reinforce_gate(cfg: dict) -> bool:
+    return cfg.get("gate_reinforcement_on", GATE_REINFORCEMENT_CONFIG["gate_reinforcement_on"])
 STEER_PROTECTED.add("stranded")
 AGENDA_THEMES["stranded"] = "bring in the dwarves shut outside"
 AGENDA_THEMES["gate_stuck"] = "free the gate the game holds shut"
@@ -732,6 +738,8 @@ def _gatehouse_rule(s: dict, memory, cfg: dict, es: list, now: int, traits: dict
         # (the plain one is defence, as destroyer_gate's: no hold on new works keeps it back)
         act = {"type": "build_gatehouse", "entrance_id": e["id"], "kind": kind, "count": n}
         if war:
+            if reinforce_gate(cfg):
+                act["reinforce"] = True
             proposals.append(Proposal("gatehouse", act, why, 6))
         else:
             proposals.append(Proposal("destroyer_gate", act, why, 6))

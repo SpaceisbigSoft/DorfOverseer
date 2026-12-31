@@ -197,6 +197,20 @@ function GAME.bars()
     return n
 end
 BARS_KEEP = 30
+
+-- Planned reinforced walls can still be waiting for a bar from buildingplan.
+function reinforcement_spare()
+    local pending = 0
+    for _, b in ipairs(df.global.world.buildings.all) do
+        if df.building_type[b:getType()] == 'Construction'
+            and df.construction_type[b:getSubtype()] == 'ReinforcedWall'
+            and b:getBuildStage() < b:getMaxBuildStage() then
+            pending = pending + 1
+        end
+    end
+    return math.max(0, GAME.bars() - BARS_KEEP - pending)
+end
+
 WAY_AGAIN, MORE_MAX = 600, 3
 HELD = 'the fort\'s other gate is shut and not the AI\'s to open'
 

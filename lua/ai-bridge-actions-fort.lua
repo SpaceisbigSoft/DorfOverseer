@@ -238,7 +238,7 @@ function act_build_gatehouse(a)
     if not (a.kind == nil or a.kind == 'cage' or a.kind == 'stonefall' or a.kind == 'weapon') then
         return reject('build_gatehouse needs kind cage|stonefall|weapon')
     end
-    return reqscript('ai-gates').build_gatehouse(id, a.kind or 'cage', n, a.dry_run == true)
+    return reqscript('ai-gates').build_gatehouse(id, a.kind or 'cage', n, a.dry_run == true, nil, a.reinforce == true)
 end
 
 -- (0.105.12) Who may come into a location (DF's location screen): visitors

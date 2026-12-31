@@ -356,6 +356,22 @@ def _():
         M.GATES = GL.table_from({"scanned": False})
 
 
+@test("reinforced wings keep the saved wagon lane clear, including when bars run short")
+def _():
+    s0 = shaft_world()
+    gatehouse_entrance(s0)
+    original = M.gate_wagon_claimed
+    M.gate_wagon_claimed = lambda x, y, z: (x, y, z) == (13, 3, 1)
+    try:
+        r = M.build_wings(1, True, True)
+        assert r.ok and r.walls == 5 and "wagon road" in r.note, dict(r)
+        r = M.build_wings(1, True, False)
+        assert r.ok and r.walls == 10, dict(r)
+    finally:
+        M.gate_wagon_claimed = original
+        M.GATES = GL.table_from({"scanned": False})
+
+
 @test("wings: an arm stops before a pasture (3 tiles off), and is dropped when under 3 long")
 def _():
     s0 = shaft_world()

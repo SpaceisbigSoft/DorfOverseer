@@ -1112,7 +1112,7 @@ function take_down_wagon(b)
     return gone and 'gone' or 'queued'
 end
 
-function build_gatehouse(id, kind, n, dry_run, starts)
+function build_gatehouse(id, kind, n, dry_run, starts, reinforce)
     local e = entrance(id)
     if not e then return {ok = false, rejected = true, error = 'no such entrance (scan first)'} end
     local tk = TRAP_KEYS[kind or 'cage']
@@ -1124,11 +1124,11 @@ function build_gatehouse(id, kind, n, dry_run, starts)
         return {ok = false, rejected = true, error = 'a gatehouse goes in front of a hatch over the founding stair'}
     end
     cache, edge_cache = {}, {}            -- the map may have changed since the scan
-    local plan, why = plan_gatehouse(e, h)
+    local plan, why = plan_gatehouse(e, h, nil, reinforce)
     if not plan then
         -- (0.105.51) only the embark wagon in the way: it is taken down
         -- first (a dwarf's job); the gatehouse is asked again once it is gone
-        local okw, wplan = pcall(plan_gatehouse, e, h, true)
+        local okw, wplan = pcall(plan_gatehouse, e, h, true, reinforce)
         if okw and wplan and wplan.wagons then
             local n_w, failed_w = 0, {}
             if not dry_run then
@@ -1154,6 +1154,7 @@ function build_gatehouse(id, kind, n, dry_run, starts)
                  walls = 0, natural_walls = plan.natural, traps = 0, kind = kind or 'cage', pieces = {}}
     if dry_run then
         out.dry_run, out.walls, out.traps = true, #plan.walls, n
+        if gate_wall_key(plan.walls, reinforce) == 'CW' then out.reinforced = #plan.walls end
         return out
     end
     local okb, whyb = place(('%s(1x1)'):format(br.dir), {x = br.x, y = br.y, z = br.z})
@@ -1161,10 +1162,12 @@ function build_gatehouse(id, kind, n, dry_run, starts)
     name_at({x = br.x, y = br.y, z = br.z}, GATEHOUSE_NAME)
     table.insert(out.pieces, ('%d,%d,%d'):format(br.x, br.y, br.z))
     local failed = {}
+    local wall_key = gate_wall_key(plan.walls, reinforce)
     for _, k in ipairs(plan.walls) do
         local x, y, z = unkey(k)
-        local ok, w = place('Cw', {x = x, y = y, z = z})
+        local ok, w, strong = place_gate_wall(wall_key, {x = x, y = y, z = z})
         if ok then
+            if strong then out.reinforced = (out.reinforced or 0) + 1 end
             out.walls = out.walls + 1
             table.insert(out.pieces, ('%d,%d,%d'):format(x, y, z))
         else
