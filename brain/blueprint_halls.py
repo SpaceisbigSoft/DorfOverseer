@@ -50,7 +50,7 @@ def _span_reasons(rows, below, level, reason, at, walk):
         return below[y][x] in "#_"
 
     def held_bank(x, y, span):
-        if not walk(at(x, y)):
+        if at(x, y) in (None, "*"):
             return False
         seen = span | {(x, y)}
         queue = [(x, y)]

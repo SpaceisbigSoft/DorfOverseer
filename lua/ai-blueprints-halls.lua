@@ -74,7 +74,8 @@ local function span_reasons(w, h, below, legend, level, reason, at)
     end
     -- Find rock to hold this bank without going back over the span.
     local function held_bank(x, y, span)
-        if not walkable(at(x, y), legend) then return false end
+        local ch = at(x, y)
+        if not ch or ch == '*' then return false end
         local queue, seen, head = {{x, y}}, {[key(x, y)] = true}, 1
         while head <= #queue do
             local px, py = table.unpack(queue[head])

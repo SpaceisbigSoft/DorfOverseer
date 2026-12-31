@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -25,7 +26,8 @@ def main():
                 print(f"{file.name}: {exc}")
                 failed = True
                 continue
-            _, reasons = blueprint.check_admission(bp)
+            purpose = re.sub(r"_[0-9]+$", "", file.stem)
+            _, reasons = blueprint.check_admission(bp, purpose)
             if reasons:
                 failed = True
                 for fault in reasons:

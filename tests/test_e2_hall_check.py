@@ -3,6 +3,8 @@
 import json
 import sys
 from pathlib import Path
+from contextlib import redirect_stdout
+from io import StringIO
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -181,11 +183,31 @@ def _():
     assert checked(bridge(6, pillar=True, width=2)) == []
 
 
-@test("a retained span needs a held bank at both ends")
+@test("rock below a planned rail can hold the far end of a span")
 def _():
     bp = bridge(3)
     bp["levels"][0]["grid"][-3] = "#.OOOOOOO.#"
-    assert checked(bp) == [("SPAN", 1, 5, 5)]
+    assert checked(bp) == []
+
+
+@test("a rock span can end at a solid bank")
+def _():
+    bp = bridge(3)
+    bp["levels"][0]["grid"][2] = "#.OOO#OOO.#"
+    assert checked(bp) == []
+
+
+@test("the CLI and library use the same hall purpose for numbered variants")
+def _():
+    bp = hall()
+    bp.pop("tall_hall")
+    bp["levels"][0]["grid"] = [row.replace("O", ".").replace("*", ".") for row in bp["levels"][0]["grid"]]
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "great_hall_2.json"
+        path.write_text(json.dumps(bp), encoding="utf-8")
+        with patch.object(sys, "argv", ["hall_check", str(path)]), redirect_stdout(StringIO()) as output:
+            assert hall_check.main() == 1, output.getvalue()
+        assert "GALLERY" in output.getvalue()
 
 
 @test("the hall checker keeps the existing rail, size, level and dig checks")
