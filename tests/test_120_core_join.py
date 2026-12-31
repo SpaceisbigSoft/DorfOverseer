@@ -121,6 +121,67 @@ game.link = function(lever, target, dry)
 end
 """
 
+GATE_JOBS = r"""
+local W, gate, entrance = ...
+local G, df, dfh = W.G, W.df, W.dfh
+local state = {calls = {}, danger = false}
+local function build(id)
+    W.bld[id] = {id = id, jobs = {}}
+    return W.bld[id]
+end
+local bridge = build(gate)
+bridge.gate_flags = {raised = false, raising = false, lowering = false}
+build(78)
+build(79)
+df.job_type = {PullLever = 9}
+df.global.cur_year, df.global.cur_year_tick = 1, 5000
+dfh.units.getCitizens = function() return {} end
+dfh.persistent.getSiteData, dfh.persistent.saveSiteData = W.U.site_get, W.U.site_put
+dfh.job = {removeJob = function(job)
+    for id = 78, 79 do
+        for i, candidate in ipairs(W.bld[id].jobs) do
+            if candidate == job then table.remove(W.bld[id].jobs, i); return true end
+        end
+    end
+    return false
+end}
+dfh.run_command_silent = function(command, _, _, id)
+    if command == 'lever' then
+        local lid = tonumber(id)
+        table.insert(state.calls, lid)
+        table.insert(W.bld[lid].jobs, {job_type = df.job_type.PullLever})
+    end
+    return '', 0
+end
+G.visible_dangers = function() return state.danger and {{pos = {x = 15, y = 50, z = 100}}} or {} end
+G.citizens_outside = function() return 0 end
+G.bridge_occupied = function() return false end
+G.lure_holds = function() return {} end
+G.seal_holds = function() return {ids = {}, levers = {}} end
+G.note_split_after_open = function() end
+G.GATES.scanned, G.GATES.armed, G.GATES.peak = true, true, 0
+G.GATES.brain_tick = G.now_tick_abs()
+G.GATES.entrances = {[entrance.id] = entrance}
+G.GATES.closed = {}
+
+state.pending = function()
+    local ids = {}
+    for id = 78, 79 do
+        if #W.bld[id].jobs > 0 then ids[#ids + 1] = id end
+    end
+    return ids
+end
+state.pull = function(id)
+    local jobs = W.bld[id].jobs
+    assert(#jobs == 1)
+    table.remove(jobs, 1)
+    bridge.gate_flags.raised = not bridge.gate_flags.raised
+    W.gate = bridge.gate_flags.raised and 'shut' or 'open'
+    W.changed()
+end
+return state
+"""
+
 
 class CoreFort(Inner):
     def __init__(self, bridge=True, enabled=True):
@@ -502,6 +563,77 @@ def _():
         result = w.call(name, *args)
         assert result["ok"] is False and result["rejected"] and result["error"] == "a newer record", result
     assert w.core_record() == record
+
+
+@test("A gate can close on its old lever and reopen on the installed core lever without conflicting pulls")
+def _():
+    w = CoreFort()
+    w.move_gate_lever(*FAR)
+    w.survey()
+    old = {**back(w.h.gate_lever), "targets": [GATE]}
+    inside = {**back(w.h.lever_at), "id": 79, "targets": [GATE]}
+    assert w.feature_act("inner_core", op="lever", id=GATE)["ok"]
+    w.h.lever.built = True
+
+    g = w.W.G
+    entrance = g.GATES.entrances[w.entrance]
+    gate = entrance.equipment[1]
+    gate.levers = w.lt([old])
+    state = w.lua.execute(GATE_JOBS, w.W, GATE, entrance)
+    inside_map = w.lt({g.key(p["x"], p["y"], p["z"]): True for p in (old, inside)})
+    g.pick_levers(g.GATES.entrances, inside_map)
+    assert gate.lever_id == 78
+    state.danger = True
+    g.check()
+    assert back(state.pending()) == [78]
+
+    assert w.feature_act("inner_core", op="lever", id=GATE)["linked"]
+    w.h.lever.linking, w.h.lever.linked = False, True
+    gate.levers = w.lt([old, inside])
+    g.pick_levers(g.GATES.entrances, inside_map)
+    assert gate.lever_id == 79
+    for _ in range(3):
+        g.check()
+        assert back(state.pending()) == [78], back(state.pending())
+
+    state.pull(78)
+    assert w.W.gate == "shut"
+    g.GATES_SAVE.restored = True
+    g.gates_persist()
+    saved = back(w.W.site["ai-overseer/gates"])
+    assert saved["armed"] and saved["gates"][0]["id"] == GATE, saved
+    w.W.site[KEY] = w.lt(json.loads(json.dumps(w.core_record())))
+    w.W.site["ai-overseer/gates"] = w.lt(json.loads(json.dumps(saved)))
+    w.load_core()
+    g.GATES_SAVE = w.lt({})
+    g.GATES = w.lt({"scanned": True, "entrances": {w.entrance: entrance}, "closed": {}})
+    assert g.gates_restore(True)
+    assert g.GATES.closed[w.entrance] is True
+    state.danger = False
+    for _ in range(g.REOPEN_CHECKS + 2):
+        g.check()
+    assert back(state.pending()) == [79]
+    state.pull(79)
+    for _ in range(g.REOPEN_CHECKS + 2):
+        g.check()
+    assert w.W.gate == "open" and not g.GATES.closed[w.entrance]
+    assert back(state.calls) == [78, 79] and not back(state.pending())
+
+    assert w.feature_act("inner_core_switch", switches={"alarm": False})["ok"]
+    g.pick_levers(g.GATES.entrances, inside_map)
+    assert gate.lever_id == 78
+    state.danger = True
+    g.check()
+    assert back(state.pending()) == [78]
+    assert w.feature_act("inner_core_switch", switches={"alarm": True})["ok"]
+    g.pick_levers(g.GATES.entrances, inside_map)
+    assert gate.lever_id == 79
+
+    state.danger = False
+    for _ in range(g.REOPEN_CHECKS + 2):
+        g.check()
+    assert w.W.gate == "open" and not g.GATES.closed[w.entrance]
+    assert back(state.calls) == [78, 79, 78] and not back(state.pending())
 
 
 if __name__ == "__main__":

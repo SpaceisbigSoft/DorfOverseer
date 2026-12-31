@@ -9,6 +9,28 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.1
 
 local U, unkey, gate_name, lever_pull_pending, pull, set_entrance = U, unkey, gate_name, lever_pull_pending, pull, set_entrance   -- (r9) the hub's and earlier parts' locals
 
+-- A newly preferred lever must wait for a pull already queued at another AI lever of this bridge.
+function pending_bridge_lever(e, g)
+    if lever_pull_pending(g.lever_id) then return g.lever_id end
+    if #(g.levers or {}) < 2 then return nil end
+    local ids = entrance_gate_ids(e)
+    for _, lever in ipairs(g.levers) do
+        if lever.id ~= g.lever_id and bridge_lever_ok(lever, ids) and lever_pull_pending(lever.id) then
+            return lever.id
+        end
+    end
+end
+
+function remove_bridge_pulls(e, g)
+    local n, lever = 0, pending_bridge_lever(e, g)
+    while lever do
+        n = n + remove_pulls(lever)
+        if lever_pull_pending(lever) then break end
+        lever = pending_bridge_lever(e, g)
+    end
+    return n
+end
+
 ---------------------------------------------------------------------------
 -- (0.105.47, J16) A lockdown that outlives its cause. Live 14 Nov 17:33
 -- (War-hold): the keepers stopped 13 Nov, yet the watcher's timer went on in
@@ -575,7 +597,8 @@ function check()
                 held_by_seal = held_by_seal or seal_holds()
                 -- (0.105.48, K2) the watcher's own close pull still on its way (queued
                 -- at the lever, or pulled within the last 10 looks): not "found open"
-                local own_pull = lever_pull_pending(g.lever_id)
+                local pending = pending_bridge_lever(e, g)
+                local own_pull = pending ~= nil
                 local cp = GATES.close_pulled and GATES.close_pulled[g.id]
                 local tnow = now_tick_abs()
                 if not own_pull and cp and tnow and tnow >= cp and tnow - cp <= 10 * CHECK_TICKS then own_pull = true end
@@ -585,7 +608,8 @@ function check()
                         drift_open, drift_let = true, true
                         GATES.let_open = (GATES.let_open or 0) + 1
                     end                 -- (else: the own pull on its way, no danger near: waited for)
-                elseif ok and still and #b.jobs == 0 and (not last or now < last or now - last > 10 * CHECK_TICKS) then
+                elseif ok and still and (not pending or pending == g.lever_id) and #b.jobs == 0
+                        and (not last or now < last or now - last > 10 * CHECK_TICKS) then
                     clear_lying(e)
                     -- (item2) checked as the watcher's own pull is (bridge_hold)
                     local okh, held = pcall(bridge_hold, b, true)

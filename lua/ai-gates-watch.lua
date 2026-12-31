@@ -667,7 +667,7 @@ function just_pulled(id, shut)
     return t ~= nil and now ~= nil and now >= t and now - t < OPEN_PULL_WAIT
 end
 
-local function set_bridge(g, b, close, pulled, at_once)
+local function set_bridge(e, g, b, close, pulled, at_once)
     at_once = at_once or close and first_bridge(b)
     if at_once and just_pulled(g.id, close) then return false end   -- (0.118) the same way only
     local ok, c = pcall(function() return b.gate_flags.raised end)   -- (13c) not `closed`
@@ -680,6 +680,8 @@ local function set_bridge(g, b, close, pulled, at_once)
     -- read, unless it is a close with an enemy within IMMINENT (bridge_hold)
     if not (ok and c ~= close and not (okm and moving) and g.lever_id and #b.jobs == 0) then return false end
     if pulled[g.lever_id] then return false end
+    local pending = pending_bridge_lever(e, g)
+    if pending and pending ~= g.lever_id then return false end
     if bridge_hold(b, close) then
         GATES.bridge_holds = (GATES.bridge_holds or 0) + 1
         return false
@@ -715,18 +717,19 @@ function hold_queued_bridge_pulls(skip)
         for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
             for _, g in ipairs(list) do
                 local b = g.kind == 'bridge' and g.lever_id and not skip[g.id] and df.building.find(g.id)
-                if b and ai_piece(e, g) and lever_pull_pending(g.lever_id) then
+                local pending = b and ai_piece(e, g) and pending_bridge_lever(e, g)
+                if pending then
                     local ok, up, moving = pcall(function()
                         local f = b.gate_flags
                         return f.raised, f.raising or f.lowering
                     end)
                     local held = ok and not moving and bridge_hold(b, not up)
                     if held then                       -- (0.115) an enemy at another bridge of this lever: its one look decides
-                        local pull_held, _, enemy = bridge_pull_hold(g.lever_id)
+                        local pull_held, _, enemy = bridge_pull_hold(pending)
                         if enemy and not pull_held then held = false end
                     end
                     if held then
-                        local k = remove_pulls(g.lever_id)
+                        local k = remove_pulls(pending)
                         if k > 0 then
                             n = n + k
                             if not up and GATES.close_pulled then GATES.close_pulled[g.id] = nil end
@@ -797,8 +800,8 @@ local function cancel_opening_pulls(e)
             local b = g.kind == 'bridge' and g.lever_id and df.building.find(g.id)
             if b and ai_piece(e, g) then
                 local ok, up = pcall(function() return b.gate_flags.raised and not b.gate_flags.lowering end)
-                if ok and up and lever_pull_pending(g.lever_id) then
-                    n = n + remove_pulls(g.lever_id)
+                if ok and up then
+                    n = n + remove_bridge_pulls(e, g)
                 end
             end
         end
@@ -821,8 +824,8 @@ function cancel_closing_pulls(e)
                     local f = b.gate_flags
                     return not f.raised and not f.raising and not f.lowering
                 end)
-                if ok and down and lever_pull_pending(g.lever_id) then
-                    n = n + remove_pulls(g.lever_id)
+                if ok and down then
+                    n = n + remove_bridge_pulls(e, g)
                 end
                 if ok and down and GATES.close_pulled then GATES.close_pulled[g.id] = nil end
             end
@@ -891,7 +894,7 @@ local function set_entrance(e, close, was_opening)
                 -- (0.105.36 fix) the player's: left as it is
             elseif b and held and seal_has(held, g) then
                 kept = kept + 1
-            elseif b and set_bridge(g, b, close, pulled, at_once) then done = done + 1 end
+            elseif b and set_bridge(e, g, b, close, pulled, at_once) then done = done + 1 end
         end
     end
     if close then outer() end
@@ -903,7 +906,7 @@ local function set_entrance(e, close, was_opening)
             kept = kept + 1
         elseif b then
             if g.kind == 'bridge' then
-                if set_bridge(g, b, close, pulled, at_once) then done = done + 1 end
+                if set_bridge(e, g, b, close, pulled, at_once) then done = done + 1 end
             elseif g.lever_driven then
                 if set_lever_door(g, b, close, pulled) then done = done + 1 end
             else
