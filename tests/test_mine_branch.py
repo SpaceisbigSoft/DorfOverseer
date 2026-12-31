@@ -135,5 +135,72 @@ def _():
     lua.execute("bars = {GOLD = 4, TIN = 2}; assert(not enabled('IRON')); bars.IRON = 1; assert(enabled('IRON'))")
 
 
+@test("mine branch: a refused mark save rolls back only the new approach marks")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime()
+    lua.execute("""
+        local pure_src, adapter_src = ...
+        local function copy(t)
+            if type(t) ~= 'table' then return t end
+            local out = {}
+            for k,v in pairs(t) do out[k] = copy(v) end
+            return out
+        end
+        local pure = setmetatable({}, {__index=_G})
+        assert(load(pure_src, 'mine-branch', 't', pure))()
+        local flags = {[11]={dig=0},[12]={dig=0},[13]={dig=0},[20]={dig=1}}
+        local block = {flags={}}
+        local saved, saves = {works={}}, 0
+        local function empty() return {} end
+        local quiet = {merge_beds=empty, read_beds=empty, project_beds=empty}
+        local recall = {
+            load = function() return copy(saved) end,
+            save = function(d)
+                saves = saves + 1
+                if saves == 2 then return false end
+                saved = copy(d)
+                return true
+            end,
+        }
+        local builder = {
+            tile_info=function(x) return {shape='WALL',designated=flags[x] and flags[x].dig ~= 0} end,
+            job_tiles=function() return {} end,
+            load_projects=function() return {list={}} end,
+        }
+        df = {tile_dig_designation={Default=1}}
+        dfhack = {maps={
+            getTileFlags=function(x) return flags[x] end,
+            getTileBlock=function() return block end,
+        }}
+        local mods = {['ai-util']={dig_forbidden=function() return false end},
+            ['ai-builder']=builder, ['ai-mine-recall-game']=recall, ['ai-mine-branch']=pure, ['ai-quiet']=quiet}
+        local function reload()
+            local env = setmetatable({reqscript=function(n) return assert(mods[n], n) end}, {__index=_G})
+            assert(load(adapter_src, 'mine-branch-game', 't', env))()
+            return env
+        end
+        local branch = reload()
+        local start = {x=10,y=10,z=10}
+        local tiles = {{x=11,y=10,z=10},{x=12,y=10,z=10},{x=13,y=10,z=10}}
+        local drift = {site=assert(pure.site(start,tiles,{})),home=start}
+        local result = branch.start('IRON',tiles,drift,false,{})
+        assert(not result.ok and result.error:find('could not be marked'), result.error)
+        local plan = saved.works['mine_branch:11,10,10']
+        assert(plan and not plan.tiles[1].kind and not plan.tiles[2].kind)
+        assert(flags[11].dig == 0 and flags[12].dig == 0, 'new marks survived the refused save')
+        assert(flags[13].dig == 0 and flags[20].dig == 1)
+        branch = reload()
+        result = branch.advance('IRON',false)
+        assert(result.ok and result.mine_branch == 'approach', result.error)
+        plan = saved.works['mine_branch:11,10,10']
+        assert(plan.tiles[1].kind == 'Default' and plan.tiles[2].kind == 'Default')
+        assert(flags[11].dig == 1 and flags[12].dig == 1 and flags[13].dig == 0 and flags[20].dig == 1)
+    """, (LUA_DIR / "ai-mine-branch.lua").read_text(encoding="utf-8"),
+        (LUA_DIR / "ai-mine-branch-game.lua").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     finish()

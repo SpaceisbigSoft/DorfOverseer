@@ -117,14 +117,25 @@ local function game(plan, d)
             elseif t.shape ~= 'FLOOR' and t.shape ~= 'BOULDER' and t.shape ~= 'PEBBLES' then return false end
         end
         if dry or #flags == 0 then return true end
+        local touched = {}
         local ok = pcall(function()
             for _, t in ipairs(flags) do
+                t.old_dig, t.old_kind = t.flags.dig, t.pos.kind
+                touched[#touched + 1] = t
                 t.flags.dig = df.tile_dig_designation.Default
                 t.pos.kind = 'Default'
                 t.block.flags.designated = true
             end
         end)
-        return save() and ok
+        local called, saved = pcall(save)
+        if called and saved then return ok end
+        -- Only these writes were ours. Leave the block queued to reread its designations.
+        for i = #touched, 1, -1 do
+            local t = touched[i]
+            pcall(function() t.flags.dig = t.old_dig end)
+            t.pos.kind = t.old_kind
+        end
+        return false
     end
     return {
         save = save,
