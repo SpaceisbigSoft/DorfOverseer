@@ -101,6 +101,65 @@ def _():
     assert {int(key.rsplit(",", 1)[-1]) for key, tile in fort.W.tiles.items() if tile.designated} == {site.z - 1}
 
 
+def unfinished_hall(fort):
+    fort._reset()
+    site = fort.rock_site(7, 7, 2)
+    started = fort.B.build_landmark(fort.lt(hall()), "S1", fort.meta(), fort.lt(fort.NOW), False)
+    assert started.ok
+    fort.dig_all()
+    assert fort.B.furnish_project(started.project_ids[1], True).ok
+    key = "ai-overseer/landmarks"
+    walls = fort.W.persist[key].list[1].wall_finish[1]
+    return site, started, walls
+
+
+@test("wall blockers and an unread engraving list time out across reload without a lower dig")
+def _():
+    import test_x_e1 as fort
+
+    clock, read = fort.B.now_tick, fort.B.tile_info
+    try:
+        for blocker in ("floor", "hidden", "marked", "unread", "engraving"):
+            fort.B.now_tick, fort.B.tile_info = clock, read
+            _, started, walls = unfinished_hall(fort)
+            assert fort.B.finish_project(started.project_ids[1]).ok
+            before = fort.B.slot_cap(fort.B.open_projects(fort.B.load_projects()))
+            cell = walls.smooth[1]
+            for tile in fort.W.tiles.values():
+                if tile.smoothing:
+                    tile.smoothing, tile.smoothed = False, True
+            tile = fort.W.peek(cell.x, cell.y, walls.z)
+            tile.smoothed = False
+            if blocker == "floor":
+                tile.shape = "FLOOR"
+            elif blocker == "engraving":
+                tile.smoothed = True
+                walls.engrave[1] = fort.lt({"x": cell.x, "y": cell.y, "text": "e"})
+            elif blocker == "unread":
+                block = fort.LUA.eval("""function(read, c, z)
+                    return function(x, y, zz)
+                        if x == c.x and y == c.y and z == zz then return nil end
+                        return read(x, y, zz)
+                    end
+                end""")
+                fort.B.tile_info = block(read, cell, walls.z)
+            else:
+                tile[blocker] = True
+            assert fort.report().stage == "levels", (blocker, dict(fort.report()))
+            for key in ("ai-overseer/landmarks", "ai-overseer/projects"):
+                fort.W.persist[key] = fort.lt(json.loads(json.dumps(fort.py(fort.W.persist[key]))))
+            later = clock() + 113 * 1200
+            fort.B.now_tick = fort.LUA.eval(f"function() return {later} end")
+            report = fort.report()
+            assert report.stage == "stalled" and report.standing and "wall" in report.why, (blocker, dict(report))
+            open_ = fort.B.open_projects(fort.B.load_projects())
+            assert open_[1].phase == "landmark_wait" and fort.B.slot_cap(open_) == before + 1
+            assert not fort.B.landmark_step(started.landmark_id, False).ok
+            assert not any(t.designated for t in fort.W.tiles.values())
+    finally:
+        fort.B.now_tick, fort.B.tile_info = clock, read
+
+
 def bridge(length, pillar=False, width=1):
     deck = "." * width
     wall = "#" * (10 + width)

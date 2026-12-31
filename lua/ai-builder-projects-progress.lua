@@ -581,6 +581,11 @@ end
 -- holds an ordinary slot; a level is counted once (parked first, then need, then lent)
 -- (y2 W4) and one back for the lone crossbows Bowyer's level (r2h4 starts it past the cap)
 function slot_cap(open)
+    local held = {}
+    for _, p in ipairs(open or {}) do
+        if p.phase == 'landmark_wait' and p.params and p.params.landmark_id then held[p.params.landmark_id] = true end
+    end
+    local stalled = next(held) and tall_wall_stalls(held) or {}
     local lent, again, seen, parked, needs, bow, own = 0, 0, {}, 0, 0, 0, 0
     for _, p in ipairs(open or {}) do
         local lid = p.kind == 'landmark' and type(p.params) == 'table' and p.params.landmark_id or nil
@@ -597,6 +602,8 @@ function slot_cap(open)
         elseif bow == 0 and p.kind == 'workshops'
                 and (p.crossbows == true or (type(p.params) == 'table' and p.params.crossbows == true)) then
             bow = 1                     -- (y2 W4) the lone crossbows Bowyer's level: no slot once open either
+        elseif lid and stalled[lid] then
+            again = again + 1
         elseif p.phase == 'furnish' then
             local since = tick_of(p.furnish_started)
             if since and (now_tick() - since) // 1200 >= FURNISH_LEND_DAYS then lent = lent + 1 end

@@ -844,7 +844,7 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         if rep is not None and rep.get("status") == "dropped":
             stuck = "a level of it was cancelled"
         elif rep is not None and rep.get("stage") == "stalled":
-            stuck = f"its openings or rails waited too long ({game_text(rep.get('why') or 'no progress', 60)})"
+            stuck = game_text(rep.get("why") or "its next stage made no progress", 60)
         elif int(e.get("step_fails") or 0) >= LANDMARK_STEP_FAILS:
             stuck = f"its next step failed {e['step_fails']} times in a row"
         elif rep is None and e.get("landmark_id") is not None and isinstance(_d(s.get("landmarks")).get("list"), list):

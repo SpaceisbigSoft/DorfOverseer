@@ -166,15 +166,27 @@ local function project_of(data, pid)
     for _, p in ipairs(data.list) do if p.id == pid then return p end end
 end
 
-local function finish_wall_cells(walls, cells, finished)
+local WALL_FINISH_DAYS = 112  -- a guess: give the wall jobs a third of a year
+
+local function wall_finish_overdue(rec, upper, lower)
+    local since = tick_of(upper and upper.furnish_started) or tick_of(lower.started) or tick_of(rec.started)
+    return since and now_tick() - since >= WALL_FINISH_DAYS * 1200
+end
+
+local function upper_dug(p)
+    return not p or p.phase == 'furnish' or p.phase == 'decorate' or p.phase == 'done'
+end
+
+local function finish_wall_cells(walls, cells, finished, overdue)
     local missing, ready = false, {}
     local jobs
     for _, c in ipairs(cells) do
         local t = tile_info(c.x, c.y, walls.z)
-        if not t or t.shape ~= 'WALL' then return true, {} end
-        if not finished(t, c) then
+        local readable = t and t.shape == 'WALL' and not t.hidden
+        if not readable or not finished(t, c) then
+            if overdue then return true end
             missing = true
-            if not t.smoothing then
+            if readable and not t.marked and not t.smoothing then
                 jobs = jobs or rock_jobs()
                 if not jobs[c.x .. ',' .. c.y .. ',' .. walls.z] then table.insert(ready, c) end
             end
@@ -183,25 +195,31 @@ local function finish_wall_cells(walls, cells, finished)
     return missing, ready
 end
 
-local function tall_next(rec, data)
+local function tall_next(rec, data, overdue_only)
     if not rec.wall_finish then return nil end
     for level, walls in ipairs(rec.wall_finish) do
         local lower = project_of(data, rec.project_ids[level + 1])
         if lower and lower.phase == 'landmark_wait' then
             local upper = project_of(data, rec.project_ids[level])
-            if upper and (upper.phase == 'dig' or upper.phase == 'landmark_wait' or upper.phase == 'cancelled') then
-                return nil
-            end
-            local rough, smooth = finish_wall_cells(walls, walls.smooth, function(t) return t.smoothed end)
-            if rough then return nil, nil, walls.z, smooth end
-            if #walls.engrave > 0 then
+            if not upper_dug(upper) then return nil end
+            local overdue = wall_finish_overdue(rec, upper, lower)
+            if overdue_only and not overdue then return nil end
+            local rough, finish = finish_wall_cells(walls, walls.smooth, function(t) return t.smoothed end, overdue)
+            if not rough and #walls.engrave > 0 then
                 local ok, engraved = pcall(function() return reqscript('ai-noble-demands').engravings_on({[walls.z] = true}) end)
-                if not ok or type(engraved) ~= 'table' then return nil end
-                local plain, engrave = finish_wall_cells(walls, walls.engrave,
-                    function(_, c) return engraved[c.x .. ',' .. c.y .. ',' .. walls.z] end)
-                if plain then return nil, nil, walls.z, engrave end
+                if not ok or type(engraved) ~= 'table' then
+                    rough, finish = true, {}
+                else
+                    rough, finish = finish_wall_cells(walls, walls.engrave,
+                        function(_, c) return engraved[c.x .. ',' .. c.y .. ',' .. walls.z] end, overdue)
+                end
             end
-            return lower, level + 1
+            if not rough then return lower, level + 1 end
+            if overdue then
+                local why = ('level %d walls did not finish after %d days'):format(level, WALL_FINISH_DAYS)
+                return nil, nil, nil, nil, why
+            end
+            return nil, nil, walls.z, finish
         end
     end
 end
@@ -365,6 +383,22 @@ local function opening_stage(rec, data)
     return nil
 end
 
+-- Lend the building slot while a stalled hall still reserves its undug rock.
+function tall_wall_stalls(held)
+    local out, data = {}, nil
+    for _, rec in ipairs(landmarks_data().list) do
+        if held[rec.landmark_id] and rec.status == 'building' and rec.wall_finish then
+            data = data or load_projects()
+            local _, _, _, _, why = tall_next(rec, data, true)
+            if why then
+                local stage = opening_stage(rec, data)
+                if stage ~= 'open' and stage ~= 'opening' then out[rec.landmark_id] = true end
+            end
+        end
+    end
+    return out
+end
+
 -- One step of the openings: on every level that is ready, the next wave cut
 -- (or its lost tiles again), or the rails built. Returns the step's answer
 -- fields, or nil and why.
@@ -467,7 +501,8 @@ function landmark_step(id, dry_run)
                 return out({ok = false, rejected = true, stage = 'stalled',
                             error = ('%s: %s'):format(rec.name or 'the landmark', why or 'the openings stalled')})
             end
-            local p, level, z, finish = tall_next(rec, data)
+            local p, level, z, finish, wall_stall = tall_next(rec, data)
+            if wall_stall then return out({ok = false, rejected = true, stage = 'stalled', error = wall_stall}) end
             if p then return out(tall_dig(p, level, data, dry_run)) end
             if finish and #finish > 0 then
                 local ok, _, result = qf_try('dig', finish, z, 0, 0, dry_run)
@@ -672,8 +707,9 @@ function landmarks_report()
                 end
             end
             if l.wall_finish and st == 'building' and stage ~= 'open' and stage ~= 'opening' and stage ~= 'stalled' then
-                local p, _, _, finish = tall_next(l, data)
-                if p then stage = 'tall_dig'
+                local p, _, _, finish, wall_stall = tall_next(l, data)
+                if wall_stall then stage, why = 'stalled', wall_stall
+                elseif p then stage = 'tall_dig'
                 elseif finish and #finish > 0 then stage = 'tall_finish' end
             end
         end
