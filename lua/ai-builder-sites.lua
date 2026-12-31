@@ -540,12 +540,14 @@ function offset_sites(L, stair, z, reserved, try, dirs, grammar, rooms)
                 if not open_fort_tile(info(x, y, z), x, y, z, group) then break end
                 -- (0.105.54) through corridors, halls and stairs only, never a room
                 if has(rooms, x, y) then break end
+                if grammar and grammar.skip_walk and grammar.skip_walk(x, y) then break end
                 walked = walked + 1
             end
             local e = entry_point(L, d)
             local first = walked + 1                         -- first new tile, in steps
             -- a dog-leg is tried jogging to the +perpendicular side, then the other
-            local sides = (grammar and grammar.dogleg and corridor >= 4) and {1, -1} or {0}
+            local sides = (grammar and grammar.dogleg and corridor >= 4) and {1, -1}
+                or (grammar and grammar.require_turn) and {} or {0}
             for _, side in ipairs(sides) do
                 local path, sx, sy = corridor_path(stair, d, first, corridor, side)
                 local ex, ey = stair.x + d.x * (first + corridor) + sx, stair.y + d.y * (first + corridor) + sy

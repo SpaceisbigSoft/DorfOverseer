@@ -509,6 +509,16 @@ function act_start_project(a)
             return reject('temple needs size "shrine" or "grand"')
         end
         p.size = a.size
+        if a.shrine_role ~= nil then
+            if a.profession or (a.shrine_role ~= 'home' and a.shrine_role ~= 'ceremonial') then
+                return reject('the temple needs shrine role home or ceremonial')
+            end
+            p.shrine_role = a.shrine_role
+            p.size = p.shrine_role == 'home' and 'shrine' or 'grand'
+            p.shrine_width = int_in(a.shrine_width or 3, 3, 5)
+            if not p.shrine_width then return reject('the home shrine needs a width of 3 to 5') end
+        end
+        p.shrine_season = not a.profession and (a.shrine_season == true or p.shrine_role ~= nil) or nil
         -- (0.89) dedicated: to a deity (a figure) or a religion, or a guildhall
         if a.deity_hf ~= nil then
             p.deity_hf = whole_number(a.deity_hf)

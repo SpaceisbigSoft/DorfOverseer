@@ -37,7 +37,7 @@ LAND = ("found_fort", "start_project", "farm_plots", "cavern_farm", "place_well"
         "fruit_zone", "dig_stairwell", "build_gatehouse", "build_wings", "scan_entrances", "water_zone", "deep_depot", "build_killzone", "place_hall",
         "stair_sides", "second_stair", "widen_hall", "hall_link", "inner_bridge", "inner_bridge_switch",
         "inner_core", "inner_core_switch", "wagon_way", "receiving", "receiving_switch", "work_steps")
-SECTIONS = ("water", "forestry", "founding", "deep", "waterworks", "map", "stairs", "halls_forms", "links", "inner_bridges", "inner_core", "wagons_way", "receiving", "work_places", "cells", "wards")
+SECTIONS = ("water", "forestry", "founding", "deep", "waterworks", "map", "stairs", "halls_forms", "links", "inner_bridges", "inner_core", "wagons_way", "receiving", "work_places", "cells", "wards", "shrines")
 WOODEN = ("bed", "barrel", "bin", "bucket", "wooden", "wood_", "training", "crutch", "splint", "charcoal")
 ROCKY = ("stone", "rock", "mechanisms", "block", "_mugs", "slab", "large_pot")
 LIVE = ("prepared_meals", "plants", "fish", "meat")

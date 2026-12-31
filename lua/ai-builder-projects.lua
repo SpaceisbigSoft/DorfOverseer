@@ -114,6 +114,7 @@ function save_projects(data, keep)
     -- ones off the list; and the newest royal suite stays: the next monarch's court must find it (ai-court-rooms)
     local closed, given_up, kept_free, royal = 0, 0, 0, false
     local kept_wards = 0
+    local kept_shrines = 0
     data.old_areas = type(data.old_areas) == 'table' and data.old_areas or {}
     -- (0.105.33, industry 2) finished projects dropped from the list, so the
     -- report's done_total never stops at KEEP_CLOSED_PROJECTS; an older save
@@ -136,8 +137,10 @@ function save_projects(data, keep)
         royal = royal or suite
         local ward = p.phase ~= 'cancelled' and (p.ward_from or p.ward_layout) and kept_wards < 2
         if ward then kept_wards = kept_wards + 1 end
+        local prayer = p.phase ~= 'cancelled' and (p.summary or {}).shrine_role and kept_shrines < 2
+        if prayer then kept_shrines = kept_shrines + 1 end
         if p.phase ~= 'dig' and p.phase ~= 'furnish' and p.phase ~= 'decorate' and not cavern_well
-                and not free_level and not suite and not ward then
+                and not free_level and not suite and not ward and not prayer then
             local over
             if p.phase == 'cancelled' then
                 given_up = given_up + 1
@@ -155,6 +158,8 @@ function save_projects(data, keep)
                     -- (0.105.40b fix) a well's outline marked: ai-insane leaves its doors to the well's rules
                     table.insert(data.old_areas, {x1 = a.x1, y1 = a.y1, x2 = a.x2, y2 = a.y2, z = a.z,
                                                   well = p.kind == 'well' or nil, kind = p.kind,
+                                                  landing = p.kind == 'bedrooms' and p.phase == 'done' and p.stair or nil,
+                                                  abandoned = p.kind == 'bedrooms' and p.phase == 'cancelled' or nil,
                                                   piles = i_ == 1 and piles or nil})
                 end
                 if p.phase == 'done' then data.dropped_done = data.dropped_done + 1 end

@@ -256,6 +256,8 @@ def _location_petition_rules(s: dict, cfg: dict, proposals: list, notes: list, r
         ded = _d(p.get("dedication"))
         if p.get("kind") != "temple" or not ded or p.get("phase") != "dig":
             continue
+        if _d(p.get("summary")).get("shrine_role"):
+            continue
         own = {"loc": "GUILDHALL" if ded.get("profession") else "TEMPLE", "profession": ded.get("profession"),
                "deity_hf": ded.get("deity_hf"), "religion": ded.get("religion")}
         if not _wish_met(s, own):
@@ -591,7 +593,10 @@ def _quick_location_rule(s: dict, cfg: dict, proposals: list, rules_: dict) -> N
     open_ = {p.get("kind") for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)
              and not _d(p.get("dedication")).get("profession")}
     at = cfg["needs_build_at"]
+    from planner_shrine import enabled as landing_shrine
     for kind, key, needs in (("temple", "TEMPLE", ("PrayOrMeditate",)), ("tavern", "INN_TAVERN", SOCIAL_NEEDS)):
+        if kind == "temple" and _d(s.get("shrines")) and landing_shrine(_d(_d(s.get("settings")).get("traits")), cfg):
+            continue
         n = max(unmet(s, k) for k in needs)        # dwarves, not needs summed over them
         if levels.get(kind, True) and not have.get(key) and kind not in open_ and n >= at:
             proposals.append(Proposal("quick_" + kind, {"type": "quick_location", "kind": kind},

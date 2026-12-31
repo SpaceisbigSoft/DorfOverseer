@@ -480,6 +480,10 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
     local id = lm.next
     local cost = plan.cost or B.cost(bp)
     local zone = type(bp.zone) == 'table' and bp.zone.kind or nil
+    local shrine = zone == 'temple' and meta.shrine_season and reqscript('ai-shrine')
+    if shrine and shrine.used(projects_read_only(), now, lm) then
+        return {ok = false, rejected = true, error = 'a prayer room was already started this season'}
+    end
     local zone_level = type(bp.zone) == 'table' and math.tointeger(bp.zone.level) or 1
     local finish = type(bp.finish) == 'table' and bp.finish or {}
     local mats = type(bp.materials) == 'table' and bp.materials or {}
@@ -570,6 +574,7 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
             table.insert(data.list, p)
             table.insert(rec.project_ids, p.id)
         end
+        if shrine then data.shrine_season = shrine.season(now) end
         if not save_projects(data) then
             undo_all()
             return {ok = false, error = 'could not save the landmark\'s levels with the fort, so they were undone'}

@@ -1,0 +1,196 @@
+--@ module = true
+-- A small room off the first bedroom landing and a turned temple route.
+VERSION_MARK = '0.110.0'
+
+local TICKS_PER_YEAR, TICKS_PER_SEASON = 403200, 100800
+
+function season(now)
+    return now.year * 4 + now.tick // TICKS_PER_SEASON
+end
+
+local function stamp(now)
+    if type(now) == 'table' and math.tointeger(now.year) and math.tointeger(now.tick) then
+        return now.year * TICKS_PER_YEAR + now.tick
+    end
+end
+
+function used(data, now, landmarks)
+    if data.shrine_season == season(now) then return true end
+    for _, p in ipairs(data.list or {}) do
+        if p.kind == 'temple' and not (p.params or {}).profession and stamp(p.started)
+                and season(p.started) == season(now) then return true end
+    end
+    for _, p in ipairs((landmarks or {}).list or {}) do
+        if p.zone == 'temple' and stamp(p.started) and season(p.started) == season(now) then return true end
+    end
+    return false
+end
+
+function home(data)
+    local first = data.shrine_home
+    if first then return first end
+    -- Archived boxes are older than the kept finished bedroom levels.
+    for _, a in ipairs(data.old_areas or {}) do
+        if a.kind == 'bedrooms' and not a.abandoned and math.tointeger(a.z) then
+            if a.landing then return {z = a.z, x = a.landing.x, y = a.landing.y} end
+            return {z = a.z, x = (a.x1 + a.x2) // 2, y = (a.y1 + a.y2) // 2, area = a}
+        end
+    end
+    for _, p in ipairs(data.list or {}) do
+        if p.kind == 'bedrooms' and p.phase ~= 'cancelled' and math.tointeger(p.z) then
+            if p.phase == 'dig' then return end
+            local a = p.stair or p.anchor
+            if a and math.tointeger(a.x) and math.tointeger(a.y) then
+                return {z = p.z, x = a.x, y = a.y, project_id = p.id}
+            end
+        end
+    end
+end
+
+function layout(L, width, dig_rect, add)
+    local top = -(width // 2)
+    dig_rect(L, 1, top, width, width)
+    add(L, 'build', width, 0, 's', 'Statue')
+    add(L, 'zone', 1, top, ('m{location=temple}(%dx%d)'):format(width, width))
+    L.halls[1] = {x = 1, y = top, w = width, h = width}
+    L.summary = {temple = 'shrine', shrine_role = 'home', statues = 1}
+end
+
+function zone(p)
+    local c = p.cells and p.cells.zone and p.cells.zone[1]
+    local w, h
+    if c then w, h = c.text:match('%((%d+)x(%d+)%)$') end
+    if not w then return end
+    local x, y = p.anchor.x + c.x, p.anchor.y + c.y
+    local site = dfhack.world.getCurrentSite()
+    for _, loc in ipairs(site and site.buildings or {}) do
+        if df.abstract_building_type[loc:getType()] == 'TEMPLE' and not loc.flags.DOES_NOT_EXIST then
+            for _, id in ipairs(loc:getContents().building_ids) do
+                local z = df.building.find(id)
+                if z and z.z == p.z and z.x1 == x and z.x2 == x + tonumber(w) - 1
+                        and z.y1 == y and z.y2 == y + tonumber(h) - 1 and z.location_id == loc.id then return loc end
+            end
+        end
+    end
+end
+
+function dedicated(loc, pr)
+    if not pr.religion and not pr.deity_hf then return true end
+    if pr.religion then
+        return df.religious_practice_type[loc.deity_type] == 'RELIGION_ENID' and loc.deity_data.Religion == pr.religion
+    end
+    return df.religious_practice_type[loc.deity_type] == 'WORSHIP_HFID' and loc.deity_data.Deity == pr.deity_hf
+end
+
+local function roles(data, out)
+    local best
+    for _, p in ipairs(data.list or {}) do
+        if p.kind == 'temple' and not (p.params or {}).profession then
+            local t = stamp(p.started)
+            if t and (not best or best < t) then best, out.started = t, p.started end
+            local role = (p.summary or {}).shrine_role
+            if role and p.phase ~= 'cancelled' and (p.phase == 'dig' or zone(p)) then
+                out[role == 'home' and 'home_shrine' or 'ceremonial'] = true
+            end
+        end
+    end
+end
+
+function report()
+    local B = reqscript('ai-builder')
+    local data = B.projects_read_only()
+    local out = {available = true, season = data.shrine_season}
+    local h = home(data)
+    if h then out.home = {elevation = h.z + B.elevation_offset(), project_id = h.project_id} end
+    roles(data, out)
+    for _, p in ipairs(B.landmarks_data().list or {}) do
+        if p.zone == 'temple' and stamp(p.started) and (not stamp(out.started) or stamp(p.started) > stamp(out.started)) then
+            out.started = p.started
+        end
+    end
+    return out
+end
+
+local function dining_boxes(data)
+    local by_z = {}
+    local function add(z)
+        by_z[z.z] = by_z[z.z] or {}
+        table.insert(by_z[z.z], z)
+    end
+    for _, z in ipairs(df.global.world.buildings.other.ZONE_DINING_HALL or {}) do add(z) end
+    for _, p in ipairs(data.list or {}) do
+        if p.kind == 'dining' and p.phase ~= 'cancelled' and p.anchor and p.z then
+            for _, c in ipairs(p.cells and p.cells.zone or {}) do
+                local w, h = c.text:match('^d.*%((%d+)x(%d+)%)$')
+                if w then
+                    local x, y = p.anchor.x + c.x, p.anchor.y + c.y
+                    add({x1 = x, x2 = x + tonumber(w) - 1, y1 = y, y2 = y + tonumber(h) - 1, z = p.z, planned = true})
+                end
+            end
+        end
+    end
+    return by_z
+end
+
+local function dining(boxes, x, y)
+    for _, z in ipairs(boxes or {}) do
+        if x >= z.x1 and x <= z.x2 and y >= z.y1 and y <= z.y2
+                and (type(z) == 'table' and z.planned or dfhack.buildings.containsTile(z, x, y)) then
+            return true
+        end
+    end
+    return false
+end
+
+function site(B, L, params, data, stairs, reserved, ceil)
+    local h = home(data)
+    if not h then return nil, 'the first bedroom landing is not ready' end
+    local groups = B.citizen_groups()
+    local home_stair, distance
+    for _, s in ipairs(stairs) do
+        local x, y = h.x, h.y
+        if h.area then
+            x = math.max(h.area.x1, math.min(h.area.x2, s.x))
+            y = math.max(h.area.y1, math.min(h.area.y2, s.y))
+        end
+        local d = math.abs(x - s.x) + math.abs(y - s.y)
+        if (not distance or d < distance) and h.z >= s.z_bottom and h.z <= s.z_top
+                and groups[B.walk_group(s.x, s.y, h.z)] and B.stair_reach(s)(h.z) then
+            home_stair, distance = s, d
+        end
+    end
+    if not home_stair or distance > 10 then return nil, 'the first bedroom landing cannot be reached' end -- a guess
+    local boxes, noon = dining_boxes(data), os.clock()
+    local function approach(z, turned)
+        for step = math.min(h.z, z), math.max(h.z, z) do
+            if dining(boxes[step], home_stair.x, home_stair.y) then return end
+        end
+        if ceil and z > ceil then return end
+        local grammar = {dogleg = turned, require_turn = turned, avenue = 1, doors = 'open',
+                         skip_walk = function(x, y) return dining(boxes[z], x, y) end}
+        local found = B.offset_sites(L, home_stair, z, reserved, function(ok, _, s)
+            if os.clock() - noon > 0.45 then error('shrine search timed out') end  -- a guess
+            if not ok or (not turned and s.corridor > 10) then return end  -- a guess for the landing path
+            for x, col in pairs(s.extra) do
+                for y in pairs(col) do
+                    if dining(boxes[z], s.anchor.x + x, s.anchor.y + y) then return end
+                end
+            end
+            return s
+        end, nil, grammar, B.room_tiles(z, data))
+        if found then found.stair = home_stair end
+        return found
+    end
+    local ok, found = pcall(function()
+        if params.shrine_role == 'home' then return approach(h.z, false) end
+        local reach = B.stair_reach(home_stair)
+        for _, lv in ipairs(B.stair_levels(home_stair)) do
+            if not lv.extend and lv.z ~= h.z and reach(lv.z) then
+                local s = approach(lv.z, true)
+                if s then return s end
+            end
+        end
+    end)
+    if ok and found then return found, nil, h end
+    return nil, 'no safe prayer room with a clear approach at the required landing'
+end

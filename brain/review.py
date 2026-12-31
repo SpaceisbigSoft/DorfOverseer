@@ -408,6 +408,7 @@ def maybe_review(state: dict, memory: Memory, bank: TokenBank, backend, bridge_i
 
     actions = []
     from planner_cells import furnished
+    from planner_shrine import enabled as shrine_on, prayer, used as prayer_booked
 
     for a in answer.actions:
         # (0.97) the Rules tab's level switches, the Maintain goal and Mining
@@ -417,6 +418,11 @@ def maybe_review(state: dict, memory: Memory, bank: TokenBank, backend, bridge_i
             answer.rejected.append(f"start_project {a.get('kind')}: {why}")
             continue
         a = furnished(a, cfg)
+        if prayer(a) and _d(s.get("shrines")) and shrine_on(traits, cfg):
+            if prayer_booked(s, memory, now) or any(prayer(x.action) for x in proposals) or any(prayer(x) for x in actions):
+                answer.rejected.append("a prayer room is already due or booked this season")
+                continue
+            a = dict(a, shrine_season=True)
         if a["type"] == "set_style":
             # The style lives with the overseer (and is copied into the save);
             # nothing in the game changes now.

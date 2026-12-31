@@ -69,6 +69,10 @@ function start_project(params, now, dry_run)
     local L, err = layouts.make(kind, params)
     if not L then return {ok = false, rejected = true, error = err} end
     local data = load_projects()
+    local shrine = params.shrine_season and reqscript('ai-shrine')
+    if shrine and shrine.used(data, now, landmarks_data()) then
+        return {ok = false, rejected = true, error = 'a prayer room was already started this season'}
+    end
     local open = open_projects(data)
     -- (a farm level gets one more slot: food comes before everything else)
     -- (urgent: what a well or a strange mood is waiting for; a dwarf's
@@ -118,7 +122,7 @@ function start_project(params, now, dry_run)
     -- (floor_site, ai-builder-floors.lua), and placed as before when the floor says no. Off
     -- (the Rules switch at classic, a kind that stays classic, the floor parts absent, the
     -- settings unreadable) nothing below runs differently.
-    local floors_on = not params.ward_zone and type(floor_site) == 'function' and type(floor_mode) == 'function'
+    local floors_on = not (params.ward_zone or params.shrine_role) and type(floor_site) == 'function' and type(floor_mode) == 'function'
         and FLOOR_KINDS and FLOOR_KINDS[kind] and params.floor ~= false and params.join ~= false
         and floor_mode() == 'hallway'
     -- (0.105.54) a workshop goes into a standing workshops level first (join_workshop_level)
@@ -134,7 +138,7 @@ function start_project(params, now, dry_run)
     end
     params.join_steps = nil
     -- (0.111 6.4) then rooms that stand empty, before new rock
-    if not (params.ward_zone or params.ward_layout) then
+    if not (params.ward_zone or params.ward_layout or shrine) then
         local oke, er = pcall(function() return reqscript('ai-feat-reuse').take(params, data, now, dry_run) end)
         if oke and er then return er end
     end
@@ -189,6 +193,14 @@ function start_project(params, now, dry_run)
     -- (0.109 u1) the fort's own plan first (params.grand); every other level keeps off its ground
     local grand_why
     local ward_location, ward_remote
+    local shrine_home
+    if params.shrine_role then
+        if type(grand_boxes) == 'function' then
+            for _, box in ipairs(grand_boxes()) do table.insert(reserved, box) end
+        end
+        site, why2, shrine_home = shrine.site(reqscript('ai-builder'), L, params, data, stairs, reserved, ceil and (ceil - OFFSET))
+        if not site then return {ok = false, rejected = true, error = why2} end
+    end
     if params.ward_zone then
         local W = reqscript('ai-wards')
         local ward, loc = W.find(params.ward_zone)
@@ -217,7 +229,7 @@ function start_project(params, now, dry_run)
             end
         end
     end
-    if not site and params.grand == true and type(grand_site) == 'function' then
+    if not site and not shrine and params.grand == true and type(grand_site) == 'function' then
         local okg, s1, L1 = pcall(grand_site, params, reserved, data, ceil and (ceil - OFFSET) or nil)
         if okg and s1 then site, L = s1, L1 else grand_why = tostring(okg and L1 or s1):sub(1, 200) end
     end
@@ -350,7 +362,7 @@ function start_project(params, now, dry_run)
     local done, result = pcall(function()
         local real = quickfort_apply('dig', dig, site.z, a.x, a.y)
         local n = stat(real, 'dig_designated')
-        if params.ward_zone and n ~= expected then error('the ward dig was only partly designated') end
+        if (params.ward_zone or shrine) and n ~= expected then error('the room dig was only partly designated') end
         for _, c in ipairs(stairs_cells) do
             local s = quickfort_apply('dig', {{x = 0, y = 0, text = c.text}}, c.z, stair.x + (c.dx or 0), stair.y + (c.dy or 0))
             if stat(s, 'dig_designated') ~= 1 then
@@ -370,6 +382,7 @@ function start_project(params, now, dry_run)
         crossbows = params.crossbows == true or nil,   -- (r2h4) the crossbow squad's Bowyer's: one open at a time
         ward_from = params.ward_zone, ward_location = ward_location, ward_layout = params.ward_layout,
         ward_entry = site.ward_entry,
+        shrine_claim = shrine and true or nil,
         params = {rooms = params.rooms, room_size = params.room_size, tables = params.tables, beds = params.beds,
                   dormitory = params.dormitory,
                   piles = params.piles, shops = params.shops, size = params.size,
@@ -398,6 +411,10 @@ function start_project(params, now, dry_run)
     if site.grand then p.grand = {level = site.grand.level, family = site.grand.family}; p.cells.dig = site.grand.all end   -- (0.109 u1)
     data.next_id = data.next_id + 1
     table.insert(data.list, p)
+    if shrine then
+        data.shrine_season = shrine.season(now)
+        data.shrine_home = data.shrine_home or shrine_home
+    end
     local saved = save_projects(data)
     if not saved then
         undo_dig(dig, stairs_cells, site.z, a, stair)

@@ -28,6 +28,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `lua/ai-builder.lua`, `ai-layouts.lua` (hub; `ai-layouts-kinds`, `ai-layouts-rooms`), `ai-blueprints.lua` (hub; `-translate`, `-stages`) | Digging and furnishing projects; room layouts for each kind; the landmarks' blueprint format |
 | `brain/planner_cells.py`, `brain/features/f_cells.py`, `lua/ai-cells.lua`, `lua/ai-feat-cells.lua` | `cells_on` sizes ordinary jails by Justice. Each cell has a bed, a chain and a hall door. The hall serves a food and drink pantry. The `cells` report counts furnished blocks and their planned cells. |
 | `brain/planner_wards.py`, `brain/features/f_wards.py`, `lua/ai-wards.lua`, `lua/ai-feat-wards.lua` | `wards_on` reports the first ward's finished beds in use. It asks for four beds beside the ward or an open second stair with reachable water. |
+| `brain/planner_shrine.py`, `brain/features/f_shrine.py`, `lua/ai-shrine.lua`, `lua/ai-feat-shrine.lua` | `shrine_on` puts a compact shrine on the first bedroom landing and a ceremonial temple off a turned corridor on another floor. Their starts share a seasonal claim. |
 | `lua/ai-gates.lua` | Maps entrances, finds what closes them, the gate watcher, doors and fortified gates |
 | `lua/ai-military.lua` | Squads, routines, kill orders, gear report |
 | `lua/ai-society.lua` | Shelter burrow, pastures, population cap, sending dwarves away |

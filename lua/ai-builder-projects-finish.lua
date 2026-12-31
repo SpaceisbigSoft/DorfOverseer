@@ -36,14 +36,15 @@ local function zones_of_cell(c, a, z)
     return out
 end
 
-function dedicate_temple(p, pr)
+function dedicate_temple(p, pr, wanted)
     local site = dfhack.world.getCurrentSite()
     local a = anchor_of(p)
     for _, c in ipairs(cells_of(p, 'zone')) do
         for _, z in ipairs(zones_of_cell(c, a, p.z)) do
             if z.location_id and z.location_id >= 0 then
                 for _, loc in ipairs(site.buildings) do
-                    if loc.id == z.location_id and df.abstract_building_type[loc:getType()] == 'TEMPLE'
+                    if loc.id == z.location_id and (not wanted or wanted == loc.id)
+                            and df.abstract_building_type[loc:getType()] == 'TEMPLE'
                             and df.religious_practice_type[loc.deity_type] ~= 'WORSHIP_HFID'
                             and df.religious_practice_type[loc.deity_type] ~= 'RELIGION_ENID' then
                         if pr.religion then
@@ -74,6 +75,9 @@ function retarget_hall(id, target, dry_run)
     if p.phase ~= 'dig' then
         return {ok = false, rejected = true, error = ('the hall is already %s: its zone stands'):format(p.phase)}
     end
+    if (p.summary or {}).shrine_role then
+        return {ok = false, rejected = true, error = 'the shrine or ceremonial temple keeps its purpose'}
+    end
     local loc
     if target.profession then
         if not tostring(target.profession):match('^[%u_]+$') then return {ok = false, rejected = true, error = 'bad profession'} end
@@ -95,6 +99,7 @@ function retarget_hall(id, target, dry_run)
     if dry_run then return out end
     p.params = type(p.params) == 'table' and p.params or {}
     p.params.profession, p.params.deity_hf, p.params.religion = target.profession, target.deity_hf, target.religion
+    if target.profession then p.shrine_claim = nil end
     if type(p.summary) == 'table' then
         p.summary.guildhall = target.profession and target.profession:lower() or nil
         p.summary.deity_hf, p.summary.religion = target.deity_hf, target.religion
@@ -595,7 +600,7 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     if stalled and prog.dug >= STALLED_SHARE * prog.total and prog.shaft_open ~= false then
         accept_rock = true
     end
-    if p.ward_from or p.ward_layout then accept_rock = false end  -- all of the lanes must be open
+    if p.ward_from or p.ward_layout or p.shrine_claim then accept_rock = false end  -- all of the lanes must be open
     if prog.dug < prog.total and not accept_rock then
         return {ok = false, rejected = true,
                 error = ('digging not finished (%d of %d tiles)'):format(prog.dug, prog.total)}
@@ -644,6 +649,7 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     end
     local results, qf_build = {}, nil
     local wards = (p.ward_from or p.ward_layout) and reqscript('ai-wards')
+    local shrine = p.shrine_claim and reqscript('ai-shrine')
     if p.ward_location then
         local ok, parent = pcall(wards.parent, p)
         if not ok then return {ok = false, retry = true, project_id = id, error = 'the first ward could not be read'} end
@@ -658,7 +664,7 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
         local cells = cells_of(p, mode)
         if #cells > 0 then
             local ok, s
-            if mode == 'zone' and wards and wards.placed_zone(p) then
+            if mode == 'zone' and ((wards and wards.placed_zone(p)) or (shrine and shrine.zone(p))) then
                 ok, results.zone = true, 1
             else
                 ok, s = pcall(quickfort_apply, mode, cells, p.z, anchor_of(p).x, anchor_of(p).y)
@@ -693,10 +699,28 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     -- (0.89) a temple asked for by a petition: its new location dedicated
     local pr = type(p.params) == 'table' and p.params or {}
     -- (D0, G6) and a landmark's level zoned as a temple (params.zone)
-    if (p.kind == 'temple' or (p.kind == 'landmark' and pr.zone == 'temple'))
+    if not shrine and (p.kind == 'temple' or (p.kind == 'landmark' and pr.zone == 'temple'))
             and (pr.deity_hf or pr.religion) and results.zone and results.zone ~= 0 then
         local okd, ded = pcall(dedicate_temple, p, pr)
         results.dedicated = okd and ded or ('failed: ' .. tostring(ded))
+    end
+    if shrine then
+        local ok, ready = pcall(function()
+            local loc = shrine.zone(p)
+            if not loc then return false end
+            if not shrine.dedicated(loc, pr) then
+                results.dedicated = dedicate_temple(p, pr, loc.id)
+            end
+            return shrine.dedicated(loc, pr)
+        end)
+        if not (ok and ready) then
+            p.zone_tries = (tonumber(p.zone_tries) or 0) + 1
+            if p.zone_tries >= HOSPITAL_ZONE_TRIES and cancel_project(id).ok then
+                return {ok = false, rejected = true, project_id = id, error = 'the prayer room could not be zoned and was cancelled'}
+            end
+            save_projects(data, true)
+            return {ok = false, retry = true, project_id = id, error = 'the prayer room waits for its zone and dedication'}
+        end
     end
     if p.kind == 'well' and results.build ~= 1 then
         return well_refused(data, p, results, qf_build)

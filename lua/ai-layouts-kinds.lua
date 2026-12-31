@@ -507,6 +507,10 @@ end
 function temple(p)
     local grand = p.size == 'grand'
     local L = new_layout('temple', p)
+    if p.shrine_role == 'home' then
+        reqscript('ai-shrine').layout(L, p.shrine_width, dig_rect, add)
+        return finish(L)
+    end
     hub(L)
     local bw, bh = grand and 15 or 7, grand and 11 or 7
     -- (D0 G4) the hall as the style shapes and sizes it; a grand temple's is
@@ -556,6 +560,7 @@ function temple(p)
     if p.deity_hf or p.religion or prof then L.engrave_all = true end
     L.summary = {temple = grand and 'grand' or 'shrine', statues = placed, guildhall = prof,
                  deity_hf = p.deity_hf, religion = p.religion, cloister = cloister or nil}
+    L.summary.shrine_role = p.shrine_role
     return finish(L)
 end
 
