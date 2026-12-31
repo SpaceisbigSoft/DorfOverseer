@@ -77,14 +77,18 @@ function pull_bridge_instant(e, g, b, close)
         if pending_bridge_lever(e, g, true) then return false end
     end
     if not may_move(b) then return false end       -- (the old pull may have worked meanwhile)
-    -- Every bridge of this lever that turns with it: it reads as before for a while, and a second
-    -- pull meanwhile would turn them all back.
+    -- Every bridge of this lever turns with it, each its own way: it reads as before for a while,
+    -- and a second pull meanwhile would turn them all back.
     local along = {}
-    for _, x in ipairs(lever_bridges(g.lever_id)) do if may_move(x) then along[x.id] = true end end
+    local function turns(x)
+        local ok, up = pcall(function() local f = x.gate_flags; if not f.raising and not f.lowering then return f.raised end end)
+        if ok and up ~= nil then along[x.id] = not up end          -- (true: it shuts)
+    end
+    for _, x in ipairs(lever_bridges(g.lever_id)) do turns(x) end
     for _, lever in ipairs(g.levers or {}) do
         for _, id in ipairs(lever.id == g.lever_id and lever.targets or {}) do
             local x = df.building.find(id)
-            if x and may_move(x) then along[id] = true end
+            if x then turns(x) end
         end
     end
     local done = pull_instant(g.lever_id) or false
@@ -93,7 +97,7 @@ function pull_bridge_instant(e, g, b, close)
     if done then
         GATES.open_pulled, GATES.shut_pulled = GATES.open_pulled or {}, GATES.shut_pulled or {}
         local t = now_tick_abs()
-        for id in pairs(along) do GATES.open_pulled[id], GATES.shut_pulled[id] = not close and t or nil, close and t or nil end
+        for id, shuts in pairs(along) do GATES.open_pulled[id], GATES.shut_pulled[id] = not shuts and t or nil, shuts and t or nil end
     end
     return done
 end

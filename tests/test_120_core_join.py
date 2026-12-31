@@ -997,5 +997,20 @@ def _():
         assert g.pull_bridge_instant(entrance, gate, state.bridge, False) is False, why
         assert not back(state.calls) and back(state.pending()) == [79], why
 
+
+@test("Two bridges of one lever that stand opposite are each marked with their own turn")
+def _():
+    # Fails without the mend that marks each bridge its own way.
+    w, g, entrance, gate, state = two_lever_move(raised=True)
+    sibling = 88
+    gate.levers = w.lt([{"id": 79, "name": "AI gate core lever", "targets": [GATE, sibling]}])
+    entrance.equipment[2] = w.lt({"id": sibling, "kind": "bridge", "lever_id": 79})
+    entrance.equipment[2].levers = gate.levers
+    w.W.bld[sibling] = w.lt({"id": sibling, "jobs": {}, "gate_flags": {"raised": False}})
+    w.W.bld[78].jobs = w.lt({})
+    assert g.pull_bridge_instant(entrance, gate, state.bridge, False) is True
+    assert g.just_pulled(GATE, False) and not g.just_pulled(GATE, True)
+    assert g.just_pulled(sibling, True) and not g.just_pulled(sibling, False)
+
 if __name__ == "__main__":
     sys.exit(finish())
