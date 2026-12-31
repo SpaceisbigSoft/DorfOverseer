@@ -51,13 +51,34 @@ function keep_ground()
     reserve(d)
 end
 
-local function claim_at(d, s, who, set)
+local function decks_overlap(a, b)
+    return a.tiles[1].z == b.tiles[1].z
+        and a.x < b.x + b.w and b.x < a.x + a.w
+        and a.y < b.y + b.h and b.y < a.y + a.h
+end
+
+local function footprint_claim(d, s)
+    local plan = P()
+    local deck = plan.span(s)
+    if not deck then return nil, 'no sound bridge site' end
+    local overlap
     for _, w in ipairs(d.list) do
-        if not w.given_up and same(w.site, s.x, s.y, s.z) then
-            if w.who ~= who or w.set ~= set then return nil, 'another bridge owns this site' end
-            return w
+        if not w.given_up and w.site.z == s.z then
+            -- Same-center retries keep their existing ID, including in older saves.
+            if same(w.site, s.x, s.y, s.z) then return w end
+            if not overlap then
+                local other = plan.span(w.site)
+                overlap = other and decks_overlap(deck, other)
+            end
         end
     end
+    if overlap then return nil, 'another bridge owns part of this span' end
+end
+
+local function claim_at(d, s, who, set)
+    local existing, why = footprint_claim(d, s)
+    if existing and (existing.who ~= who or existing.set ~= set) then return nil, 'another bridge owns this site' end
+    return existing, why
 end
 
 local function add(d, req, who, set, dry)
@@ -118,15 +139,22 @@ end
 local function set_of(site) return ('hall:%s:%s'):format(site.floor, site.run) end
 local function link_owner(link) return ('link:%s:%s'):format(link.site.floor, link.id) end
 local function set_conflict(d, site, links, set)
-    local _, why = claim_at(d, site, 'neck', set)
+    local existing, why = claim_at(d, site, 'neck', set)
     if why then return why end
+    local plan = P()
     local centers = {[key(site)] = true}
+    local decks = {plan.span(existing and existing.site or site)}
     for _, l in ipairs(links) do
         local at = key(l.site)
         if centers[at] then return 'two bridges in the hall set need the same site' end
         centers[at] = true
-        local _, why = claim_at(d, l.site, link_owner(l), set)
-        if why then return why end
+        local claimed, conflict = claim_at(d, l.site, link_owner(l), set)
+        if conflict then return conflict end
+        local deck = plan.span(claimed and claimed.site or l.site)
+        for _, other in ipairs(decks) do
+            if decks_overlap(deck, other) then return 'two bridges in the hall set need the same deck tile' end
+        end
+        decks[#decks + 1] = deck
     end
 end
 
@@ -148,12 +176,13 @@ function search(floors_only_dry)
     end
     local s = dry and DRY_SEARCH or not dry and SEARCH
     if not s then
-        s = {list = {}, i = 1, at = now, reasons = {}}
+        s = {list = {}, options = {}, i = 1, at = now, reasons = {}}
         local runs = {}
         for _, site in ipairs(plan.spots(game.floors())) do
             local run = site.run ~= nil and (tostring(site.floor) .. ':' .. tostring(site.run))
             if not runs[run] then
-                local why = plan.fault(game.read, site)
+                local _, conflict = footprint_claim(d, site)
+                local why = conflict or plan.fault(game.read, site)
                 if why then reason(s, why)
                 else
                     s.list[#s.list + 1] = site
@@ -181,9 +210,10 @@ function search(floors_only_dry)
             local set = #links > 0 and set_of(site) or nil
             local conflict = set_conflict(d, site, links, set)
             local score = j.score or 0
-            if conflict then reason(s, conflict)
-            elseif not s.best or score > s.best.score then
-                s.best = {site = site, home = j.home, score = score, links = links, set = set}
+            if conflict then
+                reason(s, conflict)
+            else
+                s.options[#s.options + 1] = {site = site, home = j.home, score = score, links = links, set = set}
             end
         else
             reason(s, j.why)
@@ -195,16 +225,24 @@ function search(floors_only_dry)
         return {ok = true, searching = true, stage = 'search', left = left, dry_run = dry or nil}
     end
     if dry then DRY_SEARCH = nil else SEARCH = nil end
-    if s.best then
-        local best = s.best
-        local conflict = set_conflict(d, best.site, best.links, best.set)
-        if conflict then return rejected(conflict) end
+    local best, late_conflict
+    for _, option in ipairs(s.options) do
+        -- A mine can book ground between the search slices.
+        local conflict = set_conflict(d, option.site, option.links, option.set)
+        if conflict then
+            late_conflict = late_conflict or conflict
+        elseif not best or option.score > best.score then
+            best = option
+        end
+    end
+    if best then
         best.site.home = best.home
         local r = add(d, best.site, 'neck', best.set, dry)
         for _, l in ipairs(r.ok and best.links or {}) do add(d, l.site, link_owner(l), best.set, dry) end
         if r.ok then r.stage = 'site' end
         return r
     end
+    if late_conflict then return rejected(late_conflict) end
     local why, most = 'no place for a bridge', 0
     for text, n in pairs(s.reasons) do
         if n > most or (n == most and text < why) then why, most = text, n end
@@ -224,8 +262,11 @@ local function pending_links(d, first)
             for _, l in ipairs(hall_ties(neck.site) or {}) do
                 local who = link_owner(l)
                 if not have[who] and not have[key(l.site)] and retry_left(d.no[who], now) == 0 then
-                    if first then return l.site, who, neck end
-                    n = n + 1
+                    local _, conflict = claim_at(d, l.site, who, neck.set or set_of(neck.site))
+                    if not conflict then
+                        if first then return l.site, who, neck end
+                        n = n + 1
+                    end
                 end
             end
         end
