@@ -12,8 +12,8 @@ need_lua()
 import embark_world as EW  # noqa: E402
 
 
-def start(E, action, **a):
-    for _ in range(5):
+def start(E, action, *, attempts=5, **a):
+    for _ in range(attempts):
         r = first(E.act(action, **a))
         if not any(r.get(k) for k in ("searching", "looking", "again")):
             return r
@@ -32,8 +32,8 @@ def call(E, fn, *args):
     return got[0] if isinstance(got, tuple) and len(got) == 1 else got
 
 
-def founded():
-    E = EW.Embark("flat")
+def founded(wagon=None):
+    E = EW.Embark("flat", wagon=wagon)
     r = first(E.act("found_fort", wide=True))
     assert r["ok"], r
     assert not E.danger()
@@ -276,6 +276,77 @@ def _():
     assert call(E, B.cancel_project, project["id"])["ok"]
     assert not saved_floor(E, B, floor).get("links")
     assert first(E.call(feature.sections.links))["open"] == 0
+
+
+@test("a narrow Merchant link survives digging and the later widening of its street shoulders")
+def _():
+    import gzip
+    import json
+
+    source = EW.ROOT / "tests/fixtures/f120/links-streets.json.gz"
+    with gzip.open(source, "rt", encoding="utf-8") as stream:
+        recorded = json.load(stream)["merchant"]
+    E, B = founded(wagon=(37, 52))
+    shaft = first(call(E, B.find_stairs, 5))[0]
+    x, y, z = shaft["x"], shaft["y"], shaft["z_bottom"]
+    floor = recorded["floor"]
+    dx, dy = x - floor["stair"]["x"], y - floor["stair"]["y"]
+    visible, hidden = E.table({"hidden": False}), E.table({"hidden": True})
+    # Put the recorded street around the actual test shaft, keeping the shaft usable.
+    for row, line in enumerate(recorded["rows"], recorded["y"] + dy):
+        for col, char in enumerate(line, recorded["x"] + dx):
+            if not (1 <= col < E.W.X - 1 and 1 <= row < E.W.Y - 1):
+                continue
+            if str(E.W.peek(col, row, z).shape).startswith("STAIR"):
+                continue
+            if char == "#":
+                if E.W.peek(col, row, z).shape != "WALL":
+                    E.W.set(col, row, z, "WALL")
+            elif char in "a* %~B":
+                E.W.set(col, row, z, "FLOOR", hidden)
+            else:
+                E.W.set(col, row, z, "FLOOR", visible)
+
+    floor["z"], floor["stair"] = z, {"x": x, "y": y}
+    store = first(B.load_floors())
+    store.floors, store.next = E.table([floor]), floor["id"] + 1
+    assert first(B.save_floors(store))
+    answer = start(E, "hall_link", attempts=60, kinds=["second"], long=True, shoulders=True)
+    assert answer["ok"] and answer["wide"] == 1 and 1 < answer["length"] <= 24, (answer, E.errors)
+    project, link = marked_link(E, B, floor, answer)
+    route = [(x + dx, y + dy, z) for dx, dy in map(xy, link["tiles"])]
+    assert all(abs(ax - bx) + abs(ay - by) == 1 for (ax, ay, _), (bx, by, _) in zip(route, route[1:]))
+    faces = [tuple(2 * a - b for a, b in zip(route[0], route[1])), tuple(2 * a - b for a, b in zip(route[-1], route[-2]))]
+    assert all(E.W.peek(*pos).shape == "FLOOR" for pos in faces), faces
+    E.work()
+    assert first(E.act("finish_project", project_id=project["id"]))["ok"]
+    assert all(E.W.peek(*pos).shape == "FLOOR" for pos in route)
+    assert E.W.group(*route[0]) and E.W.group(*route[0]) == E.W.group(*route[-1])
+    before = saved_floor(E, B, floor)
+    assert [link["state"] for link in before["links"]] == ["open"]
+
+    saw_shoulder = False
+    for _ in range(15):
+        work = start(E, "widen_hall", floor=floor["id"])
+        assert work["ok"], (work, E.errors)
+        widening = first(call(E, B.load_projects))["list"][-1]
+        assert {tuple(cell[k] for k in ("x", "y", "z")) for cell in widening["gallery"]}.isdisjoint(route)
+        E.work()
+        assert first(E.act("finish_project", project_id=work["project_id"]))["ok"]
+        run = next(r for r in before["runs"] if r["id"] == work["run"])
+        if work["what"] == "shoulder" and work["run"] in (link["a"], link["b"]):
+            for tx, ty, _ in (route[0], route[-1]):
+                ax, ay = tx - x - run["ox"], ty - y - run["oy"]
+                u, v = ax * run["dx"] + ay * run["dy"], -ax * run["dy"] + ay * run["dx"]
+                saw_shoulder |= work["from"] <= u <= work["to"] and abs(v) == run["half"]
+        after = saved_floor(E, B, floor)
+        assert after["links"] == before["links"] and after["slots"] == before["slots"]
+        assert all(E.W.peek(*pos).shape == "FLOOR" for pos in route)
+        if saw_shoulder:
+            break
+    assert saw_shoulder
+    assert all(E.W.group(*pos) == E.W.group(*faces[0]) != 0 for pos in [*route, *faces])
+    check_world(E)
 
 
 if __name__ == "__main__":
