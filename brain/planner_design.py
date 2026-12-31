@@ -152,7 +152,7 @@ def _library_catalog() -> dict:
     if _LIBRARY is None:
         try:
             loader = getattr(blueprint, "load_library_variants", None)
-            _LIBRARY = loader() if loader else (blueprint.load_library() if blueprint is not None else {})
+            _LIBRARY = loader(admission=True) if loader else (blueprint.load_library() if blueprint is not None else {})
         except Exception:  # noqa: BLE001
             _LIBRARY = {}
     return _LIBRARY
@@ -422,7 +422,7 @@ def _drawing_sites(e: dict, key: str, bp: dict, sites: list) -> list:
     return [site for site in sites if site["id"] not in tried and _drawing_fits(bp, site)]
 
 
-def _library_choice(e: dict, traits: dict, seed, sites: list | None = None) -> str | None:
+def _library_choice(e: dict, traits: dict, seed, sites: list | None = None, *, include_missed=False) -> str | None:
     kind = e["kind"]
     variants = _variants(kind)
     pinned = e.get("drawing")
@@ -437,7 +437,7 @@ def _library_choice(e: dict, traits: dict, seed, sites: list | None = None) -> s
                 continue
         if sites is not None and not _drawing_sites(e, key, bp, sites):
             continue
-        if sites is None and [w, h, levels, ground] in _l(e.get("missed_envs")):
+        if sites is None and not include_missed and [w, h, levels, ground] in _l(e.get("missed_envs")):
             continue
         if not pinned and any((whole_or_none(traits.get(k)) or 0) < v for k, v in _d(bp.get("requires")).items()):
             continue
@@ -450,15 +450,21 @@ def _library_choice(e: dict, traits: dict, seed, sites: list | None = None) -> s
 
 def _retry_library_env(e: dict, memory, traits: dict) -> bool:
     """Try a different size if the ground had no usable site for this search."""
-    if e.get("by") != "library" or len(_variants(e["kind"])) < 2:
+    if e.get("by") != "library":
+        return False
+    lm = landmarks_of(memory, create=True)
+    offer = _d(lm.get("sites"))
+    env = offer.get("env") if offer.get("for") == e["id"] else None
+    env = env or e.get("env")
+    if not env:
         return False
     missed = e.setdefault("missed_envs", [])
-    if e["env"] not in missed:
-        missed.append(e["env"])
+    if env not in missed:
+        missed.append(env)
     seed = _d(getattr(memory, "culture", None)).get("seed")
     if _library_choice(e, traits, seed) is None:
         return False
-    landmarks_of(memory, create=True)["sites"] = None
+    lm["sites"] = None
     e.update(status="due", tried=[], tried_drawings={})
     return True
 
@@ -541,8 +547,12 @@ def _fallback(s, e, memory, traits, now, proposals, notes) -> None:
     """The landmark one step down: the library drawing of its kind, else a
     library level (FALLBACK), else dropped."""
     _nature_off(e)
-    if library().get(e["kind"]) is not None:
+    if _library_choice(e, traits, _d(memory.culture).get("seed")) is not None:
         _to_fallback(e)
+        return
+    if e.get("drawing"):
+        e["status"] = "dropped"
+        notes.append(f"design: the started drawing for {game_text(e.get('name'), 40)} cannot be started again")
         return
     if e["kind"] == "garden_court" and not no_surface(traits):
         # (0.105.47) no library drawing of one: the garden court above ground
@@ -631,7 +641,7 @@ def copy_state(s: dict, lid) -> str | None:
             break
     if rep is None:
         return None
-    if rep.get("status") in ("built", "done") or rep.get("done"):
+    if rep.get("status") in ("built", "done") or rep.get("done") or rep.get("standing") is True:
         return "stands"
     phases = _project_phases(s)
     seen = [phases.get(pid) for pid in _l(rep.get("project_ids")) if pid in phases]
@@ -705,6 +715,10 @@ def step_words(rep: dict) -> str:
     going up or (its part built) coming down, else the next stage."""
     sc = rep.get("scaffold")
     stage = game_text(rep.get("stage"), 20)
+    if stage == "tall_dig":
+        return "dig the next level"
+    if stage == "tall_finish":
+        return "finish the upper walls"
     if isinstance(sc, dict):
         up = sc.get("up") if isinstance(sc.get("up"), int) else 0
         if sc.get("ready") and sc.get("next") == "remove":
@@ -847,6 +861,7 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         levels_wait = isinstance(levels_at, int) and 0 <= now - levels_at < LEVELS_WAIT_TICKS
         surface = e.get("env", [0, 0, 0, "rock"])[3] == "surface"
         if rep is not None and ((surface and rep.get("stage") not in (None, "done"))
+                                or rep.get("stage") in ("tall_dig", "tall_finish")
                                 or (rep.get("stage") == "open" and not levels_wait)):
             proposals.append(Proposal("landmark_step", {"type": "landmark_step", "landmark_id": e["landmark_id"]},
                                       f"design: {game_text(e.get('name'), 40)}: {step_words(rep)}", 6))
@@ -865,11 +880,10 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         else:
             if cfg.get("showpieces_on") and _landmark_waits(s, memory, traits, cfg, e):
                 return                    # (0.110 9.1) no site looked for that would be out of date (F: 57 times)
-            if e.get("by") == "library" and _variants(e["kind"]):
+            if e.get("by") == "library" and (_variants(e["kind"]) or e["kind"] == "chronicle_hall"):
                 key = _library_choice(e, traits, _d(memory.culture).get("seed"))
                 if key is None:
-                    e["status"] = "dropped"
-                    notes.append(f"design: no eligible drawing for {game_text(e.get('name'), 40)}")
+                    _fallback(s, e, memory, traits, now, proposals, notes)
                     return
                 e["env"] = list(_drawing_env(_variants(e["kind"])[key], e["kind"]))
             w, h, lv, g = e.get("env") or LANDMARK_ENV.get(e["kind"], (15, 15, 1, "rock"))
@@ -928,8 +942,12 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         _fallback(s, e, memory, traits, now, proposals, notes)
         return
     left = [x for x in sites if x["id"] not in set(_l(e.get("tried")))]
-    drawing = _library_choice(e, traits, _d(memory.culture).get("seed"), left)
+    seed = _d(memory.culture).get("seed")
+    drawing = _library_choice(e, traits, seed, left)
     if drawing is None:
+        if _library_choice(e, traits, seed, include_missed=True) is None:
+            _fallback(s, e, memory, traits, now, proposals, notes)
+            return
         if _retry_library_env(e, memory, traits):
             return
         e["status"] = "dropped"

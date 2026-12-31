@@ -162,8 +162,79 @@ function open_plan(plan, a)
     return out
 end
 
-local function phase_of(data, pid)
-    for _, p in ipairs(data.list) do if p.id == pid then return p.phase end end
+local function project_of(data, pid)
+    for _, p in ipairs(data.list) do if p.id == pid then return p end end
+end
+
+local function finish_wall_cells(walls, cells, finished)
+    local missing, ready = false, {}
+    local jobs
+    for _, c in ipairs(cells) do
+        local t = tile_info(c.x, c.y, walls.z)
+        if not t or t.shape ~= 'WALL' then return true, {} end
+        if not finished(t, c) then
+            missing = true
+            if not t.smoothing then
+                jobs = jobs or rock_jobs()
+                if not jobs[c.x .. ',' .. c.y .. ',' .. walls.z] then table.insert(ready, c) end
+            end
+        end
+    end
+    return missing, ready
+end
+
+local function tall_next(rec, data)
+    if not rec.wall_finish then return nil end
+    for level, walls in ipairs(rec.wall_finish) do
+        local lower = project_of(data, rec.project_ids[level + 1])
+        if lower and lower.phase == 'landmark_wait' then
+            local upper = project_of(data, rec.project_ids[level])
+            if upper and (upper.phase == 'dig' or upper.phase == 'landmark_wait' or upper.phase == 'cancelled') then
+                return nil
+            end
+            local rough, smooth = finish_wall_cells(walls, walls.smooth, function(t) return t.smoothed end)
+            if rough then return nil, nil, walls.z, smooth end
+            if #walls.engrave > 0 then
+                local ok, engraved = pcall(function() return reqscript('ai-noble-demands').engravings_on({[walls.z] = true}) end)
+                if not ok or type(engraved) ~= 'table' then return nil end
+                local plain, engrave = finish_wall_cells(walls, walls.engrave,
+                    function(_, c) return engraved[c.x .. ',' .. c.y .. ',' .. walls.z] end)
+                if plain then return nil, nil, walls.z, engrave end
+            end
+            return lower, level + 1
+        end
+    end
+end
+
+local function tall_dig(p, level, data, dry_run)
+    local a, dig = anchor_of(p), cells_of(p, 'dig')
+    local tiles = layouts.tiles_from_dig(dig)
+    for x, col in pairs(tiles) do
+        for y in pairs(col) do
+            local t = tile_info(x + a.x, y + a.y, p.z)
+            local above = tile_info(x + a.x, y + a.y, p.z + 1)
+            if not natural_wall(t) or (above and (above.liquid or above.aquifer)) then
+                return {ok = false, stage = 'tall_dig', error = 'the lower hall rock changed while its walls were finished'}
+            end
+        end
+    end
+    local cut = stage_cells({}, dig, p.z, a.x, a.y)
+    local refusal = stage_refusal('landmark', cut, {dry_run = dry_run, quiet = true})
+    if refusal then return refusal end
+    local want = count(tiles)
+    local good, failed, result = qf_try('dig', p.ruler and ruler_dig(dig) or dig, p.z, a.x, a.y, dry_run, want)
+    if not good or stat(result, 'dig_designated') ~= want then
+        if not dry_run and failed ~= 'dry' then undo_dig(dig, nil, p.z, a) end
+        return {ok = false, stage = 'tall_dig', error = 'the game could not designate the whole lower level'}
+    end
+    if not dry_run then
+        p.phase, p.started, p.designated = 'dig', now_date(), want
+        if not save_projects(data, true) then
+            undo_dig(dig, nil, p.z, a)
+            return {ok = false, stage = 'tall_dig', error = 'could not save the lower hall, so its dig was undone'}
+        end
+    end
+    return {stage = 'tall_dig', level = level, designated = want}
 end
 
 -- Is a channel cut? (the floor gone: open space, or a ramp's top)
@@ -179,12 +250,19 @@ local function open_state(rec, e, data)
     if e.stalled then return 'stalled' end
     local ids = rec.project_ids or {}
     local function dug(pid)      -- (a level closed long ago is no longer listed: dug)
-        return pid ~= nil and phase_of(data, pid) ~= 'dig'
+        local p = project_of(data, pid)
+        return pid ~= nil and (not p or p.phase == 'furnish' or p.phase == 'decorate' or p.phase == 'done')
     end
     -- this level dug (the openings and rails are dug floor first), and the
     -- level below, which the openings open onto
     if not dug(ids[e.level]) then return 'dig' end
     if #e.waves > 0 and not dug(ids[e.level + 1]) then return 'dig' end
+    if rec.wall_finish then
+        for _, above in ipairs(rec.open) do
+            if above == e then break end
+            if open_state(rec, above, data) ~= 'done' then return 'dig' end
+        end
+    end
     if e.wave > 0 and e.wave <= #e.waves then
         local jobs = job_tiles()
         local left, lost = 0, {}
@@ -200,18 +278,23 @@ local function open_state(rec, e, data)
             if #lost < left then return 'waiting', 'wave' end
             -- given up on the lost ones: the rails go up, the rest stays floor
         end
+        if left > 0 and rec.wall_finish then return 'stalled' end
     end
     if e.wave < #e.waves then return 'ready', 'wave' end
     if not e.railed then return 'ready', 'rails' end
     if #e.rails > 0 and waiting(e.rails, e.z) > 0 then return 'waiting', 'rails' end
     -- (0.118s) a rail called off left its floor bare beside the drop and counted as built: asked again
-    if (math.tointeger(e.rail_tries) or 0) < OPEN_REDIG_MAX then
+    if rec.wall_finish or (math.tointeger(e.rail_tries) or 0) < OPEN_REDIG_MAX then
         local lost = {}
         for _, c in ipairs(e.rails) do
             local t = tile_info(c.x, c.y, e.z)
+            if rec.wall_finish and (not t or t.shape ~= 'FORTIFICATION' and t.shape ~= 'FLOOR') then return 'stalled' end
             if t and t.shape == 'FLOOR' then table.insert(lost, c) end
         end
-        if #lost > 0 then return 'ready', 'rerail', lost end
+        if #lost > 0 then
+            if (math.tointeger(e.rail_tries) or 0) >= OPEN_REDIG_MAX then return 'stalled' end
+            return 'ready', 'rerail', lost
+        end
     end
     return 'done'
 end
@@ -379,6 +462,15 @@ function landmark_step(id, dry_run)
             for _, e in ipairs(rec.open) do why = why or e.stall_why end
             return out({ok = false, rejected = true, stage = 'stalled',
                         error = ('%s: %s'):format(rec.name or 'the landmark', why or 'the openings stalled')})
+        end
+        if st == 'building' then
+            local p, level, z, finish = tall_next(rec, data)
+            if p then return out(tall_dig(p, level, data, dry_run)) end
+            if finish and #finish > 0 then
+                local ok, _, result = qf_try('dig', finish, z, 0, 0, dry_run)
+                return out({ok = ok, stage = 'tall_finish', designated = ok and stat(result, 'dig_designated') or nil,
+                            error = not ok and 'the game refused to finish the upper walls' or nil})
+            end
         end
         if st == 'building' then
             return out({ok = false, rejected = true, stage = 'levels',
@@ -569,12 +661,17 @@ function landmarks_report()
             if st == 'building' and type(l.open) == 'table' then
                 local ok, os_ = pcall(opening_stage, l, data)
                 if ok and os_ and os_ ~= 'dig' then stage = os_
-                elseif ok and os_ == nil then
+                elseif ok and (os_ == nil or l.wall_finish) then
                     -- (r2 h8) no step to take now: it goes on through its levels'
                     -- projects (the saved stage stayed 'open' after the openings
                     -- were done, and the brain asked a step again and again)
                     stage = 'levels'
                 end
+            end
+            if l.wall_finish and st == 'building' and stage ~= 'open' and stage ~= 'opening' and stage ~= 'stalled' then
+                local p, _, _, finish = tall_next(l, data)
+                if p then stage = 'tall_dig'
+                elseif finish and #finish > 0 then stage = 'tall_finish' end
             end
         end
         local why
@@ -584,6 +681,15 @@ function landmarks_report()
         local e = {id = l.landmark_id, name = l.name, purpose = l.purpose, status = status, stage = stage,
                    levels = l.levels, project_ids = l.project_ids, started = l.started, by = l.by,
                    ground = l.ground, why = why, drawing = l.drawing}
+        if l.wall_finish and data then
+            for _, pid in ipairs(l.project_ids or {}) do
+                local p = project_of(data, pid)
+                if not p or p.phase == 'furnish' or p.phase == 'decorate' or p.phase == 'done' then
+                    e.standing = true
+                    break
+                end
+            end
+        end
         -- (E2) a landmark built in steps: where it is, and its scaffolding
         if type(l.steps) == 'table' then
             e.step, e.steps = math.tointeger(l.step) or 0, #l.steps

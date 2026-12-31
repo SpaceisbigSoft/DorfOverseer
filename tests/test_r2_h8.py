@@ -27,6 +27,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -43,6 +44,18 @@ except ImportError:  # pragma: no cover
 from planner_core import TICKS_PER_DAY, TICKS_PER_YEAR, Proposal, abs_tick  # noqa: E402
 
 BASE = json.loads((HERE / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
+
+
+def chronicle_offer_fixture():
+    """An eligible three-level offer for planner timing tests, independent of the drawing library."""
+    import planner_design
+
+    plan = {"v": 1, "name": "A Chronicle", "ground": "rock",
+            "likes": {"wonder": 80}, "requires": {"wonder": 80, "verticality": 20},
+            "levels": [{"grid": ["###@###", "#.....#", "#######"]} for _ in range(3)]}
+    return patch.object(planner_design, "_LIBRARY", {"chronicle_hall": {"chronicle_hall_2": plan}})
+
+
 # the six forts' diplomacy, 15-16 Nov (run2/*/state-last.json)
 CIVS = [{"race": "GOBLIN", "relation": "Skirmishing"}, {"race": "DWARF", "relation": "Peace"},
         {"race": "GOBLIN", "relation": "TotalWar", "name": "the Doom of Fangs"}, {"race": "GOBLIN", "relation": "Peace"}]

@@ -301,7 +301,7 @@ end
 function open_projects(data)
     local out = {}
     for _, p in ipairs(data.list) do
-        if p.phase == 'dig' or p.phase == 'furnish' then table.insert(out, p) end
+        if p.phase == 'dig' or p.phase == 'furnish' or p.phase == 'landmark_wait' then table.insert(out, p) end
     end
     return out
 end

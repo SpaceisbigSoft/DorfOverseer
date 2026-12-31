@@ -79,6 +79,7 @@ function act_build_blueprint(a)
         if not deity or not df.historical_figure.find(deity) then return reject('no such deity') end
     end
     local meta = {name = a.name, purpose = purpose, by = a.by, cap = cap, deity_hf = deity,
+                  hall_purpose = purpose,
                   drawing = a.by == 'library' and type(a.drawing) == 'string' and a.drawing or nil,
                   shrine_season = a.shrine_season == true,
                   ruler = a.ruler == true or nil}      -- (0.109) in the ruler's own building place

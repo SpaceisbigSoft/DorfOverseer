@@ -753,6 +753,8 @@ function projects_report()
             end
             r.next = next_step(p, r) or false
             table.insert(p.phase == 'decorate' and decorating or out, r)
+        elseif p.phase == 'landmark_wait' then
+            table.insert(out, {id = p.id, kind = p.kind, phase = p.phase, z = p.z, elevation = ez(p.z), ruler = is_ruler(p) or nil})
         elseif p.phase == 'done' then
             finished = finished + 1
         end

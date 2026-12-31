@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -35,7 +36,7 @@ def fort(busy=True, **labor):
     return s
 
 
-def due(kind="chronicle_hall", last=0):
+def due(last=0):
     m = H8.lm_memory("due", landmark_id=None, project_ids=[], site=None)
     m.atlas["landmarks"]["last_started"] = last
     return m
@@ -43,11 +44,13 @@ def due(kind="chronicle_hall", last=0):
 
 def steps(s, m, **cfg):
     ps, notes = [], []
-    PD.run_landmarks(s, {"grandeur": 60}, dict(PLANNER_CONFIG, **cfg), ps, notes, m, "guided", abs_tick(s))
+    traits = {"grandeur": 60, "wonder": 80, "verticality": 20}
+    PD.run_landmarks(s, traits, dict(PLANNER_CONFIG, **cfg), ps, notes, m, "guided", abs_tick(s))
     return [p.action["type"] for p in ps]
 
 
 @test("F's 57 searches: none while the landmark can't begin; overdue and with the hands, it begins though nobody is idle")
+@H8.chronicle_offer_fixture()
 def _():
     s = fort()
     now = abs_tick(s)
@@ -59,6 +62,46 @@ def _():
     full = fort()
     full["projects"]["open"] = [{"id": 1, "phase": "dig", "kind": "dining"}, {"id": 2, "phase": "dig", "kind": "dining"}]
     assert steps(full, old) == [], "no slot: no search"
+
+
+@test("an owed chronicle falls back to the memorial level even with sites saved for the old drawing")
+def _():
+    s = fort(busy=False)
+    now = abs_tick(s)
+    for status in ("due", "sites"):
+        m = due(last=now - 500 * DAY)
+        lm = m.atlas["landmarks"]
+        e = lm["list"][0]
+        e["status"] = status
+        m.culture = {"beasts_slain": [e["for"]]}
+        if status == "sites":
+            lm["sites"] = {"for": e["id"], "asked": now, "env": e["env"],
+                           "list": [{"id": "S1", "ground": "rock", "w": 21, "h": 15, "levels": 2}]}
+        ps, notes = [], []
+        PD.run_landmarks(s, {"grandeur": 60}, PLANNER_CONFIG, ps, notes, m, "guided", now)
+        assert len(ps) == 1, (status, notes)
+        a = ps[0].action
+        assert (a["type"], a["kind"], a["name"], a["landmark"]) == ("start_project", "memorial", e["for"], e["id"])
+        assert e["status"] == "fallback"
+        PD.note_design(ps[0], {"ok": True, "project_id": 42}, s, m, now)
+        assert e["status"] == "built" and e["project_ids"] == [42]
+
+
+@test("old sites too shallow for the eligible replacement lead to a new site search")
+@H8.chronicle_offer_fixture()
+def _():
+    s = fort(busy=False)
+    now = abs_tick(s)
+    m = due(last=now - 500 * DAY)
+    lm = m.atlas["landmarks"]
+    e = lm["list"][0]
+    e["status"] = "sites"
+    lm["sites"] = {"for": e["id"], "asked": now, "env": e["env"],
+                   "list": [{"id": "S1", "ground": "rock", "w": 21, "h": 15, "levels": 2}]}
+    assert steps(s, m) == [] and e["status"] == "due"
+    ps = []
+    PD.run_landmarks(s, {"wonder": 80, "verticality": 20}, PLANNER_CONFIG, ps, [], m, "guided", now + 1)
+    assert [(p.action["type"], p.action["env"]["levels"]) for p in ps] == [("blueprint_sites", 3)]
 
 
 @test("the landmark overdue lacks only a slot: levels that can wait leave it the next one; a dining hall goes on; off: as before")
@@ -267,7 +310,7 @@ def _():
         assert [p.action["type"] for p in ps] == ["renewal_calm"] * n
 
 
-@test("an opening being cut: the zones under it sleep and paths go round its edge; all given back when its rails stand, or nobody comes")
+@test("a saved opening: the zones under it sleep and paths go round its edge; all given back when its rails stand, or nobody comes")
 def _():
     import test_x_e1 as X
     for how in ("railed", "late", "gone"):
@@ -275,8 +318,12 @@ def _():
         X._reset()
         X.rock_site(21, 15, 2)
         r = X.B.build_landmark(X.lt(bp), "S1", X.meta(name=bp["name"], purpose="chronicle_hall"), X.lt(X.NOW), False)
+        assert r.ok, dict(r)
         X.dig_all()
         X.furnish_levels(r)
+        for key in (X.B.LANDMARKS_KEY, X.B.PROJECTS_KEY):
+            X.W.persist[key] = X.lt(json.loads(json.dumps(X.py(X.W.persist[key]))))
+        assert X.report().id == r.landmark_id and X.report().drawing is None
         src = (ROOT / "lua" / "ai-feat-showpieces.lua").read_text(encoding="utf-8").replace("--@module = true", "")
         G = X.LUA.eval("""function(src, B)
             local e = setmetatable({SITES = {}, SHY = {}, TICK = 5000, Z = {id = 3, spec_sub_flag = {active = true}}}, {__index = _G})
@@ -293,6 +340,8 @@ def _():
             return e end""")(src, X.B)
         assert G.care(1) and G.Z.spec_sub_flag.active is False and G.shy_n() > 135
         assert not G.care(1)
+        step = X.B.landmark_step(r.landmark_id, False)
+        assert step.ok and step.cut > 0, dict(step)
         G.FEATURE.ensure()
         assert G.Z.spec_sub_flag.active is False
         if how == "late":

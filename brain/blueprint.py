@@ -611,6 +611,9 @@ def check_format(bp) -> tuple[bool, list[dict]]:
         why("LIMIT", None, None, None, "%d stair columns; at most %d" % (c["stairs"], L["stairs"]))
     if c["jobs"] > L["cost_max"]:
         why("LIMIT", None, None, None, "%d jobs; at most %d" % (c["jobs"], L["cost_max"]))
+    if not reasons and bp.get("tall_hall") is True:
+        from blueprint_halls import check as check_hall
+        reasons.extend(check_hall(bp))
     return done()
 
 
@@ -621,6 +624,16 @@ def env_of(bp) -> tuple[int, int, int, str]:
     h = len(grid)
     w = _blen(grid[0]) if grid else 0
     return w, h, len(levels), bp.get("ground", "rock")
+
+
+def check_admission(bp, purpose=None) -> tuple[bool, list[dict]]:
+    """Check a drawing before it is started on a new site."""
+    ok, reasons = check_format(bp)
+    if not ok or bp.get("tall_hall") is True:
+        return ok, reasons
+    from blueprint_halls import check as check_hall
+    reasons = check_hall(bp, purpose)
+    return not reasons, reasons
 
 
 def fits(bp, site) -> bool:
@@ -644,21 +657,22 @@ def fits(bp, site) -> bool:
     return at <= mid and (w - 1 - at) <= (sw - 1 - mid)
 
 
-def load_library_variants(folder: Path | None = None) -> dict[str, dict[str, dict]]:
+def load_library_variants(folder: Path | None = None, *, admission: bool = False) -> dict[str, dict[str, dict]]:
     """Read all valid drawings as {kind: {file stem: blueprint}}."""
     out: dict = {}
     folder = Path(folder) if folder else LIBRARY_DIR
     for path in sorted(folder.glob("*.json")):
         try:
             bp = json.loads(path.read_text(encoding="utf-8"))
-            ok, reasons = check_format(bp)
+            stem_kind = re.sub(r"_[0-9]+$", "", path.stem)
+            ok, reasons = check_admission(bp, stem_kind) if admission else check_format(bp)
         except (OSError, ValueError, RecursionError) as exc:
             _LOG.warning("Landmark drawing %s: %s", path.name, exc)
             continue
         if not ok:
             _LOG.warning("Landmark drawing %s: %s %s", path.name, reasons[0]["code"], reasons[0]["words"])
             continue
-        kind = bp.get("kind") or bp.get("purpose") or re.sub(r"_[0-9]+$", "", path.stem)
+        kind = bp.get("kind") or bp.get("purpose") or stem_kind
         if kind not in LANDMARK_KINDS:
             _LOG.warning("Landmark drawing %s: unknown landmark kind", path.name)
             continue

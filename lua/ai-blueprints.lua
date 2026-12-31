@@ -715,6 +715,7 @@ function check_format(bp)
     if c.jobs > L.cost_max then
         why('LIMIT', nil, nil, nil, ('%d jobs; at most %d'):format(c.jobs, L.cost_max))
     end
+    if #reasons == 0 and bp.tall_hall == true then reasons = hall_reasons(bp) end
     return done()
 end
 
@@ -735,7 +736,7 @@ PART_LOCALS = {ROCK_WALK = ROCK_WALK, ROCK_DUG = ROCK_DUG, SURF_WALK = SURF_WALK
 -- the game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'translate', 'stages'}
+PARTS = {'translate', 'stages', 'halls'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
 PART_VERSIONS = {['ai-blueprints'] = '0.110.0'}   -- (0.105.26) bumped with BRIDGE_VERSION

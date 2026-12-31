@@ -133,6 +133,28 @@ test = make_test(before=_reset)
 NOW = {"year": 150, "tick": 100}
 
 
+def design_bridge():
+    load = LUA.eval("""function(src, builder, blueprints, date)
+        local env = setmetatable({
+            BRIDGE_VERSION = 'test',
+            reqscript = function(name)
+                if name == 'ai-builder' then return builder end
+                if name == 'ai-blueprints' then return blueprints end
+                error('unexpected script ' .. name)
+            end,
+            int_in = function(v, lo, hi)
+                local n = math.tointeger(v)
+                return n and n >= lo and n <= hi and n or nil
+            end,
+            get_date = function() return date end,
+            reject = function(error) return {ok = false, error = error} end,
+        }, {__index = _G})
+        assert(load(src, 'ai-bridge-design', 't', env))()
+        return env
+    end""")
+    return load((LUA_DIR / "ai-bridge-design.lua").read_text(encoding="utf-8"), B, BP, lt(NOW))
+
+
 def rock_site(w, h, levels):
     r = B.landmark_sites(lt({"w": w, "h": h, "levels": levels, "ground": "rock"}), "great_hall", 4)
     assert r.ok, dict(r)

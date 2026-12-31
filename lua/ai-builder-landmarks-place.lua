@@ -44,7 +44,7 @@ local WHY_WORDS = {
 -- The checks of one rock level, tile by tile, every reason (check_site's
 -- checks, positions on the drawing's grid). `extra` the corridor (level 1),
 -- exempt(x, y, t) the border tiles where it opens on the fort.
-local function rock_level_reasons(bp, q, k, L, extra, ax, ay, z, reserved, exempt, out)
+local function rock_level_reasons(bp, q, k, L, extra, ax, ay, z, reserved, exempt, out, tall)
     local w, h = map_size()
     local b = L.bounds
     local area = {x1 = ax + b.x1 - 1, y1 = ay + b.y1 - 1, x2 = ax + b.x2 + 1, y2 = ay + b.y2 + 1, z = z}
@@ -87,6 +87,17 @@ local function rock_level_reasons(bp, q, k, L, extra, ax, ay, z, reserved, exemp
                             look(nx, ny, true)
                         end
                     end
+                end
+            end
+        end
+    end
+    if tall and k < #bp.levels then
+        for _, c in ipairs(L.smooth) do
+            if not dug(c.x, c.y) then
+                local t = info(ax + c.x, ay + c.y, z)
+                if not t or not ROCK[t.material] then
+                    local gx, gy = grid_xy(bp, q, c.x, c.y)
+                    reason(out, 'WALL_FINISH', k, gx, gy, 'the upper wall needs stone that can be finished')
                 end
             end
         end
@@ -234,10 +245,12 @@ local BLOCKS_WALK = {W = true, O = true}
 -- Does the drawing pass on this site? ok, reasons (8 at most, each {code,
 -- level, x, y, words}), and the placement (for start_landmark).
 -- `site` an offered site's record; `cap` the most jobs it may cost.
-function validate_landmark(bp, site, cap, own_place)
+function validate_landmark(bp, site, cap, own_place, hall_purpose)
     local B = blueprints()
     local out = {}
-    local okf, fr = B.check_format(bp)
+    local okf, fr
+    if hall_purpose then okf, fr = B.check_admission(bp, hall_purpose)
+    else okf, fr = B.check_format(bp) end
     if not okf then
         for _, r in ipairs(fr or {}) do
             if #out < LANDMARK_REASONS_MAX then table.insert(out, r) end
@@ -266,6 +279,7 @@ function validate_landmark(bp, site, cap, own_place)
     local a = site.anchor
     local reserved = reserved_boxes()
     local placed_walls = {}
+    local tall = bp.tall_hall == true or (hall_purpose and B.is_tall_hall(bp, hall_purpose))
     local ok_map, err = pcall(function()
         if ground == 'rock' then
             local extra = {}
@@ -280,7 +294,7 @@ function validate_landmark(bp, site, cap, own_place)
             for k, lv in ipairs(plan.levels) do
                 local before = #out
                 rock_level_reasons(bp, plan.q, k, lv.L, k == 1 and extra or {}, a.x, a.y, lv.z, reserved,
-                                   k == 1 and exempt or nil, out)
+                                   k == 1 and exempt or nil, out, tall)
                 -- check_site, the levels' own test, has the last word
                 if #out == before then
                     local okc, why = check_site(lv.L, k == 1 and extra or {}, a.x, a.y, lv.z, reserved, nil,
@@ -471,7 +485,7 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
     OFFSET = elevation_offset()
     local B = blueprints()
     if not plan then
-        local ok, reasons, p = validate_landmark(bp, site, meta and meta.cap, meta and meta.ruler)
+        local ok, reasons, p = validate_landmark(bp, site, meta and meta.cap, meta and meta.ruler, meta and meta.hall_purpose)
         if not ok then return {ok = false, rejected = true, error = reasons[1] and reasons[1].words or 'refused',
                                reasons = reasons} end
         plan = p
@@ -510,13 +524,18 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
     local rec = {landmark_id = id, name = meta.name, purpose = meta.purpose, by = meta.by, ground = site.ground,
                  status = 'building', levels = #plan.levels, quarter = plan.q, cost = cost, started = now_date(now),
                  deity_hf = meta.deity_hf, zone = zone, words = site.words, project_ids = {}, drawing = meta.drawing}
+    local tall = site.ground == 'rock' and (bp.tall_hall == true or (meta.hall_purpose and B.is_tall_hall(bp, meta.hall_purpose)))
+    if tall then rec.wall_finish = {} end
+    local rollback_tall
     if site.ground == 'rock' then
         local data = load_projects()
+        local first_id, old_shrine = data.next_id, data.shrine_season
         local done = {}
         local stairs = site.extend and extension_cells(site.stair, site.z) or {}
         local okd, err = pcall(function()
             for k, lv in ipairs(plan.levels) do
                 local dig = landmark_dig_cells(lv, site, k)
+                if tall and k > 1 then break end
                 local want = count(layouts.tiles_from_dig(dig))
                 table.insert(done, {dig = dig, z = lv.z})
                 local real = quickfort_apply('dig', meta.ruler and ruler_dig(dig) or dig, lv.z, a.x, a.y)
@@ -546,7 +565,7 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
         add(extra, 0, 0)
         for k, lv in ipairs(plan.levels) do
             local L = lv.L
-            local dig = done[k].dig
+            local dig = done[k] and done[k].dig or landmark_dig_cells(lv, site, k)
             local tiles = layouts.tiles_from_dig(dig)
             local x1, y1, x2, y2 = math.huge, math.huge, -math.huge, -math.huge
             for x, col in pairs(tiles) do
@@ -557,8 +576,19 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
             local build = {}
             for _, c in ipairs(L.build or {}) do table.insert(build, c) end
             local decor = decoration_cells(L, {anchor = a, z = lv.z, extra = k == 1 and extra or {}}, build)
+            if tall and k < #plan.levels then
+                local walls = {z = lv.z, smooth = {}, engrave = {}}
+                for _, phase in ipairs({'smooth', 'engrave'}) do
+                    for _, c in ipairs(decor[phase]) do
+                        if not has(L.tiles, c.x, c.y) and not (k == 1 and has(extra, c.x, c.y)) then
+                            table.insert(walls[phase], {x = a.x + c.x, y = a.y + c.y, text = c.text})
+                        end
+                    end
+                end
+                rec.wall_finish[k] = walls
+            end
             local p = {
-                id = data.next_id, kind = 'landmark', phase = 'dig', ruler = meta.ruler or nil,
+                id = data.next_id, kind = 'landmark', phase = done[k] and 'dig' or 'landmark_wait', ruler = meta.ruler or nil,
                 params = {landmark_id = id, level = k, name = meta.name, purpose = meta.purpose, style = style,
                           deity_hf = meta.deity_hf, zone = (zone_level == k) and zone or nil},
                 stair = {x = site.stair.x, y = site.stair.y}, anchor = {x = a.x, y = a.y}, z = lv.z,
@@ -567,7 +597,7 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
                 stairs = k == 1 and stairs or {}, summary = L.summary, furniture = L.furniture,
                 cells = {dig = dig, build = build, place = L.place or {}, zone = (zone_level == k) and (L.zone or {}) or {},
                          smooth = decor.smooth, engrave = decor.engrave},
-                started = now, designated = count(tiles),
+                started = now, designated = done[k] and count(tiles) or 0,
                 plan = site.district and {district = site.district} or nil, in_district = site.in_district,
             }
             data.next_id = data.next_id + 1
@@ -578,6 +608,17 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
         if not save_projects(data) then
             undo_all()
             return {ok = false, error = 'could not save the landmark\'s levels with the fort, so they were undone'}
+        end
+        if tall then
+            rollback_tall = function()
+                for i = #data.list, 1, -1 do
+                    local p = data.list[i]
+                    if p.id >= first_id and p.id < data.next_id then table.remove(data.list, i) end
+                end
+                data.next_id, data.shrine_season = first_id, old_shrine
+                save_projects(data, true)
+                undo_all()
+            end
         end
         rec.stage = 'dig'
         stage_note('landmark', {need = meta.purpose or meta.name, ground = 'rock', id = rec.project_ids[1], x = a.x, y = a.y, z = site.z})
@@ -631,6 +672,10 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
     lm.next = id + 1
     table.insert(lm.list, rec)
     if not save_landmarks(lm) then
+        if rollback_tall then
+            rollback_tall()
+            return {ok = false, error = 'could not save the hall record, so its dig was undone'}
+        end
         out.warning = 'the landmark\'s record could not be saved'
     end
     out.project_ids = rec.project_ids
@@ -645,7 +690,7 @@ function build_landmark(bp, site_id, meta, now, dry_run)
         return {ok = false, rejected = true, error = why,
                 reasons = {{code = 'SITE_GONE', words = why}}}
     end
-    local ok, reasons, plan = validate_landmark(bp, site, meta.cap, meta.ruler)
+    local ok, reasons, plan = validate_landmark(bp, site, meta.cap, meta.ruler, meta.hall_purpose)
     if not ok then
         return {ok = false, rejected = true, error = reasons[1] and reasons[1].words or 'refused', reasons = reasons}
     end

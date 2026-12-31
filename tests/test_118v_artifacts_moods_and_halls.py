@@ -56,33 +56,40 @@ def _():
 
 
 @test("a hall put off (\"not now: 3 invader(s) on the map\") keeps its sites and is asked for again a day later; a site refused for itself is tried no more")
+@H8.chronicle_offer_fixture()
 def _():
     s = H8.design_fort()
     now = abs_tick(s)
-    sites = {"for": 1, "asked": now, "env": [21, 15, 2, "rock"], "list": [{"id": "S1"}, {"id": "S2"}]}
-    m = H8.lm_memory("sites", landmark_id=None, project_ids=[], site=None)
+    env = {"w": 7, "h": 3, "levels": 3, "ground": "rock"}
+    traits = {"grandeur": 60, "wonder": 80, "verticality": 20}
+    sites = {"for": 1, "asked": now, "env": [7, 3, 3, "rock"],
+             "list": [dict(env, id=site) for site in ("S1", "S2")]}
+    m = H8.lm_memory("sites", landmark_id=None, project_ids=[], site=None, env=sites["env"])
     lm = m.atlas["landmarks"]
     lm["sites"], e = sites, lm["list"][0]
-    P = types.SimpleNamespace
-    ask = {"type": "build_blueprint", "by": "library", "site": "S1"}
 
-    def reply(code):
-        PD.note_design(P(action=ask, rule="landmark"), {"ok": False, "rejected": True, "reasons": [{"code": code, "words": "x"}]}, s, m, now)
+    def reply(proposal, code, at):
+        PD.note_design(proposal, {"ok": False, "rejected": True, "reasons": [{"code": code, "words": "x"}]}, s, m, at)
 
-    def acts(at):
+    def proposals(at):
         ps = []
-        PD.run_landmarks(s, {"grandeur": 60}, CFG, ps, [], m, "guided", at)
-        return [(p.action["type"], p.action.get("site")) for p in ps]
-    reply("TIMES")
-    assert e["tried"] == [] and e["status"] == "sites", e
-    assert acts(now + 100) == []
-    assert acts(now + DAY)[0][0] == "build_blueprint"
-    reply("ROCK")
-    assert e["tried"] == ["S1"]
-    e.pop("not_now")
-    assert acts(now + DAY) == [("build_blueprint", "S2")]
-    reply("SITE_GONE")                                # the whole list is old: looked for anew
-    assert acts(now + DAY)[0][0] == "blueprint_sites", acts(now + DAY)
+        PD.run_landmarks(s, traits, CFG, ps, [], m, "guided", at)
+        return ps
+
+    first, = proposals(now)
+    assert (first.action["type"], first.action["drawing"], first.action["site"]) == ("build_blueprint", "chronicle_hall_2", "S1")
+    reply(first, "TIMES", now)
+    assert not e["tried"] and not e.get("tried_drawings") and e["status"] == "sites"
+    assert lm["sites"] is sites and proposals(now + 100) == []
+    retry, = proposals(now + DAY)
+    assert retry.action == first.action
+    reply(retry, "ROCK", now + DAY)
+    assert e["tried_drawings"] == {"chronicle_hall_2": ["S1"]}
+    second, = proposals(now + DAY)
+    assert second.action == dict(first.action, site="S2")
+    reply(second, "SITE_GONE", now + DAY)              # the whole list is old: looked for anew
+    search, = proposals(now + DAY)
+    assert search.action["type"] == "blueprint_sites" and search.action["env"] == env
 
 
 @test("the AI's drawing for a site no longer offered is let go: a new one is asked for, and without one the library piece comes")

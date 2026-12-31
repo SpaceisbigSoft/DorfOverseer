@@ -139,7 +139,7 @@ function save_projects(data, keep)
         if ward then kept_wards = kept_wards + 1 end
         local prayer = p.phase ~= 'cancelled' and (p.summary or {}).shrine_role and kept_shrines < 2
         if prayer then kept_shrines = kept_shrines + 1 end
-        if p.phase ~= 'dig' and p.phase ~= 'furnish' and p.phase ~= 'decorate' and not cavern_well
+        if p.phase ~= 'dig' and p.phase ~= 'furnish' and p.phase ~= 'decorate' and p.phase ~= 'landmark_wait' and not cavern_well
                 and not free_level and not suite and not ward and not prayer then
             local over
             if p.phase == 'cancelled' then

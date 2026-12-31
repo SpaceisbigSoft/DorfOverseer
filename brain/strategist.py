@@ -713,7 +713,11 @@ def _check_design(obj: dict, ctx: dict, a: Answer) -> None:
             if bp is not None:
                 try:
                     import blueprint as bp_mod
-                    ok, why = bp_mod.check_format(bp)
+                    check_admission = getattr(bp_mod, "check_admission", None)
+                    if check_admission is None:
+                        ok, why = bp_mod.check_format(bp)
+                    else:
+                        ok, why = check_admission(bp, _d(ctx.get("landmark")).get("kind"))
                 except ImportError:
                     ok, why = False, [{"code": "FORMAT", "words": "the blueprint module is missing"}]
                 except Exception as ex:  # noqa: BLE001  (never raises on a model's answer)

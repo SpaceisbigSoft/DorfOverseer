@@ -35,7 +35,8 @@ from lua_modules_util import SPLIT, split_parts, split_src, module_src  # noqa: 
 LUA_DIR = ROOT / "lua"
 FAMILIES = {"ai-blueprints": ["ai-blueprints-translate", "ai-blueprints-stages"],
             "ai-layouts": ["ai-layouts-rooms", "ai-layouts-kinds"]}
-PART_LIST = {"ai-blueprints": "{'translate', 'stages'}", "ai-layouts": "{'rooms', 'kinds'}"}
+INDEPENDENT_PARTS = {"ai-blueprints": ["ai-blueprints-halls"]}
+PART_LIST = {"ai-blueprints": "{'translate', 'stages', 'halls'}", "ai-layouts": "{'rooms', 'kinds'}"}
 BRIDGE = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
 VERSION = re.search(r"^BRIDGE_VERSION = '([^']+)'", BRIDGE, re.M).group(1)
 
@@ -49,17 +50,22 @@ def text(n: str) -> str:
     return (LUA_DIR / f"{n}.lua").read_text(encoding="utf-8")
 
 
+def loaded_parts(hub: str) -> list[str]:
+    return FAMILIES[hub] + INDEPENDENT_PARTS.get(hub, [])
+
+
 @test("sizes: every file of the two families is under 60 KB (the two were 74 and 68 KB)")
 def _():
-    for hub, parts in FAMILIES.items():
-        for n in [hub] + parts:
+    for hub in FAMILIES:
+        for n in [hub] + loaded_parts(hub):
             size = (LUA_DIR / f"{n}.lua").stat().st_size
             assert size < 60 * 1024, (n, size)
 
 
 @test("hubs: PARTS lists the parts in order; the tests' helper reads each family (SPLIT, split_parts, split_src)")
 def _():
-    for hub, parts in FAMILIES.items():
+    for hub in FAMILIES:
+        parts = loaded_parts(hub)
         src = text(hub)
         assert re.search(r"^PARTS = " + re.escape(PART_LIST[hub]) + "$", src, re.M), hub
         assert f"{hub}.lua" in SPLIT and split_parts(f"{hub}.lua") == parts, hub
@@ -71,7 +77,7 @@ def _():
         assert "assert(load(src, name, 't', _ENV))()" in tail and "assert(loadfile(path, 't', _ENV))()" in tail
 
 
-@test("parts: each new file is a part (no module), refuses to run alone, carries its version mark; the hub its own")
+@test("parts carry version marks; parts that use hub locals refuse to run alone")
 def _():
     for hub, parts in FAMILIES.items():
         assert f"PART_VERSIONS = {{['{hub}'] = '{VERSION}'}}" in text(hub), hub
@@ -80,6 +86,12 @@ def _():
             assert not re.search(r"^--@\s*module\s*=\s*true", src, re.M), n
             assert f"if not PART_LOCALS then qerror('{n} is a part of {hub}; run {hub}') end" in src, n
             assert f"PART_VERSIONS = PART_VERSIONS or {{}}; PART_VERSIONS['{n}'] = '{VERSION}'" in src, n
+            assert src.count(f"'{VERSION}'") == 1, n
+        for n in INDEPENDENT_PARTS.get(hub, []):
+            src = text(n)
+            assert not re.search(r"^--@\s*module\s*=\s*true", src, re.M), n
+            assert "PART_LOCALS" not in src, n
+            assert f"PART_VERSIONS['{n}'] = '{VERSION}'" in src, n
             assert src.count(f"'{VERSION}'") == 1, n
 
 
@@ -281,9 +293,10 @@ def _():
     L = LuaRuntime(unpack_returned_tuples=True)
     lay = {}
     for hub in ("ai-layouts", "ai-blueprints"):
-        parts = FAMILIES[hub]
+        parts = loaded_parts(hub)
+        whole_src = "\n".join([old_text(hub), *(text(n) for n in INDEPENDENT_PARTS.get(hub, []))])
         a, b, extra, env, whole, ok, err = L.execute(
-            ENV, hub, text(hub), L.table_from({n: text(n) for n in parts}), old_text(hub),
+            ENV, hub, text(hub), L.table_from({n: text(n) for n in parts}), whole_src,
             lay.get("split"), lay.get("whole"), parts[0])
         assert a == b, (hub, set(a.split()) ^ set(b.split()))
         assert extra == "PARTS PART_LOCALS PART_SOURCES PART_VERSIONS", extra
