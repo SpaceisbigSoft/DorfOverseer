@@ -9,6 +9,7 @@ import json
 
 from defence_world import back  # noqa: E402
 from inner_world import FAR, HOME, SITE, Inner  # noqa: E402
+from planner_gates import _link_wanted  # noqa: E402
 
 KEY = "ai-overseer/inner-core"
 GATE = 77
@@ -675,6 +676,28 @@ def _():
         summary = planner.journal({"inner_core": section}, SimpleNamespace(ext={}))[0]["text"]
         assert ("water not judged" in summary) is (water == "unknown"), summary
         assert ("the well there could flood it" in summary) is (water is False), summary
+
+
+@test("The preferred core lever still counts as away from the gate for the planner")
+def _():
+    w = CoreFort()
+    w.move_gate_lever(*FAR)
+    w.survey()
+    g = w.W.G
+    entrance = g.GATES.entrances[w.entrance]
+    gate = entrance.equipment[1]
+    entrance.z = w.h.lever_at.z + 4
+    old = {**back(w.h.gate_lever), "targets": [GATE]}
+    inside = {**back(w.h.lever_at), "id": 79, "targets": [GATE]}
+    assert w.feature_act("inner_core", op="lever", id=GATE)["ok"]
+    w.h.lever.built = True
+    assert w.feature_act("inner_core", op="lever", id=GATE)["linked"]
+    gate.levers = w.lt([old, inside])
+    inside_map = w.lt({g.key(p["x"], p["y"], p["z"]): True for p in (old, inside)})
+    g.pick_levers(g.GATES.entrances, inside_map)
+    assert gate.lever_id == 79
+    row = {"kind": "bridge", "id": GATE, "lever_away": gate.lever_away}
+    assert _link_wanted(None, {"equipment": [row]}) == [], row
 
 
 @test("A gate can close on its old lever and reopen on the installed core lever without conflicting pulls")

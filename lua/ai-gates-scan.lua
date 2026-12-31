@@ -1030,7 +1030,7 @@ function pick_levers(entrances, inside)
                     if b.kind == 'bridge' and not bridge_lever_ok(l, mine) then r = 0 end
                     if r > 0 and r > rank then best, rank = l, r end
                 end
-                if best then b.lever_id, b.lever_away = best.id, rank == 2
+                if best then b.lever_id, b.lever_away = best.id, lever_away(e, best, inside)
                 elseif b.kind == 'bridge' then
                     -- (0.105.48, K2) no lever of the AI's own: the watcher never pulls it
                     b.lever_id, b.players_lever = nil, true
