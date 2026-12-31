@@ -255,6 +255,7 @@ BRIDGE_MODULES = {
     'ai-scenario-waited', 'ai-scenario-brook', 'ai-scenario-prey',   -- (0.118)
     'ai-scenario-fetch',
     'ai-scenario-dry', 'ai-scenario-stair', 'ai-scenario-short',   -- (0.119)
+    'ai-scenario-probe-services', 'ai-scenario-pr1',
     'ai-dig-stale', 'ai-minds-moves', 'ai-store-watch',   -- (0.114)
     'ai-refuge-alarm',   -- (0.116)
     'ai-children',   -- (0.115)

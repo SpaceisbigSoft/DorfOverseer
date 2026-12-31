@@ -900,7 +900,7 @@ class Play:
                 start = now
                 self.working()
             elif not again or (now - start) / DAY > most:
-                raise Void(f"the danger was not placed: {why}")
+                raise Void(f"the probe could not be staged: {why}" if self.sc.get("probe_code") else f"the danger was not placed: {why}")
             else:
                 self.log(f"Not staged yet: {why}")
             self.sleep(5)                        # (about half a game day)
@@ -950,6 +950,9 @@ class Play:
         # from before the staging: a death in its first second counts
         base_ai = {"cycles": self.slot.cycles(), "errors": 0}
         staged, f = self.stage(f)
+        transition = getattr(self, "probe_transition", None)
+        if transition is not None and isinstance(staged, dict):
+            staged["checkpoint_transition"] = transition(f)
         base_ai["cycles"] = base_ai["cycles"] if self.cycles_then is None else self.cycles_then
         tr = self.track = Track(self.sc, staged, f)
         # (0.119) a were's bite may ask for a moon more
@@ -1112,6 +1115,9 @@ class Play:
         except OSError:
             pass
         out.update(s.info, ended=datetime.now().isoformat(timespec="seconds"))
+        if self.sc.get("probe_code"):
+            from scenario_probe_services import stamp
+            stamp(out, self.sc, tr.last.get("probe_services") if tr is not None else None)
         return out
 
 
@@ -1120,7 +1126,7 @@ class Play:
 def finish(res: dict, out: Path) -> int:
     slow = scenario_pace.tell(res, out)
     write_json(out, res)
-    say(f"{res['scenario']}: {res['outcome'].upper()}: {'; '.join(res['reasons'])}")
+    say(res.get("probe_line") or f"{res['scenario']}: {res['outcome'].upper()}: {'; '.join(res['reasons'])}")
     for t in res.get("trouble") or []:
         say(f"Trouble: {t}")
     for t in slow:
@@ -1310,6 +1316,10 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
                 why = f"cannot be staged on this save: {said[name].get('why')}"
                 say(f"--- {i + 1} of {len(names)}: {name}: void, not played: {why}")
                 rows.append({"scenario": name, "outcome": "void", "reasons": [why], "deaths": None, "unstageable": True})
+                if SCENARIOS[name].get("probe_code"):
+                    from scenario_probe_services import stamp
+                    stamp(rows[-1], SCENARIOS[name])
+                    say(rows[-1]["probe_line"])
                 continue
             if cap:
                 left = cap - (clock() - began) / 60
@@ -1328,7 +1338,12 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
                                 + (["--check-for", ",".join(rest)] if rest else []) + switch_args(a)))
             except OSError as e:
                 say(f"{name} could not be started: {e}")
-            rows.append(result_row(name, s, out))
+            row = result_row(name, s, out)
+            if SCENARIOS[name].get("probe_code") and not row.get("probe_line"):
+                from scenario_probe_services import stamp
+                stamp(row, SCENARIOS[name])
+                say(row["probe_line"])
+            rows.append(row)
             for n, r in _staging(out).items():
                 said.setdefault(n, r)
             todo.sort(key=lambda n: _says(said, n) == "refused")           # (stable: those that can be judged first)
@@ -1347,7 +1362,8 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
     names = [n for part in getattr(a, "scenarios", None) or [] for n in re.split(r"[,;\s]+", part) if n]
     if names:
         if names == ["all"]:
-            names = [n for n in SCENARIOS if (not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False))
+            names = [n for n in SCENARIOS if not SCENARIOS[n].get("probe_code")
+                     and (not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False))
                      and not any(m.grouped(n) for m in (scenario_firsts, scenario_orders, scenario_thrower, scenario_lane, scenario_archers, scenario_waited, scenario_brook, scenario_dry, scenario_short, scenario_stair, scenario_fetch, scenario_hatch, scenario_dangers, scenario_scenes, scenario_works))]      # (they need saves of their own)
         bad = [n for n in names if n not in SCENARIOS]
         if bad:

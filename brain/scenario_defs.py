@@ -41,6 +41,7 @@ import scenario_thrower as STH   # (0.118) what keeps a bolt thrower empty
 import scenario_archers as SAR  # (0.118) a crossbow squad's range with bolts enough
 import scenario_waited as SWA   # (0.118) switches that waited for luck: a stair to a tree, a seal's door let go, one lost below
 import scenario_works as SWO     # (0.111) a water or magma work to its end, a leak forced
+import scenario_pr1 as SP1
 
 from util import as_dict
 
@@ -129,6 +130,7 @@ SCENARIOS: dict[str, dict] = {
     **SLN.SCENARIOS,
     **SST.SCENARIOS,
     **SWO.SCENARIOS,
+    **SP1.SCENARIOS,
 }
 
 
@@ -628,7 +630,8 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **STH.KINDS, **SAR.KINDS, **SBR.KINDS, **SFE.KINDS, **SDR.KINDS, **SSH.KINDS, **SLN.KINDS, **SST.KINDS, **SWO.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **STH.KINDS, **SAR.KINDS, **SBR.KINDS, **SFE.KINDS, **SDR.KINDS, **SSH.KINDS, **SLN.KINDS, **SST.KINDS, **SWO.KINDS,
+         **SP1.KINDS}
 
 
 def missing_evidence(tr: Track, evidence: dict) -> list[str]:
@@ -701,5 +704,7 @@ def judge(tr: Track, evidence: dict, final: bool = False):
         # never a pass on evidence that isn't there
         bad = missing_evidence(tr, evidence)
         if bad:
+            if rule["kind"] == "probe_services" and not final:
+                return None
             return "void", bad
     return got

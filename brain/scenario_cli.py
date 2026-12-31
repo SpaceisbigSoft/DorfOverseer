@@ -110,6 +110,7 @@ def result_row(scenario: str, s: dict, out: Path) -> dict:
             "outcome": r["outcome"], "reasons": r.get("reasons") or [], "chain": r.get("chain"),
             "played_days": r.get("played_days"), "minutes": r.get("minutes"), "deaths": len(r.get("deaths") or []),
             "deaths_by_cause": r.get("deaths_by_cause"), "copy": r.get("copy"),
+            **({"probe_line": r["probe_line"]} if r.get("probe_line") else {}),
             **({"processes": r["processes"]} if r.get("processes") else {})}
 
 

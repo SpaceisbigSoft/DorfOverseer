@@ -210,7 +210,8 @@ class Gauntlet(SL.Long):
 
     def check(self) -> None:
         """Which scenes can be staged on this save: those first. Never fatal, but for a run that is stopped."""
-        names, p = [n for n in self.names if scene(n) not in DRILLS], self.Part("smoke")
+        names = [n for n in self.names if scene(n) not in DRILLS and not SCENARIOS.get(scene(n), {}).get("probe_code")]
+        p = self.Part("smoke")
         c = scenario_staging.Check(self.slot, names, ARGS, self.clock, self.sleep, self.log)
         c.run(p.facts, CHECK_S)
         self.never, self.elsewhere, self.staging = c.never, c.elsewhere, c.staging
@@ -314,6 +315,16 @@ class Gauntlet(SL.Long):
                 save = self.slot.copy
             self.slot.begin_part(scene(name))
             p = self.Part(scene(name), args=ARGS.get(scene(name)))
+            if p.sc.get("probe_code") and not save:
+                raise self.bench.Void("no verified checkpoint before this probe")
+            if p.name == "p1_recovery":
+                p.args = dict(p.args, checkpoint_driver=True)
+
+                def restart(f):
+                    row = self.drill("overseer_killed")
+                    return {**row, "at": abs_tick(f), "checkpoint": str(save), "new_cycles": 2 if row["outcome"] == "pass" else 0}
+
+                p.probe_transition = restart
             if "day" in p.sc["when"]:                    # (0.111: the quiet fort was waited for already)
                 p.sc = {**p.sc, "when": {"day": 0}}
             elif waited and "ready" in p.sc["when"]:     # (0.118v) its days were waited through once, for nothing: 168 more told nothing new
@@ -338,6 +349,20 @@ class Gauntlet(SL.Long):
             scenario_scenes.tell_loads(row, p)
             if p.track is not None and isinstance(p.track.last.get("scene"), dict):
                 row["scene_facts"] = p.track.last["scene"]       # (0.117: hid, late, waited, near_ticks: the seventh game's void could not be read by them)
+            if p.sc.get("probe_code") and save:
+                if p.track is not None:
+                    row["probe_facts"] = p.track.last.get("probe_services")
+                    row["probe_transition"] = p.track.staged_reply.get("checkpoint_transition")
+                row["checkpoint"] = str(save)
+                if not self.broken and not again:
+                    try:
+                        self.slot.reload(save)
+                        row["rewound"] = True
+                    except Exception as e:  # the next probe needs an intact copy
+                        row["outcome"] = "void"
+                        row["reasons"] = [f"checkpoint rewind failed: {type(e).__name__}: {e}"]
+                        self.broken = SL.Broken(row["reasons"][0])
+                    again = True
         if config_of(name) or self.now_config:
             row["settings"] = dict(self.now_config)
         if p:
@@ -401,13 +426,16 @@ class Gauntlet(SL.Long):
                 self.rows.append(row)
                 if row["outcome"] == "void" and name != "way_back":
                     again.append(name)
-            self.log(f"{name}: {row['outcome'].upper()}: {'; '.join(row['reasons'])}")
+            if SCENARIOS.get(scene(name), {}).get("probe_code"):
+                from scenario_probe_services import stamp
+                stamp(row, SCENARIOS[scene(name)], row.get("probe_facts"))
+            self.log(row.get("probe_line") or f"{name}: {row['outcome'].upper()}: {'; '.join(row['reasons'])}")
             self.write(self.result())
             if self.broken:
                 raise self.broken
         for name, why in self.never.items():
             self.rows.append({"name": name, "outcome": "void", "reasons": [f"cannot be staged on this save: {why}"], "unstageable": True})
-            self.log(f"{name}: VOID: {self.rows[-1]['reasons'][0]}")
+            self.log(f"{name}: VOID: {self.rows[-1]['reasons'][0]}")  # probes are checked on their own checkpoint
         if self.never:
             self.write(self.result())
 

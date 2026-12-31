@@ -200,6 +200,12 @@ class FakeSlot:
 
     # the game's side
     def ask(self, op: str, **q) -> dict:
+        if self.kind == "probe_services":
+            from scenario_probe_services import fake_facts, fake_stage
+            if op == "probe_services":
+                return fake_stage(self, q)
+            if op == "watch":
+                return dict(self.watch(), probe_services=fake_facts(self, SCENARIOS[self.name]["rule"]))
         if op == "watch":
             return self.watch()
         if op == "fate":
