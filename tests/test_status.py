@@ -59,6 +59,114 @@ def _():
     assert M.is_halted() is False
 
 
+def halt_run(cache_on, scenario):
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    return lua.execute(r"""
+local src, cache_on, scenario = ...
+local log, reads, fort, loaded, write = {}, 0, 1, true, 'ok'
+local saved = {{halted = false}, {halted = true}}
+local function note(...) table.insert(log, table.concat({...}, ':')) end
+SC_MAP_UNLOADED, COLOR_LIGHTRED, COLOR_LIGHTGREEN = 99, 12, 10
+df = {global = {cur_year = 1, cur_year_tick = 5, pause_state = true}}
+dfhack = {
+    isMapLoaded = function() return loaded end,
+    onStateChange = {},
+    persistent = {
+        getSiteData = function(k, d)
+            assert(k == 'ai-overseer/halt' and d.halted == false)
+            reads = reads + 1
+            return saved[fort] or d
+        end,
+        saveSiteData = function(k, v)
+            assert(k == 'ai-overseer/halt' and next(v) == 'halted' and next(v, 'halted') == nil)
+            note('save', tostring(v.halted))
+            if write == 'error' then error('save refused', 0) end
+            if write == 'false' then return false end
+            if write == 'nil' then return nil end
+            saved[fort] = v
+            if write == 'nil after write' then return nil end
+            return true
+        end,
+    },
+    gui = {showAnnouncement = function(msg, color, bright)
+        note('announcement', msg, color, tostring(bright))
+    end},
+}
+function reqscript(name)
+    if name ~= 'ai-society' then error(name) end
+    return {
+        stand_down = function(o) note('stand down', tostring(o.halted), o.away_ticks) end,
+        ai_alarm_mine = function() note('alarm check') end,
+    }
+end
+local function load_status()
+    local env = setmetatable({}, {__index = _G})
+    assert(load(src, 'ai-status', 't', env))()
+    env.HALT_CACHE_ON = cache_on
+    return env
+end
+local m = load_status()
+local function read_twice(reader)
+    note(tostring(reader()))
+    note(tostring(reader()))
+end
+if scenario == 'reads' then
+    read_twice(m.is_halted)
+    dfhack.onStateChange['ai-status'](SC_MAP_UNLOADED)
+    loaded = false
+    read_twice(m.is_halted)
+    loaded, fort = true, 2
+    read_twice(m.is_halted)
+else
+    local old_reader, old_away = m.is_halted, m.away_check
+    read_twice(old_reader)
+    note('returned', tostring(m.set_halted(true)))
+    read_twice(old_reader)
+    note('returned', tostring(m.set_halted(false)))
+    read_twice(old_reader)
+    for _, result in ipairs({'error', 'false', 'nil'}) do
+        write = result
+        local ok, value = pcall(m.set_halted, true)
+        note('returned', tostring(ok), tostring(value))
+        read_twice(old_reader)
+    end
+    write = 'nil after write'
+    note('returned', tostring(m.set_halted(true)))
+    read_twice(old_reader)
+    loaded, write = false, 'nil'
+    note('no map returned', tostring(m.set_halted(false)))
+    loaded, write = true, 'ok'
+    -- Simulate the save being read again by a fresh load and a timer from the old load.
+    saved[fort] = {halted = false}
+    m = load_status()
+    old_away(true)
+    read_twice(old_reader)
+    note('returned', tostring(m.set_halted(true)))
+    read_twice(old_reader)
+end
+return table.concat(log, '\n'), reads
+""", SRC, cache_on, scenario)
+
+
+@test("halt cache reads each fort once, including when resumed, and skips all reads with no map")
+def _():
+    baseline, old_reads = halt_run(False, "reads")
+    actual, new_reads = halt_run(True, "reads")
+    assert baseline == actual == "false\nfalse\nfalse\nfalse\ntrue\ntrue"
+    assert old_reads == 4
+    assert new_reads == 2, new_reads
+
+
+@test("halt cache preserves save errors, returns, announcements and stand-down through reload")
+def _():
+    baseline, old_reads = halt_run(False, "writes")
+    actual, new_reads = halt_run(True, "writes")
+    assert actual == baseline
+    assert actual.count("stand down:true:0") == 3
+    assert "returned:false:save refused" in actual
+    assert new_reads < old_reads
+
+
 @test("status report: text cleaned and capped, odd pending ids refused, at most 3 questions")
 def _():
     ok = M.set_status(t({"mode": "Co-pilot", "acting": "acting", "last": ["a\nb", "x" * 500],

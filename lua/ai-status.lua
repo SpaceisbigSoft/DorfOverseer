@@ -8,8 +8,13 @@
 --@ module = true
 
 HALT_KEY = 'ai-overseer/halt'
+HALT_CACHE_ON = true
 MAX_LINES = 5
 MAX_PENDING = 3
+
+-- Timers from an older load can still read the halt flag. Share one slot
+-- across loads and clear it when this file is loaded or the map is left.
+_G.ai_status_halted = nil
 
 STATUS = STATUS                 -- last report from the overseer (nil until the first)
 DECISIONS = DECISIONS or {}     -- pending id -> 'yes' | 'no'
@@ -20,6 +25,7 @@ AWAY = AWAY or {}               -- (0.105.48, K3) the away watcher: {first, last
 -- A different fort: forget the last one's report and answers.
 dfhack.onStateChange['ai-status'] = function(sc)
     if sc == SC_MAP_UNLOADED then
+        _G.ai_status_halted = nil
         STATUS, DECISIONS, LAST_SEEN = nil, {}, nil
         SEEN_TICK, AWAY = nil, {}
         local D = rawget(_G, 'ai_status_deadman_state')
@@ -68,19 +74,27 @@ end
 
 function is_halted()
     if not dfhack.isMapLoaded() then return false end
+    local cached = _G.ai_status_halted
+    if HALT_CACHE_ON and cached ~= nil then return cached end
     local d = dfhack.persistent.getSiteData(HALT_KEY, {halted = false})
-    return type(d) == 'table' and d.halted == true
+    local halted = type(d) == 'table' and d.halted == true
+    if HALT_CACHE_ON then _G.ai_status_halted = halted end
+    return halted
 end
 
 function set_halted(on)
-    dfhack.persistent.saveSiteData(HALT_KEY, {halted = on == true})
+    local halted = on == true
+    _G.ai_status_halted = nil
+    local saved = dfhack.persistent.saveSiteData(HALT_KEY, {halted = halted})
+    -- With no clear success from the save, read the site record again.
+    if HALT_CACHE_ON and saved == true then _G.ai_status_halted = halted end
     local msg = on and 'AI Overseer HALTED: it will not change anything until you resume (Ctrl-Shift-H).'
         or 'AI Overseer resumed.'
     pcall(dfhack.gui.showAnnouncement, msg, on and COLOR_LIGHTRED or COLOR_LIGHTGREEN, true)
     -- (0.105.48, K3) halting stands the AI down at once (even paused): its
     -- own alarm lowered, its burrows let out; the gate watcher only opens now
     if on then pcall(away_check, true) end
-    return on == true
+    return halted
 end
 
 ---------------------------------------------------------------------------
