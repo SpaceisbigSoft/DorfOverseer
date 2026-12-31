@@ -253,11 +253,21 @@ end
 
 -- The map look-ups the wagon check uses: `info` a cached tile_info.
 local function surface_blocker()
-    local oky, yard = pcall(function() return reqscript('ai-walled-yards').blocker() end)
-    local okr, roof = pcall(function() return reqscript('ai-flush-roof').blocker() end)
-    yard, roof = oky and yard or nil, okr and roof or nil
-    if yard and roof then return function(x, y, z) return yard(x, y, z) or roof(x, y, z) end end
-    return yard or roof
+    local blocks = {}
+    local function add(script, method)
+        local ok, block = pcall(function() return reqscript(script)[method]() end)
+        if ok and block then blocks[#blocks + 1] = block end
+    end
+    add('ai-walled-yards', 'blocker')
+    add('ai-flush-roof', 'blocker')
+    add('ai-fire-deck', 'wagon_blocker')
+    if #blocks < 2 then return blocks[1] end
+    return function(x, y, z)
+        for _, block in ipairs(blocks) do
+            local why = block(x, y, z)
+            if why then return why end
+        end
+    end
 end
 
 local function wagon_look(info)

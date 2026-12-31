@@ -92,7 +92,20 @@ function blocker()
     return function(x, y, z) return yard_at(yards, x, y, z) and 'the walled yard' end
 end
 
-local function find(c, kind, yards)
+local function deck_boxes()
+    local ok, boxes = pcall(function() return reqscript('ai-fire-deck').boxes() end)
+    return ok and boxes or {}
+end
+
+local function on_deck(p, boxes)
+    for _, b in ipairs(boxes) do
+        if (p.z == b.z and p.x1 <= b.x2 and b.x1 <= p.x2 and p.y1 <= b.y2 and b.y1 <= p.y2)
+            or contains(b, p.approach.x, p.approach.y, p.z) then return true end
+    end
+    return false
+end
+
+local function find(c, kind, yards, deck)
     local b = B()
     local road = G().deep_road_keys(true)
     local wagon = reqscript('ai-wagon-way')
@@ -125,7 +138,7 @@ local function find(c, kind, yards)
         local round = true
         for x = p.x1 - 1, p.x2 + 1 do round = round and lane(x, p.y1 - 1) and lane(x, p.y2 + 1) end
         for y = p.y1, p.y2 do round = round and lane(p.x1 - 1, y) and lane(p.x2 + 1, y) end
-        if round and fits(p, ground) then return p end
+        if round and not on_deck(p, deck) and fits(p, ground) then return p end
     end
 end
 
@@ -167,6 +180,7 @@ function step(a)
     if d.enabled == false then return {ok = false, error = 'yard work is paused'} end
     local p, allowed = available(d, year)
     local new = not p
+    local deck = deck_boxes()
     if new then
         if not allowed then return {ok = false, error = 'this year already has a yard'} end
         if a.kind ~= 'plot' and a.kind ~= 'pen' then return {ok = false, error = 'a plot or pen is required'} end
@@ -174,10 +188,12 @@ function step(a)
         if not (c and c.secured and c.door and B().court_door_state(c) == 'built') then
             return {ok = false, error = 'a finished walled court is required'}
         end
-        p = find(c, a.kind, d.yards)
+        p = find(c, a.kind, d.yards, deck)
         if not p then return {ok = false, error = 'no free flat ground beside the court'} end
     elseif p.kind ~= a.kind then
         return {ok = false, error = 'the first yard is still being built'}
+    elseif on_deck(p, deck) then
+        return {ok = false, error = 'the firing deck claims part of the yard or its approach'}
     end
     local stage, cells = next_stage(p, state)
     if stage == 'blocked' then return {ok = false, error = 'the yard perimeter is obstructed'} end

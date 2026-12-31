@@ -130,7 +130,28 @@ local function barracks_side(e)
     return function(p) return seen[gid(p.x, p.y, p.z)] == true end
 end
 
-local function find(e, home)
+local function deck_boxes(p)
+    local a, b, z = p.rim[1], p.rim[#p.rim], p.slit.z
+    local f = p.foot
+    local out = {{x1 = f.x, x2 = f.x, y1 = f.y, y2 = f.y, z = f.z, kind = 'fire_deck'}}
+    for level = z, z + 1 do
+        out[#out + 1] = {x1 = math.min(a.x, b.x), x2 = math.max(a.x, b.x), y1 = math.min(a.y, b.y), y2 = math.max(a.y, b.y),
+                         z = level, kind = 'fire_deck'}
+    end
+    return out
+end
+
+local function on_yard(p, yard)
+    if not yard then return false end
+    for _, box in ipairs(deck_boxes(p)) do
+        for x = box.x1, box.x2 do
+            for y = box.y1, box.y2 do if yard(x, y, box.z) then return true end end
+        end
+    end
+    return false
+end
+
+local function find(e, home, yard)
     local function free(c) return not B().tile_taken(c.x, c.y, c.z) end
     for _, k in ipairs(e.inside_list or {}) do
         local m = coord(k)
@@ -138,7 +159,7 @@ local function find(e, home)
             for _, d in ipairs(DIRS) do
                 if (e.outs or {})[gid(m.x + d[1], m.y + d[2], m.z)] then
                     local p = plan(m, d[1], d[2], read, home, free)
-                    if p then
+                    if p and not on_yard(p, yard) then
                         p.entrance = at(e.x, e.y, e.z)
                         return p
                     end
@@ -168,14 +189,20 @@ function step(a)
     if entrance and (entrance.x ~= e.x or entrance.y ~= e.y or entrance.z ~= e.z) then
         return {ok = false, error = 'the firing deck belongs to another gate'}
     end
-    p = p or find(e, home)
+    local oky, yard = pcall(function() return reqscript('ai-walled-yards').blocker() end)
+    yard = oky and yard or nil
+    p = p or find(e, home, yard)
     if not p or not home(p.foot) then return {ok = false, error = 'no roofed firing deck with a stair on the barracks side'} end
     local j = next_step(p, read)
     local out = {ok = j.stage ~= 'blocked', stage = j.stage, stair = p.foot, post = p.post, slit = p.slit,
                  dry_run = a.dry_run or nil}
     if not out.ok then out.error = 'the deck lost its rock shell or clear floor'; return out end
     if not j.pos then return out end
+    if on_yard(p, yard) then return {ok = false, error = 'the yard claims part of the firing deck or its roof'} end
     local c = j.pos
+    if j.stage == 'foot' and reqscript('ai-wagon-way').claimed(c.x, c.y, c.z) then
+        return {ok = false, error = 'the wagon road claims the deck stair foot'}
+    end
     local t = read(c.x, c.y, c.z)
     if t.building or t.designated or t.smoothing or B().job_tiles()[('%d,%d,%d'):format(c.x, c.y, c.z)] then
         out.waiting = true
@@ -216,15 +243,18 @@ function posts(e)
     return {}
 end
 
+-- Only the stair foot changes the wagon's ground. Its claim starts before
+-- Quickfort marks the job, and the foot stays reserved when the deck is off.
+function wagon_blocker()
+    local p = book().deck
+    if not p then return end
+    local f = p.foot
+    return function(x, y, z)
+        if x == f.x and y == f.y and z == f.z then return 'the firing deck stair' end
+    end
+end
+
 function boxes()
     local p = book().deck
-    if not p then return {} end
-    local a, b, z = p.rim[1], p.rim[#p.rim], p.slit.z
-    local f = p.foot
-    local out = {{x1 = f.x, x2 = f.x, y1 = f.y, y2 = f.y, z = f.z, kind = 'fire_deck'}}
-    for level = z, z + 1 do
-        out[#out + 1] = {x1 = math.min(a.x, b.x), x2 = math.max(a.x, b.x), y1 = math.min(a.y, b.y), y2 = math.max(a.y, b.y),
-                         z = level, kind = 'fire_deck'}
-    end
-    return out
+    return p and deck_boxes(p) or {}
 end
