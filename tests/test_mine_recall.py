@@ -349,7 +349,7 @@ def _():
     run_game("""
         cavern_way(3, 2)
         kinds[1], block.designation[1][2].dig, flags.feature_global = 2, 2, true
-        assert(mine.recall(ground).ok and mine.restore(ground).ok)
+        assert(mine.recall(ground).ok and mine.restore(ground, true).ok)
         assert(block.designation[1][2].dig == 2)
     """)
 
@@ -370,6 +370,39 @@ def _():
         kinds[1] = 4
         assert(mine.restore(ground).ok and state.recalled[ground.id] == nil)
         assert(block.designation[1][2].dig == df.tile_dig_designation.UpDownStair)
+    """)
+
+
+@test("recall adapter: the watcher adds a breach guard while ordinary restore keeps the shared guard")
+def _():
+    run_game("""
+        work()
+        local reads = 0
+        local function reset(incident)
+            state.recalled.ore = {{pos = p, mark = {dig = 1, marked = true}}}
+            state.incidents = {ore = incident}
+        end
+        dfhack.maps.getTileFlags = function()
+            reads = reads + 1
+            return {flow_size = 0, feature_local = true}
+        end
+        local mark = block.designation[1][2]
+        reset()
+        assert(not mine.restore(ground, true).ok and reads > 0 and mark.dig == 0)
+        reads, forbidden = 0, 'a shared dig guard'
+        assert(not mine.restore(ground).ok and reads == 0 and mark.dig == 0)
+        forbidden = nil
+        assert(mine.restore(ground).ok, 'ordinary recall lost the D1 restore path')
+        assert(reads == 0 and mark.dig == 1 and block.occupancy[1][2].dig_marked and not state.recalled.ore)
+
+        mark.dig = 0
+        for _, incident in ipairs({{active = true}, {retired = true}}) do
+            reset(incident)
+            assert(not mine.restore(ground).ok and mark.dig == 0 and state.recalled.ore)
+        end
+        reset()
+        state.works.ore.retire_tiles = {p}
+        assert(not mine.restore(ground).ok and mark.dig == 0 and state.recalled.ore)
     """)
 
 

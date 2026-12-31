@@ -310,7 +310,7 @@ local function check(c, d, plan, row, caution)
             return ok
         end,
         recall = function() return reload_after(M.recall) end,
-        restore = function() return reload_after(M.restore) end,
+        restore = function() return reload_after(function(ground) return M.restore(ground, true) end) end,
         safety = function(retire)
             if row then safe = get_safety(c, row, plan, land, c.foes, retire) end
             return safe

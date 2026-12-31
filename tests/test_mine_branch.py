@@ -171,7 +171,7 @@ def _():
         local flags = {[11]={dig=0},[12]={dig=0},[13]={dig=0},[20]={dig=1}}
         local block = {flags={}}
         local saved, saves = {works={}}, 0
-        local ready, hazard, bridges_on, dead_bridge
+        local ready, hazard, bridges_on, dead_bridge, breach_on
         local function empty() return {} end
         local quiet = {merge_beds=empty, read_beds=empty, project_beds=empty}
         local recall = {
@@ -216,6 +216,7 @@ def _():
                                  at=function() return dead_bridge and dead_bridge.id end,
                                  watch_ensure=function() end},
             ['ai-inner-game']={load=function() return {switches={on=bridges_on}, list={dead_bridge}} end},
+            ['ai-overseer-settings']={load_settings=function() return {mine_breach_on=breach_on} end},
             ['ai-builder']=builder, ['ai-mine-recall-game']=recall, ['ai-mine-branch']=pure, ['ai-quiet']=quiet}
         local function reload()
             local env = setmetatable({reqscript=function(n) return assert(mods[n], n) end}, {__index=_G})
@@ -253,6 +254,15 @@ def _():
             assert(not branch.advance('IRON',false).ok and flags[13].dig == 0, case .. ' released the vein')
         end
         hazard = nil
+        breach_on = false
+        saved.incidents = {[plan.id] = {active=true}}
+        saved.recalled = {}
+        branch = reload()
+        assert(not branch.advance('IRON',false).ok and flags[13].dig == 0, 'saved recall intent was ignored')
+        saved.recalled[plan.id] = {{pos=plan.tiles[2], mark={dig=1}}}
+        branch = reload()
+        assert(not branch.advance('IRON',false).ok and flags[13].dig == 0, 'saved recalled marks were ignored')
+        saved.incidents, saved.recalled = nil, nil
         result = branch.advance('IRON',false)
         assert(result.ok and result.mine_branch == 'ore' and flags[13].dig == 1, result.error)
         local filter = branch.filter({[1]=true})

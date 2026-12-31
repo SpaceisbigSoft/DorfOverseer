@@ -194,7 +194,7 @@ local function reader(people, inside, deadline, out)
     }
 end
 
-local function io_for(ground, d)
+local function io_for(ground, d, breach_watch)
     local by_tile, jobs = {}, {}
     for _, p in ipairs(ground.tiles) do by_tile[R.key(p)] = p.kind end
     local dig_jobs = reqscript('ai-dig-stale').KINDS
@@ -256,6 +256,7 @@ local function io_for(ground, d)
             if attrs.shape ~= shape.WALL and not cavern_cut then return false end
             local ok, building = pcall(dfhack.buildings.findAtTile, xyz2pos(p.x, p.y, p.z))
             if not ok or building then return false end
+            if not breach_watch then return true end
             for dx = -1, 1 do
                 for dy = -1, 1 do
                     for dz = -1, 1 do
@@ -279,16 +280,22 @@ function recall(ground)
     return R.recall(ground, io_for(ground, d), d.recalled[ground.id] or {})
 end
 
-function restore(ground)
+function restore(ground, breach_watch)
     local d, current = load(), {}
-    for _, p in ipairs(ground.tiles) do current[R.key(p)] = p.kind end
     local rows = d.recalled[ground.id] or {}
+    if #rows == 0 then return {ok = true, marks = 0} end
+    local incident = d.incidents and d.incidents[ground.id]
+    local plan = d.works[ground.id]
+    if not breach_watch and ((incident and (incident.active or incident.retired)) or (plan and plan.retire_tiles)) then
+        return {ok = false, error = 'the mine breach watcher still holds these marks'}
+    end
+    for _, p in ipairs(ground.tiles) do current[R.key(p)] = p.kind end
     for _, row in ipairs(rows) do
         if current[R.key(row.pos)] ~= df.tile_dig_designation[row.mark.dig] then
             return {ok = false, error = 'the saved mark does not belong to this mine plan'}
         end
     end
-    return R.restore(io_for(ground, d), rows)
+    return R.restore(io_for(ground, d, breach_watch), rows)
 end
 
 function report()
