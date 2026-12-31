@@ -104,6 +104,32 @@ def _():
     assert W.persist["ai-overseer/gates"].armed is False
 
 
+@test("Before a scan the save waits for pulls from alternate bridge levers")
+def _():
+    for legacy in (False, True):
+        lua, env, W = fresh()
+        setup_fort(lua, env, W)
+        env.summary()
+        gate = env.GATES.entrances[1].equipment[1]
+        gate.levers = lua.eval("{{id = 54}, {id = 55}}")
+        env.gates_persist()
+        if legacy:
+            W.persist["ai-overseer/gates"].gates[1].lever_ids = None
+            env.lever_links = lua.eval("function() return {[10] = {54, 55}} end")
+        unload(lua, env)
+        W.bridges[54] = lua.eval("{jobs = {{job_type = 1}}}")
+        r = env.open_all()
+        assert r.waiting == 1 and not list(W.pulls.values()), list(W.pulls.values())
+        assert len(W.bridges[54].jobs) == 1
+        W.bridges[54].jobs = lua.table()
+        W.bridges[10].gate_flags.lowering = True
+        r = env.open_all()
+        assert r.waiting == 1 and not list(W.pulls.values()), list(W.pulls.values())
+        W.bridges[10].gate_flags.lowering = False
+        r = env.open_all()
+        assert r.waiting == 1 and list(W.pulls.values()) == [55], list(W.pulls.values())
+
+
 @test("after a reload and a new scan: the watcher re-armed and the closed entrance known again (open_all opens it)")
 def _():
     lua, env, W = fresh()

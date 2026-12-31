@@ -28,6 +28,18 @@ local function saved_read()
     return U.site_get(GATES_SAVE_KEY, {})
 end
 
+-- Alternate links are only used to detect jobs, including jobs on a player's lever.
+local function alternate_lever_ids(g)
+    if g.kind ~= 'bridge' then return nil end
+    local ids = {}
+    for _, l in ipairs(g.levers or {}) do
+        if l.id ~= g.lever_id then table.insert(ids, l.id) end
+    end
+    if #ids == 0 then return nil end
+    table.sort(ids)
+    return ids
+end
+
 -- What the watcher holds now, by building id.
 function gates_snapshot()
     local gates = {}
@@ -42,12 +54,14 @@ function gates_snapshot()
             -- (0.105.36 fix) only the pieces the AI shut: the player's stay theirs after a reload
             for _, g in ipairs(e.equipment or {}) do
                 if ai_piece(e, g) then table.insert(gates, {id = g.id, kind = g.kind, lever_id = g.lever_id,
+                                     lever_ids = alternate_lever_ids(g),
                                      drive_lever = g.lever_driven and g.drive_lever or nil,     -- (0.105.23)
                                      opening = opening}) end
             end
             for _, g in ipairs(e.outer or {}) do         -- (0.105.23) the gatehouse's bridge
                 if ai_piece(e, g) then
-                    table.insert(gates, {id = g.id, kind = g.kind, lever_id = g.lever_id, opening = opening})
+                    table.insert(gates, {id = g.id, kind = g.kind, lever_id = g.lever_id,
+                                         lever_ids = alternate_lever_ids(g), opening = opening})
                 end
             end
         end
@@ -68,6 +82,9 @@ local function same_snapshot(a, b)
     if #ga ~= #gb then return false end
     for i = 1, #ga do
         if ga[i].id ~= gb[i].id or ga[i].lever_id ~= gb[i].lever_id then return false end
+        local la, lb = ga[i].lever_ids or {}, gb[i].lever_ids or {}
+        if #la ~= #lb then return false end
+        for j = 1, #la do if la[j] ~= lb[j] then return false end end
         if (ga[i].opening == true) ~= (gb[i].opening == true) then return false end   -- (0.105.36)
     end
     return true
@@ -85,10 +102,23 @@ function gates_persist()
     return ok
 end
 
+local function saved_pull_pending(g, links)
+    if lever_pull_pending(g.lever_id) then return true end
+    for _, lid in ipairs(links[g.id] or {}) do
+        if lever_pull_pending(lid) then return true end
+    end
+    for _, lid in ipairs(g.lever_ids or {}) do
+        if lever_pull_pending(lid) then return true end
+    end
+    return false
+end
+
 -- Open the saved gates straight from their building ids (no scan needed).
 -- Returns opened, still waiting.
 function open_saved_gates(saved)
     local opened, waiting = 0, 0
+    local ok_links, links = pcall(lever_links)    -- older saves only kept the preferred lever
+    links = ok_links and links or {}
     local held = seal_holds()            -- (0.105.26 seal fix) the cavern seal's stay shut
     for _, g in ipairs(saved.gates or {}) do
         local b = df.building.find(g.id)
@@ -96,10 +126,14 @@ function open_saved_gates(saved)
             waiting = waiting + 1
         elseif b then
             if g.kind == 'bridge' then
-                local ok, raised = pcall(function() return b.gate_flags.raised end)
-                if ok and raised then
-                    if g.lever_id and #b.jobs == 0 and not bridge_occupied(b) and not bridge_hold(b, false)   -- (item2)
-                            and pull(g.lever_id) then
+                local ok, raised, moving = pcall(function()
+                    local f = b.gate_flags
+                    return f.raised, f.raising or f.lowering
+                end)
+                local pending = saved_pull_pending(g, links)
+                if not ok or raised or moving or pending then
+                    if ok and raised and not moving and not pending and g.lever_id and #b.jobs == 0
+                            and not bridge_occupied(b) and not bridge_hold(b, false) and pull(g.lever_id) then
                         opened = opened + 1
                     end
                     waiting = waiting + 1
