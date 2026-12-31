@@ -791,6 +791,12 @@ end
 local SPARE_OK = {in_job = true, held = true}
 local CROSSBOW_OK = {in_job = true, in_building = true, held = true}
 local HELD_OK = {held = true}
+GEAR_SINGLE_INVENTORY_WALK_ON = true
+
+local function crossbow(item)
+    local ok, id = pcall(function() return item.subtype.id end)
+    return ok and id == 'ITEM_WEAPON_CROSSBOW'
+end
 
 -- Is this weapon on the soldier? In his hand, or (0.109) strapped to him: at work a soldier
 -- on Ready carries axe and shield on his back (the bench, 23 Dec, grow: both soldiers with a
@@ -858,9 +864,13 @@ gear_report_body = function()        -- (the local declared above gear_report)
                         if u then
                             if on_duty then out.on_duty = out.on_duty + 1 end
                             local w, a, h, p, g, b, sh = false, false, false, false, false, false, false
+                            local crossbows = 0
                             for _, inv in ipairs(u.inventory) do
                                 local t, how = inv.item:getType(), inv_mode_name(inv.mode)
-                                if t == df.item_type.WEAPON and weapon_on(inv.item, how, out.mode) then w = true end
+                                if t == df.item_type.WEAPON and weapon_on(inv.item, how, out.mode) then
+                                    w = true
+                                    if GEAR_SINGLE_INVENTORY_WALK_ON and crossbow(inv.item) then crossbows = crossbows + 1 end
+                                end
                                 if t == df.item_type.ARMOR and how == 'Worn' and not only_clothes(inv.item) then a = true end
                                 if t == df.item_type.HELM and how == 'Worn' and not only_clothes(inv.item) then h = true end
                                 -- the rest of a kit, metal only (cloth and leather are clothes)
@@ -873,11 +883,13 @@ gear_report_body = function()        -- (the local declared above gear_report)
                                 if t == df.item_type.SHIELD and how ~= 'Hauled' then sh = true end
                             end
                             if not h then pcall(bare_head, out, u, pos) end      -- (0.119)
-                            for _, inv in ipairs(u.inventory) do
-                                if inv.item:getType() == df.item_type.WEAPON
-                                        and weapon_on(inv.item, inv_mode_name(inv.mode), out.mode) then
-                                    local okc, id = pcall(function() return inv.item.subtype.id end)
-                                    if okc and id == 'ITEM_WEAPON_CROSSBOW' then
+                            if GEAR_SINGLE_INVENTORY_WALK_ON then
+                                out.held.ranged_armed = out.held.ranged_armed + crossbows
+                                if on_duty then out.ranged_armed = out.ranged_armed + crossbows end
+                            else
+                                for _, inv in ipairs(u.inventory) do
+                                    if inv.item:getType() == df.item_type.WEAPON
+                                            and weapon_on(inv.item, inv_mode_name(inv.mode), out.mode) and crossbow(inv.item) then
                                         out.held.ranged_armed = out.held.ranged_armed + 1
                                         if on_duty then out.ranged_armed = out.ranged_armed + 1 end
                                     end
