@@ -281,6 +281,37 @@ class Player:
             self.dig(tiles_of(work.tiles), "h")
 
 
+@test("extending a populated street reuses its fixed ground checks within the plan")
+def _():
+    player = Player(habit("trade"), forms=False)
+    player.play(2)
+    request = to_lua({"kind": "bedrooms", "tag": "homes", "zone": "any",
+                      "units": [{"w": 3, "d": 3, "open": (1, 1)} for _ in range(6)]})
+    run = next(run for run in player.runs().values() if (run.dx, run.dy) == (1, 0))
+    place = LUA.eval("""
+        function(PL, floor, req, grammar, dug, last)
+            local reads = {}
+            local function open(x, y)
+                if x == 0 and y == 0 then return 'bad' end
+                return dug[x .. ',' .. y] and 'open' or 'rock'
+            end
+            local function blocked(x1, y1, x2, y2)
+                if x1 == x2 and x1 > last and y1 == -1 and y2 == 1 then
+                    reads[x1] = (reads[x1] or 0) + 1
+                end
+                return false
+            end
+            local env = {open = open, blocked = blocked, late = function() return false end,
+                         probe = function() return true end}
+            local result, why = PL.place(floor, req, grammar, env)
+            return result, why, reads
+        end
+    """)
+    result, why, reads = place(PL, player.floor, request, player.grammar, player.dug, end_column(run))
+    assert result is not None and len(result.puts) == 6, why
+    assert len(reads) > 0 and max(reads.values()) == 1, dict(reads.items())
+
+
 @test("All six habits retain the old three-wide placement without form rules")
 def legacy_placements():
     for trait, wide in product(habits.TRAITS, (False, True)):

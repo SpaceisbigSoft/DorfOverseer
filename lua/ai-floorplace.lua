@@ -156,6 +156,7 @@ local function add_run(S, r)
     r.u0 = (r.node == 5) and 3 or 2
     r.ss = {[-1] = {}, [1] = {}}
     r.kids = {}
+    r.column_ground = {}
     r.nkids = 0
     r.core = {}
     r.core.x1, r.core.y1, r.core.x2, r.core.y2 = r.ox - 1, r.oy - 1, r.ox + 1, r.oy + 1
@@ -341,9 +342,13 @@ local function col_ok(C, S, run, u)
     local x1, y1, x2, y2 = box_uv(run, u, -run.h, u, run.h)
     if not in_bounds(env, x1, y1, x2, y2) then return false end
     if not hall_clear(S, run, x1, y1, x2, y2, math.max(run.node == 5 and 3 or 2, run.h + 1)) then return false end
-    if not column_state(env, run, u) then return false end
-    if env.blocked(x1, y1, x2, y2) then return false end
-    return true
+    -- The ground stays fixed for this plan. The hall and slot claims above can change.
+    local ground = run.column_ground[u]
+    if ground == nil then
+        ground = column_state(env, run, u) ~= nil and not env.blocked(x1, y1, x2, y2)
+        run.column_ground[u] = ground
+    end
+    return ground
 end
 
 -- the length of the hall that runs on straight from the other side of this one's node (0: none)
