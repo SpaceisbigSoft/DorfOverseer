@@ -302,7 +302,7 @@ local function begin_floor(links, job, floor, data, params)
     local loss = links.loss(floor, env.open, opts)
     local worst = 0
     for _, piece in ipairs(loss.weak) do worst = math.max(worst, piece.n) end
-    local st = finder().begin(floor, env.open, opts)
+    local st = finder().begin(floor, env.open, opts, loss)
     job.weak[#job.weak + 1] = {
         floor = floor.id, z = floor.z, elevation = ez(floor.z), rooms = loss.rooms,
         weak = #loss.weak, worst = worst, meeting = c.ok, beds_lost = beds_lost, food_lost = food_lost,

@@ -89,7 +89,7 @@ local function geometry(floor, stairs)
         math.min(200, bounds[3] + 3), math.min(200, bounds[4] + 3)
 end
 
-local function setup(floor, look, opts)
+local function setup(floor, look, opts, measured_loss)
     floor, opts = tab(floor), tab(opts)
     if type(look) ~= 'function' then look = function() return 'bad' end end
     local m = reqscript('ai-floorlinks')
@@ -117,7 +117,7 @@ local function setup(floor, look, opts)
     end
     if kinds.second and (reach_limit >= 2 or long) then
         local loss_opts = {least = integer(opts.least, 4), starts = extra_starts, shoulders = opts.shoulders}
-        local loss = tab(m.loss(floor, look, loss_opts))
+        local loss = tab(measured_loss or m.loss(floor, look, loss_opts))
         for _, entry in ipairs(tab(loss.weak)) do
             local piece, gone = tab(entry), {}
             if integer(piece.n) then
@@ -374,8 +374,8 @@ local function work(st, n)
     if not st.next then return finish(st) end
 end
 
-function begin(floor, look, opts)
-    local ok, st = pcall(setup, floor, look, opts)
+function begin(floor, look, opts, measured_loss)
+    local ok, st = pcall(setup, floor, look, opts, measured_loss)
     return ok and st or {answer = {}}
 end
 

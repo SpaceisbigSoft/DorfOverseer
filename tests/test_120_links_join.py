@@ -311,8 +311,12 @@ def _():
     store = first(B.load_floors())
     store.floors, store.next = E.table([floor]), floor["id"] + 1
     assert first(B.save_floors(store))
+    loss_calls = E.lua.execute("""local links = ...; local loss, calls = links.loss, 0
+        links.loss = function(...) calls = calls + 1; return loss(...) end
+        return function() return calls end""", E.mod("ai-floorlinks"))
     answer = start(E, "hall_link", attempts=60, kinds=["second"], long=True, shoulders=True)
     assert answer["ok"] and answer["wide"] == 1 and 1 < answer["length"] <= 24, (answer, E.errors)
+    assert loss_calls() == 1, loss_calls()
     project, link = marked_link(E, B, floor, answer)
     route = [(x + dx, y + dy, z) for dx, dy in map(xy, link["tiles"])]
     assert all(abs(ax - bx) + abs(ay - by) == 1 for (ax, ay, _), (bx, by, _) in zip(route, route[1:]))
