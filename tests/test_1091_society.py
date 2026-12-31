@@ -10,7 +10,9 @@ from __future__ import annotations
 import copy
 import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
@@ -230,6 +232,45 @@ def _():
     s["farms"]["crops"]["PIG"] = dict(PIG, seeds=9)
     assert B.crop_swap(s) is None
     assert B.crop_swap({"farms": farms([{"id": 1}], {})}) == ()
+
+
+@test("5. a crop swap sorts once even when the first eligible plot cannot take a crop")
+def _():
+    plots = [plot(1, "PH", tiles=18), plot(2, "PH"), plot(3, "PH", options=0), plot(4, "PIG")]
+    s = {"farms": farms(plots, {"PH": PH, "PIG": PIG})}
+    with patch.object(B, "sorted", wraps=sorted, create=True) as by_crop:
+        assert B.crop_swap(s) == ("PH", "PIG")
+    assert by_crop.call_count == 1, by_crop.call_count
+
+
+@test("5. crop swap preserves lexical ties, legacy replies, and the booze proposal and note")
+def _():
+    from planner_society import _booze_variety_rule
+
+    m = Memory(farm_steer="crops")
+    plots = [plot(1, "PH", dead=True), plot(2, "PH"), plot(3, "PH", under=False), {"id": 9, "crops": ["HEMP"] * 4}]
+    s = bored({"PH": 1304}, farms=farms(plots, {"PH": PH, "STRAW": STRAW, "APPLE": STRAW}))
+    initial = json.dumps((s, m.to_dict()), sort_keys=True)
+    assert B.crop_swap(s) == ("PH", "APPLE")
+    proposals, notes = [], []
+    _booze_variety_rule(s, m, CFG, proposals, notes)
+    assert [asdict(p) for p in proposals] == [{
+        "rule": "booze_variety", "action": {"type": "set_farm_crops", "variety": True, "drink": False},
+        "reason": "50 citizens are upset at drinking the same booze and the farms grow mostly ph this season: "
+                  "a plot of apple too (another drink)", "priority": 4, "is_order": False, "guard": False,
+    }]
+    assert notes == [] and json.dumps((s, m.to_dict()), sort_keys=True) == initial
+    s["farms"]["crops"] = {"PH": PH}
+    proposals, notes = [], []
+    assert B.crop_swap(s) is None
+    _booze_variety_rule(s, m, CFG, proposals, notes)
+    assert not proposals and notes == [
+        "50 citizens are upset at drinking the same booze (1 kind(s) in store): "
+        "no fruit to brew and no second brewable crop to plant; a caravan's drink would help",
+    ]
+    for p in plots:
+        p.pop("brew_options", None)
+    assert B.crop_swap(s) == ()
 
 
 @test("5. a field under the sky while the surface plots are dead or few (30 straw seeds); enough tiles, few seeds, a player's farm: none")

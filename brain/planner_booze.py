@@ -91,10 +91,13 @@ def crop_swap(s: dict, cfg: dict | None = None) -> tuple | None:
     main = max(count, key=lambda k: (count[k], k))
     if (count[main] - 1) * 2 < sum(count.values()):
         return None
+    candidates = None
     for p, c in rows:
         if c != main or not p.get("ai_now") or _n(p.get("brew_options")) < 1:
             continue
-        for k, v in sorted(crops.items(), key=lambda kv: (count.get(kv[0], 0), -_n(kv[1].get("seeds")), kv[0])):
+        if candidates is None:
+            candidates = sorted(crops.items(), key=lambda kv: (count.get(kv[0], 0), -_n(kv[1].get("seeds")), kv[0]))
+        for k, v in candidates:
             if (k != main and v.get("brews") and season in _l(v.get("seasons"))
                     and bool(v.get("underground")) == bool(p.get("underground"))
                     and count.get(k, 0) < max(1, _n(v.get("seeds")) // max(1, _n(p.get("tiles"))))
