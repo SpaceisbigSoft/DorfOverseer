@@ -421,6 +421,12 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
   `test_112_*.py`, `test_113_*.py`, `test_114_*.py`, `test_115_*.py`, `test_116_*.py`, `test_117_*.py`, `test_118_*.py`, `test_119_*.py`,
   `test_120_*.py`, `test_1094_*.py`, `test_1095_*.py`
 
+- Round 2 `lua`: `ai-dry-front-claims.lua`, `ai-dry-front-plan.lua`, `ai-feat-siege_aftermath.lua`, `ai-ore-monument.lua`.
+- Round 2 `tests`: `test_blueprint_preview.py`, `test_dry_front_claims.py`, `test_dry_front_plan.py`, `test_event_atlas.py`,
+  `test_m2_gear_inventory.py`, `test_m3_report_ammo.py`, `test_preflight.py`, `test_round2_announcement_tail.py`,
+  `test_round2_bird_citizens.py`, `test_round2_bone_counts.py`, `test_round2_bridge_logging.py`, `test_round2_ghost_reader.py`,
+  `test_round2_ore_reservation.py`, `test_siege_aftermath.py`.
+
 **What 0.110.0 adds** to a fort, and what lets it go:
 
 | Held in the fort | Left as it is, 0.109.3 | Undone by |
