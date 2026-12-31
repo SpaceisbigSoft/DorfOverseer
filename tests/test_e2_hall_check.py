@@ -151,7 +151,8 @@ def _():
             later = clock() + 113 * 1200
             fort.B.now_tick = fort.LUA.eval(f"function() return {later} end")
             report = fort.report()
-            assert report.stage == "stalled" and report.standing and "wall" in report.why, (blocker, dict(report))
+            assert report.stage == "stalled" and report.standing and report.wall_stalled, (blocker, dict(report))
+            assert "wall" in report.why, (blocker, dict(report))
             open_ = fort.B.open_projects(fort.B.load_projects())
             assert open_[1].phase == "landmark_wait" and fort.B.slot_cap(open_) == before + 1
             assert not fort.B.landmark_step(started.landmark_id, False).ok

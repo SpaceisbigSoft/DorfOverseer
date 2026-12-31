@@ -480,7 +480,13 @@ def _():
     s["landmarks"]["list"][0]["why"] = "the rails of level 1 waited 56 days"
     plan_years(s, m, 1)
     e = m.atlas["landmarks"]["list"][0]
-    assert e["status"] != "building" and "waited too long" in e["reasons"][0]["words"], e
+    assert e["status"] != "building" and "its openings or rails waited too long" in e["reasons"][0]["words"], e
+    why = "level 1 walls did not finish after 112 days"
+    s["landmarks"]["list"][0].update(why=why, wall_stalled=True)
+    m = landmark_memory()
+    plan_years(s, m, 1)
+    e = m.atlas["landmarks"]["list"][0]
+    assert e["status"] != "building" and e["reasons"][0]["words"] == why, e
 
 
 # --- the landmarks (bridge) -------------------------------------------------

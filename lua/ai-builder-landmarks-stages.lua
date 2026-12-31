@@ -710,7 +710,7 @@ function landmarks_report()
     local data
     local out = {}
     for _, l in ipairs(d.list) do
-        local status, stage, why = l.status, l.stage
+        local status, stage, why, wall_stalled = l.status, l.stage
         if l.ground ~= 'surface' and status == 'building' then
             data = data or load_projects()
             local st = rock_status(l, data)
@@ -728,7 +728,7 @@ function landmarks_report()
             end
             if l.wall_finish and st == 'building' and stage ~= 'open' and stage ~= 'opening' and stage ~= 'stalled' then
                 local p, _, _, finish, wall_stall = tall_next(l, data)
-                if wall_stall then stage, why = 'stalled', wall_stall
+                if wall_stall then stage, why, wall_stalled = 'stalled', wall_stall, true
                 elseif p then stage = 'tall_dig'
                 elseif finish and #finish > 0 then stage = 'tall_finish' end
             end
@@ -738,7 +738,7 @@ function landmarks_report()
         end
         local e = {id = l.landmark_id, name = l.name, purpose = l.purpose, status = status, stage = stage,
                    levels = l.levels, project_ids = l.project_ids, started = l.started, by = l.by,
-                   ground = l.ground, why = why, drawing = l.drawing}
+                   ground = l.ground, why = why, drawing = l.drawing, wall_stalled = wall_stalled}
         if l.wall_finish and data then
             for _, pid in ipairs(l.project_ids or {}) do
                 local p = project_of(data, pid)
