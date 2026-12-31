@@ -150,6 +150,29 @@ def marked_link(E, B, floor, answer):
     return project, link
 
 
+@test("a missing stair survey explains a hall link refusal and work can resume when people return")
+def _():
+    E, B = founded()
+    floor = level(E, B)
+    before = snapshot(E, B)
+    positions = [(u, u.pos.x, u.pos.y, u.pos.z) for u in E.W.units.values()]
+
+    for cached in (False, True):
+        if cached:
+            assert start(E, "hall_link", dry_run=True)["ok"]
+        for unit, _, _, _ in positions:
+            unit.pos.x, unit.pos.y, unit.pos.z = 2, 2, floor["z"]
+        stairs, why = call(E, B.find_stairs, 10)
+        assert stairs is None and why == "no staircase found where the dwarves live"
+        result = start(E, "hall_link", dry_run=not cached)
+        assert not result["ok"] and result["rejected"] and result["error"] == why, result
+        assert snapshot(E, B) == before
+        for unit, x, y, z in positions:
+            unit.pos.x, unit.pos.y, unit.pos.z = x, y, z
+
+    marked_link(E, B, floor, start(E, "hall_link"))
+
+
 @test("a dry order leaves the level alone, and a marked link waits for digging and opens when finished")
 def _():
     E, B = founded()

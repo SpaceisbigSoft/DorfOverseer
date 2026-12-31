@@ -183,6 +183,8 @@ local function eligible_floors(store, data)
 end
 
 local function context(floor, data)
+    local stairs, why = find_stairs(10)
+    if not stairs then return nil, why end
     local reserved = {}
     for _, p in ipairs(open_projects(data)) do
         for _, box in ipairs(project_areas(p)) do reserved[#reserved + 1] = box end
@@ -192,17 +194,17 @@ local function context(floor, data)
     local stair = {x = floor.stair.x, y = floor.stair.y, steps = floor.steps}
     local claims = reqscript('ai-floorplan').claims(floor)
     -- the staircase as it stands, for the check of safe stages (without its two ends that check fails, and a failed check refuses nothing)
-    for _, st in ipairs(find_stairs(10)) do
+    for _, st in ipairs(stairs) do
         if stair_holds(st, stair.x, stair.y) then stair.shaft = st break end
     end
     local env = floor_env(floor, stair, floor.z, data, reserved, claims, nil)
-    return env, claims, stair
+    return env, claims, stair, stairs
 end
 
-local function other_starts(stair, z, group)
+local function other_starts(stair, z, group, stairs)
     local starts, seen = {}, {}
     if not group or group == 0 then return starts end
-    for _, other in ipairs(find_stairs(10)) do
+    for _, other in ipairs(stairs) do
         if (other.x ~= stair.x or other.y ~= stair.y) and z >= other.z_bottom and z <= other.z_top then
             for _, step in ipairs(other.steps or {{0, 0}}) do
                 local dx, dy = xy(step)
@@ -275,9 +277,10 @@ local function meeting_rooms(floor, stair, data)
 end
 
 local function begin_floor(links, job, floor, data, params)
-    local env, claims, stair = context(floor, data)
+    local env, claims, stair, stairs = context(floor, data)
+    if not env then return nil, claims end
     local group = walk_group(stair.x, stair.y, floor.z)
-    local starts = other_starts(stair, floor.z, group)
+    local starts = other_starts(stair, floor.z, group, stairs)
     local meeting_starts = {search_point(0, 0)}
     for _, point in ipairs(starts) do meeting_starts[#meeting_starts + 1] = point end
     local function pass(x, y)
@@ -335,7 +338,11 @@ local function search(links, job, store, data, params, deadline)
         if os.clock() >= deadline then return false end
         local floor = find_floor(store, job.floors[job.i])
         if floor then
-            job.work = job.work or begin_floor(links, job, floor, data, params)
+            if not job.work then
+                local work, why = begin_floor(links, job, floor, data, params)
+                if not work then return nil, why end
+                job.work = work
+            end
             local work = job.work
             while not work.candidates do
                 if os.clock() >= deadline then return false end
@@ -424,6 +431,7 @@ local function commit_link(links, data, params, choice, answer)
     end
     local cand = choice.cand
     local env, claims, stair = context(floor, data)
+    if not env then return rejected(claims) end
     if not can_dig(env, claims, cand.tiles) then return ground_changed() end
     -- (the place may have been judged up to three days ago)
     local refusal = stage_refusal('hall link', map_cells(cand.tiles, stair, floor.z, 'dig'), {more_stairs = {stair.shaft}})
@@ -504,7 +512,12 @@ local function order_link(params, dry_run)
     end
 
     local links = reqscript('ai-floorlinks')
-    if not search(links, JOB, store, data, params, deadline) then return timed_out() end
+    local searched, refusal = search(links, JOB, store, data, params, deadline)
+    if refusal then
+        JOB = nil
+        return rejected(refusal)
+    end
+    if not searched then return timed_out() end
     local choice, looked = best_link(JOB, params.first), #JOB.floors
     if not choice then
         local answer = rejected('no place where a link between halls is worth its digging')
