@@ -4,6 +4,7 @@ PART_VERSION = '0.110.0'
 local KEY = 'ai-overseer/walled-yards'
 local DIRS = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}}
 local SOIL = {SOIL = true, GRASS_LIGHT = true, GRASS_DARK = true, GRASS_DRY = true, GRASS_DEAD = true}
+local TREE_LEVELS = 5 -- same guess as the garden court
 local function B() return reqscript('ai-builder') end
 local function U() return reqscript('ai-util') end
 local function G() return reqscript('ai-gates') end
@@ -14,8 +15,11 @@ local function load()
 end
 local function save(d) return U().site_put(KEY, d) end
 local function tile_key(x, y, z) return (z * 4096 + y) * 4096 + x end
+local function in_footprint(p, x, y)
+    return x >= p.x1 and x <= p.x2 and y >= p.y1 and y <= p.y2
+end
 local function contains(p, x, y, z)
-    return z == p.z and x >= p.x1 and x <= p.x2 and y >= p.y1 and y <= p.y2
+    return z == p.z and in_footprint(p, x, y)
 end
 
 function layout(c, dx, dy, kind)
@@ -76,7 +80,13 @@ local function state(x, y, z)
 end
 
 function boxes()
-    return load().yards
+    local out = {}
+    for _, p in ipairs(load().yards) do
+        out[#out + 1] = p
+        local x, y = p.approach.x, p.approach.y
+        out[#out + 1] = {x1 = x, y1 = y, x2 = x, y2 = y, z = p.z, why = "the walled yard's gate approach"}
+    end
+    return out
 end
 
 local function yard_at(yards, x, y, z)
@@ -87,7 +97,7 @@ end
 
 -- A snapshot for one wagon search. Pending walls are reserved too.
 function blocker()
-    local yards = boxes()
+    local yards = load().yards
     if #yards == 0 then return end
     return function(x, y, z) return yard_at(yards, x, y, z) and 'the walled yard' end
 end
@@ -248,13 +258,26 @@ function follow(gates)
     local citizens, read_citizens, waiting
     for _, p in ipairs(d.yards) do
         local b = building(p.gate.x, p.gate.y, p.z)
-        if b and b:getType() == df.building_type.Door and built(b) then
+        local door = b and b:getType() == df.building_type.Door and built(b)
+        if p.lock and (not door or p.lock ~= b.id) then
+            -- A missing or replaced door cannot carry our saved lock.
+            local old_lock = p.lock
+            p.lock = nil
+            if not save(d) then
+                p.lock, waiting = old_lock, true
+                goto continue
+            end
+        end
+        if door then
             local stage = hold and next_stage(p, state)
             local occupied = false
             if hold and (p.lock == b.id or stage == 'use' and not b.door_flags.forbidden) then
                 if not read_citizens then citizens, read_citizens = B().citizen_positions(), true end
                 for _, c in ipairs(citizens or {}) do
-                    if contains(p, c.x, c.y, c.z) then occupied = true; break end
+                    if c.z >= p.z and c.z <= p.z + TREE_LEVELS and in_footprint(p, c.x, c.y) then
+                        occupied = true
+                        break
+                    end
                 end
             end
             if p.lock == b.id and (not hold or occupied or stage ~= 'use') then
@@ -269,6 +292,7 @@ function follow(gates)
                 end
             end
         end
+        ::continue::
     end
     return waiting == true
 end

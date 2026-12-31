@@ -102,8 +102,35 @@ def yard():
     """)
 
 
-@test("F2 follows the surface gates, waits for a citizen, and keeps a preexisting lock")
-def gate_follow():
+@test("F2 reserves exactly the yard and its single gate approach on the yard level")
+def approach_claim():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute((ROOT / "lua" / "ai-walled-yards.lua").read_text(encoding="utf-8"))
+    lua.execute("""
+        local saved = {yards={}, enabled=false}
+        reqscript = function(name)
+            assert(name == 'ai-util')
+            return {site_get=function() return saved end}
+        end
+        assert(#boxes() == 0 and not blocker())
+        for _, dir in ipairs({{1,0},{0,1},{-1,0},{0,-1}}) do
+            local p = layout({x=20,y=20,z=10,r=4}, dir[1],dir[2],'pen')
+            saved.yards = {p}
+            local x, y = p.approach.x, p.approach.y
+            local area = boxes()
+            assert(#area == 2, 'surface searches cannot see the gate approach')
+            assert(area[1].x1 == p.x1 and area[1].y1 == p.y1 and area[1].x2 == p.x2 and area[1].y2 == p.y2)
+            assert(area[1].z == p.z and area[2].z == p.z)
+            assert(area[2].x1 == x and area[2].x2 == x and area[2].y1 == y and area[2].y2 == y)
+            assert(#saved.yards == 1 and blocker()(x,y,p.z) and not blocker()(x,y,p.z+1))
+        end
+    """)
+
+
+def gate_scenario(scenario):
     need_lua()
     from lupa.lua53 import LuaRuntime
 
@@ -116,12 +143,19 @@ def gate_follow():
         local moves, folk = {}, {{x=p.x1+1,y=p.y1+1,z=p.z}}
         local gate = {id=7, door_flags={forbidden=false}}
         function gate:getType() return 1 end
-        function gate:getBuildStage() return 1 end
+        function gate:getBuildStage() return self.stage or 1 end
         function gate:getMaxBuildStage() return 1 end
-        df = {building_type={Door=1}}
+        local at_gate, refuse_save = gate, false
+        local function copy(t)
+            if type(t) ~= 'table' then return t end
+            local out = {}
+            for k,v in pairs(t) do out[k]=copy(v) end
+            return out
+        end
+        df = {building_type={Door=1}, global={cur_year=251}}
         function xyz2pos(x,y,z) return {x=x,y=y,z=z} end
         dfhack = {buildings={findAtTile=function(c)
-            if c.x == p.gate.x and c.y == p.gate.y then return gate end
+            if c.x == p.gate.x and c.y == p.gate.y then return at_gate end
         end}}
         reqscript = function(name)
             if name == 'ai-builder' then return {
@@ -132,7 +166,11 @@ def gate_follow():
                 end,
             } end
             assert(name == 'ai-util')
-            return {site_get=function() return yards end, site_put=function() return true end,
+            return {site_get=function() return copy(yards) end, site_put=function(_, d)
+                        if refuse_save then return false end
+                        yards = copy(d)
+                        return true
+                    end,
                     lock_door=function(b,on)
                         b.door_flags.forbidden = on
                         moves[#moves+1] = on
@@ -140,20 +178,79 @@ def gate_follow():
                     end}
         end
         local gates = {entrances={{id=1,kind='surface'}},closed={[1]=true}}
+    """ + scenario)
+
+
+@test("F2 follows the surface gates, waits for a citizen, and keeps a preexisting lock")
+def gate_follow():
+    gate_scenario("""
         follow(gates)
         assert(#moves == 0)
         folk = {}
         follow(gates)
-        assert(#moves == 1 and moves[1] and p.lock == 7)
+        assert(#moves == 1 and moves[1] and yards.yards[1].lock == 7)
         gates.closed = {}
         follow(gates)
-        assert(#moves == 2 and not moves[2] and p.lock == nil)
+        assert(#moves == 2 and not moves[2] and yards.yards[1].lock == nil)
         gate.door_flags.forbidden = true
         gates.closed = {[1]=true}
         follow(gates)
         gates.closed = {}
         follow(gates)
         assert(#moves == 2 and gate.door_flags.forbidden)
+    """)
+
+
+@test("F2 clears a stale saved lock and retries if the save is refused")
+def stale_gate_lock():
+    gate_scenario("""
+        folk = {}
+        local function last_lock() return yards.yards[1].lock end
+        follow(gates)
+        assert(last_lock() == 7 and gate.door_flags.forbidden)
+        gates.closed = {}
+        local replacement = setmetatable({id=99, door_flags={forbidden=false}}, {__index=gate})
+        at_gate = replacement
+        refuse_save = true
+        assert(follow(gates), 'the watcher must retry a failed stale-lock save')
+        assert(last_lock() == 7 and #moves == 1)
+        refuse_save = false
+        assert(not follow(gates) and last_lock() == nil)
+        local zone = {name=p.name}
+        assert(pen_ready(zone) and #moves == 1)
+
+        gates.closed = {[1]=true}
+        follow(gates)
+        assert(last_lock() == 99 and replacement.door_flags.forbidden)
+        gate.id, gate.door_flags.forbidden = 101, false
+        at_gate = gate
+        follow(gates)
+        assert(last_lock() == 101 and gate.door_flags.forbidden)
+        at_gate = nil
+        assert(not follow(gates) and last_lock() == nil)
+        replacement.stage, replacement.door_flags.forbidden = 0, false
+        at_gate = replacement
+        yards.yards[1].lock = 99
+        assert(not follow(gates) and last_lock() == nil)
+    """)
+
+
+@test("F2 accounts for elevated citizens before locking and while holding its gate")
+def elevated_citizens():
+    gate_scenario("""
+        local inside = folk[1]
+        inside.z = p.z + 1
+        follow(gates)
+        assert(#moves == 0, 'a citizen above the yard needs the gate open')
+        folk = {{x=inside.x,y=inside.y,z=p.z-1}, {x=inside.x,y=inside.y,z=p.z+6},
+                {x=p.approach.x,y=p.approach.y,z=p.z+1}}
+        follow(gates)
+        assert(#moves == 1 and moves[1])
+        inside.z = p.z + 5
+        folk = {inside}
+        follow(gates)
+        assert(#moves == 2 and not moves[2] and yards.yards[1].lock == nil)
+        assert(gates.closed[1])
     """)
 
 
