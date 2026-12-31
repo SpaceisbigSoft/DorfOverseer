@@ -160,6 +160,35 @@ def _():
         fort.B.now_tick, fort.B.tile_info = clock, read
 
 
+@test("the smoothing cap leaves required wall jobs and still sets other jobs aside")
+def _():
+    import test_x_e1 as fort
+
+    site, _, walls = unfinished_hall(fort)
+    cell = walls.smooth[1]
+    smooth = fort.LUA.execute("""
+        local src, B, target, z = ...
+        local memo = {}
+        local U = {site_get = function(k, d) return memo[k] or d end,
+                   site_put = function(k, d) memo[k] = d return true end}
+        local env = setmetatable({reqscript = function(n)
+            if n == 'ai-builder' then return B end
+            if n == 'ai-util' then return U end
+            error(n)
+        end}, {__index = _G})
+        assert(load(src, 'ai-feat-smooth', 't', env))()
+        env.GAME.jobs = function()
+            return {{id = 1, job = 1, x = target.x, y = target.y, z = z, k = 's'},
+                    {id = 2, job = 2, x = 1, y = 1, z = z, k = 's'}}
+        end
+        env.GAME.drop = function(id) env.dropped = id return true end
+        env.GAME.unmark = function() end
+        return env
+    """, (fort.LUA_DIR / "ai-feat-smooth.lua").read_text(encoding="utf-8"), fort.B, cell, site.z)
+    result = smooth.smooth_tidy(fort.lt({"cap": 1, "worth": False}))
+    assert result.ok and result.over == 1 and smooth.dropped == 2, (dict(result), smooth.dropped)
+
+
 def bridge(length, pillar=False, width=1):
     deck = "." * width
     wall = "#" * (10 + width)

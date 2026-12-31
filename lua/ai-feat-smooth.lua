@@ -178,9 +178,13 @@ function smooth_tidy(a)
     local out = {ok = true, open = #jobs, over = 0, back = 0, dry_run = a.dry_run or nil}
     local drop, put = {}, {}
     local rank = a.worth ~= false and worth() or function() return 0 end
-    if not a.all then
+    if not a.all and #jobs > cap then
+        local ok, walls = pcall(function() return reqscript('ai-builder').tall_wall_jobs() end)
+        walls = ok and walls or {}
         local rest = {}
-        for _, j in ipairs(jobs) do if not j.busy then table.insert(rest, j) end end
+        for _, j in ipairs(jobs) do
+            if not j.busy and not walls[tkey(j.x, j.y, j.z)] then table.insert(rest, j) end
+        end
         -- the newest stay: a noble's room, an archers' wall, the level just furnished
         for _, j in ipairs(rest) do j.r = rank(j.x, j.y, j.z) end
         table.sort(rest, function(x, y) if x.r ~= y.r then return x.r > y.r end return x.id < y.id end)

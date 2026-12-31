@@ -177,6 +177,26 @@ local function upper_dug(p)
     return not p or p.phase == 'furnish' or p.phase == 'decorate' or p.phase == 'done'
 end
 
+-- The wall jobs that have to finish before the next dig.
+function tall_wall_jobs()
+    local jobs, data = {}, nil
+    for _, rec in ipairs(landmarks_data().list) do
+        if rec.status == 'building' and rec.wall_finish then
+            data = data or load_projects()
+            for level, walls in ipairs(rec.wall_finish) do
+                local lower = project_of(data, rec.project_ids[level + 1])
+                local upper = project_of(data, rec.project_ids[level])
+                if lower and lower.phase == 'landmark_wait' and upper_dug(upper) and not wall_finish_overdue(rec, upper, lower) then
+                    for _, cells in ipairs({walls.smooth, walls.engrave}) do
+                        for _, c in ipairs(cells) do jobs[c.x .. ',' .. c.y .. ',' .. walls.z] = true end
+                    end
+                end
+            end
+        end
+    end
+    return jobs
+end
+
 local function finish_wall_cells(walls, cells, finished, overdue)
     local missing, ready = false, {}
     local jobs
