@@ -382,4 +382,116 @@ def _():
     assert f({}, court("walls"), {}, {}) is True and f(court("walls"), court("walls"), {}, {}) is False and f({}, {}, {}, {}) is None
 
 
+@test("all failed levels keep the saved openings")
+def _():
+    ids, z = two_levels()
+    extra = max(ids) + 1
+    projects = B.load_projects()
+    projects.list[len(projects.list) + 1] = lt({
+        "id": extra, "phase": "cancelled", "z": z - 1, "designated": 1,
+    })
+    assert B.save_projects(projects) is not False
+
+    landmarks = B.landmarks_data()
+    rec = landmarks.list[1]
+    rec.project_ids[3], rec.levels = extra, 3
+    rec.open = lt([
+        {"level": 1, "done": True},
+        {"level": 2, "stalled": True, "wait_on": "rails:1", "wait_since": 2400},
+    ])
+    assert B.site_put(B.LANDMARKS_KEY, landmarks) is not False
+
+    G = game()
+    G.rock_of = LUA.eval("function() return 1, 1 end")
+    calls = LUA.table()
+    keep = B.prioritize_project
+    B.prioritize_project = LUA.eval("""function(calls)
+        return function(id)
+            calls[#calls + 1] = id
+            return {ok = false, error = 'took none'}
+        end
+    end""")(calls)
+    try:
+        result = G.resume(lt({"landmark_id": 1}))
+    finally:
+        B.prioritize_project = keep
+
+    assert result.ok is False and "marked none" in result.error, dict(result)
+    assert D.lua_list(calls) == [ids[1], extra]
+    saved = D.lua_list(B.landmarks_data().list[1].open)
+    # Fails without restoring the saved opening flags when every mark fails.
+    assert [(e.done, e.stalled, e.wait_on, e.wait_since) for e in saved] == [
+        (True, None, None, None),
+        (None, True, "rails:1", 2400),
+    ]
+
+
+@test("a partial failure cancels the held level")
+def _():
+    ids, z = two_levels()
+    held = ids[1]
+    failed, good = max(ids) + 1, max(ids) + 2
+    projects = B.load_projects()
+    lower = next(p for p in D.lua_list(projects.list) if p.id == held)
+    lower.params, lower.designated = lt({"level": 2}), 0
+    for level, pid in enumerate((failed, good), start=3):
+        projects.list[len(projects.list) + 1] = lt({
+            "id": pid, "phase": "cancelled", "z": z - (level - 2),
+            "params": {"level": level}, "designated": 1,
+        })
+    assert B.save_projects(projects) is not False
+
+    landmarks = B.landmarks_data()
+    rec = landmarks.list[1]
+    rec.project_ids[3], rec.project_ids[4], rec.levels = failed, good, 4
+    rec.wall_finish = lt([{"z": z + 1, "smooth": [], "engrave": []}])
+    assert B.site_put(B.LANDMARKS_KEY, landmarks) is not False
+
+    G = game()
+    G.rock_of = LUA.eval("function() return 1, 1 end")
+    calls = LUA.table()
+    keep = B.prioritize_project
+    B.prioritize_project = LUA.eval("""function(calls, failed)
+        return function(id)
+            calls[#calls + 1] = id
+            if id == failed then return {ok = false, error = 'took none'} end
+            return {ok = true, tiles = 1}
+        end
+    end""")(calls, failed)
+    try:
+        result = G.resume(lt({"landmark_id": 1}))
+    finally:
+        B.prioritize_project = keep
+
+    assert result.ok and result.failed == 1 and result.marked == 1, dict(result)
+    assert D.lua_list(calls) == [failed, good]
+    phases = {p.id: p.phase for p in D.lua_list(B.load_projects().list)}
+    # Fails without including held levels in the partial rollback.
+    assert [phases[pid] for pid in (held, failed, good)] == ["cancelled", "cancelled", "dig"]
+
+
+@test("a lower level with no designation count waits")
+def _():
+    ids, z = two_levels()
+    projects = B.load_projects()
+    lower = next(p for p in D.lua_list(projects.list) if p.id == ids[1])
+    if lower.params is None:
+        lower.params = lt({})
+    lower.params.level, lower.designated = 2, None
+    assert B.save_projects(projects) is not False
+
+    landmarks = B.landmarks_data()
+    landmarks.list[1].wall_finish = lt([{"z": z + 1, "smooth": [], "engrave": []}])
+    assert B.site_put(B.LANDMARKS_KEY, landmarks) is not False
+    lower = next(p for p in D.lua_list(B.load_projects().list) if p.id == ids[1])
+    assert lower.designated is None and D.designated_count() == 0
+
+    result = game().resume(lt({"landmark_id": 1}))
+    assert result.ok, dict(result)
+    saved = next(p for p in D.lua_list(B.load_projects().list) if p.id == ids[1])
+    # Fails without treating a missing designation count as zero.
+    assert saved.phase == "landmark_wait"
+    assert result.marked == 0 and D.designated_count() == 0
+
+
 finish()

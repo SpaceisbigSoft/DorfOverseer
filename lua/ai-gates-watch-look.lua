@@ -44,12 +44,12 @@ function pull_bridge_instant(e, g, b, close)
         return ok and yes == true
     end
     if not may_move(b) then return false end
-    local taken, this_bridge = 0, {}
+    local taken = 0
     if pending_bridge_lever(e, g, true) then
         -- Replacing one bridge's move must leave jobs for other gates in place. A bridge of this
         -- entrance on the same preferred lever goes along when it wants the same move and no pull
         -- waits at another lever of its own (that one would turn it back later).
-        this_bridge = {[g.id] = true}
+        local this_bridge = {[g.id] = true}
         local targets = {}
         for _, lever in ipairs(g.levers or {}) do
             for _, id in ipairs(lever.id == g.lever_id and lever.targets or {}) do targets[id] = true end
@@ -58,7 +58,8 @@ function pull_bridge_instant(e, g, b, close)
             for _, o in ipairs(list) do
                 if targets[o.id] and o.id ~= g.id and o.kind == 'bridge' then
                     local other = df.building.find(o.id)
-                    local free = other ~= nil and may_move(other)
+                    local free = other ~= nil and may_move(other) and not bridge_hold(other, close)
+                        and (close or not seal_has(seal_holds(), o))
                     for _, lever in ipairs(o.levers or {}) do
                         local pending, read = lever_pull_pending(lever.id)
                         if not read or pending and lever.id ~= g.lever_id then free = false end
@@ -76,14 +77,23 @@ function pull_bridge_instant(e, g, b, close)
         if pending_bridge_lever(e, g, true) then return false end
     end
     if not may_move(b) then return false end       -- (the old pull may have worked meanwhile)
+    -- Every bridge of this lever that turns with it: it reads as before for a while, and a second
+    -- pull meanwhile would turn them all back.
+    local along = {}
+    for _, x in ipairs(lever_bridges(g.lever_id)) do if may_move(x) then along[x.id] = true end end
+    for _, lever in ipairs(g.levers or {}) do
+        for _, id in ipairs(lever.id == g.lever_id and lever.targets or {}) do
+            local x = df.building.find(id)
+            if x and may_move(x) then along[id] = true end
+        end
+    end
     local done = pull_instant(g.lever_id) or false
     -- the dwarf's pull was taken off for nothing: asked for again, so the move is not lost
     if not done and taken > 0 then pull(g.lever_id) end
-    -- the bridges that went along read as before for a while: not pulled back by the next look
     if done then
-        local key = close and 'shut_pulled' or 'open_pulled'
-        GATES[key] = GATES[key] or {}
-        for id in pairs(this_bridge) do GATES[key][id] = now_tick_abs() end
+        GATES.open_pulled, GATES.shut_pulled = GATES.open_pulled or {}, GATES.shut_pulled or {}
+        local t = now_tick_abs()
+        for id in pairs(along) do GATES.open_pulled[id], GATES.shut_pulled[id] = not close and t or nil, close and t or nil end
     end
     return done
 end

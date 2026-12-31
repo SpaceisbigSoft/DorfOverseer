@@ -259,11 +259,8 @@ function follow(gates)
     local citizens, read_citizens, waiting
     for _, p in ipairs(d.yards) do
         local b = building(p.gate.x, p.gate.y, p.z)
+        if p.lock and not b then b = df.building.find(p.lock) end      -- (not read at its tile: by its id)
         local door = b and b:getType() == df.building_type.Door and built(b)
-        if p.lock and not b and df.building.find(p.lock) then
-            waiting = true                       -- (still there, only not read at its tile: the lock stays ours)
-            goto continue
-        end
         if p.lock and (not door or p.lock ~= b.id) then
             -- A missing or replaced door cannot carry our saved lock.
             local old_lock = p.lock

@@ -847,7 +847,7 @@ def _():
     assert w.W.gate == "open" and back(state.calls) == [79] and not back(state.pending())
 
 
-@test("An urgent open keeps a queued pull that also works a sibling bridge")
+@test("An urgent open turns a shared lever for both bridges, and keeps it queued while another lever has a pull")
 def _():
     for preferred_queued in (False, True):
         w, g, entrance, gate, state = two_lever_move(raised=True)
@@ -887,6 +887,115 @@ def _():
     g.check()
     assert w.W.gate == "shut" and back(state.calls) == [79] and not back(state.pending())
 
+
+@test("Urgent opening pulls the shared lever once")
+def _():
+    # Fails without the mend that lets both raised bridges share one instant pull.
+    w, g, entrance, gate, state = two_lever_move(raised=True)
+    sibling = 88
+    gate.levers = w.lt([{"id": 79, "name": "AI gate core lever", "targets": [GATE, sibling]}])
+    entrance.equipment[2] = w.lt({"id": sibling, "kind": "bridge", "lever_id": 79})
+    entrance.equipment[2].levers = gate.levers
+    w.W.bld[sibling] = w.lt({"id": sibling, "jobs": {}, "gate_flags": {"raised": True}})
+    w.W.links[GATE] = w.W.links[sibling] = w.lt([79])
+    w.W.bld[78].jobs = w.lt({})
+    w.W.bld[79].jobs = w.lt([{"job_type": w.W.df.job_type.PullLever}])
+    state.outside = 1
+
+    assert g.set_entrance(entrance, False) == 1
+    assert w.W.gate == "open" and back(state.calls) == [79] and not back(state.pending())
+    assert g.set_entrance(entrance, False) == 0
+    assert back(state.calls) == [79] and not back(state.pending())
+
+
+@test("An open sibling keeps the shared pull queued")
+def _():
+    # Fails without the shared-lever mend once both bridges can open together.
+    w, g, entrance, gate, state = two_lever_move(raised=True)
+    sibling = 88
+    gate.levers = w.lt([{"id": 79, "name": "AI gate core lever", "targets": [GATE, sibling]}])
+    entrance.equipment[2] = w.lt({"id": sibling, "kind": "bridge", "lever_id": 79})
+    entrance.equipment[2].levers = gate.levers
+    w.W.bld[sibling] = w.lt({"id": sibling, "jobs": {}, "gate_flags": {"raised": False}})
+    w.W.links[GATE] = w.W.links[sibling] = w.lt([79])
+    w.W.bld[78].jobs = w.lt({})
+    w.W.bld[79].jobs = w.lt([{"job_type": w.W.df.job_type.PullLever}])
+    job = w.W.bld[79].jobs[1]
+    state.outside = 1
+
+    for _ in range(2):
+        assert g.pull_bridge_instant(entrance, gate, state.bridge, False) is False
+        assert not back(state.calls) and back(state.pending()) == [79]
+        assert len(w.W.bld[79].jobs) == 1
+        assert w.lua.eval("rawequal")(job, w.W.bld[79].jobs[1])
+        assert state.bridge.gate_flags.raised and not w.W.bld[sibling].gate_flags.raised
+
+    w.W.bld[sibling].gate_flags.raised = True
+    assert g.pull_bridge_instant(entrance, gate, state.bridge, False) is True
+    assert back(state.calls) == [79] and not back(state.pending())
+
+
+@test("A refused instant pull requeues the move")
+def _():
+    # Fails without the mend that requeues the move after the instant pull is refused.
+    w, g, entrance, gate, state = two_lever_move(raised=True)
+    w.lua.execute("""
+        local g, state = ...
+        g.pull_instant = function(id)
+            state.instant_lever = id
+            state.pending_at_instant = state.pending()
+            return false
+        end
+    """, g, state)
+
+    assert g.pull_bridge_instant(entrance, gate, state.bridge, False) is False
+    assert state.instant_lever == 79 and not back(state.pending_at_instant)
+    assert w.W.gate == "shut" and back(state.pending()) == [79]
+    jobs = w.W.bld[79].jobs
+    assert len(jobs) == 1 and jobs[1].job_type == w.W.df.job_type.PullLever
+
+
+@test("One instant pull of a shared lever with no job waiting is not undone by the second bridge")
+def _():
+    # Fails without the mend that marks every bridge of the lever as just pulled.
+    w, g, entrance, gate, state = two_lever_move(raised=True)
+    sibling = 88
+    gate.levers = w.lt([{"id": 79, "name": "AI gate core lever", "targets": [GATE, sibling]}])
+    entrance.equipment[2] = w.lt({"id": sibling, "kind": "bridge", "lever_id": 79})
+    entrance.equipment[2].levers = gate.levers
+    w.W.bld[sibling] = w.lt({"id": sibling, "jobs": {}, "gate_flags": {"raised": True}})
+    w.W.links[GATE] = w.W.links[sibling] = w.lt([79])
+    w.W.bld[78].jobs = w.lt({})
+    state.outside = 1
+    assert g.set_entrance(entrance, False) == 1 and back(state.calls) == [79]
+    # (the second bridge still reads raised for some 100 ticks after the pull)
+    assert w.W.bld[sibling].gate_flags.raised
+    assert g.set_entrance(entrance, False) == 0 and back(state.calls) == [79]
+
+
+@test("A shared lever is not pulled at once while a dwarf stands by the second bridge or the seal holds it")
+def _():
+    for why in ("near", "sealed"):
+        w, g, entrance, gate, state = two_lever_move(raised=True)
+        sibling = 88
+        gate.levers = w.lt([{"id": 79, "name": "AI gate core lever", "targets": [GATE, sibling]}])
+        entrance.equipment[2] = w.lt({"id": sibling, "kind": "bridge", "lever_id": 79})
+        entrance.equipment[2].levers = gate.levers
+        w.W.bld[sibling] = w.lt({"id": sibling, "jobs": {}, "gate_flags": {"raised": True}})
+        w.W.links[GATE] = w.W.links[sibling] = w.lt([79])
+        w.W.bld[78].jobs = w.lt({})
+        w.W.bld[79].jobs = w.lt([{"job_type": w.W.df.job_type.PullLever}])
+        w.lua.execute("""
+            local g, why, sibling = ...
+            if why == 'near' then
+                local hold = g.bridge_hold
+                g.bridge_hold = function(b, ...) if b.id == sibling then return true end return hold(b, ...) end
+            else
+                g.seal_has = function(_, o) return o.id == sibling end
+            end
+        """, g, why, sibling)
+        assert g.pull_bridge_instant(entrance, gate, state.bridge, False) is False, why
+        assert not back(state.calls) and back(state.pending()) == [79], why
 
 if __name__ == "__main__":
     sys.exit(finish())

@@ -386,4 +386,99 @@ def _():
     assert {int(key.rsplit(",", 1)[-1]) for key, tile in fort.W.tiles.items() if tile.designated} == {site.z}
 
 
+@test("late walls keep the slot lent")
+def _():
+    import test_x_e1 as fort
+
+    _, started, walls = unfinished_hall(fort)
+    assert fort.B.finish_project(started.project_ids[1]).ok
+    lid = started.landmark_id
+    held = fort.LUA.table()
+    held[lid] = True
+    cell = walls.smooth[1]
+    fort.W.peek(cell.x, cell.y, walls.z).smoothed = False
+
+    clock = fort.B.now_tick
+    try:
+        assert fort.B.tall_wall_stalls(held)[lid] is None
+        later = clock() + 113 * 1200
+        fort.B.now_tick = fort.LUA.eval(f"function() return {later} end")
+        assert fort.report().stage == "stalled"
+        assert fort.B.tall_wall_stalls(held)[lid] is True
+
+        for cell in fort.lua_list(walls.smooth):
+            tile = fort.W.peek(cell.x, cell.y, walls.z)
+            tile.smoothed, tile.smoothing = True, False
+
+        assert fort.report().stage == "tall_dig"
+        # Without the late-wall mend, the loan ends while the lower dig still waits.
+        assert fort.B.tall_wall_stalls(held)[lid] is True
+    finally:
+        fort.B.now_tick = clock
+
+
+@test("resuming the lower level resets the wall deadline")
+def _():
+    builder, lower = LUA.execute("""
+        local src = ...
+        local now = 113 * 1200
+        local lower = {id = 2, phase = 'landmark_wait', started = 0}
+        local projects = {list = {
+            {id = 1, phase = 'furnish', furnish_started = 0},
+            lower,
+        }}
+        local landmarks = {list = {{
+            landmark_id = 1, ground = 'rock', status = 'building', stage = 'levels',
+            project_ids = {1, 2},
+            wall_finish = {{z = 10, smooth = {{x = 1, y = 1}}, engrave = {}}},
+        }}}
+        local env = setmetatable({
+            LANDMARKS_PART_LOCALS = {},
+            load_projects = function() return projects end,
+            landmarks_data = function() return landmarks end,
+            now_tick = function() return now end,
+            tick_of = function(date) return date end,
+            tile_info = function() return {shape = 'WALL', smoothing = true} end,
+        }, {__index = _G})
+        assert(load(src, 'ai-builder-landmarks-stages', 't', env))()
+        return env, lower
+    """, module_src("ai-builder-landmarks-stages.lua"))
+
+    assert builder.landmarks_report().list[1].stage == "stalled"
+    lower.resumed, lower.started = True, builder.now_tick()
+    report = builder.landmarks_report().list[1]
+    # Without the resume mend, the old furnish date still makes the report stalled.
+    assert report.status == "building" and report.stage == "levels"
+
+
+@test("waiting openings get a weekly step")
+def _():
+    from types import SimpleNamespace
+
+    import planner_design
+
+    lid = 42
+    memory = SimpleNamespace(culture={})
+    planner_design.landmarks_of(memory, create=True)["list"].append({
+        "id": 1, "landmark_id": lid, "name": "The Hall", "status": "building",
+        "env": [7, 7, 2, "rock"],
+    })
+    state = {"landmarks": {"list": [
+        {"id": lid, "ground": "rock", "status": "building", "stage": "opening"},
+    ]}}
+
+    def actions_at(tick):
+        proposals = []
+        planner_design.run_landmarks(state, {}, {}, proposals, [], memory, "architect", tick)
+        return [proposal.action for proposal in proposals]
+
+    day = planner_design.TICKS_PER_DAY
+    now = 10 * day
+    expected = [{"type": "landmark_step", "landmark_id": lid}]
+    # Without the opening watch mend, the first waiting report produces no step.
+    assert actions_at(now) == expected
+    assert actions_at(now + day) == []
+    assert actions_at(now + 7 * day) == expected
+
+
 finish()

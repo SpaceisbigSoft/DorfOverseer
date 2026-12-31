@@ -336,5 +336,218 @@ def wide_opening():
     """)
 
 
+@test("F3 stops when work claims cannot be read")
+def unread_work_claims():
+    # Fails without the mend that stops the search when either claim lookup throws.
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute((ROOT / "lua" / "ai-flush-roof.lua").read_text(encoding="utf-8"))
+    lua.execute("""
+        local function k(x,y,z) return (z*4096+y)*4096+x end
+        local gate_key = '9,10,9'
+        local e = {id=4,x=9,y=10,z=9,kind='surface',sealed=true,
+                   inside_list={k(9,10,9)},outs={[k(8,10,9)]=true}}
+        local cap = {x=10,y=10,z=10,clear_z=9,support={x=11,y=10}}
+        local top = {shape='EMPTY',outside=true}
+        local tiles = {
+            [k(10,10,10)]=top,
+            [k(10,10,9)]={shape='STAIR_DOWN'},
+            [k(11,10,10)]={shape='FLOOR',outside=true},
+            [k(11,10,9)]={shape='WALL'},
+        }
+        local broken, saved
+        local qf_calls, saves = 0, 0
+        local scripts = {
+            ['ai-gates']={
+                GATES={entrances={e},inside={[k(10,10,9)]=true}},
+                entrance=function(id) if id == e.id then return e end end,
+                lid_hatch=function() end,
+                deep_road_keys=function() return {} end,
+            },
+            ['ai-builder']={
+                tile_info=function(x,y,z) return tiles[k(x,y,z)] end,
+                tile_taken=function() return false end,
+                qf_try=function()
+                    qf_calls = qf_calls + 1
+                    return true
+                end,
+            },
+            ['ai-wagon-way']={claimed=function() return false end},
+            ['ai-walled-yards']={blocker=function() end},
+            ['ai-fire-deck']={work_blocker=function()
+                if broken == 'deck' then error('deck claims unavailable') end
+            end},
+            ['ai-defence-works']={boxes=function()
+                if broken == 'works' then error('defence claims unavailable') end
+                return {}
+            end},
+            ['ai-util']={
+                site_get=function() return saved or {} end,
+                site_put=function(_,d)
+                    saves = saves + 1
+                    saved = d
+                    return true
+                end,
+            },
+        }
+        function reqscript(name) return assert(scripts[name], name) end
+
+        local function check_both_errors()
+            for _, source in ipairs({'deck', 'works'}) do
+                broken = source
+                assert(not step({entrance_id=4}).ok, source)
+                assert(qf_calls == 0 and saves == 0, source)
+                local status = report()
+                assert(not status.ready[gate_key] and not status.done[gate_key], source)
+            end
+            broken = nil
+        end
+
+        assert(report().ready[gate_key])
+        check_both_errors()
+        assert(saved == nil)
+
+        top.shape, top.material = 'FLOOR', 'CONSTRUCTION'
+        saved = {roofs={[gate_key]={cap}},refused={}}
+        assert(report().done[gate_key] == 'roofed')
+        check_both_errors()
+    """)
+
+
+@test("F3 releases a cap when a door occupies its bank")
+def occupied_roof_bank():
+    # Fails without the mend that releases a cap when its bank has a building.
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute((ROOT / "lua" / "ai-flush-roof.lua").read_text(encoding="utf-8"))
+    lua.execute("""
+        local function k(x,y,z) return (z*4096+y)*4096+x end
+        local gate_key = '9,10,9'
+        local e = {id=4,x=9,y=10,z=9,kind='surface',sealed=true,
+                   inside_list={k(9,10,9)},outs={[k(8,10,9)]=true}}
+        local cap = {x=10,y=10,z=10,clear_z=9,support={x=11,y=10}}
+        local saved = {roofs={[gate_key]={cap}}}
+        local bank = {shape='FLOOR',outside=true}
+        local tiles = {
+            [k(10,10,10)]={shape='EMPTY',outside=true},
+            [k(10,10,9)]={shape='STAIR_DOWN'},
+            [k(11,10,10)]=bank,
+            [k(11,10,9)]={shape='WALL'},
+        }
+        df = {building_type={Construction=1,Door=2},construction_type={Floor=1}}
+        function xyz2pos(x,y,z) return {x=x,y=y,z=z} end
+        dfhack = {buildings={findAtTile=function(p)
+            if p.x == 11 and p.y == 10 and p.z == 10 and bank.building then
+                return {getType=function() return df.building_type.Door end}
+            end
+        end}}
+        local scripts = {
+            ['ai-gates']={
+                GATES={entrances={e},inside={[k(10,10,9)]=true}},
+                entrance=function(id) if id == e.id then return e end end,
+                lid_hatch=function() end,
+                deep_road_keys=function() return {} end,
+            },
+            ['ai-builder']={
+                tile_info=function(x,y,z) return tiles[k(x,y,z)] end,
+                qf_try=function() error('quickfort should not be called') end,
+            },
+            ['ai-wagon-way']={claimed=function() return false end},
+            ['ai-walled-yards']={blocker=function() end},
+            ['ai-fire-deck']={work_blocker=function() end},
+            ['ai-defence-works']={boxes=function() return {} end},
+            ['ai-util']={
+                site_get=function()
+                    local caps = saved.roofs[gate_key]
+                    return {roofs={[gate_key]=caps and {caps[1]}}}
+                end,
+                site_put=function(_,d)
+                    saved = d
+                    return true
+                end,
+            },
+        }
+        function reqscript(name) return assert(scripts[name], name) end
+
+        assert(report().ready[gate_key])
+        bank.building = true
+        assert(not step({entrance_id=4}).ok)
+        assert(saved.roofs[gate_key] == nil)
+    """)
+
+
+@test("F3 saves ramp clearance before marking the cap")
+def save_clearance_before_retry():
+    # Fails without the mend that saves the changed clear_z before the real Quickfort call.
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute((ROOT / "lua" / "ai-flush-roof.lua").read_text(encoding="utf-8"))
+    lua.execute("""
+        local function k(x,y,z) return (z*4096+y)*4096+x end
+        local gate_key = '9,10,9'
+        local e = {id=4,x=9,y=10,z=9,kind='surface',sealed=true,
+                   inside_list={k(9,10,9)},outs={[k(8,10,9)]=true}}
+        local inside = {[k(10,10,9)]=true}
+        local tiles = {
+            [k(10,10,10)]={shape='EMPTY',outside=true},
+            [k(10,10,9)]={shape='STAIR_DOWN'},
+            [k(11,10,10)]={shape='FLOOR',outside=true},
+            [k(11,10,9)]={shape='WALL'},
+        }
+        local saved, saved_clear_z
+        local retry = false
+        local clearance_at_mark = {}
+        local scripts = {
+            ['ai-gates']={
+                GATES={entrances={e},inside=inside},
+                entrance=function(id) if id == e.id then return e end end,
+                lid_hatch=function() end,
+                deep_road_keys=function() return {} end,
+            },
+            ['ai-builder']={
+                tile_info=function(x,y,z) return tiles[k(x,y,z)] end,
+                tile_taken=function() return false end,
+                qf_try=function(_,_,z,x,y,dry)
+                    assert(x == 10 and y == 10 and z == 10)
+                    if dry then return true end
+                    clearance_at_mark[#clearance_at_mark + 1] = assert(saved_clear_z)
+                    return retry
+                end,
+            },
+            ['ai-wagon-way']={claimed=function() return false end},
+            ['ai-walled-yards']={blocker=function() end},
+            ['ai-fire-deck']={work_blocker=function() end},
+            ['ai-defence-works']={boxes=function() return {} end},
+            ['ai-util']={
+                site_get=function() return saved or {} end,
+                site_put=function(_,d)
+                    saved = d
+                    saved_clear_z = d.roofs[gate_key][1].clear_z
+                    return true
+                end,
+            },
+        }
+        function reqscript(name) return assert(scripts[name], name) end
+
+        local first = step({entrance_id=4})
+        assert(not first.ok and first.error == 'could not mark the flush roof')
+        assert(saved_clear_z == 9 and #clearance_at_mark == 1 and clearance_at_mark[1] == 9)
+
+        tiles[k(10,10,9)] = {shape='RAMP_TOP'}
+        tiles[k(10,10,8)] = {shape='RAMP'}
+        inside[k(10,10,9)], inside[k(10,10,8)] = nil, true
+        retry = true
+        local result = step({entrance_id=4})
+        assert(result.ok, result.error)
+        assert(#clearance_at_mark == 2 and clearance_at_mark[2] == 8)
+    """)
+
+
 if __name__ == "__main__":
     finish()
