@@ -226,6 +226,8 @@ def _():
     assert b.opened(restored) == 12
     record(action, {"ok": True}, restored, 105)
     assert restored.ext == {"ore_budget": {"tiles": 42, "last": 105}}
+    record(action, {"ok": True, "new_tiles": 0, "tiles": 5}, restored, 106)
+    assert restored.ext == {"ore_budget": {"tiles": 42, "last": 105}}
     assert b.opened(memory) == 12
 
 
@@ -248,6 +250,85 @@ def _():
     with patch.object(b, "record", side_effect=RuntimeError("unavailable")):
         feature.FEATURE["record"](p.action, {"ok": True}, ctx.memory, 0)
     assert ctx.memory.ext == {}
+
+
+@test("Embark books only fresh ore marks across two orders for the same vein")
+def embark_ore_budget():
+    from harness import need_lua
+    need_lua()
+    from embark_world import Embark
+    from planner import Memory, plan, record
+    from planner_core import PLANNER_CONFIG as planner_config
+
+    game = Embark("flat")
+    game.lua.execute("""
+        local W = ...
+        local z = 58
+        for x = 64, 79 do
+            W.set(x, 66, z, 'FLOOR', {hidden=false, outside=false, sub=true})
+            for y = 67, 69 do
+                W.set(x, y, z, 'WALL', {hidden=y > 67, outside=false, sub=true, ore=true})
+            end
+        end
+        W.people(68, 66, z)
+    """, game.W)
+    industry = game.mod("ai-bridge").SECTIONS.industry
+    cfg = dict(planner_config, ore_budget_base=24, ore_budget_per_dwarf=0)
+    memory = Memory()
+
+    def read():
+        report = game.call(industry)
+        if isinstance(report, tuple):
+            report = report[0]
+        s = _state(bars=38, ore=0, people=7)
+        clock = game.g.df["global"]
+        s.update(date={"year": clock.cur_year, "tick": clock.cur_year_tick},
+                 industry=report, buildings={"other": {"FarmPlot": 1}, "furnaces": {"Smelter": 1}},
+                 labor={"miners": 2, "dig": len(game.W.marked())}, stocks={"food": 140, "drink": 140},
+                 settings={}, projects={"open": []}, moods={}, supplies={"fuel": 30}, orders=[])
+        return s
+
+    for _ in range(2):
+        state = read()
+        assert state["industry"]["ores"]["IRON"]["ore"] == "HEMATITE"
+        proposals, notes = plan(state, memory, cfg)
+        mines = [p for p in proposals if p.rule == "ore"]
+        assert len(mines) == 1, notes
+        proposal = mines[0]
+        args = {k: v for k, v in proposal.action.items() if k != "type"}
+        assert args == {"metal": "IRON", "count": 12}, args
+        before = len(game.W.marked())
+        preview = game.act("mine_ore", **args, dry_run=True)
+        assert preview["ok"] and preview["dry_run"] and len(game.W.marked()) == before, preview
+        record([(proposal, preview)], state, memory, cfg)
+        assert b.opened(memory) == before
+        reply = game.act("mine_ore", **args)
+        assert reply["ok"] and len(game.W.marked()) > before, reply
+        record([(proposal, reply)], state, memory, cfg)
+        memory = Memory.from_dict(json.loads(json.dumps(memory.to_dict())))
+        assert b.opened(memory) == len(game.W.marked()), (b.opened(memory), len(game.W.marked()), reply)
+        game.W.tick(8 * TICKS_PER_DAY)
+
+    state = read()
+    proposals, notes = plan(state, memory, cfg)
+    assert not any(p.action.get("type") == "mine_ore" for p in proposals)
+    assert "no vein mined: 18 of 24 tiles of open ore for 7 dwarves" in notes, notes
+    proposals, _ = plan(state, memory, dict(cfg, ore_budget_on=False))
+    [unlimited] = [p for p in proposals if p.rule == "ore"]
+    assert unlimited.action["count"] == 40
+
+    assert game.work() == 18
+    assert not len(game.W.marked())
+    game.lua.execute("""
+        -- Embark finishes dig marks without producing items. Give it two of the mined boulders.
+        local ore = {flags={}, getMaterial=function() return 0 end, getMaterialIndex=function() return 3 end}
+        df.global.world.items.other.BOULDER = {ore, ore}
+    """)
+    state = read()
+    assert state["industry"]["ore_stock_by"]["HEMATITE"]["n"] == 2
+    proposals, _ = plan(state, memory, cfg)
+    [smelt] = [p for p in proposals if p.rule == "smelt"]
+    assert smelt.action["material"] == "INORGANIC:HEMATITE" and smelt.action["amount"] == 2
 
 
 if __name__ == "__main__":

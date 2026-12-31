@@ -53,12 +53,12 @@ def opened(memory) -> int:
 
 
 def record(action, reply, memory, now) -> None:
-    """Record the tiles from a successful ore dig."""
+    """Record fresh marks from a successful ore dig."""
     try:
         action, reply = _d(action), _d(reply)
         if action.get("type") != "mine_ore" or reply.get("ok") is not True or reply.get("dry_run"):
             return
-        tiles = reply.get("tiles", action.get("count"))
+        tiles = reply.get("new_tiles", reply.get("tiles", action.get("count")))
         if type(tiles) is not int or tiles <= 0:
             return
         ext = getattr(memory, "ext", None)

@@ -972,6 +972,7 @@ function mine(metal, count, dry_run, prospect, quiet, branch)
     end)
     pcall(function() reqscript('ai-mine-recall-game').record('mine_ore', own, nil, nil, true) end)
     if not ok then error(err, 0) end
+    out.new_tiles = #own -- the vein can include tiles already marked for digging
     if QUIET then QUIET.close('ore', U.now_tick(nil)) end
     if prospect then pcall(function() reqscript('ai-dig-stale').low(marked) end) end      -- (0.114) after all that is wanted
     return out
