@@ -138,6 +138,7 @@ end
 -- a pile of the refuge: drink alone, or prepared meals alone (written and read back: a new pile's lists may still
 -- be empty; asked again at each feed)
 function GAME.pile_right(b, what)
+    if what == 'ready_bolts' then return reqscript('ai-ready-bolts').pile_right(b) end
     return try(function()
         local f = b.settings.food
         local function on(v) return v == true or v == 1 end
@@ -147,6 +148,7 @@ function GAME.pile_right(b, what)
 end
 function GAME.pile_set(b, what)
     if what == 'bolts' then return end
+    if what == 'ready_bolts' then return reqscript('ai-ready-bolts').pile_set(b) end
     pcall(function()
         local f = b.settings.food
         for k in pairs(f) do
@@ -424,6 +426,7 @@ local function refuse(d, id, w, why, dry)
 end
 
 function step(kind, spot, opts, dry)
+    if kind == 'ready_bolts' then return reqscript('ai-ready-bolts').step(dry) end
     if not KINDS[kind] then return {ok = false, rejected = true, error = 'no such work'} end
     if kind ~= 'refuge' and type(spot) ~= 'string' then return {ok = false, rejected = true, error = 'which way in?'} end
     local d, id = load(), id_of(kind, spot)

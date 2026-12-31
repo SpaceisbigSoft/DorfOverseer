@@ -342,7 +342,8 @@ BRIDGE_MODULES = {
     'ai-watersim',   -- (0.109 u2)
     'ai-ambush',   -- (0.109)
     'ai-bait', 'ai-gate-call', 'ai-past-beast', 'ai-gear-far', 'ai-rescue-out', 'ai-killer-birds', 'ai-birds-watch', 'ai-breach-watch', 'ai-wild-folk', 'ai-lurkers', 'ai-seal-doors', 'ai-beast-stay',   -- (0.107.1)
-    'ai-defence-plans', 'ai-defence-works', 'ai-defence-breach', 'ai-army-kinds', 'ai-siege-way', 'ai-lure-gate', 'ai-trap-moves', 'ai-cage-catch',   -- (0.110 defence)
+    'ai-defence-plans', 'ai-defence-works', 'ai-defence-breach', 'ai-ready-bolts', 'ai-army-kinds',
+    'ai-siege-way', 'ai-lure-gate', 'ai-trap-moves', 'ai-cage-catch',   -- (0.110 defence)
     'ai-defence-audit',   -- (0.110 defence)
     'ai-siege-odds',   -- (0.109)
     'ai-grandplan', 'ai-grandplan-marks',   -- (0.109)

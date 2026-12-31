@@ -144,6 +144,7 @@ ACTED = {
 GONE = frozenset(("smelting", "webs", "kit", "artifact_display"))
 WAITS = {
     "bolt_store": ("occasion", "0.119, 29 Dec: no game has played it yet; asks once the bridge tells military.gear.bolt_store", "119_bolts"),
+    "ready_bolts": ("occasion", "a working deck, a clear loader and a covered stockpile flank", "ready_bolts"),
     "alloy": ("map", "no tin, zinc or bismuth bars ever; needs n>0 of a metal pair (stops at that test in every state read)", "r41_alloys"),
     "ambush_arm": ("off", "ambush_on False until the bench's beast_ambush passes", "109_ambush"),
     "ambush_build": ("off", "ambush_on False", "109_ambush"),

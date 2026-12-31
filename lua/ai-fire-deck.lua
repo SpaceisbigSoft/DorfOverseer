@@ -96,7 +96,7 @@ end
 
 local function read(x, y, z) return B().tile_info(x, y, z) end
 
-local function barracks_side(e)
+local function barracks_side(e, stockpiles)
     local blocked = {}
     local function exclude(x1, y1, x2, y2, z)
         for x = x1, x2 do for y = y1, y2 do blocked[gid(x, y, z)] = true end end
@@ -117,7 +117,8 @@ local function barracks_side(e)
         local k = gid(x, y, e.z)
         if blocked[k] or seen[k] or not G().GATES.inside[k] or (e.porch or {})[k] then return end
         local t = read(x, y, e.z)
-        if not (sound(t) and not t.outside and not t.hidden and not t.building
+        local pile = t and t.building and stockpiles and dfhack.buildings.findAtTile(xyz2pos(x, y, e.z))
+        if not (sound(t) and not t.outside and not t.hidden and (not t.building or pile and pile:getType() == df.building_type.Stockpile)
             and (t.shape == 'FLOOR' or t.shape == 'STAIR_UP' or t.shape == 'STAIR_UPDOWN')) then return end
         seen[k] = true
         queue[#queue + 1] = {x, y}
@@ -282,6 +283,15 @@ function posts(e)
         return {p.post}, p.slit
     end
     return {}
+end
+
+function bolt_approach()
+    local d = book()
+    local p = d.deck
+    if not p or d.enabled == false or next_step(p, read).stage ~= 'ready' then return end
+    local e = p.entrance
+    local home = barracks_side(e, true)
+    if home(p.foot) then return home, p.slit, e end
 end
 
 -- Only the stair foot changes the wagon's ground. Its claim starts before

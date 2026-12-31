@@ -58,7 +58,7 @@ CONFIG = {
     "defence_traps_days": 7,
     "defence_traps_cooldown_ticks": 3 * TICKS_PER_DAY,
 }
-SWITCHES = ("audit", "refuge", "line", "archers", "breach", "sneaks", "siegeway", "loaded", "fire", "feed")
+SWITCHES = ("audit", "refuge", "line", "archers", "breach", "sneaks", "siegeway", "loaded", "fire", "feed", "ready_bolts")
 SEASON = 84 * TICKS_PER_DAY
 WAIT_ASK = TICKS_PER_DAY               # a step under way is looked at again once a day
 
@@ -121,6 +121,8 @@ def switch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     have = _d(sec.get("switches"))
     want = {k: bool(ctx.cfg.get(f"defence_{k}_on", True)) for k in SWITCHES}
+    from planner_ready_bolts import wanted
+    want["ready_bolts"] = wanted(ctx)
     if any((have.get(k) is True) != v for k, v in want.items()):
         proposals.append(Proposal("defence_switch", {"type": "defence_switch", "switches": want},
                                   "the defence's switches as the settings have them", 6))

@@ -53,7 +53,7 @@ _EXPANSION_RULES = {
     "landmark", "landmark_level", "landmark_sites", "landmark_step", "grove", "grove_guard",
     # siege works, gatehouses, the cut entrance, walls on the gates (not the cavern doors)
     "siege_engine", "siege_shop", "siege_parts", "siege_ammo", "siege_operator", "fortify_post",
-    "gatehouse", "fortify", "gate_cut", "fire_deck", "flush_roof", "apron_canopy",
+    "gatehouse", "fortify", "gate_cut", "fire_deck", "flush_roof", "apron_canopy", "ready_bolts",
     # value, polish, show
     "polish", "grandeur", "location_value", "noble_value", "encrust", "gems", "gem_cutting", "glass", "obsidian",
     "instruments", "library_chest",

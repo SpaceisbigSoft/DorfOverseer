@@ -19,7 +19,7 @@ KEY = "switches_off"
 # switches read with their module's own default, not in PLANNER_CONFIG (the module is imported late)
 ELSEWHERE = {"stair_wall_on": "planner_stair_wall", "army_round_on": "planner_army_round", "shut_in_on": "planner_shut_in", "jail_small_on": "planner_jail_small", "wild_fliers_on": "planner_fliers", "wild_fliers_gates_on": "planner_fliers", "wild_fliers_watch_on": "planner_fliers", "wild_fliers_in_on": "planner_fliers", "wild_fliers_mounts_on": "planner_fliers", "urgent_pace_on": "urgent_pace",
              "siege_breach_on": "planner_siege_watch", "night_guard_on": "night_guard", "night_queue_on": "night_guard", "crash_drill_on": "night_guard", "long_awake_on": "night_guard", "long_restart_on": "night_guard", "long_still_on": "night_guard", "long_one_game_on": "night_guard", "effect_ledger_on": "effect_ledger", "effect_holds_on": "effect_ledger",
-             "loops_rest_on": "effect_ledger", "gate_reinforcement_on": "planner_gates",
+             "loops_rest_on": "effect_ledger", "gate_reinforcement_on": "planner_gates", "ready_bolts_on": "planner_ready_bolts",
              "faster_report_on": "report_keep", "faster_turns_on": "report_keep", "gauntlet_on": "scenario_long", "siege_ground_on": "scenario_long",
              "glass_uses_on": "planner_glass", "obsidian_on": "planner_glass", "bush_thresh_on": "planner_bushes", "urgent_vital_on": "urgent_pace",
              "call_batch_on": "cycle_calls", "early_report_on": "report_keep", "keeper_quick_on": "keeper", "memory_check_on": "fort_memory", "direct_line_on": "direct_line", "save_wait_on": "save_wait"}

@@ -463,3 +463,5 @@ Check that mining and joins go around the reserved tiles while bars are plentifu
 from another path and verify the save clears the reservation with one message. The reservation is advisory and leaves other dig writers alone.
 
 For `apron_canopy_on`, check a tree with live branches across a gate wall. Verify the climber route before and after felling, the fall footprint, and cancellation after DF starts the tree job.
+
+For `ready_bolts_on`, verify native transfer from a covered source stockpile, then watch a thrower load a loose stack while the return path stays clear.

@@ -616,7 +616,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "receiving": lambda f: [{"want": True, "guests": True, "street": True}],
     "receiving_switch": lambda f: {"way": True, "court": True, "guest": True},
     "inner_bridge_switch": lambda f: {"switches": {"raise": True}},
-    "defence_work": lambda f: [{"kind": "refuge", "n": 40}],
+    "defence_work": lambda f: [{"kind": "refuge", "n": 40}, {"kind": "ready_bolts"}],
     "defence_switch": lambda f: {"switches": {"audit": True}},
     "defence_mend": lambda f: {},
     "bolt_store": lambda f: {"want": 200},

@@ -258,7 +258,9 @@ def _():
     w.pass_(600)
     assert w.W.pulls == n and bridge(w) is False
     bare = World(on=())
-    assert bare.report()["switches"] == {"audit": True, "refuge": False, "line": False, "archers": False, "breach": False, "sneaks": False, "siegeway": False, "loaded": False, "fire": False, "feed": False}
+    assert bare.report()["switches"] == {"audit": True, "refuge": False, "line": False, "archers": False, "breach": False,
+                                         "sneaks": False, "siegeway": False, "loaded": False, "fire": False, "feed": False,
+                                         "ready_bolts": False}
 
 
 @test("after a reload the watcher finds a raised bridge again and lets it down")
