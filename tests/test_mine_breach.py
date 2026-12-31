@@ -450,6 +450,52 @@ def _():
     assert w.W.IW.LOOK_ERROR is None
 
 
+@test("mine breach watcher: goods and ambiguous dump destinations hold retirement")
+def _():
+    w = watched_mine()
+    w.W.mine_caution = 50
+    w.pass_(50)
+    w.lua.execute("""
+        local w = ...
+        w.site['test/mine'].incidents.mine.empty_at = w.tick - 84*1200
+        w.goods = {flags={on_ground=true}}
+        w.mine_items = {1}
+        w.df.item = {find=function(id) assert(id == 1); return w.goods end}
+        w.dfh.items = {getPosition=function() return 63,50,100 end}
+        w.dfh.maps.getTileBlock = function() return {items=w.mine_items} end
+        w.mods['ai-builder'] = {
+            tile_info = w.tile,
+            dump_zones = function()
+                local zones = {{x1=44, x2=44, y1=50, y2=50, z=100}}
+                if w.far_dump then zones[2] = {x1=65, x2=65, y1=50, y2=50, z=100} end
+                return zones
+            end,
+            stat = function(stats) return stats end,
+            quickfort_apply = function(mode, cells, z, a, b, verb, dry)
+                assert(mode == 'build' and z == 100)
+                if not dry then w.wall_live = true end
+                return #cells
+            end,
+        }
+    """, w.W)
+    w.W.far_dump = True
+    w.pass_(50)
+    assert not w.W.goods.flags.dump and not w.W.wall_live, "one home dump does not select the native haul destination"
+    w.W.far_dump = False
+
+    for flag in ("artifact", "forbid", "in_job"):
+        w.W.goods.flags[flag] = True
+        w.pass_(50)
+        assert not w.W.goods.flags.dump and not w.W.wall_live, f"retirement failed to hold for {flag}"
+        w.W.goods.flags[flag] = None
+
+    w.pass_(50)
+    assert w.W.goods.flags.dump and not w.W.wall_live, "a marked item is still physically beyond the wall"
+    w.W.mine_items = w.lt([])
+    w.pass_(50)
+    assert w.W.wall_live and w.W.IW.LOOK_ERROR is None
+
+
 @test("mine breach watcher: reload rechecks the outlet and retries a new independent route")
 def _():
     w = watched_mine()
