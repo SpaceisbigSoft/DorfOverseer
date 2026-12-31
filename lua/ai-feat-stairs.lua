@@ -187,8 +187,8 @@ end
 
 local function save_book(day)
     if not S.dirty or S.saved_on == day then return end
+    if not reqscript('ai-util').site_put(BOOK_KEY, S.book) then return end
     S.saved_on = day
-    reqscript('ai-util').site_put(BOOK_KEY, S.book)
     S.dirty = false
 end
 

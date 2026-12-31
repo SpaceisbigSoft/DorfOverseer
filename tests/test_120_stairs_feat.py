@@ -48,7 +48,9 @@ function(src)
         site_put = function(key, book)
             assert(key == 'ai-overseer/stair-use')
             state.writes = state.writes + 1
+            if state.refuse_save then return false, 'save refused' end
             state.saved = book
+            return true
         end,
     }
 
@@ -173,6 +175,26 @@ def _():
     feature.on_load()
     assert section().use.looks == 4
     assert (state.reads, state.writes) == (2, 2)
+
+
+@test("a refused stair sample save is retried on the next report and survives reload")
+def _():
+    lua, env, state = load_feature()
+    feature = env.FEATURE
+    section = feature.sections.stairs
+    state.folk = lua.table(state.citizen(4, 5, 2, False, None, 0), state.citizen(5, 5, 2, False, None, 0))
+    feature.ensure()
+    state.fire(1)
+
+    state.refuse_save = True
+    assert section().use.crowded == 1 and state.writes == 1 and state.saved is None
+    state.refuse_save = False
+    assert section().use.crowded == 1 and state.writes == 2 and state.saved.weeks[1].n == 1
+    state.fire(2)
+    assert section().use.crowded == 2 and state.writes == 2
+
+    feature.on_load()
+    assert section().use.crowded == 1 and state.writes == 2
 
 
 @test("the book keeps twelve weeks and drops future weeks after a rewind")
