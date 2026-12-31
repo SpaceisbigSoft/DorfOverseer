@@ -34,7 +34,7 @@ end
 function report()
     local rows = locations()
     local loc = rows[1]
-    if not loc then return end
+    if not loc then return {available = true} end
     local zone, zones = nil, 0
     for _, id in ipairs(loc:getContents().building_ids) do
         local z = df.building.find(id)
@@ -59,7 +59,7 @@ function report()
             beds[k], used = nil, used + 1
         end
     end
-    local out = {location_id = loc.id, zone_id = zone.id, finished = finished, occupied = used,
+    local out = {available = true, location_id = loc.id, zone_id = zone.id, finished = finished, occupied = used,
                  expansion = zones > 1 or #rows > 1, second_location = rows[2] and rows[2].id}
     for _, p in ipairs(reqscript('ai-builder').projects_read_only().list or {}) do
         if p.ward_from == zone.id then

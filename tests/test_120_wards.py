@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import re
 import sys
 
@@ -28,6 +29,17 @@ def starts(s, memory, cfg=PLANNER_CONFIG):
     note_cycle(s, memory, cfg)
     return [p.action for p in plan(s, memory, cfg)[0]
             if p.action.get("type") == "start_project" and p.action.get("kind") == "hospital"]
+
+
+@test("a first ward is styled only for a bridge that reports ward support")
+def _():
+    path = ROOT / "tests" / "fixtures" / "real" / "region2-0.42-y51-winter.json"
+    report = json.loads(path.read_text(encoding="utf-8"))
+    before = starts(report, Memory())
+    assert before and "ward_layout" not in before[0], before
+    report["wards"] = {"available": True}
+    after = starts(report, Memory())
+    assert after and after[0]["ward_layout"] is True, after
 
 
 @test("a ward needs three distinct days above 70 percent in the last 28 days")

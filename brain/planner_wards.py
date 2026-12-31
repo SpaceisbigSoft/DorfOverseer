@@ -10,7 +10,7 @@ HOLD_DAYS = 1  # A guess: wait a day before clearing a newly raised need.
 
 
 def first_layout(s, ctx, proposals, notes):
-    if _d(_d(s.get("locations")).get("count")).get("HOSPITAL"):
+    if not _d(s.get("wards")).get("available") or _d(_d(s.get("locations")).get("count")).get("HOSPITAL"):
         return
     for p in proposals:
         a = p.action
