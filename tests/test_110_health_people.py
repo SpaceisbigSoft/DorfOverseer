@@ -49,7 +49,13 @@ LUA = r'''
 local src, name = ...
 local W = {units = {}, items = {}, site = {}, now = 100000, jobs = {}, hosp = {}}
 local env = setmetatable({}, {__index = _G})
-local U = {now_tick = function() return W.now end, site_get = function(k, d) return W.site[k] or d end,
+local function copy(value)
+  if type(value) ~= 'table' then return value end
+  local out = {}
+  for k, v in pairs(value) do out[k] = copy(v) end
+  return out
+end
+local U = {now_tick = function() return W.now end, site_get = function(k, d) return copy(W.site[k]) or d end,
   site_put = function(k, v) if W.nosave then return false end W.site[k] = v end, citizens = function() local o = {} for _, u in pairs(W.units) do if not u.dead then o[#o + 1] = u end end return o end}
 env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
 env.dfhack = {df2utf = function(s) return s end, units = {getReadableName = function(u) return 'U' .. u.id end, isDead = function(u) return u.dead == true end},
@@ -172,6 +178,24 @@ def _():
     r = env.keep(t({"silk": 3}))              # those shut off let go: none stays forbidden for good, none is hoarded
     assert (r.kept, r.let_go) == (3, 3) and [bool(x.flags.forbid) for x in s] == [False] * 3 + [True] * 3
     assert env.keep(t({"release": True})).released == 3 and not any(x.flags.forbid for x in s)
+
+
+@test("lua mood_keep: a refused reserve swap keeps the original silk reserved for a retry")
+def _():
+    env, w, t = world("ai-mood-keep")
+    old, replacement = w.cloth(1, "silk"), w.cloth(2, "silk")
+    assert env.keep(t({"silk": 1})).kept == 1 and old.flags.forbid
+    old.x = 250
+    trial = env.keep(t({"silk": 1, "dry_run": True}))
+    assert (trial.kept, trial.let_go) == (1, 1) and old.flags.forbid and not replacement.flags.forbid
+    w.nosave = True
+    refused = env.keep(t({"silk": 1}))
+    assert refused.ok is False and old.flags.forbid and not replacement.flags.forbid
+    assert dict(env.ids()) == {"1": "silk"} and env.report().far == 1
+    w.nosave = False
+    retry = env.keep(t({"silk": 1}))
+    assert (retry.kept, retry.let_go) == (1, 1) and not old.flags.forbid and replacement.flags.forbid
+    assert dict(env.ids()) == {"2": "silk"}
 
 
 @test("lua patient_water: whoever lies unconscious in traction is a patient too")

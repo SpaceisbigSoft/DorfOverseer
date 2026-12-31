@@ -153,10 +153,13 @@ function keep(a)
         end
     end
     if not dry then
-        -- the record first: a thing forbidden and not on it would stay forbidden for good
+        -- Let old goods go before dropping their IDs. Save new IDs before forbidding their goods.
         for _, it in ipairs(off) do it.flags.forbid = false end
         st.ids = h
-        if U.site_put(KEY, st) == false then return {ok = false, error = 'the record could not be saved: nothing put by'} end
+        if U.site_put(KEY, st) == false then
+            for _, it in ipairs(off) do it.flags.forbid = true end
+            return {ok = false, error = 'the record could not be saved: nothing put by'}
+        end
         for _, it in ipairs(new) do it.flags.forbid = true end
     end
     if #new + #off == 0 then return {ok = false, rejected = true, error = 'nothing free to put by', silk = n.silk, glass = n.glass} end
