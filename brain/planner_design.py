@@ -870,9 +870,9 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         surface = e.get("env", [0, 0, 0, "rock"])[3] == "surface"
         look = False
         if rep is not None and not surface and rep.get("stage") == "opening":
-            seen = e.get("watch_at")          # its wait limit runs only in a step: one look a week
-            look = not isinstance(seen, int) or not 0 <= now - seen < OPEN_WATCH_TICKS
-            if look:
+            seen = e.get("watch_at")          # its wait limit runs only in a step: one look a week, the first a week on
+            look = isinstance(seen, int) and now - seen >= OPEN_WATCH_TICKS
+            if look or not isinstance(seen, int) or now < seen:
                 e["watch_at"] = now
         if rep is not None and (look or (surface and rep.get("stage") not in (None, "done"))
                                 or rep.get("stage") in ("tall_dig", "tall_finish")

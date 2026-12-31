@@ -475,10 +475,10 @@ def _():
     day = planner_design.TICKS_PER_DAY
     now = 10 * day
     expected = [{"type": "landmark_step", "landmark_id": lid}]
-    # Without the opening watch mend, the first waiting report produces no step.
-    assert actions_at(now) == expected
-    assert actions_at(now + day) == []
+    # Without the opening watch mend, a hall that only waits never gets a step, so its wait limit never runs.
+    assert actions_at(now) == [] and actions_at(now + day) == []
     assert actions_at(now + 7 * day) == expected
+    assert actions_at(now + 8 * day) == [] and actions_at(now + 14 * day) == expected
 
 
 finish()
