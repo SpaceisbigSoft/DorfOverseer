@@ -178,6 +178,20 @@ def _():
         assert actions(ask(P.rule, s, ctx)[0]) == [LOOK]
 
 
+@test("a fort of seven waits and a fort of two hundred stores only what available supplies can support")
+def _():
+    look = reading(days=0)
+    with lane_quiet(), patch.object(P, "young_fort", return_value=False):
+        for citizens, expected in ((7, []), (200, [{"type": "inner_core", "op": "store", "drink": 400, "meals": 200}])):
+            s = fort(dwarves={"total": citizens}, inner_core=report(look=look))
+            assert actions(ask(P.rule, s, Ctx(citizens=citizens))[0]) == expected
+        s["stocks"] = {"drink": 799, "prepared_meals": 399}
+        ctx = Ctx(citizens=200)
+        for _ in range(3):
+            assert ask(P.rule, s, ctx) == ([], [])
+            ctx.now += TICKS_PER_DAY
+
+
 @test("the store uses separate on and off thresholds and holds each change for seven days")
 def _():
     ctx = Ctx()

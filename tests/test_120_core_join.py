@@ -161,6 +161,12 @@ class CoreFort(Inner):
     def call(self, name, *args):
         return back(self.core[name](*(self.lt(arg) for arg in args)))
 
+    def feature_act(self, name, **action):
+        feature = self.W.load(
+            "ai-feat-inner_core", (ROOT / "lua" / "ai-feat-inner_core.lua").read_text(encoding="utf-8")
+        ).FEATURE
+        return back(feature.actions[name](self.lt(action)))
+
     def core_record(self):
         return back(self.W.site[KEY])
 
@@ -417,6 +423,14 @@ def _():
     assert result["waiting"] and result["error"] == "its lever is being built", result
     assert not w.calls("link")
 
+    w.W.site[KEY] = w.lt(json.loads(json.dumps(w.core_record())))
+    w.load_core()
+    assert w.call("lever", GATE, False)["needs_look"]
+    w.survey()
+    for _ in range(3):
+        assert w.call("lever", GATE, False)["waiting"]
+    assert w.calls("place_lever") == placements and not w.calls("link")
+
     w.h.lever.built = True
     result = w.call("lever", GATE, False)
     assert result["ok"] and result["linked"] and result["lever"] == w.h.lever.id, result
@@ -428,6 +442,46 @@ def _():
     assert result["rejected"] and result["error"] == "its inside lever already works it", result
     assert w.calls("link") == [{"lever": w.h.lever.id, "target": GATE, "dry": False}]
     assert w.calls("place_lever") == placements
+
+
+@test("Turning off the core rejects queued fills for its existing piles across reload")
+def _():
+    w = CoreFort()
+    w.survey()
+    want = {"op": "store", "drink": 30, "meals": 20}
+    for kind in ("drink", "meals"):
+        assert w.feature_act("inner_core", **want)["placed"] == kind
+    assert w.feature_act("inner_core", **want, dry_run=True)["ok"]
+
+    for alarm in (True, False):
+        assert w.feature_act("inner_core_switch", switches={"on": False, "alarm": alarm})["ok"]
+        record = w.core_record()
+        for reload in (False, True):
+            if reload:
+                w.W.site[KEY] = w.lt(json.loads(json.dumps(record)))
+                w.load_core()
+            results = [w.feature_act("inner_core", **want, dry_run=dry_run) for dry_run in (True, False)]
+            assert all(not row["ok"] and row.get("rejected") for row in results), (results, w.calls("fill"))
+            assert not w.calls("fill") and len(w.calls("place")) == 2
+            assert w.core_record() == record
+
+
+@test("Turning off only the alarm rejects a queued link for its built lever")
+def _():
+    w = CoreFort()
+    w.move_gate_lever(*FAR)
+    w.survey()
+    assert w.feature_act("inner_core", op="lever", id=GATE)["ok"]
+    w.h.lever.built = True
+    assert w.feature_act("inner_core", op="lever", id=GATE, dry_run=True)["ok"]
+
+    assert w.feature_act("inner_core_switch", switches={"alarm": False})["ok"]
+    record = w.core_record()
+    results = [w.feature_act("inner_core", op="lever", id=GATE, dry_run=dry_run) for dry_run in (True, False)]
+    assert all(not row["ok"] and row.get("rejected") for row in results), (results, w.calls("link"))
+    assert not [row for row in w.calls("link") if not row["dry"]]
+    assert not w.h.lever.linking and w.core_record() == record
+    assert w.feature_act("inner_core", op="store", drink=30, meals=20)["placed"] == "drink"
 
 
 @test("The core report survives a JSON reload and refuses a newer record")

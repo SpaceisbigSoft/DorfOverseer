@@ -701,6 +701,7 @@ end
 function store(want, dry)
     local d, why = load()
     if not d then return rejected(why) end
+    if not d.switches.on then return rejected('the core store is switched off') end
     want = {drink = whole(tab(want).drink), meals = whole(tab(want).meals)}
     if not want.drink or not want.meals then return rejected('give whole amounts of drink and meals') end
     local up = try(GAME.alarm)
@@ -776,6 +777,7 @@ end
 function lever(id, dry)
     local d, why = load()
     if not d then return rejected(why) end
+    if not d.switches.alarm then return rejected('the alarm test is switched off') end
     id = whole(id)
     if not id or not bad_gate(d.look, id) then return rejected('the last alarm found no fault for that gate bridge') end
     local now = whole(try(GAME.tick))
