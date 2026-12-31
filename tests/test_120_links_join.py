@@ -256,5 +256,27 @@ def _():
     assert call(E, B.hall_links_report)["marked"] == 0
 
 
+@test("a marked link with a channeled row after reload has no walk through it")
+def _():
+    E, B = founded()
+    floor = level(E, B)
+    project, link = marked_link(E, B, floor, start(E, "hall_link", kinds=["short", "ring"]))
+    x, y, z, wide = floor["stair"]["x"], floor["stair"]["y"], floor["z"], link["wide"]
+    row = len(link["tiles"]) // (2 * wide)
+    for i, (dx, dy) in enumerate(map(xy, link["tiles"])):
+        shape = "EMPTY" if i // wide == row else "FLOOR"
+        E.W.set(x + dx, y + dy, z, shape, E.table({"hidden": False}))
+
+    feature = E.mod("ai-feat-links").FEATURE
+    E.call(feature.on_unload)
+    E.call(feature.on_load)
+    report = first(E.call(feature.sections.links))
+    assert (report["open"], report["marked"]) == (0, 1), report
+
+    assert call(E, B.cancel_project, project["id"])["ok"]
+    assert not saved_floor(E, B, floor).get("links")
+    assert first(E.call(feature.sections.links))["open"] == 0
+
+
 if __name__ == "__main__":
     sys.exit(finish())

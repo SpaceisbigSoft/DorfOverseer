@@ -68,6 +68,11 @@ def _():
     assert _proposals(s, m, {"links_on": False}) == []
     assert _proposals(s, m, {"links_from_pop": 21}) == []
     assert _proposals(_report(pop=19), m) == []
+    assert _proposals(_report(pop=7), _memory()) == []
+    grown = _report(pop=200)
+    assert not _proposals(grown, _memory())
+    grown["stocks"] = {name: amount * 4 for name, amount in grown["stocks"].items()}
+    assert len(_proposals(grown, _memory())) == 1
 
 
 @test("the rule needs a link report and no errors for links or projects")

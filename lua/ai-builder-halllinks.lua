@@ -91,6 +91,9 @@ local function tile_on_floor(floor, point)
     return tile_info(floor.stair.x + x, floor.stair.y + y, floor.z)
 end
 
+local LINK_WALK = {FLOOR = true, BOULDER = true, PEBBLES = true, SHRUB = true, SAPLING = true, TWIG = true,
+    STAIR_UP = true, STAIR_DOWN = true, STAIR_UPDOWN = true, RAMP = true}
+
 -- What became of a link's tiles: 'open' and the dug ones when they lead from its first row to its last, else 'gone'.
 local function end_state(floor, link)
     if not link.tiles or #link.tiles == 0 then return nil end
@@ -99,7 +102,7 @@ local function end_state(floor, link)
     for i, point in ipairs(link.tiles) do
         local tile = tile_on_floor(floor, point)
         if not tile or not tile.shape then return nil end
-        if tile.shape ~= 'WALL' then
+        if LINK_WALK[tile.shape] then
             dug[#dug + 1] = point
             if i > #link.tiles - wide then goals[point] = true end
             if i <= wide then
@@ -582,7 +585,7 @@ local function report_links()
                 local all_dug = true
                 for _, point in ipairs(tiles) do
                     local tile = tile_on_floor(floor, point)
-                    if not tile or not tile.shape or tile.shape == 'WALL' then
+                    if not tile or not LINK_WALK[tile.shape] then
                         all_dug = false
                         break
                     end
