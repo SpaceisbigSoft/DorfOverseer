@@ -390,8 +390,9 @@ local function block(bx, by, z)
     tiletype = grid(function(i, j) return peek(ox + i, oy + j, z).tt end), temperature_1 = grid(function(i, j) return peek(ox + i, oy + j, z).warm and 10080 or 10015 end),
     temperature_2 = grid(function() return 10015 end), walkable = grid(function(i, j) return W.group(ox + i, oy + j, z) end),
     flags = {designated = false}, block_burrows = {}, block_events = nil}
-  local vein = {_t = 'block_square_event_mineralst', inorganic_mat = 3, flags = {cluster = true, vein = true}, tile_bitmask = {}, getassignment = nil}
+  local vein = {_t = 'block_square_event_mineralst', inorganic_mat = 3, flags = {cluster = true, vein = true}, tile_bitmask = {}}
   function vein.tile_bitmask.getassignment(_, i, j) if type(i) == 'table' then i, j = i.x, i.y end return peek(ox + (i & 15), oy + (j & 15), z).ore == true end
+  vein.getassignment = vein.tile_bitmask.getassignment
   vein.tile_bitmask.bits = setmetatable({}, {__index = function(_, j) local m = 0 for i = 0, 15 do if peek(ox + i, oy + j, z).ore then m = m | (1 << i) end end return m end})
   b.block_events = vec{vein}
   blocks[k] = b

@@ -32,6 +32,17 @@ def _():
     assert E.lua.execute("return require('plugins.pathable').getDepotAccessibleByWagons()") is None
 
 
+@test("Landmark site geology reads the mineral event and its unmarked neighbor")
+def _():
+    E = Embark("flat")
+    E.W.set(10, 10, 60, "WALL", E.table({"mat": "STONE", "ore": True}))
+    E.W.set(11, 10, 60, "WALL", E.table({"mat": "STONE", "ore": False}))
+    stone_at = E.mod("ai-builder").stone_at
+    assert E.call(stone_at, 10, 10, 60) == "HEMATITE"
+    assert E.call(stone_at, 11, 10, 60) == "DIORITE"
+    assert E.errors == {}
+
+
 @test("Planned runs merge floors, include stair tiles and steps, and skip a broken floor")
 def _():
     from lupa.lua53 import LuaRuntime
