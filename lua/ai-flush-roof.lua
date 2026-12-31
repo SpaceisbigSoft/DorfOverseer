@@ -60,17 +60,26 @@ function plan_cap(c, read, claimed, is_exit, pending, support_taken)
     return alternate
 end
 
-function blocker()
-    local roofs = book().roofs
+local function roof_blocker(roofs, bank, except)
     if not next(roofs) then return end
     return function(x, y, z)
-        for _, caps in pairs(roofs) do
-            for _, p in ipairs(caps) do
-                if x == p.x and y == p.y and z <= p.z and z >= p.clear_z then return 'the flush roof' end
+        for key, caps in pairs(roofs) do
+            if key ~= except then
+                for _, p in ipairs(caps) do
+                    if x == p.x and y == p.y and z <= p.z and z >= p.clear_z then return 'the flush roof' end
+                    if bank and x == p.support.x and y == p.support.y and (z == p.z or z == p.z - 1) then
+                        return 'the flush roof bank'
+                    end
+                end
             end
         end
     end
 end
+
+function blocker() return roof_blocker(book().roofs) end
+
+-- For jobs that would change the ground, keep the bank as well as the cap.
+function ground_blocker() return roof_blocker(book().roofs, true) end
 
 function boxes()
     local out = {}
@@ -100,7 +109,7 @@ local function hatch(e)
     end
 end
 
-local function find(e, caps, prior, refused)
+local function find(e, data, prior)
     local g = G()
     local exits, horizontal = {}, false
     for _, way in ipairs(g.GATES.entrances or {}) do
@@ -118,11 +127,27 @@ local function find(e, caps, prior, refused)
     local wagon = reqscript('ai-wagon-way')
     local yard = reqscript('ai-walled-yards').blocker()
     local road = g.deep_road_keys(true)
+    local key = spot(e)
+    local caps = data.roofs[key] or {}
+    local other_roof = roof_blocker(data.roofs, true, key)
+    local deck_ok, deck = pcall(function() return reqscript('ai-fire-deck').work_blocker() end)
+    deck = deck_ok and deck or nil
+    local works_ok, works = pcall(function() return reqscript('ai-defence-works').boxes() end)
+    works = works_ok and works or {}
+    local function worked(x, y, z)
+        if deck and deck(x, y, z) then return true end
+        for _, b in ipairs(works) do
+            if z == b.z and x >= b.x1 and x <= b.x2 and y >= b.y1 and y <= b.y2 then return true end
+        end
+    end
     local function claimed(x, y, z)
-        return wagon.claimed(x, y, z) or road[gid(x, y, z)] or yard and yard(x, y, z)
+        return wagon.claimed(x, y, z) or road[gid(x, y, z)] or worked(x, y, z)
+            or yard and yard(x, y, z) or other_roof and other_roof(x, y, z)
     end
     local function is_exit(x, y, z) return exits[gid(x, y, z)] end
-    local function support_taken(x, y, z) return yard and (yard(x, y, z) or yard(x, y, z - 1)) end
+    local function support_taken(x, y, z)
+        return worked(x, y, z) or worked(x, y, z - 1) or yard and (yard(x, y, z) or yard(x, y, z - 1))
+    end
     local function aperture(x, y, z)
         if is_exit(x, y, z) or (e.porch or {})[gid(x, y, z - 1)] or (e.porch or {})[gid(x, y, z - 2)] then return end
         local t = read(x, y, z)
@@ -131,7 +156,7 @@ local function find(e, caps, prior, refused)
         return clear_z and g.GATES.inside[gid(x, y, clear_z)]
     end
     local function match(c)
-        local refusal = refused and refused[tostring(gid(c.x, c.y, c.z))]
+        local refusal = data.refused[tostring(gid(c.x, c.y, c.z))]
         if refusal and refusal.until_tick and U().abs_tick() < refusal.until_tick then return end
         local p = plan_cap(c, read, claimed, is_exit, prior, support_taken)
         if p and (prior or not B().tile_taken(c.x, c.y, c.z)) then return p end
@@ -226,20 +251,24 @@ function step(a)
     local d, key = book(), spot(e)
     local caps = d.roofs[key] or {}
     local prior, index = pending(caps)
+    local function release()
+        table.remove(caps, index)
+        if #caps == 0 then d.roofs[key] = nil end
+    end
     if prior and floor_job(prior) then return {ok = true, waiting = true, stage = 'roof', dry_run = a.dry_run or nil} end
-    local p, uncovered = find(e, caps, prior, d.refused)
+    local p, uncovered = find(e, d, prior)
     local error_msg
     if prior and p and (prior.support.x ~= p.support.x or prior.support.y ~= p.support.y) then
         error_msg = 'the roof lost its original support'
     elseif not p then
-        if not prior and #caps > 0 and not uncovered then return {ok = true, stage = 'roofed', dry_run = a.dry_run or nil} end
+        if not prior and #caps > 0 and uncovered == false then return {ok = true, stage = 'roofed', dry_run = a.dry_run or nil} end
         error_msg = 'no supported ground-level cap off the old gated route and wagon road'
     elseif read(p.x, p.y, p.z).building then
         error_msg = 'a different building stands where the roof goes'
     end
     if error_msg then
         if prior and not a.dry_run then
-            table.remove(caps, index)
+            release()
             d.refused[tile_key(prior)] = nil
             if not U().site_put(KEY, d) then return {ok = false, error = 'could not release the flush roof'} end
         end
@@ -247,7 +276,7 @@ function step(a)
     end
     local function refusal(message)
         if not a.dry_run then
-            if refused(d, p) and index and not (floor_job(p) or roof_built(p)) then table.remove(caps, index) end
+            if refused(d, p) and index and not (floor_job(p) or roof_built(p)) then release() end
             if not U().site_put(KEY, d) then return {ok = false, error = 'could not save the flush roof refusal'} end
         end
         return {ok = false, error = message}
@@ -286,9 +315,9 @@ function report()
             elseif prior then
                 if not floor_job(prior) then ready[key] = true end
             else
-                local p, uncovered = find(e, caps, nil, d.refused)
+                local p, uncovered = find(e, d)
                 if p then ready[key] = true
-                elseif #caps > 0 and not uncovered then done[key] = 'roofed' end
+                elseif #caps > 0 and uncovered == false then done[key] = 'roofed' end
             end
         end
     end

@@ -301,6 +301,38 @@ def _():
     assert len(plan.walls) == 10
 
 
+@test("gatehouse and wings avoid other gates' flush roofs and support")
+def roof_keepout():
+    s0 = shaft_world()
+    e = gatehouse_entrance(s0)
+    old_reqscript = M.reqscript
+    caps = GL.table_from([
+        GL.table_from({"x": 12, "y": 3, "z": 1, "clear_z": 0, "support": GL.table_from({"x": 13, "y": 3})}),
+        GL.table_from({"x": 10, "y": 3, "z": 1, "clear_z": 0, "support": GL.table_from({"x": 11, "y": 3})}),
+    ])
+    GL.execute("""
+        local g, source, caps = ...
+        local roof = setmetatable({}, {__index=_G})
+        roof.reqscript = function(name)
+            assert(name == 'ai-util')
+            return {site_get=function() return {roofs={other=caps}} end}
+        end
+        assert(load(source,'roof','t',roof))()
+        g.reqscript = function(name) if name == 'ai-flush-roof' then return roof end end
+    """, M, (ROOT / "lua" / "ai-flush-roof.lua").read_text(encoding="utf-8"), caps)
+    try:
+        M.cache = GL.table()
+        assert M.open_ground(10, 3, 1) is None
+        assert M.open_ground(11, 3, 1) is None
+        assert M.open_ground(14, 3, 1)
+        plan = M.plan_gatehouse(e)
+        assert plan and (plan.bridge.x, plan.bridge.y) != (10, 3)
+        arms = arms_of(M.plan_wings(e))
+        assert arms == [[(x, 3, 1) for x in range(4, 9)]]
+    finally:
+        M.reqscript = old_reqscript
+
+
 @test("wings: build places 10 walls and records them; a dry run places nothing; no gatehouse: refused")
 def _():
     s0 = shaft_world()

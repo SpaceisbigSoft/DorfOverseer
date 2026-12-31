@@ -341,7 +341,7 @@ def deck_and_roof():
         if first == "deck":
             assert f.roof().ok
             f.finish_jobs()
-        cap = roof_reservation(f).roofs["31,16,11"]
+        cap = roof_reservation(f).roofs["31,16,11"][1]
         assert (cap.support.x, cap.support.y) == (31, 13)
         assert f.inspect(31, 13, 11).shape == "WALL" and f.inspect(31, 13, 11).material == "STONE"
         assert f.roof().stage == "roofed" and f.deck().stage == "ready"

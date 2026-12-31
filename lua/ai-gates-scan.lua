@@ -437,6 +437,11 @@ function lid_hatch(e)
     return nil
 end
 
+local function roof_ground()
+    local ok, blocker = pcall(function() return reqscript('ai-flush-roof').ground_blocker() end)
+    return ok and blocker or false
+end
+
 -- The surface proper (not a courtyard, not the fort, nothing hidden).
 -- (0.105.47) Ground under a tree's crown (canopy: DF counts it not outside)
 -- is the surface too: A's founding stair read "no wall can go at x109 y148
@@ -447,7 +452,9 @@ end
 -- built). R3, 15 Nov: the wagon beside the founding stair kept the gatehouse
 -- out of all six forts for eight years ("no wall can go at x109 y148 (floor,
 -- a Wagon stands there)"), and C's titans walked in by the bare hatch.
-local function open_ground(x, y, z, wagons)
+local function open_ground(x, y, z, wagons, roof)
+    if roof == nil then roof = roof_ground() end
+    if roof and roof(x, y, z) then return nil end
     local t = T(x, y, z)
     local occupied = t and t.occupied
     if occupied and wagons then
@@ -467,7 +474,10 @@ end
 
 -- (0.105.47) Why a tile is no open ground, in words (the gatehouse's
 -- refusal named only the shape: "(floor)").
-function ground_why(x, y, z)
+function ground_why(x, y, z, roof)
+    if roof == nil then roof = roof_ground() end
+    local kept = roof and roof(x, y, z)
+    if kept then return kept end
     local t = T(x, y, z)
     if not t then return 'off the map' end
     local shape = tostring(t.shape):lower()
@@ -498,12 +508,12 @@ end
 -- The layout for one way out from the hatch and one length, or nil and why.
 -- wagons_ok (0.105.51): the embark wagon's tiles count as ground; the plan's
 -- wagons {id = building} are the ones in the way.
-local function gatehouse_layout(h, d, len, wagons_ok)
+local function gatehouse_layout(h, d, len, wagons_ok, roof)
     local px, py = math.abs(d[2]), math.abs(d[1])
     local function at(u, v) return h.x + d[1] * u + px * v, h.y + d[2] * u + py * v end
     local plan = {walls = {}, natural = 0, corridor = {}, len = len}
     local wg = wagons_ok and {} or nil
-    local function ground(x, y, z) return open_ground(x, y, z, wg) end
+    local function ground(x, y, z) return open_ground(x, y, z, wg, roof) end
     -- the walls: either side from behind the hatch to the bridge, and behind it
     local wall_uv = {{-1, 0}}
     for u = -1, len + 1 do table.insert(wall_uv, {u, -1}); table.insert(wall_uv, {u, 1}) end
@@ -525,7 +535,7 @@ local function gatehouse_layout(h, d, len, wagons_ok)
         if t and t.shape == 'WALL' then
             plan.natural = plan.natural + 1           -- rock already there: nothing to build
         elseif not (t and WALL_GROUND[t.shape] and t.shape ~= 'EMPTY' and ground(x, y, h.z)) then
-            return nil, ('no wall can go at x%d y%d (%s)'):format(x, y, ground_why(x, y, h.z))
+            return nil, ('no wall can go at x%d y%d (%s)'):format(x, y, ground_why(x, y, h.z, roof))
         else
             table.insert(plan.walls, key(x, y, h.z))
         end
@@ -567,11 +577,11 @@ function plan_gatehouse(e, h, wagons_ok)
         table.insert(dirs, {d = d, edge = edge, i = i})
     end
     table.sort(dirs, function(a, b) return a.edge < b.edge or (a.edge == b.edge and a.i < b.i) end)
-    local whys, seen = {}, {}
+    local whys, seen, roof = {}, {}, roof_ground()
     local names = {['1,0'] = 'east', ['-1,0'] = 'west', ['0,1'] = 'south', ['0,-1'] = 'north'}
     for _, len in ipairs(GATEHOUSE_LENGTHS) do
         for _, dd in ipairs(dirs) do
-            local plan, w = gatehouse_layout(h, dd.d, len, wagons_ok)
+            local plan, w = gatehouse_layout(h, dd.d, len, wagons_ok, roof)
             if plan then return plan end
             -- (0.105.47) every way out's own reason (only the first was told)
             local nm = names[dd.d[1] .. ',' .. dd.d[2]] or '?'

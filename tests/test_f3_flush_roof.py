@@ -133,11 +133,21 @@ def claim_order():
         function g.deep_road_keys() return {} end
         local built, reserved, wagon_first = false, nil, false
         local east_support, south_support, refuse_mark = true, false, false
+        local deck_edit, defence_edit = false, false
         function reqscript(name)
             if name == 'ai-gates' then return g end
             if name == 'ai-builder' then return builder end
             if name == 'ai-flush-roof' then return roof end
             if name == 'ai-walled-yards' then return {blocker=function() end} end
+            if name == 'ai-fire-deck' then return {
+                boxes=function() return {{x1=11,x2=11,y1=10,y2=10,z=9}} end,
+                work_blocker=function()
+                    if deck_edit then return function(x,y,z) return x == 11 and y == 10 and z == 9 end end
+                end,
+            } end
+            if name == 'ai-defence-works' then return {boxes=function()
+                return defence_edit and {{x1=10,x2=10,y1=10,y2=10,z=10}} or {}
+            end} end
             if name == 'ai-wagon-way' then return {claimed=function(x,y,z)
                 return wagon_first and x == 10 and y == 10 and z == 9
             end} end
@@ -171,6 +181,12 @@ def claim_order():
         assert(load(WAGON_SOURCE,'wagon','t',builder))()
         assert(roof.step({entrance_id=4}).stage == 'hatch' and not reserved and not built)
         hatch_only = false
+        deck_edit = true
+        assert(not roof.step({entrance_id=4,dry_run=true}).ok, 'deck work would remove the bank')
+        deck_edit = false
+        defence_edit = true
+        assert(not roof.step({entrance_id=4,dry_run=true}).ok, 'the defence work holds the cap tile')
+        defence_edit = false
         assert(roof.step({entrance_id=4,dry_run=true}).ok and not reserved and not built)
         wagon_first = true
         assert(not roof.step({entrance_id=4}).ok and not reserved and not built)
