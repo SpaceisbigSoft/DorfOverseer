@@ -380,6 +380,106 @@ def _():
     assert whole_times["first"][0]["grid_visits"] == 3 and whole_times["first"][0]["walk_new"] == 2
 
 
+def inside_replay(on, src=None, timing=False):
+    lua, env, w = fake(src)
+    civ(lua, w, 3, 3, 99)
+    for i, (x, y, z) in enumerate(((0, 1, 100), (4, 4, 99), (25, 25, 100), (28, 28, 100)), 1):
+        titan(lua, w, x, y, z).id = i
+    replay = lua.execute(r"""
+local E, W, src, enabled, timing = ...
+local cpu = os.clock
+local gates, old = E.reqscript('ai-gates'), E.reqscript
+gates.canopy_at = function(x, y, z) return x == 4 and y == 4 and z == 99 end
+local slices = setmetatable({}, {__index = _G})
+assert(load(src, 'ai-slices', 't', slices))()
+E.reqscript = function(name)
+    if name == 'ai-gates' then return gates end
+    if name == 'ai-slices' then return slices end
+    return old(name)
+end
+E.SHELTER_REUSE_INSIDE_KEYS_ON = enabled
+E.SHELTER_PART_TIMERS_ON = false
+local t = 0
+os.clock = function() t = t + 0.002; return t end
+local saves, reports, calls, grids, phase = {}, {}, {}, {}, nil
+local ngrid, lookup_ms = 0, 0
+local old_lookup, save = E.inside_danger_key, E.dfhack.persistent.saveSiteData
+E.dfhack.persistent.saveSiteData = function(k, v)
+    saves[#saves + 1] = {k, v}
+    return save(k, v)
+end
+E.inside_danger_key = function(grid, row)
+    if timing then
+        local start = cpu()
+        local key = old_lookup(grid, row)
+        lookup_ms = lookup_ms + (cpu() - start) * 1000
+        return key
+    end
+    local key = old_lookup(grid, row)
+    if not grids[grid] then ngrid = ngrid + 1; grids[grid] = ngrid end
+    if phase then table.insert(calls[phase], {row.id, grids[grid], key or false}) end
+    return key
+end
+local function report(label)
+    phase, calls[label] = label, {}
+    local r = E.report(nil, 'pulse')
+    reports[label] = r
+    return r
+end
+local initial = report('initial')
+assert(initial.candidates and not initial.any_inside)
+report('misses')
+W.units[4].pos, W.units[5].pos = {x = 5, y = 5, z = 99}, {x = 6, y = 6, z = 98}
+E.SHELTER_WALK_MAX_ITEMS = 1
+report('first inside')
+for i = 1, 12 do
+    if not report('rebuild ' .. i).walk then break end
+end
+report('fresh')
+W.units[4].pos = {x = 14, y = 1, z = 99}
+report('moved')
+E.SHELTER_GRID_TICKS = 1
+E.SHELTER_KEEP_ON = false
+E.df.global.cur_year_tick = E.df.global.cur_year_tick + E.SHELTER_PLAN_INSIDE_TICKS
+report('expired')
+for i = 1, 12 do
+    if not report('replace ' .. i).walk then break end
+end
+if timing then
+    E.SHELTER_WALK_MAX_ITEMS = nil
+    E.report(nil, 'daily')
+    lookup_ms = 0
+    local start = cpu()
+    for i = 1, 12000 do E.report(nil, 'pulse') end
+    return {lookups = lookup_ms, elapsed = (cpu() - start) * 1000}
+end
+return {reports = reports, calls = calls, saves = saves}
+""", env, w, (LUA_DIR / "ai-slices.lua").read_text(encoding="utf-8"), on, timing)
+    return py(replay)
+
+
+@test("fresh shelter reports reuse hits and misses only from their tested danger prefix")
+def _():
+    need_lua()
+    off, on = inside_replay(False), inside_replay(True)
+    old_reads, new_reads = off.pop("calls"), on.pop("calls")
+    assert json.dumps(off, sort_keys=True) == json.dumps(on, sort_keys=True)
+    assert [r[0] for r in old_reads["fresh"]] == [1, 2, 3, 1, 2, 3, 4]
+    assert [r[0] for r in new_reads["fresh"]] == [1, 2, 3, 4]
+    assert [r[0] for r in new_reads["misses"]] == [1, 2, 3, 4]
+    assert new_reads["fresh"][0][2] is False and new_reads["fresh"][1][2] is False
+    assert on["reports"]["first inside"]["stale"] and on["reports"]["first inside"]["walk"]
+    assert on["reports"]["moved"]["dangers"][2]["stair"] is True
+    rejected = ("initial", "first inside", "expired",
+                *(k for k in new_reads if k.startswith(("rebuild ", "replace "))))
+    for phase in rejected:
+        assert old_reads[phase] == new_reads[phase], phase
+        assert [r[0] for r in new_reads[phase][-4:]] == [1, 2, 3, 4], phase
+        assert len({r[1] for r in new_reads[phase][-4:]}) == 1, phase
+    replacement = new_reads[max(k for k in new_reads if k.startswith("replace "))]
+    assert replacement[0][1] != replacement[-1][1]
+
+
 @test("report: nothing dangerous on the map: danger false, no walk")
 def _():
     need_lua()

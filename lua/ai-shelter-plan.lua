@@ -857,6 +857,7 @@ SHELTER_WALK_CHUNK = 3000         -- tiles of one level's walk a slice item walk
 SHELTER_WALK_MAX_ITEMS = nil      -- items a report walks at most (nil: by the time budget alone)
 SHELTER_CALM_KEEP_TICKS = 1200    -- a calm shorter than this keeps the range, the walk and the last plan
 SHELTER_PART_TIMERS_ON = true
+SHELTER_REUSE_INSIDE_KEYS_ON = true
 
 local PARTS, part_clock
 local cpu_clock = os.clock
@@ -1129,11 +1130,12 @@ function danger_sig(list)
     return table.concat(ids, ',')
 end
 
--- (0.105.51) is any danger on (or beside) an inside tile of the grid? (no grid: false)
-function inside_any(grid, list)
+function inside_any(grid, list, keys)
     if type(grid) ~= 'table' then return false end
     for _, t in ipairs(list or {}) do
-        if inside_danger_key(grid, t) then return true end
+        local k = inside_danger_key(grid, t)
+        if keys then keys[t] = k or false end
+        if k then return true end
     end
     return false
 end
@@ -1171,8 +1173,7 @@ function plan_fresh(m, sig, dsig, now, any_inside)
     return false, false
 end
 
--- The report section `shelter_plan`. tier: the report's ('pulse': the
--- small budget).
+-- The shelter_plan section. Pulse reports have a smaller budget.
 function report(txt, tier)
     PARTS = SHELTER_PART_TIMERS_ON and {} or nil
     if PARTS then
@@ -1227,8 +1228,6 @@ function report(txt, tier)
         lo, hi = math.min(lo, RANGE[1]), math.max(hi, RANGE[2])
     end
     RANGE = {lo, hi}
-    -- each danger's way in: the nearest entrance (straight), and a building
-    -- destroyer's every door-only one (0.105.47), cap 8 ways
     local ways = ways_in(list, ents)
     local points = {}
     for _, e in ipairs(ways) do table.insert(points, e) end
@@ -1241,7 +1240,9 @@ function report(txt, tier)
     local budget = shelter_budget(tier, MEMO ~= nil)
     local dsig = danger_sig(list)
     local m = MEMO
-    local fresh, kept = plan_fresh(m, signature, dsig, now, inside_any(m and m.grid, list))
+    local grid = m and m.grid
+    local keys = SHELTER_REUSE_INSIDE_KEYS_ON and grid and {} or nil
+    local fresh, kept = plan_fresh(m, signature, dsig, now, inside_any(grid, list, keys))
     if preflight then elapsed('preflight_ms', preflight) end
     if kept then out.kept = true end           -- (0.105.51) nothing changed: nothing walked
     local t0 = os.clock()
@@ -1257,9 +1258,7 @@ function report(txt, tier)
         local info = {points = points, ways = ways, lo = lo, hi = hi, cur = cur, now = now, sig = signature, dsig = dsig,
                       dangers = list}
         local left = math.max(1, budget - (os.clock() - t0) * 1000)
-        -- (0.105.52) keyed by the ways in and the range only: a new shelter
-        -- pick (the flee) no longer throws the unfinished walk away; the plan
-        -- it finishes is marked stale against the pick and redone after
+        -- A new pick keeps the unfinished walk. Its finished plan is stale.
         local r, wst, wdone, wtotal = run_slices('shelter_walk', {
             key = table.concat(sig, ',') .. '|' .. lo .. '-' .. hi, now = now, ttl = 0,
             items = function() return walk_items(base, info) end,
@@ -1271,7 +1270,6 @@ function report(txt, tier)
     if gst == 'partial' then out.grid_walk = {done = gdone, total = gtotal} end
     m = MEMO
     if not m then
-        -- nothing walked whole yet: the dangers and their ways in, no levels
         out.walking = true
         out.dangers = list
         out.ways_in = ways
@@ -1279,10 +1277,11 @@ function report(txt, tier)
         return out
     end
     local stale = m.sig ~= signature
-    -- the dangers inside the fort, and their walk to the shelter now
+    if not fresh or m.grid ~= grid then keys = nil end
     local any_inside = false
     for _, t in ipairs(list) do
-        local k = inside_danger_key(m.grid, t)
+        local k = keys and keys[t]
+        if k == nil then k = inside_danger_key(m.grid, t) end
         if k then
             t.inside = true
             any_inside = true
