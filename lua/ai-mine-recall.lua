@@ -7,7 +7,7 @@ function key(p) return p.x .. ',' .. p.y .. ',' .. p.z end
 local function spot(p) return {x = p.x, y = p.y, z = p.z} end
 
 local function same(a, b)
-    return a.dig == b.dig and a.marked == b.marked and a.priority == b.priority
+    return a.dig == b.dig and a.marked == b.marked and (a.priority or 0) == (b.priority or 0)
 end
 
 function inspect(ground, game)
@@ -17,7 +17,7 @@ function inspect(ground, game)
     if not folk then return {ok = false, error = 'the miners could not be read'} end
     for _, p in ipairs(folk) do
         if on[key(p)] then
-            local route, why = game.route(p, ground.home)
+            local route, why = game.route(p, ground.home, ground)
             local row = {id = p.id, name = p.name, pos = spot(p), wounded = p.wounded,
                          carrying = p.carrying, route = route, why = why}
             -- Nine ticks per tile is a guess when the dwarf's speed could not be read.

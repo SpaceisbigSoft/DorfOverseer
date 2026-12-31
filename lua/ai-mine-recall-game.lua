@@ -99,7 +99,7 @@ function folk()
         if x and x >= 0 and y >= 0 and z >= 0 then
             local wounded, carrying = protected(u)
             local ok, speed = pcall(dfhack.units.computeMovementSpeed, u)
-            out[#out + 1] = {id = u.id, name = U.name_of(u), x = x, y = y, z = z, wounded = wounded,
+            out[#out + 1] = {id = u.id, name = U.name_of(u, dfhack.df2utf), x = x, y = y, z = z, wounded = wounded,
                              carrying = carrying, step_ticks = ok and speed and speed / 100 or nil}
         end
     end
@@ -113,9 +113,11 @@ end
 
 -- Reverse walk maps, grown a little per dry report. The caps and age are guesses.
 local report_walk
-local function walk(root, deadline, maps)
-    local k = R.key(root)
+local WALK_LIMIT = 6000
+local function walk(root, deadline, maps, k, cavern)
     local state = maps[k]
+    if state and (state.done or state.capped or os.clock() >= deadline) then return state end
+    if os.clock() >= deadline then return end
     if not state then
         state = {nodes = {}, queue = {}, head = 1}
         maps[k] = state
@@ -124,18 +126,20 @@ local function walk(root, deadline, maps)
     local old_cache, old_edge = g.cache, g.edge_cache
     g.cache, g.edge_cache = {}, {}
     local function add(x, y, z, next_node)
-        if #queue >= 6000 then return end
+        if #queue >= WALK_LIMIT then return end
         local p = {x = x, y = y, z = z}
         local id = R.key(p)
         if nodes[id] then return end
         local t = g.T(x, y, z)
-        if not t or not g.interior(t) then return end
+        if not t then return end
+        local cavern_floor = cavern and t.feature and t.walk and not (t.outside or t.canopy or t.special or t.hidden)
+        if not cavern_floor and not g.interior(t) then return end
         nodes[id] = {p = p, t = t, next_node = next_node}
         queue[#queue + 1] = nodes[id]
     end
     local ok = pcall(function()
         if state.head == 1 and #queue == 0 then add(root.x, root.y, root.z) end
-        while state.head <= #queue and #queue < 6000 and os.clock() < deadline do
+        while state.head <= #queue and #queue < WALK_LIMIT and os.clock() < deadline do
             local node = queue[state.head]
             local p = node.p
             g.moves(p.x, p.y, p.z, node.t, function(x, y, z) add(x, y, z, node) end)
@@ -143,11 +147,13 @@ local function walk(root, deadline, maps)
         end
     end)
     g.cache, g.edge_cache = old_cache, old_edge
-    if not ok then maps[k] = nil; return {} end
-    return nodes
+    if not ok then maps[k] = nil; return nil, 'the walk map could not be read' end
+    state.done = state.head > #queue
+    state.capped = #queue >= WALK_LIMIT
+    return state
 end
 
-local function reader(people, inside, deadline)
+local function reader(people, inside, deadline, out)
     local world, now = df.global.world.map.block_index, U.abs_tick()
     if not report_walk or report_walk.world ~= world or now < report_walk.at or now - report_walk.at >= 1200 then
         report_walk = {world = world, at = now, maps = {}}
@@ -155,17 +161,30 @@ local function reader(people, inside, deadline)
     local maps, visited = report_walk.maps, {}
     return {
         folk = function() return people end,
-        route = function(p, root)
+        route = function(p, root, ground)
             root = root or inside
             if not root then return nil, 'home is unknown' end
             local from, to = xyz2pos(p.x, p.y, p.z), xyz2pos(root.x, root.y, root.z)
             local a, b = dfhack.maps.getWalkableGroup(from), dfhack.maps.getWalkableGroup(to)
             if a and b and a ~= 0 and b ~= 0 and a ~= b then return nil, 'shut off' end
-            local k = R.key(root)
-            if not visited[k] and os.clock() < deadline then visited[k] = walk(root, deadline, maps) end
-            local nodes = visited[k] or (maps[k] and maps[k].nodes)
-            local node, route = nodes and nodes[R.key(p)], {}
-            if not node then return nil, 'no route found in the walk map yet' end
+            local cavern = ground.kind == 'cavern_way'
+            local k = (cavern and 'cavern:' or '') .. R.key(root)
+            local why
+            if not visited[k] then
+                local state, err = walk(root, deadline, maps, k, cavern)
+                visited[k] = {state = state, error = err}
+            end
+            local state, err = visited[k].state, visited[k].error
+            if err then return nil, err end
+            if state and state.capped then
+                out.cutoff, why = true, 'the walk map reached its tile limit'
+            elseif not state or not state.done then
+                out.partial, why = true, 'the walk map ran out of time'
+            else
+                why = 'no route found in the walk map'
+            end
+            local node, route = state and state.nodes[R.key(p)], {}
+            if not node then return nil, why end
             while node.next_node do
                 node = node.next_node
                 route[#route + 1] = node.p
@@ -203,9 +222,10 @@ local function io_for(ground, d)
             local k, active = R.key(p), jobs[R.key(p)]
             if active and dig == 0 then dig = df.tile_dig_designation[active.kind] end
             local ev = dig ~= 0 and priority(b)
+            local other_mark = dig ~= 0 and by_tile[k] ~= df.tile_dig_designation[dig]
+            local other_job = active and (active.kind ~= by_tile[k] or active.multiple or hold(active.job))
             return {dig = dig, marked = b.occupancy[x][y].dig_marked == true,
-                    priority = ev and ev.priority[x][y] or nil},
-                   (dig ~= 0 and by_tile[k] ~= df.tile_dig_designation[dig]) or (active and (active.multiple or hold(active.job))) or false
+                    priority = ev and ev.priority[x][y] or nil}, other_mark or other_job or false
         end,
         write = function(p, mark, clearing)
             local b, x, y = tile(p)
@@ -223,8 +243,17 @@ local function io_for(ground, d)
             b.flags.designated = true
             return true
         end,
-        safe = function(p)
+        safe = function(p, mark)
             if U.dig_forbidden(p.x, p.y, p.z) then return false end
+            local tt = dfhack.maps.getTileType(p.x, p.y, p.z)
+            local attrs = tt and df.tiletype.attrs[tt]
+            if not attrs or attrs.material == df.tiletype_material.CONSTRUCTION then return false end
+            -- A cavern way can start by cutting a down stair into a floor.
+            local down_floor = ground.kind == 'cavern_way' and mark.dig == df.tile_dig_designation.DownStair
+                and attrs.shape == df.tiletype_shape.FLOOR
+            if attrs.shape ~= df.tiletype_shape.WALL and not down_floor then return false end
+            local ok, building = pcall(dfhack.buildings.findAtTile, xyz2pos(p.x, p.y, p.z))
+            if not ok or building then return false end
             for dx = -1, 1 do
                 for dy = -1, 1 do
                     for dz = -1, 1 do
@@ -265,7 +294,7 @@ function report()
     local d, out = load(), {dry_run = true, grounds = 0, folk = {}, saved_marks = 0}
     local works = grounds(d)
     if #works == 0 then return out end
-    local ok, game = pcall(function() return reader(folk(), home(), deadline) end)
+    local ok, game = pcall(function() return reader(folk(), home(), deadline, out) end)
     if not ok then return {dry_run = true, error = 'the miners could not be read'} end
     local first = report_walk.next_ground or 1
     for i = 1, #works do
