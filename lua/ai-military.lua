@@ -627,6 +627,8 @@ function kept_gear(out)
     return ok and g or {error = tostring(g):sub(1, 200)}
 end
 
+MILITARY_REPORT_REUSE_AMMO_ON = true
+
 function report(txt)
     local routines = routine_names()
     -- (0.110, 2.7) each part's time, for the perf section's `parts`: the cost named, not guessed
@@ -693,6 +695,7 @@ function report(txt)
                 local ok, idx = pcall(function() return sq.cur_routine_idx end)
                 -- (0.105.24) soldiers thirsty or hungry (a sheltered squad is let out)
                 local okm, ms = pcall(members_state, sq)
+                local ammo_ok, ammo
                 table.insert(out.squads, {
                     parched = okm and ms and ms.parched or nil,
                     id = sid, name = txt(dfhack.military.getSquadName(sid)),
@@ -705,12 +708,22 @@ function report(txt)
                     sheltering = sheltering,         -- (0.105.0)
                     stationed = stationed,           -- (0.105.45)
                     -- (0.105.0) a crossbow squad's bolts: entries, wanted, assigned
-                    ammo = (function() local oka, a = pcall(squad_ammo, sq) return oka and a or nil end)(),
+                    ammo = (function()
+                        ammo_ok, ammo = pcall(squad_ammo, sq)
+                        return ammo_ok and ammo or nil
+                    end)(),
                     uniform = #sq.positions > 0 and uniform_set(sq.positions[0]) or false,
                     ai_uniform = ai_names[tostring(sid)],
                     training = tmarks[tostring(sid)] and true or nil,   -- (0.105.47)
                     -- (0.118) a crossbow squad: its points of shooting, who stands at the target now
-                    range = (function() local oka, r = pcall(function() return squad_ammo(sq) and reqscript('ai-archers').row(sq) end) return oka and r or nil end)(),
+                    range = (function()
+                        local oka, r = pcall(function()
+                            local available = ammo
+                            if not MILITARY_REPORT_REUSE_AMMO_ON or not ammo_ok then available = squad_ammo(sq) end
+                            return available and reqscript('ai-archers').row(sq)
+                        end)
+                        return oka and r or nil
+                    end)(),
                     power = (function() local okp, p = pcall(squad_power, sq) return okp and p or nil end)(),
                 })
                 out.soldiers = out.soldiers + members
