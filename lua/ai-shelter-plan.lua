@@ -856,8 +856,37 @@ SHELTER_PLAN_KEEP_TICKS = 2 * 1200   -- (0.105.51) nothing changed and calm insi
 SHELTER_WALK_CHUNK = 3000         -- tiles of one level's walk a slice item walks at most (~10 ms)
 SHELTER_WALK_MAX_ITEMS = nil      -- items a report walks at most (nil: by the time budget alone)
 SHELTER_CALM_KEEP_TICKS = 1200    -- a calm shorter than this keeps the range, the walk and the last plan
+SHELTER_PART_TIMERS_ON = true
+
+local PARTS, part_clock
+local cpu_clock = os.clock
+local function cpu_ms() return cpu_clock() * 1000 end
+local function add_part(k, n) PARTS[k] = (PARTS[k] or 0) + n end
+local function elapsed(k, since) add_part(k, part_clock() - since) end
+
+function part_times()
+    if not PARTS then return nil end
+    local copy = {}
+    for k, v in pairs(PARTS) do copy[k] = v end
+    return copy
+end
 
 local function run_slices(name, spec)
+    if PARTS then
+        local lane = name:sub(9)
+        for _, phase in ipairs({'items', 'init', 'visit', 'finish'}) do
+            local f, key = spec[phase], lane .. '_' .. phase .. '_ms'
+            local grid_visit = lane == 'grid' and phase == 'visit'
+            spec[phase] = function(...)
+                local since = part_clock()
+                if grid_visit then add_part('grid_visits', 1) end
+                local ok, value = pcall(f, ...)
+                elapsed(key, since)
+                if not ok then error(value, 0) end
+                return value
+            end
+        end
+    end
     local ok, SL = pcall(reqscript, 'ai-slices')
     if ok and type(SL) == 'table' and SL.run then return SL.run(name, spec) end
     -- no slices module (a test's fake): whole, at once
@@ -1040,6 +1069,8 @@ local function walk_visit(acc, it)
     local name = c.pick and 'pick ' .. table.concat(c.levels, ' ') or c.z
     local whole = ctx.kept and ctx.kept[name]
     if whole and it.part < it.parts then return end
+    local since = PARTS and part_clock()
+    if since then add_part('walk_visits', 1) end
     -- the walk under way (a part that threw starts it again: a whole walk)
     local st = whole or acc.walks[c]
     if not st then
@@ -1048,15 +1079,20 @@ local function walk_visit(acc, it)
     end
     if it.part < it.parts then
         bfs_step(st, it.chunk)
+        if since then elapsed('walk_bfs_ms', since) end
         return
     end
     bfs_step(st)
+    if since then elapsed('walk_bfs_ms', since) end
     acc.walks[c] = nil
     if whole then KEPT_USED = KEPT_USED + 1 elseif ctx.kept then ctx.kept[name], st.q = st, nil end
+    if since then since = part_clock() end
     local kept = plan_one(ctx.grid, c, st.dist, st.n, st.capped, st.bad, ctx.sources, ctx.civs, ctx.inside or {},
                           {keep = ctx.keep_key, zone = ctx.zone}, zone)
+    if since then elapsed('walk_plan_ms', since) end
     table.insert(acc.cands, c)
     if kept then acc.keep = kept end
+    if since then add_part(whole and 'walk_reused' or 'walk_new', 1) end
 end
 
 local function walk_finish(acc)
@@ -1138,6 +1174,12 @@ end
 -- The report section `shelter_plan`. tier: the report's ('pulse': the
 -- small budget).
 function report(txt, tier)
+    PARTS = SHELTER_PART_TIMERS_ON and {} or nil
+    if PARTS then
+        part_clock = rawget(dfhack, 'getTickCount')
+        if type(part_clock) ~= 'function' then part_clock = cpu_ms end
+    end
+    local preflight = PARTS and part_clock()
     local out = {current = nil}
     local cur = current_pick()
     if cur then out.current = {levels = cur.levels, why = cur.why, way_in = cur.way_in, tick = cur.tick, refuge = cur.box ~= nil or nil} end
@@ -1148,6 +1190,7 @@ function report(txt, tier)
     if not okd then
         -- unread is not "no danger" (0.105.48: no danger widens the shelter back)
         out.error = 'dangers unread: ' .. tostring(list):sub(1, 160)
+        if preflight then elapsed('preflight_ms', preflight) end
         return out
     end
     if type(away) == 'table' and #away > 0 then out.left_out = away end
@@ -1162,13 +1205,18 @@ function report(txt, tier)
             RANGE = nil
             KEPT = nil
         end
+        if preflight then elapsed('preflight_ms', preflight) end
         return out
     end
     CALM_SINCE = nil
     out.danger = true
     local S = reqscript('ai-society')
     local lo, hi = S.shelter_level_range()
-    if not lo then out.error = 'no citizens to measure from'; return out end
+    if not lo then
+        out.error = 'no citizens to measure from'
+        if preflight then elapsed('preflight_ms', preflight) end
+        return out
+    end
     -- (0.105.52) the range only widens while the dangers stay: the citizens'
     -- levels change as they move, hide and die, and each change restarted the
     -- grid and the walk (R3 15 Nov: B's plan was 'still being walked' for two
@@ -1194,6 +1242,7 @@ function report(txt, tier)
     local dsig = danger_sig(list)
     local m = MEMO
     local fresh, kept = plan_fresh(m, signature, dsig, now, inside_any(m and m.grid, list))
+    if preflight then elapsed('preflight_ms', preflight) end
     if kept then out.kept = true end           -- (0.105.51) nothing changed: nothing walked
     local t0 = os.clock()
     local base, gst, gdone, gtotal

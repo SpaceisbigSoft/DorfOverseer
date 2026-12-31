@@ -250,9 +250,9 @@ return env, W
 """
 
 
-def fake():
+def fake(src=None):
     lua = LuaRuntime(unpack_returned_tuples=True)
-    env, w = lua.execute(FAKE, module_src("ai-shelter-plan.lua"))
+    env, w = lua.execute(FAKE, src or module_src("ai-shelter-plan.lua"))
     # block rows are y=0.. (x=0 a wall column): the entrance at x1 y1 z100
     lua.execute("""local env, W = ...
         W.block(100, {'', ' o............>'})
@@ -279,6 +279,105 @@ def civ(lua, w, x, y, z, squad=-1):
 def titan(lua, w, x, y, z):
     return add_unit(lua, w, id=900, name="Titan", danger=True, great=True, pos={"x": x, "y": y, "z": z},
                     flags1={"caged": False, "chained": False})
+
+
+def shelter_timing_replay(on, *, sliced=True, src=None):
+    lua, env, w = fake(src)
+    civ(lua, w, 3, 3, 99)
+    setup = lua.execute(r"""
+local E, W, src, enabled, sliced = ...
+local ms, scheduler = 0, 0
+local trace, saves = {}, {}
+E.SHELTER_PART_TIMERS_ON = enabled
+E.dfhack.getTickCount = function() ms = ms + 1; return ms end
+os.clock = function() scheduler = scheduler + 0.002; return scheduler end
+local danger = E.dangers
+E.dangers = function(...)
+    trace[#trace + 1] = 'danger'
+    if W.unread then error('danger unread', 0) end
+    return danger(...)
+end
+local save = E.dfhack.persistent.saveSiteData
+E.dfhack.persistent.saveSiteData = function(k, v)
+    saves[#saves + 1] = {k, v}
+    return save(k, v)
+end
+if sliced then
+    local slices = setmetatable({}, {__index = _G})
+    assert(load(src, 'ai-slices', 't', slices))()
+    local old = E.reqscript
+    E.reqscript = function(name) return name == 'ai-slices' and slices or old(name) end
+    local run = slices.run
+    slices.run = function(name, spec)
+        trace[#trace + 1] = {name, spec.key, spec.max_ms}
+        for _, phase in ipairs({'items', 'init', 'visit', 'finish'}) do
+            local fn = spec[phase]
+            spec[phase] = function(...)
+                trace[#trace + 1] = name .. '.' .. phase
+                return fn(...)
+            end
+        end
+        return run(name, spec)
+    end
+    E.SHELTER_SLICE_MS_FIRST, E.SHELTER_SLICE_MS_PULSE, E.SHELTER_WALK_MAX_ITEMS = 0, 0, 1
+end
+return {trace = trace, saves = saves, scheduler = function() return scheduler end}
+""", env, w, (LUA_DIR / "ai-slices.lua").read_text(encoding="utf-8"), on, sliced)
+    reports, metrics = {}, {}
+
+    def look(phase):
+        reports.setdefault(phase, []).append(py(env.report(None, "pulse")))
+        if env.part_times is not None:
+            view = env.part_times()
+            metrics.setdefault(phase, []).append(py(view))
+            if view is not None:
+                view.preflight_ms = -1
+                assert env.part_times().preflight_ms >= 0
+        return reports[phase][-1]
+
+    look("calm")
+    w.unread = True
+    look("unread")
+    w.unread = False
+    titan(lua, w, 0, 1, 100)
+    for _ in range(16):
+        if look("first").get("candidates"):
+            break
+    assert reports["first"][-1].get("candidates")
+    look("memo")
+    env.SHELTER_PLAN_TICKS = env.SHELTER_PLAN_KEEP_TICKS = 0
+    for _ in range(16):
+        if not look("reuse").get("walk"):
+            break
+    env.pick(T(lua, [98]), None, False)
+    return reports, metrics, (py(setup.trace), setup.scheduler()), py(setup.saves)
+
+
+@test("shelter timing separates phases and keeps clocked slice progress, writes and choices")
+def _():
+    need_lua()
+    before, _, old_trace, old_saves = shelter_timing_replay(False)
+    after, timers, trace, saves = shelter_timing_replay(True)
+    assert json.dumps((before, old_trace, old_saves), sort_keys=True) == json.dumps((after, trace, saves), sort_keys=True)
+    assert len(saves) == 1
+    assert trace[0].count("danger") == sum(len(phase) for phase in after.values())
+    assert timers["calm"][0] == timers["unread"][0] == timers["memo"][0] == {"preflight_ms": 1}
+    assert any(r.get("grid_walk") for r in after["first"])
+    assert any(r.get("walk") for r in after["first"])
+    assert sum(d.get("grid_visits", 0) for d in timers["first"]) == 3
+    assert sum(d.get("walk_new", 0) for d in timers["first"]) == 2
+    assert sum(d.get("walk_reused", 0) for d in timers["reuse"]) == 2
+    assert sum(d.get("walk_visits", 0) for d in timers["reuse"]) == 2
+    for lane in ("grid", "walk"):
+        for phase in ("items", "init", "visit", "finish"):
+            assert any(d.get(f"{lane}_{phase}_ms", 0) > 0 for d in timers["first"])
+    assert any(d.get("walk_bfs_ms") for d in timers["first"])
+    assert any(d.get("walk_plan_ms") for d in timers["first"])
+
+    whole, whole_times, _, whole_saves = shelter_timing_replay(True, sliced=False)
+    ordinary, _, _, ordinary_saves = shelter_timing_replay(False, sliced=False)
+    assert whole == ordinary and whole_saves == ordinary_saves
+    assert whole_times["first"][0]["grid_visits"] == 3 and whole_times["first"][0]["walk_new"] == 2
 
 
 @test("report: nothing dangerous on the map: danger false, no walk")
