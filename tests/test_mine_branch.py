@@ -76,8 +76,18 @@ def _():
         assert(advance(plan, game, false).ok and plan.bridge == 9)
         calls, state = {}, 'testing'
         assert(not advance(plan, game, false).ok and #calls == 0)
+        state = {ok=false, error='unread bridge record'}
+        assert(not advance(plan, game, false).ok and #calls == 0 and not plan.abandoned)
         state = 'given_up'
-        assert(not advance(plan, game, false).ok and #calls == 0)
+        assert(not advance(plan, game, true).ok and #calls == 0 and not plan.abandoned)
+        assert(not advance(plan, game, false).ok and table.concat(calls, ',') == 'save' and plan.abandoned)
+
+        local missing = {bridge=10, tiles=path}
+        calls, state = {}, nil
+        assert(not advance(missing, game, false).ok and table.concat(calls, ',') == 'save' and missing.abandoned)
+        state = 'ready'
+        calls = {}
+        assert(not advance(missing, game, false).ok and #calls == 0)
     """)
 
 
@@ -161,7 +171,7 @@ def _():
         local flags = {[11]={dig=0},[12]={dig=0},[13]={dig=0},[20]={dig=1}}
         local block = {flags={}}
         local saved, saves = {works={}}, 0
-        local ready, hazard, bridges_on
+        local ready, hazard, bridges_on, dead_bridge
         local function empty() return {} end
         local quiet = {merge_beds=empty, read_beds=empty, project_beds=empty}
         local recall = {
@@ -175,6 +185,7 @@ def _():
         }
         local builder = {
             tile_info=function(x,y,z)
+                if x == 10 and y == 10 and z == 10 then return {shape='STAIR_UP'} end
                 if hazard == 'ramp' and x == 13 and y == 11 and z == 9 then return {shape='RAMP'} end
                 if y == 10 and z == 10 then
                     if ready and (x == 11 or x == 12) then return {shape='FLOOR'} end
@@ -187,16 +198,20 @@ def _():
             load_projects=function() return {list={}} end,
         }
         df = {tile_dig_designation={Default=1}}
+        function xyz2pos(x,y,z) return {x=x,y=y,z=z} end
         dfhack = {maps={
             getTileFlags=function(x) return flags[x] end,
             getTileBlock=function() return block end,
+            getWalkableGroup=function() return 1 end,
         }}
         local mods = {['ai-util']={
             dig_forbidden=function() return false end,
             dig_near_hazard=function(x) if hazard == 'water' and x == 13 then return 'water' end end,
         },
-            ['ai-inner-bridge']={state=function(id) assert(id == 5); return 'ready' end, watch_ensure=function() end},
-            ['ai-inner-game']={load=function() return {switches={on=bridges_on}} end},
+            ['ai-inner-bridge']={state=function(id) assert(id == 5); return 'ready' end,
+                                 at=function() return dead_bridge and dead_bridge.id end,
+                                 watch_ensure=function() end},
+            ['ai-inner-game']={load=function() return {switches={on=bridges_on}, list={dead_bridge}} end},
             ['ai-builder']=builder, ['ai-mine-recall-game']=recall, ['ai-mine-branch']=pure, ['ai-quiet']=quiet}
         local function reload()
             local env = setmetatable({reqscript=function(n) return assert(mods[n], n) end}, {__index=_G})
@@ -236,6 +251,17 @@ def _():
         hazard = nil
         result = branch.advance('IRON',false)
         assert(result.ok and result.mine_branch == 'ore' and flags[13].dig == 1, result.error)
+        local filter = branch.filter({[1]=true})
+        assert(filter.opens(10,11,10) and not filter.opens(11,10,10), 'a reserved mouth was offered again')
+        flags[13].dig = 0
+        plan = saved.works['mine_branch:11,10,10']
+        plan.released, plan.bridge = nil, nil
+        dead_bridge = {id=5, who='mine', given_up='no link after retries', site=plan.site}
+        result = branch.advance('IRON',false)
+        plan = saved.works['mine_branch:11,10,10']
+        assert(not result.ok and plan.abandoned and not plan.bridge, 'the dead bridge was adopted')
+        assert(branch.advance('IRON',false) == nil and flags[13].dig == 0)
+        assert(not branch.filter({[1]=true}).opens(11,10,10), 'abandoning released a physical claim')
     """, (LUA_DIR / "ai-mine-branch.lua").read_text(encoding="utf-8"),
         (LUA_DIR / "ai-mine-branch-game.lua").read_text(encoding="utf-8"))
 

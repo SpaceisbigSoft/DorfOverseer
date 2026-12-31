@@ -8,6 +8,7 @@ local function B() return reqscript('ai-builder') end
 local function I() return reqscript('ai-inner-bridge') end
 local function M() return reqscript('ai-mine-recall-game') end
 local function key(p) return p.x .. ',' .. p.y .. ',' .. p.z end
+local function branch_id(p) return 'mine_branch:' .. key(p) end
 local function rejected(why) return {ok = false, rejected = true, error = why} end
 local axes = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
 
@@ -65,8 +66,10 @@ end
 
 function filter(groups)
     local kept_beds, starts = beds(), {}
+    local claimed = M().load().works
     local function home(x, y, z)
         local p = {x = x, y = y, z = z}
+        if claimed[branch_id(p)] then return end
         local k = key(p)
         if starts[k] ~= nil then return starts[k] or nil end
         starts[k] = false
@@ -96,7 +99,7 @@ end
 
 local function pending(d, metal)
     for _, plan in pairs(d.works) do
-        if plan.metal == metal and not plan.released then return plan end
+        if plan.metal == metal and not plan.released and not plan.abandoned then return plan end
     end
 end
 
@@ -167,7 +170,10 @@ local function game(plan, d)
                 local gm = reqscript('ai-inner-game')
                 local inner = gm.load()
                 for _, w in ipairs(inner and inner.list or {}) do
-                    if w.id == at and w.who == 'mine' and key(w.site) == key(site) then return {ok = true, id = at} end
+                    if w.id == at and w.who == 'mine' and key(w.site) == key(site) then
+                        if w.given_up then return {ok = false, terminal = true, error = 'the mine bridge was given up'} end
+                        return {ok = true, id = at}
+                    end
                 end
                 return rejected('the mine entrance overlaps another bridge')
             end
@@ -195,7 +201,7 @@ function start(metal, marked, drift, dry, out)
     local site, tiles = drift.site, {}
     -- The drift starts with the mouth and a small blind pad for the bridge test.
     for _, p in ipairs(marked) do tiles[#tiles + 1] = {x = p.x, y = p.y, z = p.z} end
-    local plan = {id = 'mine_branch:' .. key(site), kind = 'mine_ore', metal = metal, home = drift.home, site = site, tiles = tiles}
+    local plan = {id = branch_id(site), kind = 'mine_ore', metal = metal, home = drift.home, site = site, tiles = tiles}
     if not P.quiet(tiles, beds()) or not enclosed(plan) then return rejected('the whole ore branch cannot be kept behind the bridge') end
     local d = M().load()
     if d.works[plan.id] then return rejected('that landing mouth already belongs to a mine') end

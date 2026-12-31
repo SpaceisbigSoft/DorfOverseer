@@ -30,6 +30,14 @@ end
 
 local function result(step) return {ok = true, mine_branch = step} end
 
+local function abandon(plan, g, dry, why)
+    if not dry then
+        plan.abandoned = why
+        if not g.save(plan) then return waiting('the mine abandonment could not be saved') end
+    end
+    return waiting(why)
+end
+
 function start(plan, g, dry)
     local approach = {plan.tiles[1], plan.tiles[2]}
     if not g.mark(approach, true) then return waiting('the mine entrance cannot be dug safely') end
@@ -41,9 +49,11 @@ function start(plan, g, dry)
 end
 
 function advance(plan, g, dry)
+    if plan.abandoned then return waiting(plan.abandoned) end
     if not plan.bridge then
         if not g.approach_ready(plan) then return start(plan, g, dry) end
         local asked = g.ask(plan.site, dry)
+        if asked and asked.terminal then return abandon(plan, g, dry, asked.error) end
         if not (asked and asked.ok and asked.id) then return waiting(asked and asked.error or 'the mine bridge was refused') end
         if not dry then
             plan.bridge = asked.id
@@ -51,7 +61,10 @@ function advance(plan, g, dry)
         end
         return result('bridge')
     end
-    if g.bridge_state(plan.bridge) ~= 'ready' then return waiting('the mine bridge must first be tested and lowered') end
+    local stage = g.bridge_state(plan.bridge)
+    if stage == nil then return abandon(plan, g, dry, 'the saved mine bridge no longer exists') end
+    if stage == 'given_up' then return abandon(plan, g, dry, 'the mine bridge was given up') end
+    if stage ~= 'ready' then return waiting('the mine bridge must first be tested and lowered') end
     if not g.still_safe(plan) then return waiting('the mine branch no longer fits behind its bridge') end
     local rest = {}
     for i = 3, #plan.tiles do rest[#rest + 1] = plan.tiles[i] end
