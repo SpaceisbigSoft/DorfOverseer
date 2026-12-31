@@ -3,7 +3,7 @@
 from __future__ import annotations
 import json
 import math
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from quirks import has_rule
 from digest import _d, _l, normalize
 from planner_config import PLANNER_CONFIG, DISPOSAL_ACTION_MAX  # noqa: F401  (13c: the tuning numbers, split out)
@@ -309,6 +309,10 @@ class Memory:
         if m.ext:
             __import__("features").loaded_ext(m)         # (hooks) each feature's part checked against its cap
         return m
+
+    def _encoding_fields(self) -> dict:
+        """Borrow fields for the synchronous memstore encoder."""
+        return {f.name: getattr(self, f.name) for f in fields(self)}
 
     def to_dict(self) -> dict:
         ext, self.ext = self.ext, {}

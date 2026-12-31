@@ -80,13 +80,17 @@ def _field_kind() -> dict:
 
 FIELD_KIND = _field_kind()
 MEMORY_FIELDS = [f.name for f in fields(Memory)]
+PERF_MEMORY_ENCODE_VIEW = True
 
 
 # --- encoding -------------------------------------------------------------------
 
 def split(memory: Memory, bank: TokenBank) -> dict:
     """The memory as {kind: data}."""
-    d = memory.to_dict()
+    return _split_fields(memory.to_dict(), memory, bank)
+
+
+def _split_fields(d: dict, memory: Memory, bank: TokenBank) -> dict:
     out = {k: {} for k in KINDS}
     for name, value in d.items():
         out[FIELD_KIND.get(name, "working")][name] = value
@@ -96,6 +100,43 @@ def split(memory: Memory, bank: TokenBank) -> dict:
         for name, value in extra.items():
             out.setdefault(kind, {}).setdefault(name, value)
     return out
+
+
+def _builtin_json_tree(value) -> bool:
+    kind = type(value)
+    if kind is str or kind is int or kind is float or kind is bool or value is None:
+        return True
+    if kind is dict:
+        for key, item in value.items():
+            if type(key) is not str or not _builtin_json_tree(item):
+                return False
+        return True
+    if kind is list:
+        for item in value:
+            if not _builtin_json_tree(item):
+                return False
+        return True
+    return False
+
+
+def _encoding_view(memory: Memory, bank: TokenBank) -> dict | None:
+    if type(memory) is not Memory or type(bank) is not TokenBank:
+        return None
+    attrs = vars(memory)
+    if type(attrs) is not dict or "to_dict" in attrs or "_encoding_fields" in attrs:
+        return None
+    data = memory._encoding_fields()
+    try:
+        # These other inputs are read after the old snapshot point. Only use
+        # the view when none of them can run custom code during those reads.
+        if (type(data["ext"]) is not dict or not _builtin_json_tree(data) or not _builtin_json_tree(vars(bank))
+                or not _builtin_json_tree(attrs.get("_ext_good")) or not _builtin_json_tree(attrs.get("_unknown"))):
+            return None
+    except RecursionError:
+        return None
+    if data["ext"]:
+        data["ext"] = __import__("features").saved_ext(memory)
+    return data
 
 
 def encode(kind: str, data: dict, fort: str) -> str:
@@ -153,7 +194,9 @@ def join(datas: dict) -> tuple[Memory, TokenBank]:
 
 
 def texts_of(memory: Memory, bank: TokenBank, fort: str) -> dict:
-    return {k: encode(k, v, fort) for k, v in split(memory, bank).items()}
+    view = _encoding_view(memory, bank) if PERF_MEMORY_ENCODE_VIEW and type(fort) is str else None
+    kinds = split(memory, bank) if view is None else _split_fields(view, memory, bank)
+    return {k: encode(k, v, fort) for k, v in kinds.items()}
 
 
 def sizes(memory: Memory, bank: TokenBank, fort: str = "") -> dict:

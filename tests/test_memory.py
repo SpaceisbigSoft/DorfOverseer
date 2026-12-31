@@ -7,11 +7,15 @@ timeline, the atlas and the chronicle. No game needed.
 from __future__ import annotations
 
 import copy
+import gzip
 import json
 import shutil
 import sys
 import tempfile
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import make_test, finish  # noqa: E402
@@ -22,6 +26,7 @@ import chronicle  # noqa: E402
 import memstore  # noqa: E402
 import outcomes  # noqa: E402
 import overseer  # noqa: E402
+import planner_core  # noqa: E402
 
 overseer.THROTTLE_MEMORY_SAVE = False      # each cycle reads and writes the memory (the throttle has its own test)
 import timeline  # noqa: E402
@@ -82,6 +87,86 @@ class Save:
 
 
 # --- the store -------------------------------------------------------------------------
+
+def populated_memory():
+    path = ROOT / "tests/fixtures/f114_upgrade/a-memory.json.gz"
+    saved = json.loads(gzip.decompress(path.read_bytes()))
+    return memstore._from_texts(saved["kinds"])[:2]
+
+
+@test("store: a populated fort encodes five identical texts without a recursive memory snapshot")
+def _():
+    def encode(fast):
+        m, bank = populated_memory()
+        with patch.object(memstore, "PERF_MEMORY_ENCODE_VIEW", fast, create=True):
+            with patch.object(planner_core, "asdict", wraps=planner_core.asdict) as copies:
+                texts = memstore.texts_of(m, bank, KEY)
+        return texts, copies.call_count
+
+    old, old_copies = encode(False)
+    new, new_copies = encode(True)
+    assert old == new and tuple(new) == memstore.KINDS
+    assert old_copies == 1 and new_copies == 0, (old_copies, new_copies)
+
+
+@test("store: the field view preserves saved bytes, ext caps, frozen kinds, and write order")
+def _():
+    from features import EXT_BYTES
+
+    def save(fast):
+        m, bank = populated_memory()
+        m._unknown = {"atlas": {"future": {"note": "é", "keys": [1, None]}}}
+        m.ext = {"round2_test": {"good": True}}
+        m._texts = {"legacy_in_save": True}
+        disk = memstore.FORTS_DIR / str(fast)
+        target = Save()
+        with patch.object(memstore, "PERF_MEMORY_ENCODE_VIEW", fast, create=True), patch.object(memstore, "FORTS_DIR", disk):
+            with patch.object(memstore, "datetime", wraps=datetime) as clock:
+                clock.now.return_value = datetime(2026, 12, 31, 12)
+                trail = [memstore.save(KEY, m, bank, target, limit=1)]
+                m.ext["round2_test"] = {"over": "x" * EXT_BYTES}
+                trail.extend(memstore.save(KEY, m, bank, target, limit=1) for _ in range(5))
+                m._texts.update(frozen={"atlas"}, frozen_text={"atlas": target.kinds["atlas"]["text"]}, save_unread=True)
+                m.atlas = {"would replace": True}
+                m.ext = {}
+                trail.append(memstore.save(KEY, m, bank, target))
+                saved = (memstore.fort_dir(KEY) / "memory.json").read_bytes()
+        return trail, [json.dumps(row) for row in target.writes], saved
+
+    assert save(False) == save(True)
+
+
+@test("store: unusual fields keep detached serialization and public snapshots stay independent")
+def _():
+    @dataclass
+    class Row:
+        count: int
+
+    class ChangesOnHash(type):
+        def __hash__(self):
+            memory.last_fired["drink"] = 2
+            return type.__hash__(self)
+
+    class ChangedBank(metaclass=ChangesOnHash):
+        def __deepcopy__(self, memo):
+            memory.last_fired["drink"] = 2
+            return 9
+
+    for fast in (False, True):
+        memory, bank = Memory(), TokenBank()
+        memory.timeline = {"days": [Row(3)]}
+        memory.last_fired = {"drink": 1}
+        saved = memory.to_dict()
+        saved["timeline"]["days"][0]["count"] = 8
+        assert memory.timeline["days"][0].count == 3
+        with patch.object(memstore, "PERF_MEMORY_ENCODE_VIEW", fast, create=True):
+            assert memstore.decode("timeline", memstore.texts_of(memory, bank, KEY)["timeline"])["timeline"] == {"days": [{"count": 3}]}
+            memory.timeline = {}
+            bank.balance = ChangedBank()
+            working = memstore.decode("working", memstore.texts_of(memory, bank, KEY)["working"])
+            assert working["last_fired"] == {"drink": 1} and working["bank"]["balance"] == 9
+            assert memory.last_fired == {"drink": 2}
+
 
 @test("store: each kind travels as text, and an empty {} comes back as a map")
 def _():
