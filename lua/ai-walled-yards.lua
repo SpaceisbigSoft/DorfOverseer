@@ -271,13 +271,28 @@ function pen_ready(zone)
     return false
 end
 
+-- The hive owner reads the saved envelope and whether its live perimeter can be used.
+function hive_yards()
+    local d, out = load(), {}
+    for _, p in ipairs(d.yards) do
+        if p.done == true then
+            local b = building(p.gate.x, p.gate.y, p.z)
+            p.hive_open = not (d.enabled == false or p.lock) and next_stage(p, state) == 'use'
+                and b and b.door_flags.forbidden == false and not b.door_flags.operated_by_mechanisms
+            out[#out + 1] = p
+        end
+    end
+    return out
+end
+
 function follow(gates)
-    local d = load()
-    if #d.yards == 0 then return end
     local hold = false
     for _, e in ipairs(gates.entrances or {}) do
         if e.kind == 'surface' and (gates.closed or {})[e.id] then hold = true; break end
     end
+    if hold then pcall(function() reqscript('ai-feat-bees').recall_sheltered() end) end
+    local d = load()
+    if #d.yards == 0 then return end
     -- Built gates keep following the fort even with construction and assignment paused.
     local citizens, read_citizens, waiting
     for _, p in ipairs(d.yards) do

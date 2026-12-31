@@ -115,6 +115,7 @@ function act_civ_alert(a)
     if a.on then
         if df.global.plotinfo.alerts.civ_alert_idx ~= 0 then
             -- already_on: the alert is someone else's (usually the player's)
+            pcall(function() reqscript('ai-feat-bees').recall_sheltered() end)
             return {ok = true, on = true, already_on = true, note = 'civilian alert was already on'}
         end
         if not civ.can_sound_alarm() then
@@ -135,6 +136,7 @@ function act_civ_alert(a)
         -- (0.105.48, K3) the alarm the AI's: booked with the fort, so the game
         -- itself lowers it when the AI is halted or away (ai-status's watcher)
         if df.global.plotinfo.alerts.civ_alert_idx ~= 0 then
+            pcall(function() reqscript('ai-feat-bees').recall_sheltered() end)
             pcall(function() reqscript('ai-society').note_ai_alarm(true) end)
         end
         return {ok = true, on = df.global.plotinfo.alerts.civ_alert_idx ~= 0,

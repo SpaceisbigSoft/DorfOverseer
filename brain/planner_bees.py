@@ -14,6 +14,7 @@ from __future__ import annotations
 from digest import _d
 from planner_core import RECIPE_SHOPS, TICKS_PER_DAY, WOOD_ELSEWHERE, Proposal, _has_shop, abs_tick, queued, young_fort
 from planner_crafts import _n, hands_free
+from planner_sheltered_hives import prefer
 
 RECIPE_SHOPS.update({"press_honeycomb": "ScrewPress", "wax_crafts": "Craftsdwarfs"})
 WOOD_ELSEWHERE["wooden_hive"] = "Craftsdwarfs"
@@ -47,11 +48,21 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if not conf(cfg, "bees_on") or not w or w.get("error"):
         return
     safe = outdoors_safe(s, ctx)
-    if _n(w.get("hives")) and (not safe and _n(w.get("tend_shut")) or safe and _n(w.get("tend_safe"))):
-        proposals.append(Proposal("bees_tend", {"type": "bees_tend", "safe": safe},
-                                  "the hives ask for a colony near the way in, and give their honeycomb where another "
-                                  "colony can take the place" if safe else
-                                  "no beekeeper goes out while there is danger outside: the hives ask for nobody", 5 if safe else 2))
+    sheltered = prefer(s, ctx)
+    sw = _d(s.get("sheltered_hives")) if sheltered else {}
+    flags = {"sheltered": True} if sheltered else {}
+    recall = _n(w.get("tend_shut")) or _n(sw.get("recall"))
+    tend = _n(sw.get("tend")) if "tend" in sw else _n(w.get("tend_safe"))
+    stop = _n(sw.get("stop"))
+    if _n(w.get("hives")) and (not safe and recall or safe and tend):
+        recall_now = sheltered and (not safe or stop > 0)
+        rule_name = "sheltered_hives_recall" if recall_now else "bees_tend"
+        why = "no beekeeper goes out while there is danger outside: the hives ask for nobody"
+        if safe:
+            why = ("some hive work no longer has a safe return or colony source" if stop else
+                   "the hives ask for a colony near the way in, and give their honeycomb where another colony can take the place")
+        proposals.append(Proposal(rule_name, {"type": "bees_tend", "safe": safe, **flags},
+                                  why, 2 if recall_now or not safe else 5))
         return
     if not safe or young_fort(s, cfg) or _d(getattr(ctx.memory, "crisis", None)).get("since") or not hands_free(s, cfg) \
             or {"stocks", "supplies", "orders", "buildings", "bees_watch"} & set(_d(s.get("_errors"))):
@@ -82,13 +93,15 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if _n(w.get("wax")) and _has_shop(b, "Craftsdwarfs") and order("wax_crafts", 1, f"{w['wax']} wax cake(s): crafts of it"):
         return
     want, have = int(conf(cfg, "bees_hives")), _n(w.get("hives"))
-    if have < want and not _n(w.get("wild_near")) and not _n(w.get("colonies")):
+    wild_near = _n(sw.get("wild_near", w.get("wild_near")))
+    if have < want and not wild_near and not _n(w.get("colonies")):
         return                                                # none to fetch near the way in: nothing is begun
     wood = _n(st.get("wood")) - ctx.citizens * cfg["wood_per_dwarf"]
     if have < want and _n(w.get("hive_items")) and due("bees_place"):
-        proposals.append(Proposal("bees_place", {"type": "bees_place", "max": want},
-                                  f"{_n(w.get('wild_near'))} wild colony(ies) of honey bees near the way in and a hive in "
-                                  "store: set it up under the sky by the way in", 8))
+        site = "in a sheltered garden flank" if sheltered else "under the sky by the way in"
+        proposals.append(Proposal("bees_place", {"type": "bees_place", "max": want, **flags},
+                                  f"{wild_near} wild colony(ies) of honey bees near the way in and a hive in "
+                                  f"store: set it up {site}", 8))
     elif have + _n(w.get("hive_items")) < want:
         if wood >= 10 and _has_shop(b, "Craftsdwarfs"):
             order("wooden_hive", want - have - _n(w.get("hive_items")),
@@ -99,8 +112,11 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 def off_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     """The feature off: the AI's own hives send nobody out any more."""
-    if _n(_d(s.get("bees_watch")).get("tend_shut")):
-        proposals.append(Proposal("bees_tend", {"type": "bees_tend", "safe": False}, "bees are off: the AI's hives ask for nobody", 6))
+    sheltered = prefer(s, ctx)
+    if _n(_d(s.get("bees_watch")).get("tend_shut")) or sheltered and _n(_d(s.get("sheltered_hives")).get("recall")):
+        flags = {"sheltered": True} if sheltered else {}
+        name = "sheltered_hives_recall" if sheltered else "bees_tend"
+        proposals.append(Proposal(name, {"type": "bees_tend", "safe": False, **flags}, "bees are off: the AI's hives ask for nobody", 6))
 
 
 def record(action: dict, reply: dict, memory, now: int) -> None:

@@ -397,6 +397,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `brain/planner_potash.py` | (0.111, 9.3) Potash: ash from spare wood, potash from ash, and one small field fertilized with it |
 | (0.111) `lua/ai-cartline-plan.lua` | ai-cartline-plan (0.111, 9.5): the course of one minecart line from a deep level up to a stone pile, on a map given as two tests, so that it is tried on a drawn map |
 | (0.111) `lua/ai-feat-bees.lua` | ai-feat-bees (0.111, 9.3): a hive or two by the way in, their colonies, honey, wax and mead |
+| (Round 3 F13) `lua/ai-sheltered-hives.lua`, `ai-feat-sheltered_hives`, `brain/planner_sheltered_hives.py`, `f_sheltered_hives` | `sheltered_hives_on` prefers a free flank in a completed Garden court or yard. The bees owner tests live gates, sky access and the return route before offering a colony. On recall it clears flags and hive jobs owned by the AI. `bees_on` still gates the trial. |
 | (0.111) `lua/ai-feat-cartline.lua` | ai-feat-cartline (0.111, 9.5): one minecart line that brings stone up from a deep level |
 | (0.111) `lua/ai-feat-potash.lua` | ai-feat-potash (0.111, 9.3): one small field fertilized with potash |
 | (0.111) `brain/features/f_agreements.py` | (0.111, 4.2) What the liaison is asked to bring (brain/planner_agreements.py) |

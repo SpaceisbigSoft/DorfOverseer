@@ -323,6 +323,7 @@ WAITS = {
     "army_mode": ("settled", "mode message only: the bridge keeps the trades' best out of the draft already", "110_army_size"),
     "bees_order": ("off", "bees_on False: no game has shown a hive placed", "111_crafts_bees_potash"),
     "bees_place": ("off", "bees_on False", "111_crafts_bees_potash"),
+    "sheltered_hives_recall": ("occasion", "the bees trial has a Garden or Husbandry hive and outdoor work is recalled", "f13_sheltered_hives"),
     "bees_tend": ("off", "bees_on False", "111_crafts_bees_potash"),
     "bench_free": ("off", "orders_turns_work_on on trial (docs/unseen.md)", "111_hands_work"),
     "bench_turn": ("off", "orders_turns_work_on on trial", "111_hands_work"),
