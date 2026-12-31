@@ -305,7 +305,7 @@ BRIDGE_MODULES = {
     'ai-cavern-recall',   -- (fb-round)
     'ai-way-guard',   -- (fix2way)
     'ai-cavern-plug',   -- (G1)
-    'ai-choke',   -- (0.110)
+    'ai-choke', 'ai-apron-canopy',   -- (0.110)
     'ai-drop',   -- (0.106)
     'ai-cavern-dig',   -- (item16)
     'ai-mood-help',   -- (0.105.47, J1)

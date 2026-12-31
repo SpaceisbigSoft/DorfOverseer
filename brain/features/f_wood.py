@@ -251,6 +251,16 @@ def _wide(s, w, cfg, wood, floor, lack) -> int:
     return 0 if agitated(s, cfg) else max(0, min(lack, 2 - int(w.get("wide_open") or 0), 6 - int(w.get("wide_all") or 0)))
 
 
+def quota_room(s: dict, memory, cfg: dict, w: dict) -> int | None:
+    felled, cap = trees_this_year(s, memory)
+    if cap:
+        if _int(_d(s.get("diplomacy")).get("trees_removed")) is None or \
+                _d(getattr(memory, "tree_year", None)).get("year") != _d(s.get("date")).get("year"):
+            return 0                             # (how many this year is not known)
+        return int(cap * cfg["tree_quota_share"]) - felled - int(w.get("open") or 0)
+    return None
+
+
 def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     w, cfg, memory = section(s), ctx.cfg, ctx.memory
     if not w or _int(w.get("open")) is None:
@@ -258,14 +268,7 @@ def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     citizens = _citizens(s)
     wood, floor = wood_need(s, citizens, cfg)
     short = floor - wood
-    felled, cap = trees_this_year(s, memory)
-    room = None
-    if cap:
-        if _int(_d(s.get("diplomacy")).get("trees_removed")) is None or \
-                _d(getattr(memory, "tree_year", None)).get("year") != _d(s.get("date")).get("year"):
-            room = 0                             # (how many this year is not known)
-        else:                                    # the trees marked already will fall too
-            room = int(cap * cfg["tree_quota_share"]) - felled - int(w.get("open") or 0)
+    room = quota_room(s, memory, cfg, w)
     _focus(s, ctx, w, short, floor, wood, proposals, notes)
     back = _axe_back(s, w, cfg, proposals, notes)
     if short <= 0:

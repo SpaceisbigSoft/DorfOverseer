@@ -609,6 +609,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "fire_deck": lambda f: {"entrance_id": f.entrance},
     "walled_yards": lambda f: {"kind": "plot"},
     "flush_roof": lambda f: {"entrance_id": f.entrance},
+    "apron_canopy": lambda f: {"count": 1},
     "preserve_ore_monument": lambda f: {"candidate": (f.s.get("ore_monument") or {}).get("candidate"), "bar_floor": 50},
     "ore_monument_mode": lambda f: {"on": True},
     "receiving": lambda f: [{"want": True, "guests": True, "street": True}],

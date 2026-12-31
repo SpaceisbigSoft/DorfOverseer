@@ -455,3 +455,5 @@ level under the ditch for new access. The snapshot planner has no switch and pla
 With `ore_monument_on`, confirm in a used underground hall that workers finish the marked face, leave the wall standing, and return home.
 Check that mining and joins go around the reserved tiles while bars are plentiful and can use them when bars fall short. Dig one wall
 from another path and verify the save clears the reservation with one message. The reservation is advisory and leaves other dig writers alone.
+
+For `apron_canopy_on`, check a tree with live branches across a gate wall. Verify the climber route before and after felling, the fall footprint, and cancellation after DF starts the tree job.

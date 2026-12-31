@@ -684,3 +684,4 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.120, package 5b) `brain/planner_library_one.py`, `lua/ai-builder-rooms.lua`; `tests/test_120_library_one.py` | Grows one library, `library_one_on` |
 | (0.120, package 5b) `brain/planner_dormuse.py`, `lua/ai-feat-dormuse.lua`; `tests/test_120_dormuse.py` | Reuses the old dormitory, `dorm_reuse_on` |
 | `lua/ai-dry-front-plan.lua`, `tests/test_dry_front_plan.py` | Pure `plan(front, snapshot)` and `validate_stage(plan, snapshot, stage)` for the stone apron and shallow ditch. Checks the reserved cells, worker and fort routes, both wagon bypasses and closed-gate underground clearance through every cut. |
+| `lua/ai-apron-canopy.lua`, `lua/ai-feat-apron_canopy.lua`, `brain/planner_apron_canopy.py` | Sweep live gate walls for a rooted canopy crossing. Use the felling budget and watch the owned cut for alarms. |
