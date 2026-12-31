@@ -796,38 +796,10 @@ end
 -- id is older than the records (gate_planned_since): one the player planned
 -- since, unrecorded, is theirs. Records of what is gone or
 -- built are forgotten first.
--- (G2) opts: {link_lever = id, cancel_link = bool}: that AI gate lever's link
--- job resumed, or cancelled (the lever is free again); {replan = true}: the
+-- (G2) opts.link_lever: repair that AI gate lever's link job; {replan = true}: the
 -- AI's pieces planned there cancelled (a dead plan: no job at all, or a wait
 -- of weeks), so the gate is planned again. Fort A, 2 Dec: "no suspended job
 -- at the 1 piece(s) planned there" every 10 minutes for 600 game days.
-function fix_link_job(lever_id, cancel, dry_run)
-    local okb, lv = pcall(df.building.find, tonumber(lever_id))
-    lv = okb and lv or nil
-    if not lv or not tostring(lv.name or ''):lower():find('^ai gate') then
-        return {ok = false, rejected = true, error = 'no AI gate lever ' .. tostring(lever_id)}
-    end
-    local job
-    for _, j in ipairs(lv.jobs) do
-        if j.job_type == df.job_type.LinkBuildingToTrigger then job = j end
-    end
-    if not job then
-        return {ok = false, rejected = true, error = ('no link job at lever %d (linked or cancelled meanwhile)'):format(lv.id)}
-    end
-    if cancel then
-        if dry_run then return {ok = true, dry_run = true, cancelled_link = 1, lever_id = lv.id} end
-        local okr = pcall(dfhack.job.removeJob, job)
-        if not okr then return {ok = false, error = ('the game would not cancel the link job at lever %d'):format(lv.id)} end
-        GATES.rescan = true
-        return {ok = true, cancelled_link = 1, lever_id = lv.id}
-    end
-    if not job.flags.suspend then
-        return {ok = false, rejected = true, error = ('the link job at lever %d is not suspended'):format(lv.id)}
-    end
-    if not dry_run then job.flags.suspend = false end
-    return {ok = true, unsuspended_link = 1, lever_id = lv.id, dry_run = dry_run or nil}
-end
-
 -- (0.119) DFHack's suspendmanager holds a building job while a forbidden item, or one on another job, lies on its site
 -- ("Blocked by an unmovable item"), and holds it again after every resume: armies, 13 to 27 Malachite 259, the hatch over
 -- the old stair resumed four times, open 41 days. What is forbidden there is let go, so its builder clears it (as
@@ -854,7 +826,7 @@ end
 
 function free_gate_jobs(id, dry_run, ai_plan, opts)
     opts = type(opts) == 'table' and opts or {}
-    if opts.link_lever ~= nil then return fix_link_job(opts.link_lever, opts.cancel_link == true, dry_run) end
+    if opts.link_lever ~= nil then return fix_link_job(opts.link_lever, opts.cancel_link == true, dry_run, opts) end
     local e
     for _, x in ipairs(GATES.entrances or {}) do if x.id == id then e = x end end
     if not e then return {ok = false, rejected = true, error = 'no entrance ' .. tostring(id)} end
@@ -1040,6 +1012,7 @@ function summary()
     local F = gates_feat()
     if F and GATES.scanned then pcall(F.note_report, _ENV) end
     local out = GATES_ORIG.summary()
+    out.link_load = gate_link_load()
     if not halted then pcall(let_in_start) end                      -- (0.106.3) (its timer dies with the map)
     out.let_in = {n = LETIN.n, why = LETIN.why, error = LETIN.error}
     out.wet_ways = GATES.wet_ways      -- (0.116) ways in that are swum, not walked (ai-wet-ways)
@@ -1195,7 +1168,7 @@ end
 
 if dfhack and dfhack.onStateChange then
     dfhack.onStateChange['ai-gates-save'] = function(sc)
-        if sc == SC_MAP_UNLOADED then GATES_SAVE = {} end
+        if sc == SC_MAP_UNLOADED then GATES_SAVE = {}; invalidate_gate_link_load() end
         -- (0.105.48, K2) a few frames on (the map settled; the init file's
         -- `ai-bridge mapload` may have done it already: once a load)
         if sc == SC_MAP_LOADED and dfhack.timeout then

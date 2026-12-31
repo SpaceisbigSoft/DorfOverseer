@@ -44,7 +44,7 @@ MARKS = {
     "dig_way_in": "cave_in",
     "farm_thresholds": "steer",
     "fortify_entrance": "second_way",
-    "free_gate_jobs": "link_target",
+    "free_gate_jobs": "link_retry",
     "give_room": "name",
     "lake_cistern": "shut",
     "location_access": "door ours visitor_shut",
@@ -58,6 +58,7 @@ MARKS = {
     "start_project": "asked by_need for_shops growth mood_unit own set_piece",
     "stores_fields": "sig",
     "train_cook": "stuck",
+    "wagon_way": "id",                    # retry identity from the reported bridge check
     "wood_focus": "fruitless",
     "work_order": "bolt_store early practice stance whole_lots why",
     "zoo_training": "tidy",

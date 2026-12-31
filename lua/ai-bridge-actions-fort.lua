@@ -350,7 +350,8 @@ function act_free_gate_jobs(a)
     if not id and not tonumber(a.link_lever) then return reject('free_gate_jobs needs the entrance_id') end
     -- (G2) a lever's stalled link (link_lever, cancel_link), or the dead plan cancelled and planned again (replan)
     local opts = {replan = a.replan == true, dead_plans = a.dead_plans == true,
-                  link_lever = tonumber(a.link_lever), cancel_link = a.cancel_link == true}
+                  link_lever = tonumber(a.link_lever), cancel_link = a.cancel_link == true,
+                  link_target = a.link_target, link_job = a.link_job, link_load = a.link_load}
     return reqscript('ai-gates').free_gate_jobs(id, a.dry_run == true, a.ai_plan == true, opts)   -- (0.105.36)
 end
 

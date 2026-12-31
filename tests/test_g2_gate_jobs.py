@@ -197,9 +197,10 @@ def _():
 
 def lever_fort(link, serves=(1, 2)):
     s = fort()
-    s["entrances"] = {"scanned": True, "free_mechanisms": 4, "entrances": [],
+    load = link.get("load", "map-1")
+    s["entrances"] = {"scanned": True, "free_mechanisms": 4, "entrances": [], "link_load": load,
                       "unlinked_levers": [{"id": 223, "x": 111, "y": 148, "z": 167, "built": True, "jobs": 1,
-                                           "serves": list(serves), "link": dict(link)}]}
+                                           "serves": list(serves), "link": {**link, "load": load}}]}
     return s
 
 
@@ -209,6 +210,20 @@ def links(s, m):
     return props, notes
 
 
+@test("N1.1: selector holds a hatch cancellation without recording that it happened")
+def _():
+    from planner_core import cooldown_key
+
+    s = lever_fort({"job_id": 7, "target": 500, "target_kind": "hatch", "reach": False, "load": "map-1"})
+    m = peace()
+    props, notes = links(s, m)
+    m.last_fired[cooldown_key(props[0])] = abs_tick(s)
+    picked, held = planner.select(props, s, m)
+    assert not picked and any("waiting for its cooldown" in line for line in held), (picked, held)
+    assert not m.gate_failures and not m.gate_failure_ticks
+    assert not any(n.startswith(NEEDS_YOU) for n in notes), notes
+
+
 @test("lever link: a link job to the cavern way's own drawbridge (fort A: 223 -> 419) is cancelled, the cause named")
 def _():
     s, m = lever_fort({"job_id": 7, "target": 419, "target_kind": "bridge", "way": True, "reach": True}), peace()
@@ -216,21 +231,63 @@ def _():
     assert len(props) == 1, props
     a = props[0].action
     assert a == {"type": "free_gate_jobs", "link_lever": 223, "entrance_id": 1, "cancel_link": True,
-                 "link_target": 419}, a
+                 "link_target": 419, "link_job": 7, "link_load": "map-1"}, a
     assert "cavern way's own bridge 419" in props[0].reason, props[0].reason
-    assert "lever:223>419" not in m.gate_failures      # the way's own: no gates' link to wait for
+    assert not m.gate_failures      # the way's own: no gates' link to wait for
+    planner.record([(props[0], {"ok": True, "cancelled_link": 1, "lever_id": 223, "job_id": 7,
+                               "target_id": 419, "link_load": "map-1"})], s, m)
+    assert not m.gate_failures and not m.gate_failure_ticks
 
 
-@test("lever link: a target out of the lever's walk group: cancelled, and the next link to it waits, said")
+@test("N1.1: only a fresh exact live removal starts the relink delay")
 def _():
     s, m = lever_fort({"job_id": 7, "target": 500, "target_kind": "bridge", "reach": False}), peace()
     props, notes = links(s, m)
     assert props and props[0].action.get("cancel_link") is True
     assert "can't get there" in props[0].reason
-    assert "lever:223>500" in m.gate_failures and m.gate_failure_ticks["lever:223>500"] == abs_tick(s)
-    assert any(n.startswith(NEEDS_YOU) for n in notes), notes
-    # the gate lever rule then links nothing to it for gate_retry_ticks (its own key)
-    assert "walk" in m.gate_failures["lever:223>500"]
+    key = GW.link_cancel_key(223, 500, "map-1")
+    assert not m.gate_failures and not m.gate_failure_ticks
+    assert not any(n.startswith(NEEDS_YOU) for n in notes), notes
+    live = {"ok": True, "cancelled_link": 1, "lever_id": 223, "job_id": 7, "target_id": 500, "link_load": "map-1"}
+    p = props[0]
+    for r in ({"ok": False, "rejected": True}, {"ok": None}, {"ok": True, "would_cancel_link": 1},
+              dict(live, lever_id=224), dict(live, job_id=8), dict(live, target_id=501), dict(live, link_load="map-2"),
+              dict(live, dry_run=True), dict(live, again=True), dict(live, rejected=True)):
+        planner.record([(p, r)], s, m)
+        assert not m.gate_failures and not m.gate_failure_ticks, r
+    dry = Proposal(p.rule, dict(p.action, dry_run=True), p.reason, p.priority)
+    planner.record([(dry, live)], s, m)
+    assert not m.gate_failure_ticks
+    receipt_state = at(s, 70)
+    planner.record([(p, live)], receipt_state, m)
+    assert m.gate_failures[key] == "the link job 7 was cancelled"
+    assert m.gate_failure_ticks[key] == abs_tick(receipt_state)
+    planner.record([(p, dict(live, again=True))], at(s, 120), m)
+    assert m.gate_failure_ticks[key] == abs_tick(receipt_state)
+    e = {"id": 1, "kind": "surface", "x": 70, "y": 120, "z": 167, "bridges_unworked": [500]}
+    s["entrances"]["unlinked_levers"] = []
+    s["entrances"]["free_levers"] = [{"id": 223, "x": 111, "y": 148, "z": 167}]
+    cfg = dict(CFG, gate_retry_ticks=3 * D)
+    retry = []
+    PG._lever_rule(s, m, cfg, [e], abs_tick(receipt_state) + 3 * D - 1, retry)
+    assert not retry
+    PG._lever_rule(s, m, cfg, [e], abs_tick(receipt_state) + 3 * D, retry)
+    assert len(retry) == 1 and retry[0].action.get("target_id") == 500, retry
+    planner.record([(retry[0], {"ok": True})], at(receipt_state, 3 * D), m)
+    assert key not in m.gate_failures and key not in m.gate_failure_ticks
+
+
+@test("N1.1: gate lever rule off and old reports offer no link repair")
+def _():
+    s, m = lever_fort({"job_id": 7, "target": 500, "reach": False}), peace()
+    s["entrances"]["scanned_tick"] = abs_tick(s)
+    rules = planner.player_rules(s)
+    for enabled in (False, True):
+        props, notes = [], []
+        PG._gate_rules(s, m, CFG, dict(rules, gate_lever=enabled), False, props, notes)
+        assert any(p.action.get("cancel_link") is True for p in props) == enabled, props
+    del s["entrances"]["unlinked_levers"][0]["link"]["load"]
+    assert links(s, m)[0] == []
 
 
 @test("lever link: suspended: resumed; standing: waits, then cancelled after two weeks with its cause")
@@ -245,6 +302,8 @@ def _():
     props, notes = links(at(s, 15 * D), m)
     assert props and props[0].action.get("cancel_link") is True, props
     assert "has stood 15 days" in props[0].reason and "no mechanic has taken it" in props[0].reason
+    reloaded = lever_fort({"job_id": 8, "target": 500, "reach": True, "load": "map-2"})
+    assert links(at(reloaded, 16 * D), m)[0] == []
     # a new job (another id) counts from now
     s2 = lever_fort({"job_id": 9, "target": 500, "target_kind": "bridge", "reach": True})
     assert links(at(s2, 16 * D), m)[0] == []
@@ -325,31 +384,136 @@ def _():
     assert wp(mk("door", None, 112, 156, 137), way) is None
 
 
-@test("Lua (lupa): free_gate_jobs' link fix cancels or resumes the lever's link job")
-def _():
+def link_lua():
     L = lua_rt()
     if L is None:
-        return
+        return None
     L.execute("""
         removed = {}
-        local job = {id = 7, job_type = 5, flags = {suspend = true}}
-        lever = {id = 223, name = 'AI gate lever', jobs = {job}}
-        df = {job_type = {LinkBuildingToTrigger = 5},
+        function make_job(id, target)
+            return {id = id, job_type = 5, flags = {suspend = true},
+                    general_refs = {{building_id = target, getType = function() return 11 end}}}
+        end
+        lever = {id = 223, name = 'AI gate lever', jobs = {make_job(7, 500)}}
+        df = {job_type = {LinkBuildingToTrigger = 5}, general_ref_type = {BUILDING_TRIGGERTARGET = 11},
               building = {find = function(id) if id == 223 then return lever end end}}
-        dfhack = {job = {removeJob = function(j) table.insert(removed, j.id) end}}
+        dfhack = {job = {removeJob = function(j)
+            if fail_remove == 'throw' then error('game refusal') end
+            if fail_remove == 'false' then return false end
+            table.insert(removed, j.id)
+            table.remove(lever.jobs, 1)
+            return true
+        end}}
         GATES = {}
+        function reqscript(name) return {free_gate_jobs = free_gate_jobs} end
     """)
-    L.execute(chunk("ai-gates-stuck.lua", "function fix_link_job", "function free_gate_jobs"))
-    fix = L.eval("fix_link_job")
-    r = fix(223, False, False)
+    L.execute(chunk("ai-gates-works.lua", "local link_load_seed", '-- (fix148 B7) The "AI gate'))
+    L.execute(chunk("ai-gates-stuck.lua", "function free_gate_jobs", "function arm()"))
+    source = (LUA / "ai-bridge-actions-fort.lua").read_text(encoding="utf-8")
+    start = source.index("function act_free_gate_jobs(a)")
+    L.execute(source[start:source.index("\nend", start) + len("\nend")])
+    return L
+
+
+@test("Lua (lupa): free_gate_jobs preserves legacy resume and requires identity for cancellation")
+def _():
+    L = link_lua()
+    if L is None:
+        return
+    call = L.eval("act_free_gate_jobs")
+    legacy = L.table(link_lever=223)
+    r = call(legacy)
     assert r.ok and r.unsuspended_link == 1 and L.eval("lever.jobs[1].flags.suspend") is False
-    r = fix(223, False, False)
+    r = call(legacy)
     assert not r.ok and "not suspended" in r.error
-    r = fix(223, True, True)
-    assert r.ok and r.dry_run and L.eval("#removed") == 0
-    r = fix(223, True, False)
-    assert r.ok and r.cancelled_link == 1 and L.eval("removed[1]") == 7 and L.eval("GATES.rescan") is True
-    assert not fix(9, True, False).ok
+    legacy.cancel_link = True
+    assert not call(legacy).ok and L.eval("#removed") == 0
+
+
+@test("Lua (lupa): N1.1 checks job, target and load at the bridge and leaves replacement jobs alone")
+def _():
+    L = link_lua()
+    if L is None:
+        return
+    report = L.eval("link_job_report(lever)")
+    call = L.eval("act_free_gate_jobs")
+    args = L.table(link_lever=223, link_job=report.job_id, link_target=report.target, link_load=report.load)
+    for job_id, target in ((8, 500), (7, 501), (8, 501)):
+        L.execute(f"lever.jobs = {{make_job({job_id}, {target})}}")
+        for cancel in (False, True):
+            args.cancel_link = cancel
+            r = call(args)
+            assert r.rejected and r.stale[1] == "entrances"
+            assert L.eval("#removed == 0 and #lever.jobs == 1 and lever.jobs[1].flags.suspend")
+    L.execute("lever.jobs = {make_job(7, 500)}; invalidate_gate_link_load()")
+    assert call(args).rejected and L.eval("#removed == 0 and #lever.jobs == 1")
+
+
+@test("Lua (lupa): N1.1 dry, false and throwing removals leave the exact job available for one real removal")
+def _():
+    L = link_lua()
+    if L is None:
+        return
+    report = L.eval("link_job_report(lever)")
+    call = L.eval("act_free_gate_jobs")
+    args = L.table(link_lever=223, link_job=report.job_id, link_target=report.target, link_load=report.load,
+                   cancel_link=True, dry_run=True)
+    r = call(args)
+    assert r.ok and r.dry_run and r.would_cancel_link == 1 and r.cancelled_link is None
+    assert L.eval("#removed == 0 and #lever.jobs == 1 and not GATES.rescan")
+    args.dry_run = False
+    for value in ("false", "throw"):
+        L.globals().fail_remove = value
+        r = call(args)
+        assert not r.ok and r.cancelled_link is None
+        assert L.eval("#removed == 0 and #lever.jobs == 1 and not GATES.rescan")
+    L.globals().fail_remove = None
+    r = call(args)
+    assert r.ok and r.cancelled_link == 1 and (r.lever_id, r.job_id, r.target_id, r.link_load) == (223, 7, 500, report.load)
+    assert L.eval("#removed == 1 and removed[1] == 7 and #lever.jobs == 0 and GATES.rescan")
+    assert call(args).rejected and L.eval("#removed") == 1
+
+
+@test("N1.1: the old load's delayed cancellation reply cannot hold a relink after reload")
+def _():
+    L = link_lua()
+    if L is None:
+        return
+    L.execute((LUA / "ai-action-book.lua").read_text(encoding="utf-8"))
+    L.execute("dfhack.onStateChange = {}; SC_MAP_UNLOADED = 1; SC_MAP_LOADED = 2")
+    lifecycle = (LUA / "ai-gates-stuck.lua").read_text(encoding="utf-8")
+    L.execute(lifecycle[lifecycle.rindex("if dfhack and dfhack.onStateChange then"):])
+    old = L.eval("link_job_report(lever)")
+    s = lever_fort({"job_id": old.job_id, "target": old.target, "load": old.load, "reach": False})
+    m = peace()
+    props, _ = links(s, m)
+    p = props[0]
+    call = L.eval("function(a) return once(a, act_free_gate_jobs, '0.110.0') end")
+    request = dict(p.action, _n="old", _v="0.110.0")
+    r = call(L.table_from(request))
+    assert r.ok and L.eval("#removed == 1 and #lever.jobs == 0")
+    receipt = {key: r[key] for key in ("ok", "cancelled_link", "lever_id", "target_id", "job_id", "link_load")}
+
+    L.execute("dfhack.onStateChange['ai-gates-save'](SC_MAP_UNLOADED); lever.jobs = {make_job(7, 500)}")
+    new = L.eval("link_job_report(lever)")
+    assert (new.job_id, new.target) == (old.job_id, old.target) and new.load != old.load
+    assert call(L.table_from(dict(request, _n="queued"))).rejected
+    replay = call(L.table_from(request))
+    assert replay.ok and replay.again
+    planner.record([(p, dict(receipt, again=replay.again))], s, m)
+    assert not m.gate_failure_ticks
+    assert L.eval("#removed == 1 and #lever.jobs == 1")
+
+    planner.record([(p, receipt)], s, m)  # The recorder still has the report from the old load.
+    e = {"id": 1, "kind": "surface", "x": 70, "y": 120, "z": 167, "bridges_unworked": [500]}
+    after = copy.deepcopy(s)
+    after["entrances"].update(unlinked_levers=[], free_levers=[{"id": 223}], link_load=new.load)
+    current = peace()
+    planner.record([(p, receipt)], after, current)
+    assert not current.gate_failure_ticks
+    retry = []
+    PG._lever_rule(after, m, CFG, [e], abs_tick(after), retry)
+    assert any(p.action.get("target_id") == 500 for p in retry), retry
 
 
 if __name__ == "__main__":

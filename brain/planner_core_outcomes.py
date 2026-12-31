@@ -226,8 +226,29 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
     elif t == "free_gate_jobs" and not a.get("dry_run") and r.get("ok") is True and (r.get("cancelled") or 0) > 0:
         from planner_gate_jobs import replanned       # (G2) the dead plan cancelled: the gate planned again
         replanned(memory, state, a, r, now)
+    elif t == "free_gate_jobs" and a.get("cancel_link") is True and a.get("link_retry") is True:
+        lever, target, job, load = (a.get(k) for k in ("link_lever", "link_target", "link_job", "link_load"))
+        receipt = (r.get("lever_id"), r.get("target_id"), r.get("job_id"), r.get("link_load"))
+        # A replayed action-book reply may belong to the old load and must not extend the wait.
+        if (not a.get("dry_run") and not r.get("dry_run") and not r.get("rejected") and not r.get("again")
+                and r.get("ok") is True and receipt == (lever, target, job, load)
+                and r.get("cancelled_link") == 1 and all(type(i) is int for i in (lever, target, job))
+                and isinstance(load, str) and load and load == _d(state.get("entrances")).get("link_load")):
+            from planner_gate_waits import link_cancel_key
+
+            # A reply can arrive after a reload. Only reports from its load use the wait.
+            key = link_cancel_key(lever, target, load)
+            memory.gate_failures[key] = f"the link job {job} was cancelled"
+            memory.gate_failure_ticks[key] = now
     elif t == "link_lever" and not a.get("dry_run"):
         key = f"lever:{a.get('lever_id')}>{a.get('target_id')}"
+        load = _d(state.get("entrances")).get("link_load")
+        if isinstance(load, str) and load:
+            from planner_gate_waits import link_cancel_key
+
+            cancel_key = link_cancel_key(a.get("lever_id"), a.get("target_id"), load)
+            memory.gate_failures.pop(cancel_key, None)
+            memory.gate_failure_ticks.pop(cancel_key, None)
         if r.get("ok") is False:
             memory.gate_failures[key] = str(r.get("error") or "refused")[:300]
             memory.gate_failure_ticks[key] = now

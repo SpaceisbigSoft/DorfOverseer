@@ -808,7 +808,68 @@ function free_levers()
     return out
 end
 
--- (G2) A lever's link job, as the report shows it: {job_id, target,
+-- The same save loaded twice can have the same lever, target and job IDs.
+local link_load_seed = ('%d:%.6f:%s'):format(os.time(), os.clock(), tostring({}))
+local link_load_generation = 0
+
+function invalidate_gate_link_load()
+    link_load_generation = link_load_generation + 1
+end
+
+function gate_link_load()
+    return link_load_seed .. ':' .. link_load_generation
+end
+
+local function link_job_target(job)
+    local ok, target = pcall(function()
+        for _, ref in ipairs(job.general_refs) do
+            if ref:getType() == df.general_ref_type.BUILDING_TRIGGERTARGET then return ref.building_id end
+        end
+    end)
+    return ok and target or nil
+end
+
+local function stale_link(why)
+    return {ok = false, rejected = true, stale = {'entrances'}, error = why}
+end
+
+function fix_link_job(lever_id, cancel, dry_run, opts)
+    opts = opts or {}
+    local expected_job, expected_target, load = opts.link_job, opts.link_target, opts.link_load
+    local checked = cancel or expected_job ~= nil or expected_target ~= nil or load ~= nil
+    if checked and (type(expected_job) ~= 'number' or type(expected_target) ~= 'number' or load ~= gate_link_load()) then
+        return stale_link('the link job was not identified on this load')
+    end
+    local okb, lv = pcall(df.building.find, tonumber(lever_id))
+    if not okb or not lv or not tostring(lv.name or ''):lower():find('^ai gate') then
+        return stale_link('no AI gate lever ' .. tostring(lever_id))
+    end
+    local job
+    for _, j in ipairs(lv.jobs) do
+        if j.job_type == df.job_type.LinkBuildingToTrigger and (not checked or j.id == expected_job) then job = j end
+    end
+    if not job or (checked and (link_job_target(job) ~= expected_target or #(lv.linked_mechanisms or {}) > 0)) then
+        return stale_link(('the link job at lever %d changed'):format(lv.id))
+    end
+    if cancel then
+        if dry_run then return {ok = true, dry_run = true, would_cancel_link = 1, lever_id = lv.id} end
+        local id, job_id = lv.id, job.id  -- removal frees the job object
+        local called, removed = pcall(dfhack.job.removeJob, job)
+        if not called or removed ~= true then
+            return stale_link(('the game would not cancel the link job at lever %d'):format(id))
+        end
+        GATES.rescan = true
+        return {ok = true, cancelled_link = 1, lever_id = id, job_id = job_id, target_id = expected_target,
+                link_load = load, stale = {'entrances'}}
+    end
+    if not job.flags.suspend then
+        return {ok = false, rejected = true, error = ('the link job at lever %d is not suspended'):format(lv.id)}
+    end
+    if not dry_run then job.flags.suspend = false end
+    return {ok = true, unsuspended_link = 1, lever_id = lv.id, dry_run = dry_run or nil}
+end
+
+-- (G2) A lever's link job, as the report shows it: {job_id, target, load,
 -- suspended, worker, reach, way, target_kind} or nil (no link job). reach:
 -- false when no tile on or beside the target is in the lever's walk group
 -- (the linker can't get there), nil unread; way: the target is one of the
@@ -821,12 +882,7 @@ function link_job_report(lever)
         if j.job_type == df.job_type.LinkBuildingToTrigger then job = j end
     end
     if not job then return nil end
-    local out = {job_id = job.id, suspended = job.flags.suspend == true}
-    pcall(function()
-        for _, r in ipairs(job.general_refs) do
-            if r:getType() == df.general_ref_type.BUILDING_TRIGGERTARGET then out.target = r.building_id end
-        end
-    end)
+    local out = {job_id = job.id, target = link_job_target(job), load = gate_link_load(), suspended = job.flags.suspend == true}
     pcall(function() out.worker = dfhack.job.getWorker(job) ~= nil end)
     local okt, t = pcall(df.building.find, out.target)
     t = okt and t or nil

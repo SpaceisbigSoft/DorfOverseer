@@ -42,6 +42,19 @@ def lever_serving(s: dict, e: dict, free, proposals: list) -> bool:
 GROUND_REFUSAL = "can't stand on"      # fortify's line_blocked: "the way in at xN yN is a stair up, which ..."
 
 
+def link_cancel_key(lever, target, load: str) -> str:
+    return f"lever:{lever}>{target}@{load}"
+
+
+def link_failure(memory, lever, target, load) -> tuple:
+    key = f"lever:{lever}>{target}"
+    if isinstance(load, str) and load:
+        cancelled = link_cancel_key(lever, target, load)
+        if cancelled in memory.gate_failures:
+            key = cancelled
+    return memory.gate_failures.get(key), memory.gate_failure_ticks.get(key)
+
+
 def ground_refused_near(s: dict, e: dict, memory, cfg: dict, now: int):
     """(fix148 B8) A fortify refusal for the ground itself (a stair up, a
     ramp: walls and doors can't stand on it) filed under an entrance spot
@@ -69,15 +82,15 @@ def ground_refused_near(s: dict, e: dict, memory, cfg: dict, now: int):
 LINK_STALL_DAYS = 14
 
 
-def _link_age(s: dict, memory, lid, job_id) -> int:
+def _link_age(s: dict, memory, lid, job_id, load) -> int:
     """(G2) Game days this lever's link job (by its id) has been seen standing."""
     from planner_backoff import repeat_book
     from planner_core import abs_tick, TICKS_PER_DAY
     now = abs_tick(s)
     book = repeat_book(memory, "lever_link")
     rec = _d(book.get(str(lid)))
-    if rec.get("job") != job_id or not isinstance(rec.get("at"), int) or not 0 <= now - rec["at"]:
-        rec = {"job": job_id, "at": now}
+    if rec.get("job") != job_id or rec.get("load") != load or not isinstance(rec.get("at"), int) or now < rec["at"]:
+        rec = {"job": job_id, "load": load, "at": now}
         book[str(lid)] = rec
     for k in [k for k, v in book.items() if not isinstance(v, dict) or not isinstance(v.get("at"), int)
               or not 0 <= now - v["at"] < 336 * TICKS_PER_DAY]:
@@ -126,7 +139,8 @@ def link_cause(s: dict, memory, target) -> str | None:
         if link.get("target") == target:
             from planner_core import abs_tick, TICKS_PER_DAY
             rec = _d(_d(_d(getattr(memory, "repeat_book", None)).get("lever_link")).get(str(lv["id"])))
-            days = (abs_tick(s) - rec["at"]) // TICKS_PER_DAY if isinstance(rec.get("at"), int) else 0
+            same_job = rec.get("job") == link.get("job_id") and rec.get("load") == link.get("load")
+            days = (abs_tick(s) - rec["at"]) // TICKS_PER_DAY if same_job and isinstance(rec.get("at"), int) else 0
             return link_verdict(lv, link, max(0, days), _d(s.get("entrances")).get("free_mechanisms"))[1]
     return None
 
@@ -137,26 +151,27 @@ def link_jobs_rule(s: dict, memory, proposals: list, notes: list) -> bool:
     LINK_STALL_DAYS cancelled (the lever free again; a link to a gate of the
     gates' asked again after gate_retry_ticks); a suspended one resumed. One
     step a cycle; a refusal held by the attempt ledger. True when proposed."""
-    from planner_core import Proposal, abs_tick, ask_player, PLANNER_CONFIG
     from planner_gate_jobs import ledger_held
     if memory is None:
         return False
-    now = abs_tick(s)
     free = _d(s.get("entrances")).get("free_mechanisms")
     for lv, link in _link_levers(s):
         lid, tid = lv["id"], link.get("target")
-        days = _link_age(s, memory, lid, link.get("job_id"))
+        job_id, load = link.get("job_id"), link.get("load")
+        if type(job_id) is not int or type(tid) is not int or not isinstance(load, str) or not load:
+            continue
+        days = _link_age(s, memory, lid, job_id, load)
         remedy, cause = link_verdict(lv, link, days, free)
         if remedy is None:
             continue
-        act = {"type": "free_gate_jobs", "link_lever": lid}
+        act = {"type": "free_gate_jobs", "link_lever": lid, "link_target": tid, "link_job": job_id, "link_load": load}
         serves = [i for i in _l(lv.get("serves")) if isinstance(i, int)]
         if serves:
             act["entrance_id"] = serves[0]
         if remedy == "cancel":
             act["cancel_link"] = True
-            if isinstance(tid, int):
-                act["link_target"] = tid
+            if not link.get("way"):
+                act["link_retry"] = True
         ent = next((x for x in _l(_d(s.get("entrances")).get("entrances"))
                     if isinstance(x, dict) and x.get("id") == act.get("entrance_id")), None)
         held = ledger_held(memory, s, act, ent)       # (by the spot select() stamps)
@@ -164,17 +179,7 @@ def link_jobs_rule(s: dict, memory, proposals: list, notes: list) -> bool:
             notes.append(f"gate_lever: {cause}; the fix was refused ({str(_d(held[1]).get('w') or '')[:60]}): "
                          f"asked again in {held[0]} day(s)")
             continue
-        if remedy == "cancel" and not link.get("way") and isinstance(tid, int):
-            # the lever's next link to it waits (the cause named)
-            fails = getattr(memory, "gate_failures", None)
-            ticks = getattr(memory, "gate_failure_ticks", None)
-            if isinstance(fails, dict) and isinstance(ticks, dict):
-                fails[f"lever:{lid}>{tid}"] = f"the link job was cancelled: {cause}"[:300]
-                ticks[f"lever:{lid}>{tid}"] = now
-            ask_player(notes, f"{cause}: the AI cancels the job (the lever is free again) and asks for the link "
-                              f"again in {PLANNER_CONFIG['gate_retry_ticks'] // 1200} days; look at the way "
-                              "from the lever to that gate")
-        words = "cancel it (the lever free again)" if remedy == "cancel" else "resume it"
+        words = "cancel this link job" if remedy == "cancel" else "resume it"
         proposals.append(Proposal("gate_lever", act, f"{cause}: {words}", 3))
         return True
     return False

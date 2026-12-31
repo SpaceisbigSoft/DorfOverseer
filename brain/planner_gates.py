@@ -46,6 +46,8 @@ def watch_notes(s: dict, notes: list) -> None:
 
 def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
                 proposals: list, notes: list, traits: dict | None = None) -> None:
+    from planner_gate_waits import link_failure
+
     watch_notes(s, notes)
     ent = _d(s.get("entrances"))
     now = abs_tick(s)
@@ -238,7 +240,7 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
 
         lever = next((lv for lv in _free_gate_levers(s) if _lever_far_enough(lv, e)), None)
         if (lever and _l(e.get("bridges_unworked"))
-                and not any(memory.gate_failures.get(f"lever:{lever['id']}>{bid}")
+                and not any(link_failure(memory, lever["id"], bid, ent.get("link_load"))[0]
                             for bid in _l(e.get("bridges_unworked")))):
             continue                        # a drawbridge is there: the AI gate lever is linked to it instead
         for sp, v in list(memory.gates_fortified.items()):
@@ -476,6 +478,8 @@ def _lever_rule(s: dict, memory, cfg: dict, es: list, now: int, proposals: list,
     lever is linked once, and the next gate gets a lever of its own.
     Drawbridges before hatches; a lever is placed only with 3 mechanisms
     free (its own and the link's two), else they're ordered."""
+    from planner_gate_waits import link_failure
+
     # (R32 b) every fort, not only one that cares for its machinery (the
     # standing rule: the AI does it itself). B (26 Nov): the gatehouse's hatch
     # had no lever ("levers": []) in a fort of low Engineering, and nothing
@@ -534,9 +538,7 @@ def _lever_rule(s: dict, memory, cfg: dict, es: list, now: int, proposals: list,
         if not lever:
             continue
         for bid in _link_wanted(s, e, lever["id"], hatches=hatches and _lever_hatches_ok(e, cfg)):
-            key = f"lever:{lever['id']}>{bid}"
-            why = memory.gate_failures.get(key)
-            when = memory.gate_failure_ticks.get(key)
+            why, when = link_failure(memory, lever["id"], bid, ent.get("link_load"))
             short = why and "free mechanisms" in why
             wait = cfg["link_mechanisms_retry_ticks"] if short else cfg["gate_retry_ticks"]
             if why and "traceback" in why:
