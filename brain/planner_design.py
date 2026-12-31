@@ -431,6 +431,8 @@ def _library_choice(e: dict, traits: dict, seed, sites: list | None = None, *, i
         if pinned and key != pinned:
             continue
         w, h, levels, ground = _drawing_env(bp, kind)
+        if not pinned and ground == "surface" and no_surface(traits):
+            continue
         if e.get("row") == "landmark":
             from ruler_offers import DEEP
             if ground != "rock" or (levels > 1 and kind not in DEEP):

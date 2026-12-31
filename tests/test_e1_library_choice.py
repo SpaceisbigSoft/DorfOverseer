@@ -17,6 +17,7 @@ SMALL = {"ground": "rock", "levels": [{"grid": ["#@#", "#.#"]}]}
 WIDE = {"ground": "rock", "levels": [{"grid": ["##@##", "#...#"]}]}
 DRAWINGS = {KIND: SMALL, KIND + "_2": dict(WIDE, likes={"wonder": 60}, requires={"verticality": 20}),
             KIND + "_3": dict(WIDE, likes={"wonder": 60}, requires={"verticality": 20})}
+SURFACE_DRAWINGS = {KIND: SMALL, KIND + "_2": dict(WIDE, ground="surface", likes={"wonder": 60})}
 ENTRY = {"id": 1, "kind": KIND, "by": "library", "status": "sites", "env": [5, 2, 1, "rock"]}
 SITES = [{"id": "S1", "ground": "rock", "w": 3, "h": 2, "levels": 1},
          {"id": "S2", "ground": "rock", "w": 5, "h": 2, "levels": 1}]
@@ -39,6 +40,29 @@ def _():
     with patch.object(PD, "_LIBRARY", {KIND: dict(reversed(list(DRAWINGS.items())))}):
         assert choices == [PD._library_choice(ENTRY, TRAITS, seed, SITES) for seed in range(30)]
     assert set(choices) == {KIND + "_2", KIND + "_3"}
+
+
+@test("an unstarted rock kind surveys only rock at Surface -80")
+def _():
+    e = dict(ENTRY, status="due", name="The Hall")
+    m = SimpleNamespace(atlas={"landmarks": {"list": [e]}}, culture={"seed": 42})
+    with patch.object(PD, "_LIBRARY", {KIND: SURFACE_DRAWINGS}):
+        proposals = []
+        PD.run_landmarks({}, dict(TRAITS, surface=-79), {}, proposals, [], m, "guided", 20)
+        assert proposals.pop().action["env"]["ground"] == "surface"
+        PD.run_landmarks({}, dict(TRAITS, surface=-80), {}, proposals, [], m, "guided", 21)
+        assert proposals.pop().action["env"]["ground"] == "rock"
+
+
+@test("surface sites are passed over at Surface -80 unless the drawing already started")
+def _():
+    sites = [SITES[0], dict(SITES[1], ground="surface")]
+    e = dict(ENTRY)
+    traits = dict(TRAITS, surface=-80)
+    with patch.object(PD, "_LIBRARY", {KIND: SURFACE_DRAWINGS}):
+        assert PD._library_choice(e, traits, 42, sites) == KIND
+        saved = json.loads(json.dumps(dict(e, status="building", drawing=KIND + "_2")))
+        assert PD._library_choice(saved, traits, 42, sites) == KIND + "_2"
 
 
 @test("the started drawing survives reloading and changed preferences")
