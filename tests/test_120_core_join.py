@@ -45,7 +45,9 @@ end
 game.count = function(side)
     note('count', side.n)
     h.side = side
-    return W.IG.GAME.count(side)
+    local counts = W.IG.GAME.count(side)
+    counts.wells = h.wells or counts.wells
+    return counts
 end
 game.folk = function()
     local rows = {}
@@ -56,8 +58,10 @@ game.folk = function()
     note('folk', #rows)
     return rows
 end
+local water_safe = game.water_safe
 game.water_safe = function()
     note('water_safe', true)
+    if h.read_water_safe then return water_safe() end
     return true
 end
 game.near = function(side)
@@ -222,11 +226,13 @@ class CoreFort(Inner):
     def call(self, name, *args):
         return back(self.core[name](*(self.lt(arg) for arg in args)))
 
-    def feature_act(self, name, **action):
-        feature = self.W.load(
+    def feature(self):
+        return self.W.load(
             "ai-feat-inner_core", (ROOT / "lua" / "ai-feat-inner_core.lua").read_text(encoding="utf-8")
         ).FEATURE
-        return back(feature.actions[name](self.lt(action)))
+
+    def feature_act(self, name, **action):
+        return back(self.feature().actions[name](self.lt(action)))
 
     def core_record(self):
         return back(self.W.site[KEY])
@@ -596,6 +602,35 @@ def _():
         result = w.call(name, *args)
         assert result["ok"] is False and result["rejected"] and result["error"] == "a newer record", result
     assert w.core_record() == record
+
+
+@test("The journal distinguishes an unjudged well from safe or unsafe water after a core survey")
+def _():
+    from types import SimpleNamespace
+    import planner_inner_core as planner
+
+    w = CoreFort()
+    w.h.wells, w.h.read_water_safe = 1, True
+    w.lua.execute("""local W, h = ...
+        W.mods['ai-water-safe-works'] = {report = function() return h.water end}
+        """, w.W, w.h)
+    for report, water in (
+        ({"on": True, "works": {"cistern": {"standing": False, "ok": False}}}, "unknown"),
+        ({"on": True, "works": {"cistern": {"standing": True, "ok": True}}}, True),
+        ({"on": True, "works": {"cistern": {"standing": True, "ok": False}}}, False),
+    ):
+        w.h.water = w.lt(report)
+        looked = w.survey()
+        w.W.site[KEY] = w.lt(json.loads(json.dumps(w.core_record())))
+        w.load_core()
+        section = back(w.feature().sections.inner_core())
+        assert section["look"] == looked
+        assert looked["core"]["has"]["water"] == water
+        assert looked["core"]["flood"] is (water is False)
+        assert ("water" in looked["core"]["unknown"]) is (water == "unknown")
+        summary = planner.journal({"inner_core": section}, SimpleNamespace(ext={}))[0]["text"]
+        assert ("water not judged" in summary) is (water == "unknown"), summary
+        assert ("the well there could flood it" in summary) is (water is False), summary
 
 
 @test("A gate can close on its old lever and reopen on the installed core lever without conflicting pulls")
