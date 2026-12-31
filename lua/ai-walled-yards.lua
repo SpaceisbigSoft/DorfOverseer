@@ -243,6 +243,7 @@ function step(a)
     if not B().qf_try('build', cells, p.z, 0, 0, true, #cells, false) then
         return {ok = false, error = 'quickfort refused part of the yard perimeter'}
     end
+    if on_dry_front(p, dry_front()) then return {ok = false, error = DRY_FRONT} end
     if a.dry_run then return out end
     if new then
         d.year = year

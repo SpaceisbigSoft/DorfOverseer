@@ -328,9 +328,9 @@ function step(a)
     end
     local cells = {{x = 0, y = 0, text = 'Cf'}}
     if on_dry_front(p, dry_front()) then return {ok = false, error = DRY_FRONT} end
-    if not B().qf_try('build', cells, p.z, p.x, p.y, true, 1, false) then
-        return refusal('quickfort refused the flush roof')
-    end
+    local fits = B().qf_try('build', cells, p.z, p.x, p.y, true, 1, false)
+    if on_dry_front(p, dry_front()) then return {ok = false, error = DRY_FRONT} end
+    if not fits then return refusal('quickfort refused the flush roof') end
     local out = {ok = true, stage = 'roof', x = p.x, y = p.y, z = p.z, dry_run = a.dry_run or nil}
     if a.dry_run then return out end
     if not prior then

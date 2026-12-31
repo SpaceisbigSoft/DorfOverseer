@@ -97,7 +97,7 @@ mods['ai-slices'] = {hunt = function(_, spec)
         assert(w.candidate)
         return 'looking'
     end
-    if not spec.check(w.candidate, w.candidate_info) then return 'changed' end
+    if not w.return_without_check and not spec.check(w.candidate, w.candidate_info) then return 'changed' end
     return 'done', w.candidate, w.candidate_info
 end}
 local claims = module('ai-dry-front-claims')
@@ -130,6 +130,34 @@ def _():
         w.pause = true
         assert(way.step().searching and w.saves == 0)
         w.claim({work = {w.candidate[2]}})
+        local reply = way.step()
+        assert(not reply.ok and reply.search_outcome == 'inconclusive')
+        assert(w.saves == 0 and w.fixes == 0)
+    """)
+
+
+@test("a wagon result returned without the slice check cannot save a newly blocked route")
+def _():
+    fixture("""
+        w.pause = true
+        assert(way.step().searching)
+        w.claim({support = {w.candidate[2]}})
+        w.return_without_check = true
+        local reply = way.step()
+        assert(not reply.ok and reply.search_outcome == 'inconclusive')
+        assert(w.saves == 0 and w.fixes == 0)
+    """)
+
+
+@test("an unchecked wagon result cannot promise a repair in a newly reserved bypass")
+def _():
+    fixture("""
+        w.corridor, w.pause = true, true
+        for x = 14, 16 do w.ground(x, 30, 10, 'WALL') end
+        w.ground(15, 10, 10, 'BOULDER')
+        assert(way.step().searching and w.candidate_info.cleared == 1)
+        w.claim({bypasses = {{p(15, 10, 10)}, {p(16, 10, 10)}}})
+        w.return_without_check = true
         local reply = way.step()
         assert(not reply.ok and reply.search_outcome == 'inconclusive')
         assert(w.saves == 0 and w.fixes == 0)
@@ -241,6 +269,7 @@ def _():
         w.site['ai-overseer/dry-front'] = nil
         w.when_dry = function() w.claim({support = {p(11, 10, 9)}}) end
         assert(not roof.step({entrance_id = 4}).ok and w.marks == 0)
+        assert(w.saves == 0 and w.site['ai-overseer/flush-roofs'] == nil)
         assert(not roof.step({entrance_id = 4}).ok and w.marks == 0)
     """)
 
@@ -256,6 +285,20 @@ def _():
         w.claim({support = {p(18, 20, 10)}})
         assert(not deck.step({entrance_id = 4}).ok and w.marks == 1)
         assert(w.site['ai-overseer/fire-deck'].deck ~= nil)
+    """)
+
+
+@test("a claim made during preflight prevents conflicting yard and deck records as well as marks")
+def _():
+    fixture("""
+        w.when_dry = function() w.claim({access = {p(25, 20, 10)}}) end
+        assert(not yard.step({kind = 'plot'}).ok)
+        assert(w.saves == 0 and w.marks == 0 and w.site['ai-overseer/walled-yards'] == nil)
+        w.site['ai-overseer/dry-front'] = nil
+        w.deck_world()
+        w.when_dry = function() w.claim({bypasses = {{p(17, 21, 12)}, {}}}) end
+        assert(not deck.step({entrance_id = 4}).ok)
+        assert(w.saves == 0 and w.marks == 0 and w.site['ai-overseer/fire-deck'] == nil)
     """)
 
 

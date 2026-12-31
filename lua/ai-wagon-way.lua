@@ -24,6 +24,11 @@ local function builder()
     return call(B) or {}
 end
 
+local function dry_front_blocker()
+    local claims = call(reqscript, 'ai-dry-front-claims')
+    return claims and claims.blocker()
+end
+
 local function integer(value)
     local n = tonumber(value)
     return n and math.tointeger(math.floor(n))
@@ -495,6 +500,38 @@ local function fixes_for(b, look, blocks)
     return fixes
 end
 
+-- A hunt can return a finished result without running its acceptance check.
+-- Check a fresh claim even then. A bypass is passable only without a repair.
+local function dry_front_conflicts(b, path)
+    local reserved = dry_front_blocker()
+    if not reserved then return false end
+    local look, g
+    for _, p in ipairs(path) do
+        local touches
+        for dx = -1, 1 do
+            for dy = -1, 1 do
+                local x, y = p.x + dx, p.y + dy
+                if reserved(x, y, p.z, true) then return true end
+                touches = touches or reserved(x, y, p.z)
+            end
+        end
+        if touches then
+            if not look then
+                look = call(b.wagon_lookup)
+                if not look then return true end
+                g = start_group(look, path[1])
+            end
+            local ok, blocks = fits(b, look, p.x, p.y, p.z, g)
+            if not ok then
+                for _, blk in ipairs(blocks) do
+                    if reserved(blk.x, blk.y, blk.z) then return true end
+                end
+            end
+        end
+    end
+    return false
+end
+
 local function lead(b, from, now, dry)
     local function find(breath)
         local path, info = search(from, false, breath)
@@ -562,8 +599,7 @@ local function mark(b, look, blocks, fixes, now, dry)
     for i, blk in ipairs(blocks) do
         if n == 12 then break end
         if not dry then
-            local claims = call(reqscript, 'ai-dry-front-claims')
-            local reserved = claims and claims.blocker()
+            local reserved = dry_front_blocker()
             if reserved and reserved(blk.x, blk.y, blk.z) then goto continue end
         end
         local fix, marked = fixes[i], false
@@ -641,6 +677,7 @@ function step(opts, dry)
             return answer(result)
         end
         if path then
+            if dry_front_conflicts(b, path) then return answer(inconclusive('the dry front claims part of the wagons\' way')) end
             route(from, path, info)
             return keep({ok = true, led = true, length = #path, cleared = info.cleared},
                 ('Led the wagons\' way over %d middles with %d blocking tiles'):format(#path, info.cleared))

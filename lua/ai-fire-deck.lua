@@ -251,6 +251,7 @@ function step(a)
     if not B().qf_try(j.mode, {{x = 0, y = 0, text = j.key}}, c.z, c.x, c.y, true, 1, false) then
         return {ok = false, error = 'quickfort refused the deck tile'}
     end
+    if on_dry_front(p, dry_front()) then return {ok = false, error = DRY_FRONT} end
     if a.dry_run then return out end
     if not entrance and U().site_put(KEY, {deck = p}) == false then return {ok = false, error = 'could not claim the deck'} end
     if on_dry_front(p, dry_front()) then return {ok = false, error = DRY_FRONT} end
