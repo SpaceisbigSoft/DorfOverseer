@@ -490,7 +490,7 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
     local style = {smooth = math.tointeger(finish.smooth) or 0, engrave = finish.engrave,
                    palette = mats.palette, landmark = true}
     local out = {ok = true, landmark_id = id, project_ids = {}, levels = #plan.levels, quarter = plan.q,
-                 cost = cost, ground = site.ground, dry_run = dry_run or nil}
+                 cost = cost, ground = site.ground, dry_run = dry_run or nil, drawing = meta.drawing}
     if site.ground == 'rock' then              -- (0.120, package 1) its levels and the stair down as one cut
         local cut, own = {}, {}
         for k, lv in ipairs(plan.levels) do stage_cells(cut, landmark_dig_cells(lv, site, k), lv.z, site.anchor.x, site.anchor.y) end
@@ -509,7 +509,7 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
     local a = site.anchor
     local rec = {landmark_id = id, name = meta.name, purpose = meta.purpose, by = meta.by, ground = site.ground,
                  status = 'building', levels = #plan.levels, quarter = plan.q, cost = cost, started = now_date(now),
-                 deity_hf = meta.deity_hf, zone = zone, words = site.words, project_ids = {}}
+                 deity_hf = meta.deity_hf, zone = zone, words = site.words, project_ids = {}, drawing = meta.drawing}
     if site.ground == 'rock' then
         local data = load_projects()
         local done = {}

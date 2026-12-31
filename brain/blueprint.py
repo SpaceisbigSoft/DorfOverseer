@@ -23,6 +23,7 @@ hole (SUPPORT).
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
 
@@ -58,6 +59,7 @@ SURF_WALK = set(".@FRUDI+")
 SURF_BUILT = set("WFRUDIO")
 N8 = ((-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1))
 LIBRARY_DIR = Path(__file__).resolve().parent / "landmarks"
+_LOG = logging.getLogger(__name__)
 
 _NAME = re.compile(r"[A-Za-z' ]+")
 _SHOWN = re.compile(r"[A-Za-z0-9_:]+")
@@ -642,22 +644,34 @@ def fits(bp, site) -> bool:
     return at <= mid and (w - 1 - at) <= (sw - 1 - mid)
 
 
-def load_library(folder: Path | None = None) -> dict:
-    """{kind: bp} from brain/landmarks/*.json (the kind: the file's "kind",
-    else its "purpose", else the file's name). A file that doesn't parse is
-    left out."""
+def load_library_variants(folder: Path | None = None) -> dict[str, dict[str, dict]]:
+    """Read all valid drawings as {kind: {file stem: blueprint}}."""
     out: dict = {}
     folder = Path(folder) if folder else LIBRARY_DIR
-    if not folder.is_dir():
-        return out
     for path in sorted(folder.glob("*.json")):
         try:
             bp = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            ok, reasons = check_format(bp)
+        except (OSError, ValueError, RecursionError) as exc:
+            _LOG.warning("Landmark drawing %s: %s", path.name, exc)
             continue
-        if not isinstance(bp, dict):
+        if not ok:
+            _LOG.warning("Landmark drawing %s: %s %s", path.name, reasons[0]["code"], reasons[0]["words"])
             continue
-        kind = bp.get("kind") or bp.get("purpose") or path.stem
-        if isinstance(kind, str) and kind not in out:
-            out[kind] = bp
+        kind = bp.get("kind") or bp.get("purpose") or re.sub(r"_[0-9]+$", "", path.stem)
+        if kind not in LANDMARK_KINDS:
+            _LOG.warning("Landmark drawing %s: unknown landmark kind", path.name)
+            continue
+        for field in ("likes", "requires"):
+            values = bp.get(field, {})
+            if not isinstance(values, dict) or any(_int(v) is None for v in values.values()):
+                _LOG.warning("Landmark drawing %s: %s must map sliders to whole numbers", path.name, field)
+                break
+        else:
+            out.setdefault(kind, {})[path.stem] = bp
     return out
+
+
+def load_library(folder: Path | None = None) -> dict[str, dict]:
+    """The first valid drawing per kind, for callers that only need one."""
+    return {kind: next(iter(drawings.values())) for kind, drawings in load_library_variants(folder).items()}

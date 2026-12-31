@@ -57,7 +57,7 @@ function act_blueprint_sites(a)
 end
 
 -- build_blueprint {bp, site 'S1'-'S4', name, purpose, cap 400-2500, deity_hf?,
--- by 'ai'/'library', dry_run}: the drawing checked on the site, then begun.
+-- by 'ai'/'library', drawing (optional library file stem), dry_run}: checked on the site, then begun.
 function act_build_blueprint(a)
     if type(a.bp) ~= 'table' then return reject('bp must be a blueprint object') end
     if type(a.site) ~= 'string' or not a.site:match('^S[1-4]$') then return reject('site must be S1-S4') end
@@ -79,6 +79,7 @@ function act_build_blueprint(a)
         if not deity or not df.historical_figure.find(deity) then return reject('no such deity') end
     end
     local meta = {name = a.name, purpose = purpose, by = a.by, cap = cap, deity_hf = deity,
+                  drawing = a.by == 'library' and type(a.drawing) == 'string' and a.drawing or nil,
                   shrine_season = a.shrine_season == true,
                   ruler = a.ruler == true or nil}      -- (0.109) in the ruler's own building place
     return reqscript('ai-builder').build_landmark(a.bp, a.site, meta, get_date(), a.dry_run == true)

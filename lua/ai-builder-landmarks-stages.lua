@@ -583,7 +583,7 @@ function landmarks_report()
         end
         local e = {id = l.landmark_id, name = l.name, purpose = l.purpose, status = status, stage = stage,
                    levels = l.levels, project_ids = l.project_ids, started = l.started, by = l.by,
-                   ground = l.ground, why = why}
+                   ground = l.ground, why = why, drawing = l.drawing}
         -- (E2) a landmark built in steps: where it is, and its scaffolding
         if type(l.steps) == 'table' then
             e.step, e.steps = math.tointeger(l.step) or 0, #l.steps

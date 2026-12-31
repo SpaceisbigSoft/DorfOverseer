@@ -35,6 +35,7 @@ import re
 from digest import _d, _l, game_text
 import nature
 import wonder
+from util import whole_or_none
 from planner_core import (PLANNER_CONFIG, TICKS_PER_DAY, TICKS_PER_YEAR, Proposal, _idle_share, abs_tick,  # noqa: F401
                           food_per_dwarf, idle_line, young_fort)
 
@@ -146,14 +147,26 @@ def cavern_edge_ok(s: dict) -> bool:
         return False
 
 
-def library() -> dict:
+def _library_catalog() -> dict:
     global _LIBRARY
     if _LIBRARY is None:
         try:
-            _LIBRARY = dict(blueprint.load_library()) if blueprint is not None else {}
+            loader = getattr(blueprint, "load_library_variants", None)
+            _LIBRARY = loader() if loader else (blueprint.load_library() if blueprint is not None else {})
         except Exception:  # noqa: BLE001
             _LIBRARY = {}
     return _LIBRARY
+
+
+def _variants(kind: str) -> dict:
+    group = _library_catalog().get(kind, {})
+    return {kind: group} if "levels" in group else group
+
+
+def library() -> dict:
+    """The default drawing of each kind for callers that describe the library."""
+    return {kind: group.get(kind, next(iter(group.values())))
+            for kind in _library_catalog() if (group := _variants(kind))}
 
 
 def mode_of(state: dict) -> str:
@@ -389,6 +402,65 @@ def _env(bp: dict | None, kind: str) -> tuple:
         except Exception:  # noqa: BLE001
             pass
     return LANDMARK_ENV.get(kind, (15, 15, 1, "rock"))
+
+
+def _drawing_env(bp: dict, kind: str) -> tuple:
+    w, h, levels, ground = _env(bp, kind)
+    join = bp["levels"][0]["grid"][0].index("@")
+    # Sites meet the drawing at the centre of row zero.
+    return max(w, 2 * join, 2 * (w - join) - 1), h, levels, ground
+
+
+def _drawing_fits(bp: dict, site: dict) -> bool:
+    fits = getattr(blueprint, "fits", None)
+    # Old bridge reports omit dimensions. The bridge checks the full drawing on placement.
+    return fits is None or not any(site.get(k) is not None for k in ("w", "h", "levels")) or fits(bp, site)
+
+
+def _drawing_sites(e: dict, key: str, bp: dict, sites: list) -> list:
+    tried = _l(_d(e.get("tried_drawings")).get(key))
+    return [site for site in sites if site["id"] not in tried and _drawing_fits(bp, site)]
+
+
+def _library_choice(e: dict, traits: dict, seed, sites: list | None = None) -> str | None:
+    kind = e["kind"]
+    variants = _variants(kind)
+    pinned = e.get("drawing")
+    eligible = []
+    for key, bp in variants.items():
+        if pinned and key != pinned:
+            continue
+        w, h, levels, ground = _drawing_env(bp, kind)
+        if e.get("row") == "landmark":
+            from ruler_offers import DEEP
+            if ground != "rock" or (levels > 1 and kind not in DEEP):
+                continue
+        if sites is not None and not _drawing_sites(e, key, bp, sites):
+            continue
+        if sites is None and [w, h, levels, ground] in _l(e.get("missed_envs")):
+            continue
+        if not pinned and any((whole_or_none(traits.get(k)) or 0) < v for k, v in _d(bp.get("requires")).items()):
+            continue
+        likes = _d(bp.get("likes"))
+        distance = sum(abs((whole_or_none(traits.get(k)) or 0) - v) for k, v in likes.items())
+        tie = hashlib.sha256(json.dumps([seed, kind, key], default=str).encode()).digest()
+        eligible.append((not likes, distance, tie, key))
+    return min(eligible)[-1] if eligible else None
+
+
+def _retry_library_env(e: dict, memory, traits: dict) -> bool:
+    """Try a different size if the ground had no usable site for this search."""
+    if e.get("by") != "library" or len(_variants(e["kind"])) < 2:
+        return False
+    missed = e.setdefault("missed_envs", [])
+    if e["env"] not in missed:
+        missed.append(e["env"])
+    seed = _d(getattr(memory, "culture", None)).get("seed")
+    if _library_choice(e, traits, seed) is None:
+        return False
+    landmarks_of(memory, create=True)["sites"] = None
+    e.update(status="due", tried=[], tried_drawings={})
+    return True
 
 
 def clean_name(name, fallback: str = "The Landmark") -> str:
@@ -793,6 +865,13 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         else:
             if cfg.get("showpieces_on") and _landmark_waits(s, memory, traits, cfg, e):
                 return                    # (0.110 9.1) no site looked for that would be out of date (F: 57 times)
+            if e.get("by") == "library" and _variants(e["kind"]):
+                key = _library_choice(e, traits, _d(memory.culture).get("seed"))
+                if key is None:
+                    e["status"] = "dropped"
+                    notes.append(f"design: no eligible drawing for {game_text(e.get('name'), 40)}")
+                    return
+                e["env"] = list(_drawing_env(_variants(e["kind"])[key], e["kind"]))
             w, h, lv, g = e.get("env") or LANDMARK_ENV.get(e["kind"], (15, 15, 1, "rock"))
             proposals.append(Proposal("landmark_sites", {"type": "blueprint_sites",
                                                    "env": {"w": w, "h": h, "levels": lv, "ground": g},
@@ -844,15 +923,21 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
                          f"{DESIGN_GRACE_TICKS // TICKS_PER_DAY} days: the library piece instead")
             _fallback(s, e, memory, traits, now, proposals, notes)
         return
-    bp = library().get(e["kind"])
-    if bp is None:
+    variants = _variants(e["kind"])
+    if not variants:
         _fallback(s, e, memory, traits, now, proposals, notes)
         return
     left = [x for x in sites if x["id"] not in set(_l(e.get("tried")))]
-    if not left:
+    drawing = _library_choice(e, traits, _d(memory.culture).get("seed"), left)
+    if drawing is None:
+        if _retry_library_env(e, memory, traits):
+            return
         e["status"] = "dropped"
-        notes.append(f"design: the landmark {game_text(e.get('name'), 40)} is dropped: refused on every site")
+        why = "refused on every site" if not left or e.get("tried_drawings") else "no drawing fits the ground"
+        notes.append(f"design: the landmark {game_text(e.get('name'), 40)} is dropped: {why}")
         return
+    bp = variants[drawing]
+    left = _drawing_sites(e, drawing, bp, left)
     site = None
     if design_rules is not None:
         try:
@@ -869,6 +954,7 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         notes.append(f"design: no site for {game_text(whole_name, 40)} lies towards the land: dropped")
         return
     act = _build_action(s, e, bp, site, e["name"], "library", traits)
+    act["drawing"] = drawing
     if e.get("ruler") is True:
         act["ruler"] = True           # (0.109) in the ruler's own building place
     proposals.append(Proposal("landmark", act,
@@ -992,10 +1078,15 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
                            "list": [{k: x.get(k) for k in ("id", "ground", "w", "h", "levels", "elevation", "district",
                                                              "near", "facing", "stone", "words")} for x in sites]}
             if sites:
+                e.pop("tried_drawings", None)
                 e["status"] = "drawing" if e.get("by") == "ai" else "sites"
                 e["asked_at"] = now
                 out.append(f"design: {len(sites)} site(s) for {e.get('name')}")
             else:
+                from planner_core import _traits
+                if _retry_library_env(e, memory, _traits(state)):
+                    return out
+                e.pop("missed_envs", None)
                 e["tries"] = int(e.get("tries") or 0) + 1
                 e["reasons"] = [{"words": "no site fits the landmark"}]
                 if e["tries"] >= LANDMARK_TRIES:
@@ -1012,6 +1103,10 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
         if r.get("ok") is True:
             e.update(status="building", landmark_id=r.get("landmark_id"), site=a.get("site"), started=now,
                      project_ids=_l(r.get("project_ids")), reasons=[])
+            if a.get("drawing"):
+                e["drawing"] = a["drawing"]
+                e["env"] = list(_env(a.get("bp"), e["kind"]))
+            e.pop("missed_envs", None)
             lm["last_started"] = now
             if _d(lm.get("drawn")).get("for") == e["id"]:
                 lm["drawn"] = None
@@ -1029,12 +1124,15 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
             out.append(f"design: {e.get('name')} waits: {reason_text(e['reasons'][0])}")
             return out
         if a.get("by") == "library":
-            e.setdefault("tried", [])
-            if a.get("site") not in e["tried"]:
-                e["tried"].append(a.get("site"))
             if "SITE_GONE" in codes:
                 # the sites are asked for again (0.118v: the list goes too, else its next one, as old, was tried instead)
                 e["status"], e["tried"], lm["sites"] = "due", [], None
+                e.pop("tried_drawings", None)
+            else:
+                key = a.get("drawing")
+                tried = e.setdefault("tried_drawings", {}).setdefault(key, []) if key else e.setdefault("tried", [])
+                if a.get("site") not in tried:
+                    tried.append(a.get("site"))
             out.append(f"design: {e.get('name')} refused on site {a.get('site')}: "
                        + "; ".join(reason_text(x) for x in e["reasons"][:3]))
             return out
@@ -1078,7 +1176,7 @@ def _to_fallback(e: dict) -> None:
     # with no library drawing of the kind, run_landmarks then builds the
     # FALLBACK level, or drops it)
     bp = library().get(e["kind"])
-    e.update(by="library", fallback=True, status="due", tries=0, tried=[], site=None)
+    e.update(by="library", fallback=True, status="due", tries=0, tried=[], tried_drawings={}, site=None)
     if bp is not None:
         e["env"] = list(_env(bp, e["kind"]))
 
