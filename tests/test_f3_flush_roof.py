@@ -161,7 +161,7 @@ def claim_order():
         east_support, south_support, refuse_mark = false, true, true
         local first = roof.step({entrance_id=4})
         assert(not first.ok and first.error == 'could not mark the flush roof' and reserved and not built)
-        local saved = reserved.roofs['9,10,9']
+        local saved = reserved.roofs['9,10,9'][1]
         assert(saved.support.x == 10 and saved.support.y == 11)
         roof = setmetatable({}, {__index=_G})
         assert(load(ROOF_SOURCE,'roof','t',roof))()
@@ -172,7 +172,7 @@ def claim_order():
         local retry = roof.step({entrance_id=4,dry_run=true})
         assert(retry.ok and not built, retry.error)
         assert(roof.step({entrance_id=4}).ok and reserved and built)
-        assert(reserved.roofs['9,10,9'] == saved)
+        assert(reserved.roofs['9,10,9'][1] == saved)
         assert(e.sealed and e.outs[k(8,10,9)] and roof.step({entrance_id=4}).stage == 'roofed')
         local look = builder.wagon_lookup()
         look.tile = function() return {shape='FLOOR'} end
@@ -182,6 +182,63 @@ def claim_order():
         assert(not fits and #blockers == 1 and blockers[1].surface_claim)
         assert(blockers[1].x == 10 and blockers[1].y == 10)
         assert(builder.wagon_fits_with(look, 12, 11, 9, 1))
+    """)
+
+
+@test("F3 finishes every tile of a wide opening after loading a legacy cap")
+def wide_opening():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute((ROOT / "lua" / "ai-flush-roof.lua").read_text(encoding="utf-8"))
+    lua.execute("""
+        local function k(x,y,z) return (z*4096+y)*4096+x end
+        local e = {id=4,x=9,y=10,z=9,kind='surface',sealed=true,
+                   inside_list={k(9,10,9)},outs={[k(8,10,9)]=true}}
+        local marker = '9,10,9'
+        local old_cap = {x=10,y=10,z=10,clear_z=9,support={x=11,y=10}}
+        local data = {roofs={[marker]=old_cap}}
+        local built = false
+        local g = {GATES={entrances={e},inside={[k(10,10,9)]=true,[k(10,11,8)]=true}}}
+        function g.entrance() return e end
+        function g.lid_hatch() end
+        function g.deep_road_keys() return {} end
+        local builder = {}
+        function builder.tile_info(x,y,z)
+            if y ~= 10 and y ~= 11 then return end
+            if x == 11 and z == 10 then return {shape='FLOOR',outside=true} end
+            if x == 11 and z == 9 then return {shape='WALL'} end
+            if x ~= 10 then return end
+            if z == 10 then
+                if y == 10 or built then return {shape='FLOOR',material='CONSTRUCTION'} end
+                return {shape='EMPTY',outside=true}
+            end
+            if z == 9 then return {shape=y == 10 and 'STAIR_DOWN' or 'RAMP_TOP'} end
+            if y == 11 and z == 8 then return {shape='RAMP'} end
+        end
+        function builder.tile_taken() return false end
+        function builder.qf_try(_,_,z,x,y,dry)
+            assert(x == 10 and y == 11 and z == 10)
+            if not dry then built = true end
+            return true
+        end
+        function reqscript(name)
+            if name == 'ai-gates' then return g end
+            if name == 'ai-builder' then return builder end
+            if name == 'ai-wagon-way' then return {claimed=function() end} end
+            if name == 'ai-walled-yards' then return {blocker=function() end} end
+            assert(name == 'ai-util')
+            return {site_get=function() return data end,
+                    site_put=function(_,d) data = d; return true end}
+        end
+        assert(not report().done[marker], 'the ramp next to the saved stair cap is still open')
+        assert(step({entrance_id=4,dry_run=true}).y == 11 and not built)
+        assert(step({entrance_id=4}).y == 11 and built)
+        assert(report().done[marker] == 'roofed')
+        local claim = blocker()
+        assert(claim(10,10,9) and claim(10,11,8))
+        assert(#boxes() == 6)
     """)
 
 

@@ -10,6 +10,9 @@ local function G() return reqscript('ai-gates') end
 local function book()
     local d = U().site_get(KEY, {})
     d.roofs = d.roofs or {}
+    for key, caps in pairs(d.roofs) do
+        if caps.x then d.roofs[key] = {caps} end -- saves with one cap
+    end
     return d
 end
 local function gid(x, y, z) return (z * 4096 + y) * 4096 + x end
@@ -53,8 +56,10 @@ function blocker()
     local roofs = book().roofs
     if not next(roofs) then return end
     return function(x, y, z)
-        for _, p in pairs(roofs) do
-            if x == p.x and y == p.y and z <= p.z and z >= p.clear_z then return 'the flush roof' end
+        for _, caps in pairs(roofs) do
+            for _, p in ipairs(caps) do
+                if x == p.x and y == p.y and z <= p.z and z >= p.clear_z then return 'the flush roof' end
+            end
         end
     end
 end
@@ -64,10 +69,12 @@ function boxes()
     local function add(x, y, z)
         out[#out + 1] = {x1 = x, x2 = x, y1 = y, y2 = y, z = z, kind = 'flush_roof'}
     end
-    for _, p in pairs(book().roofs) do
-        add(p.x, p.y, p.z)
-        add(p.support.x, p.support.y, p.z)
-        add(p.support.x, p.support.y, p.z - 1)
+    for _, caps in pairs(book().roofs) do
+        for _, p in ipairs(caps) do
+            add(p.x, p.y, p.z)
+            add(p.support.x, p.support.y, p.z)
+            add(p.support.x, p.support.y, p.z - 1)
+        end
     end
     return out
 end
@@ -136,6 +143,12 @@ local function roof_built(p)
     return t and t.shape == 'FLOOR' and t.material == 'CONSTRUCTION'
 end
 
+local function pending(caps)
+    for _, p in ipairs(caps or {}) do
+        if not roof_built(p) then return p end
+    end
+end
+
 function step(a)
     local g = G()
     local e = g.entrance(a.entrance_id)
@@ -144,9 +157,10 @@ function step(a)
     end
     if hatch(e) then return {ok = true, stage = 'hatch', dry_run = a.dry_run or nil} end
     local d, key = book(), spot(e)
-    local prior = d.roofs[key]
-    if prior and roof_built(prior) then return {ok = true, stage = 'roofed', dry_run = a.dry_run or nil} end
+    local caps = d.roofs[key] or {}
+    local prior = pending(caps)
     local p = find(e, prior)
+    if not p and not prior and #caps > 0 then return {ok = true, stage = 'roofed', dry_run = a.dry_run or nil} end
     if not p then return {ok = false, error = 'no supported ground-level cap off the old gated route and wagon road'} end
     if prior and (prior.support.x ~= p.support.x or prior.support.y ~= p.support.y) then
         return {ok = false, error = 'the roof lost its original support'}
@@ -166,7 +180,8 @@ function step(a)
     local out = {ok = true, stage = 'roof', x = p.x, y = p.y, z = p.z, dry_run = a.dry_run or nil}
     if a.dry_run then return out end
     if not prior then
-        d.roofs[key] = p
+        caps[#caps + 1] = p
+        d.roofs[key] = caps
         if not U().site_put(KEY, d) then return {ok = false, error = 'could not reserve the flush roof'} end
     end
     if not B().qf_try('build', cells, p.z, p.x, p.y, false, 1, false) then
@@ -179,9 +194,10 @@ function report()
     local d, done = book(), {}
     for _, e in ipairs(G().GATES.entrances or {}) do
         if e.kind == 'surface' and e.sealed and not e.deep_road then
-            local p = d.roofs[spot(e)]
-            if hatch(e) then done[spot(e)] = 'hatch'
-            elseif p and roof_built(p) then done[spot(e)] = 'roofed' end
+            local key = spot(e)
+            local caps = d.roofs[key]
+            if hatch(e) then done[key] = 'hatch'
+            elseif caps and #caps > 0 and not pending(caps) and not find(e) then done[key] = 'roofed' end
         end
     end
     return {supported = true, done = done}
