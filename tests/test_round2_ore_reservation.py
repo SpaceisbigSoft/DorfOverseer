@@ -19,8 +19,9 @@ def world():
     lua = LuaRuntime(unpack_returned_tuples=True)
     d = lua.execute(deep)
     src = (ROOT / "lua" / "ai-ore-monument.lua").read_text(encoding="utf-8")
+    quiet = (ROOT / "lua" / "ai-quiet.lua").read_text(encoding="utf-8")
     return lua.execute(r"""
-local src, D = ...
+local src, D, quiet = ...
 local W = {D=D, key='ai-overseer/ore-monument', reads=0, writes=0, live=0,
            site=1, records={}, on=true, supplied=true, critical=false}
 D.df.tiletype_shape = {[1]='WALL'}
@@ -111,6 +112,13 @@ function W.hall(m)
     end
     function B.stat(result,name) return result and result[name] or 0 end
     D.dfhack.buildings = {findAtTile=function() end, findCivzonesAt=function() return {} end}
+    D.df.civzone_type = {Bedroom=1, Dormitory=2}
+    function W.bed(x,y,z)
+        D.df.global.world.buildings = {other={BED=x and {{centerx=x,centery=y,z=z}} or {}}}
+        D.dfhack.buildings.findCivzonesAt = function(p)
+            return p.x == x and p.y == y and p.z == z and {{type=1,assigned_unit_id=8}} or {}
+        end
+    end
     D.dfhack.units = {isActive=function(u) return u.inactive ~= true end}
     function W.start_job(x,y,z,kind)
         D.df.global.world.jobs.list.next = {item={pos={x=x,y=y,z=z},job_type=kind}}
@@ -132,6 +140,8 @@ function W.hall(m)
         end
     end
     m.xyz2pos = function(x,y,z) return {x=x,y=y,z=z} end
+    local Q = setmetatable({reqscript=function() return U end}, {__index=m})
+    assert(load(quiet, 'ai-quiet', 't', Q))()
     m.reqscript = function(name)
         if name=='ai-overseer-settings' then
             return {load_settings=function() return W.settings end, save_settings=function(s) W.settings=s end}
@@ -142,6 +152,7 @@ function W.hall(m)
         if name=='ai-military' then return {gear_report=function() return W.gear end} end
         if name=='ai-industry' then return {metals_of=function() return {'IRON'} end} end
         if name=='ai-noble-demands' then return {engravings_on=function() return W.engraved or {} end} end
+        if name=='ai-quiet' then return Q end
         if name=='ai-feat-works_finish' then
             return {known=function() return W.work_known~=false end, boxes=function() return W.work_boxes or {} end}
         end
@@ -149,7 +160,7 @@ function W.hall(m)
     end
 end
 return W
-""", src, d)
+""", src, d, quiet)
 
 
 @test("one ordered site record, independently reloadable and detached from caller data")
@@ -328,6 +339,24 @@ def _():
     assert m.set_on(False, True).ok and w.settings.ore_monument_on is True
     assert m.set_on(False, False).ok and w.settings.ore_monument_on is False
     assert m.live_lookup() is None
+
+
+@test("monument engraving shares the hall's rule for nearby assigned beds")
+def _():
+    w = world()
+    m = w.module()
+    w.hall(m)
+    candidate = m.live_report().candidate
+    w.bed(36, 25, 28)
+    assert m.preserve(candidate, 50, False).marked == 4
+    for x in range(43, 47):
+        w.set(x, 25, 27, "smoothing", False)
+        w.set(x, 25, 27, "smoothed", True)
+    w.engrave_hall()
+    assert m.preserve(candidate, 50, True).marked == 2
+    assert m.preserve(candidate, 50, False).marked == 2
+    w.bed(None, None, None)
+    assert m.preserve(candidate, 50, False).marked == 2
 
 
 @test("unproved home access holds smoothing, and a strayed dig clears the record once")

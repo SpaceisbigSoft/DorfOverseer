@@ -263,26 +263,6 @@ function in_hand()
     return z and {id = at, x1 = z.x1, y1 = z.y1, x2 = z.x2, y2 = z.y2, z = z.z} or nil
 end
 
-local function quiet_cells(cells, z)
-    local Q = reqscript('ai-quiet')
-    local nearby, free = {}, {}
-    local function near(x1, y1, x2, y2, b)
-        return Q.near(x1, y1, x2, y2, z.z, z.z, b.x, b.y, b.x, b.y, b.z, b.z)
-    end
-    for _, b in ipairs(Q.read_beds()) do
-        if b.w >= 1 and near(z.x1 - 1, z.y1 - 1, z.x2 + 1, z.y2 + 1, b) then nearby[#nearby + 1] = b end
-    end
-    if #nearby == 0 then return cells end
-    for _, c in ipairs(cells) do
-        local held = false
-        for _, b in ipairs(nearby) do
-            if near(c.x, c.y, c.x, c.y, b) then held = true; break end
-        end
-        if not held then free[#free + 1] = c end
-    end
-    return free
-end
-
 function hall_work(a)
     local id, step = math.tointeger(a.zone_id), a.step
     if step ~= 'smooth' and step ~= 'engrave' then return no('hall_work needs step, smooth or engrave') end
@@ -295,7 +275,7 @@ function hall_work(a)
     local out = {ok = true, zone_id = id, kind = h.kind, step = step, tiles = #cells, dry_run = a.dry_run or nil}
     local guarded = step == 'engrave' and a.quiet_engrave == true
     if a.dry_run and not guarded then return out end
-    local candidates = guarded and quiet_cells(cells, h.z) or cells
+    local candidates = guarded and reqscript('ai-quiet').engraving_cells(cells, h.z.z) or cells
     local free = reqscript('ai-feat-smooth').keep_off(candidates, h.z.z, 0, 0, guarded)
     out.held = #cells - #free
     local n = 0

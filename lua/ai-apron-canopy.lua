@@ -112,10 +112,12 @@ function GAME.clear(p, pending)
             end
         end
     end
-    local route = reqscript('ai-wagon-way')
+    local claimed = reqscript('ai-wagon-way').claim_reader()
     for x = x1, x2 do
         for y = y1, y2 do
-            if route.claimed(x, y, p.z) then return false end
+            for z = p.z - 1, p.z + p.height - 1 do
+                if claimed(x, y, z) then return false end
+            end
         end
     end
     local front, read = reqscript('ai-dry-front-claims').load()

@@ -402,7 +402,7 @@ local function finish_plan(candidate, faces, jobs)
             if step then dug[#dug + 1] = {x = p.x, y = p.y, text = step} end
         end
     end
-    return dug
+    return engrave and reqscript('ai-quiet').engraving_cells(dug, z) or dug
 end
 
 local function live_plan(active)

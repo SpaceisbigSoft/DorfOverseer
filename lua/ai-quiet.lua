@@ -407,6 +407,34 @@ function read_beds()
     return {}
 end
 
+function engraving_cells(cells, z)
+    local x1, y1, x2, y2 = math.huge, math.huge, -math.huge, -math.huge
+    for _, c in ipairs(cells) do
+        if c.text == 'e' then
+            x1, y1 = math.min(x1, c.x), math.min(y1, c.y)
+            x2, y2 = math.max(x2, c.x), math.max(y2, c.y)
+        end
+    end
+    if x1 > x2 then return cells end
+    local occupied, free = {}, {}
+    for _, b in ipairs(read_beds()) do
+        if b.w >= 1 and near(x1, y1, x2, y2, z, z, b.x, b.y, b.x, b.y, b.z, b.z) then
+            occupied[#occupied + 1] = b
+        end
+    end
+    if #occupied == 0 then return cells end
+    for _, c in ipairs(cells) do
+        local held = false
+        if c.text == 'e' then
+            for _, b in ipairs(occupied) do
+                if near(c.x, c.y, c.x, c.y, z, z, b.x, b.y, b.x, b.y, b.z, b.z) then held = true; break end
+            end
+        end
+        if not held then free[#free + 1] = c end
+    end
+    return free
+end
+
 local function extra_list(v)
     if type(v) == 'function' then
         local ok, list = pcall(v)
