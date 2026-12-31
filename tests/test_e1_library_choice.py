@@ -83,6 +83,56 @@ def _():
         assert proposals[0].action["bp"] == SMALL
 
 
+@test("a sliced survey keeps its envelope through slider changes and reload until its sites are gone")
+def _():
+    from memstore import join, split
+    from planner_core import Memory
+    from tokens import TokenBank
+
+    e = dict(ENTRY, status="due", name="The Hall",
+             nature={"kind": "river", "name": "The Brook", "toward": {"x": 50, "y": 60}})
+    m = Memory(atlas={"landmarks": {"list": [e]}}, culture={"seed": 42})
+    narrow = dict(TRAITS, verticality=19)
+    with patch.object(PD, "_LIBRARY", {KIND: DRAWINGS}), patch.object(PD, "_landmark_waits", return_value=False):
+        proposals = []
+        PD.run_landmarks({}, TRAITS, {}, proposals, [], m, "guided", 20)
+        first = proposals.pop()
+        assert first.action["env"]["w"] == 5
+        searching = {"ok": False, "searching": True}
+        PD.note_design(first, searching, {}, m, 21)
+        for now, traits in enumerate((narrow, TRAITS, narrow), 22):
+            m, _bank = join(json.loads(json.dumps(split(m, TokenBank()))))
+            PD.run_landmarks({}, traits, {}, proposals, [], m, "guided", now)
+            survey = proposals.pop()
+            assert survey.action == first.action, survey.action
+            PD.note_design(survey, searching, {}, m, now)
+        assert PD.active_landmark(m).get("tries", 0) == 0
+        PD.note_design(survey, {"ok": True, "sites": SITES[1:]}, {}, m, 25)
+        assert PD.landmarks_of(m)["sites"]["env"] == [5, 2, 1, "rock"]
+        PD.run_landmarks({}, narrow, {}, proposals, [], m, "guided", 26)
+        build = proposals.pop()
+        assert build.action["drawing"] == KIND
+        PD.note_design(build, {"ok": False, "reasons": [{"code": "SITE_GONE"}]}, {}, m, 27)
+        PD.run_landmarks({}, narrow, {}, proposals, [], m, "guided", 28)
+        assert proposals.pop().action["env"]["w"] == 3
+
+
+@test("a terminal survey refusal releases the envelope")
+def _():
+    e = dict(ENTRY, status="due", name="The Hall")
+    m = SimpleNamespace(atlas={"landmarks": {"list": [e]}}, culture={"seed": 42})
+    with patch.object(PD, "_LIBRARY", {KIND: DRAWINGS}):
+        proposals = []
+        PD.run_landmarks({}, TRAITS, {}, proposals, [], m, "guided", 20)
+        survey = proposals.pop()
+        assert survey.action["env"]["w"] == 5
+        PD.note_design(survey, {"ok": False, "searching": True}, {}, m, 21)
+        PD.note_design(survey, {"ok": False, "error": "the ground changed meanwhile"}, {}, m, 22)
+        assert e["tries"] == 1
+        PD.run_landmarks({}, dict(TRAITS, verticality=19), {}, proposals, [], m, "guided", 23)
+        assert proposals.pop().action["env"]["w"] == 3
+
+
 @test("a drawing refused on exact terrain leaves the same site open to another drawing")
 def _():
     e = dict(ENTRY, name="The Hall")

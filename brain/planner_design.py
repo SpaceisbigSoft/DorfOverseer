@@ -880,7 +880,8 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         else:
             if cfg.get("showpieces_on") and _landmark_waits(s, memory, traits, cfg, e):
                 return                    # (0.110 9.1) no site looked for that would be out of date (F: 57 times)
-            if e.get("by") == "library" and (_variants(e["kind"]) or e["kind"] == "chronicle_hall"):
+            if (e.get("by") == "library" and not e.get("sites_searching")
+                    and (_variants(e["kind"]) or e["kind"] == "chronicle_hall")):
                 key = _library_choice(e, traits, _d(memory.culture).get("seed"))
                 if key is None:
                     _fallback(s, e, memory, traits, now, proposals, notes)
@@ -1058,10 +1059,12 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
         return []
     if a.get("dry_run") or r.get("dry_run"):
         return []
+    e = active_landmark(memory)
     if r.get("searching") is True:
+        if t == "blueprint_sites" and e is not None and e.get("by") == "library" and e.get("status") == "due":
+            e["sites_searching"] = True     # keep the envelope while the bridge is looking
         return []                         # (0.119) sites looked for over several calls: no try used up, asked again soon
     out: list[str] = []
-    e = active_landmark(memory)
     if t == "start_project":
         lid = a.get("landmark")
         e = _entry(memory, lid) if lid is not None else None
@@ -1083,6 +1086,7 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
     if e is None:
         return []
     if t == "blueprint_sites":
+        e.pop("sites_searching", None)
         if r.get("ok") is True:
             sites = [x for x in _l(r.get("sites")) if isinstance(x, dict) and isinstance(x.get("id"), str)][:SITES_N]
             # (0.105.47, D1) a site near a cavern only by the cavern switch (cavern_edge_ok)
