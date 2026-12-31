@@ -1,4 +1,5 @@
 from __future__ import annotations
+import json
 import sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
@@ -54,10 +55,16 @@ function(e, count)
             if f.waits_throw then error('bad danger report') end
             return f.waits
         end,
-        dorms = function() return f.active and {f.dorm} or {} end,
+        dorms = function()
+            local dorms = f.other_dorm and {f.other_dorm} or {}
+            if f.active then dorms[#dorms + 1] = f.dorm end
+            return dorms
+        end,
         beds = function()
             local beds = present(f.beds)
-            for _, b in ipairs(beds) do b.shared = f.active and f.dorm.id or nil end
+            for _, b in ipairs(beds) do
+                b.shared = b.other_dorm or (f.active and not b.owned and f.dorm.id or nil)
+            end
             return beds
         end,
         sleepers = function(x1, y1, x2, y2, z)
@@ -502,6 +509,68 @@ def _():
     assert all(line["kind"] == "level" for line in lines)
     assert "furniture stockpile" in lines[0]["text"] and "hospital overflow" in lines[1]["text"]
     assert planner.journal(s, memory) == []
+
+
+@test("28 days of spare beds lead to one saved dormitory conversion and journal entry")
+def _():
+    from embark_world import plain
+
+    env, fort = fake(6)
+    for x in range(30, 42):
+        bed_id = 100 + x
+        fort.beds[len(fort.beds) + 1] = LUA.table(id=bed_id, x=x, y=22, z=4, owned=True, built=True)
+        fort.standing[bed_id] = True
+    fort.other_dorm = LUA.table(id=9, x1=45, y1=20, x2=49, y2=24, z=4)
+    fort.beds[len(fort.beds) + 1] = LUA.table(id=201, x=46, y=22, z=4, other_dorm=9, built=True)
+    fort.standing[201] = True
+    ctx = context(growth_points={"low": 7, "average": 10, "high": 20}, min_spare_beds=3)
+    state = report()
+    state["settings"] = {"traits": {"growth": 0}}
+
+    def read():
+        state["date"] = {"year": 0, "tick": fort.tick}
+        state["dorm_use"] = plain(env.FEATURE.sections.dorm_use())
+
+    def offers():
+        read()
+        proposals = []
+        planner.rule(state, ctx, proposals, [])
+        return [proposal.action for proposal in proposals]
+
+    assert not offers()
+    assert (state["dorm_use"]["owned"], state["dorm_use"]["shared"]) == (12, 7)
+    assert [dorm["id"] for dorm in state["dorm_use"]["dorms"]] == [7, 9]
+    fort.tick = 27 * GAME_DAY
+    assert not offers()
+    assert fort.saves == 0 and fort.active
+    fort.tick = 28 * GAME_DAY
+    action, = offers()
+    assert action == {"type": "dormuse_begin", "zone": 7, "use": "store", "keep": 0, "piles": "u"}
+    assert env.FEATURE.actions[action["type"]](LUA.table_from(action)).ok
+    for _ in range(2):
+        fort.tick += GAME_DAY
+        assert not offers() and not planner.journal(state, ctx.memory)
+    assert fort.record.now.step == "close" and list(fort.removed.values()) == list(range(1, 7))
+
+    saved = json.loads(json.dumps(plain(fort.record)))
+    fort.record = LUA.table_from(saved, recursive=True)
+    reopened = MAKE(SOURCE, "@ai-feat-dormuse.lua", env.reqscript)
+    reopened.GAME = env.GAME
+    env = reopened
+    for _ in range(2):
+        fort.tick += GAME_DAY
+        assert not offers()
+    assert not fort.active and fort.record.now is None
+    assert (state["dorm_use"]["beds"], state["dorm_use"]["owned"]) == (13, 12)
+    assert fort.standing[201] and [dorm["id"] for dorm in state["dorm_use"]["dorms"]] == [9]
+    assert laid(fort) == [("place", True), ("place", False)]
+    assert fort.lays[2].cells[1].text == "u(10x5)"
+    assert planner.journal(state, ctx.memory) == [
+        {"kind": "level", "state": "reused", "text": "dormitory 7 became a furniture stockpile"},
+    ]
+    ctx.memory.ext = json.loads(json.dumps(ctx.memory.ext))
+    read()
+    assert not planner.journal(state, ctx.memory)
 
 
 if __name__ == "__main__":
