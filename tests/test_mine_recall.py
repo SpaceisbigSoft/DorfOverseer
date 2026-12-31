@@ -1,6 +1,6 @@
 """Recall and restore mining marks without changing jobs or burrows."""
 from harness import finish, need_lua, test
-from lua_modules_util import LUA_DIR
+from lua_modules_util import LUA_DIR, hub_src
 
 
 def run(body):
@@ -30,8 +30,8 @@ def run_game(body):
     need_lua()
     from lupa.lua53 import LuaRuntime
     lua = LuaRuntime()
-    for name in ("ai-mine-recall", "ai-util-helpers", "ai-mine-recall-game"):
-        lua.globals().src = (LUA_DIR / f"{name}.lua").read_text(encoding="utf-8")
+    for name in ("ai-mine-recall", "ai-util-helpers", "ai-mine-recall-game", "ai-cavern-way"):
+        lua.globals().src = hub_src(f"{name}.lua")
         lua.execute("""
             mods = mods or {}
             local env = setmetatable({PARTS = true}, {__index = _G})
@@ -82,13 +82,17 @@ def run_game(body):
             end,
         }
         local priority_type = {is_instance = function(_, ev) return ev.priority ~= nil end}
-        local dig = {[0] = 'No', 'Default', 'DownStair', 'UpStair', No = 0, Default = 1, DownStair = 2, UpStair = 3}
+        local dig = {[0] = 'No', 'Default', 'DownStair', 'UpStair', 'UpDownStair',
+                     No = 0, Default = 1, DownStair = 2, UpStair = 3, UpDownStair = 4}
         local jobs = {list = {}}
         df = {
             block_square_event_designation_priorityst = priority_type, tile_dig_designation = dig,
-            tiletype_shape = {WALL = 1, FLOOR = 2},
+            tiletype_shape = {WALL = 1, FLOOR = 2, STAIR_UP = 3},
             tiletype_material = {CONSTRUCTION = 2},
-            tiletype = {attrs = {{shape = 1, material = 1}, {shape = 2, material = 1}, {shape = 1, material = 2}}},
+            tiletype = {attrs = {
+                {shape = 1, material = 1}, {shape = 2, material = 1}, {shape = 1, material = 2},
+                {shape = 3, material = 1}, {shape = 3, material = 2},
+            }},
             global = {world = {map = {block_index = {}}, jobs = jobs}},
             job_type = {[1] = 'CarveUpwardStaircase'},
         }
@@ -97,11 +101,18 @@ def run_game(body):
             jobs.list.next = {item = {pos = p, job_type = 1}}
         end
         flags, kinds = {flow_size = 0}, {[1] = 1, [2] = 1}
-        block = {
-            designation = {{[2] = {dig = 0}}, {[2] = {dig = 0}}},
-            occupancy = {{[2] = {dig_marked = false}}, {[2] = {dig_marked = false}}},
-            block_events = {}, flags = {},
-        }
+        local levels = {}
+        local function block_at(z)
+            if not levels[z] then
+                local b = {designation = {}, occupancy = {}, block_events = {}, flags = {}}
+                for x = 0, 15 do
+                    b.designation[x], b.occupancy[x] = {[2] = {dig = 0}}, {[2] = {dig_marked = false}}
+                end
+                levels[z] = b
+            end
+            return levels[z]
+        end
+        block = block_at(p.z)
         dfhack = {
             df2utf = function(name) return (name:gsub(string.char(130), 'é')) end,
             units = {
@@ -111,7 +122,7 @@ def run_game(body):
             },
             maps = {
                 getWalkableGroup = function(pos) return groups and groups[pos.x] or 1 end,
-                getTileBlock = function() return block end,
+                getTileBlock = function(_, _, z) return block_at(z) end,
                 getTileType = function(x) return kinds[x] end,
                 getTileFlags = function() return flags end,
             },
@@ -126,13 +137,10 @@ def run_game(body):
             p.kind, q.kind = 'Default', 'Default'
             state.works.ore = ground
         end
-        function cavern_way()
-            cavern = {plan = {top = home, bottom_z = 3}, started = 1}
-            mods['ai-cavern-way'] = {
-                SITE_KEY = 'cavern',
-                plan_cells = function() return {{x = p.x, y = p.y, z = p.z, text = 'j'},
-                                                 {x = q.x, y = q.y, z = q.z, text = 'j'}} end,
-            }
+        function cavern_way(top_z, bottom_z)
+            local tunnel = {}
+            for x = 2, 9 do tunnel[#tunnel + 1] = xyz2pos(x, p.y, bottom_z) end
+            cavern = {plan = {top = xyz2pos(p.x, p.y, top_z), bottom_z = bottom_z, tunnel = tunnel}, started = 1}
             ground = mine.grounds()[1]
         end
     """ + body)
@@ -286,7 +294,7 @@ def _():
 def _():
     run_game("""
         work()
-        cavern_way()
+        cavern_way(4, 3)
         feature_at = 1
         miner(q)
         local report = mine.report()
@@ -339,10 +347,29 @@ def _():
 @test("recall restore: the planned down stair on a cavern floor remains legal")
 def _():
     run_game("""
-        cavern_way()
+        cavern_way(3, 2)
         kinds[1], block.designation[1][2].dig, flags.feature_global = 2, 2, true
         assert(mine.recall(ground).ok and mine.restore(ground).ok)
         assert(block.designation[1][2].dig == 2)
+    """)
+
+
+@test("recall restore: only a natural up stair can take the planned cavern stair upgrade")
+def _():
+    run_game("""
+        cavern_way(4, 2)
+        kinds[1], block.designation[1][2].dig = 4, df.tile_dig_designation.UpDownStair
+        assert(mine.recall(ground).ok and block.designation[1][2].dig == 0)
+        local row = state.recalled[ground.id][1]
+        assert(pure.key(row.pos) == pure.key(p) and row.mark.dig == df.tile_dig_designation.UpDownStair)
+        for _, kind in ipairs({2, 5}) do
+            kinds[1] = kind
+            assert(not mine.restore(ground).ok and block.designation[1][2].dig == 0)
+            assert(#state.recalled[ground.id] == 1)
+        end
+        kinds[1] = 4
+        assert(mine.restore(ground).ok and state.recalled[ground.id] == nil)
+        assert(block.designation[1][2].dig == df.tile_dig_designation.UpDownStair)
     """)
 
 

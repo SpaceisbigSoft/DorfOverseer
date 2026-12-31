@@ -248,10 +248,12 @@ local function io_for(ground, d)
             local tt = dfhack.maps.getTileType(p.x, p.y, p.z)
             local attrs = tt and df.tiletype.attrs[tt]
             if not attrs or attrs.material == df.tiletype_material.CONSTRUCTION then return false end
-            -- A cavern way can start by cutting a down stair into a floor.
-            local down_floor = ground.kind == 'cavern_way' and mark.dig == df.tile_dig_designation.DownStair
-                and attrs.shape == df.tiletype_shape.FLOOR
-            if attrs.shape ~= df.tiletype_shape.WALL and not down_floor then return false end
+            local shape, dig = df.tiletype_shape, df.tile_dig_designation
+            -- The top can start on a floor, and a column cell can add a down step to an up stair.
+            local cavern_cut = ground.kind == 'cavern_way' and (
+                (attrs.shape == shape.FLOOR and mark.dig == dig.DownStair)
+                or (attrs.shape == shape.STAIR_UP and mark.dig == dig.UpDownStair))
+            if attrs.shape ~= shape.WALL and not cavern_cut then return false end
             local ok, building = pcall(dfhack.buildings.findAtTile, xyz2pos(p.x, p.y, p.z))
             if not ok or building then return false end
             for dx = -1, 1 do
