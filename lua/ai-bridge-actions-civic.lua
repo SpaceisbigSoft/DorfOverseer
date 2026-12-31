@@ -153,7 +153,8 @@ end
 function act_place_slabs(a)
     local n = int_in(a.max or 5, 1, 20)
     if not n then return reject('place_slabs needs max 1-20') end
-    return reqscript('ai-builder').place_slabs(n, a.dry_run == true)
+    local row = type(a.memorial_row) == 'table' and a.memorial_row or nil
+    return reqscript('ai-builder').place_slabs(n, a.dry_run == true, row)
 end
 
 -- (0.88) one piece of furniture into a zone: zone_id, what (traction_bench)

@@ -616,7 +616,7 @@ function tomb_state_of(it)
     return holds, walk
 end
 
-function entomb_dead(max, dry_run)
+function entomb_dead(max, dry_run, row)
     max = math.max(1, math.min(10, math.tointeger(max) or 3))
     local tombs, owned = {}, {}
     pcall(function()
@@ -637,7 +637,15 @@ function entomb_dead(max, dry_run)
     local ctx = {U = U, race = race, civ = civ, group = group}
     local given, waiting, taken = {}, 0, {}
     pcall(function()
-        for _, it in ipairs(df.global.world.items.other.CORPSE) do
+        local corpses = df.global.world.items.other.CORPSE
+        local named, reserved = {}, {}
+        if row then
+            local ok, prefer, sorted, held = pcall(function()
+                return reqscript('ai-memorial-row').burials(reqscript('ai-builder'), df.global.world.buildings.other.ZONE_TOMB, corpses)
+            end)
+            if ok then named, corpses, reserved = prefer, sorted, held end
+        end
+        for _, it in ipairs(corpses) do
             if #given >= max then break end
             pcall(function()
                 local u = entomb_takes(it, ctx, owned)
@@ -647,11 +655,13 @@ function entomb_dead(max, dry_run)
                 local at = xyz2pos(x, y, z)
                 if from and not dfhack.maps.canWalkBetween(from, at) then return end
                 waiting = waiting + 1
-                local best, bd = nil, nil
+                local best, bd, held = nil, nil, true
                 for i, t in ipairs(tombs) do
                     if not taken[i] and dfhack.maps.canWalkBetween(at, t.pos) then
+                        if t.z.id == named[u.hist_figure_id] then best = i; break end
                         local d = math.abs(t.pos.x - x) + math.abs(t.pos.y - y) + 3 * math.abs(t.pos.z - z)
-                        if not bd or d < bd then best, bd = i, d end
+                        local keep = reserved[t.z.id] == true
+                        if not bd or (held and not keep) or (held == keep and d < bd) then best, bd, held = i, d, keep end
                     end
                 end
                 if not best then return end

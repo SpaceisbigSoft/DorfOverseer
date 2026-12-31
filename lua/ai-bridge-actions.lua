@@ -472,6 +472,7 @@ end
 function act_start_project(a)
     local layouts = reqscript('ai-layouts')
     local p = {kind = a.kind}
+    p.memorial_row = (a.kind == 'tombs' or a.kind == 'barracks') and a.memorial_row == true or nil
     if a.kind == 'bedrooms' then
         p.rooms = int_in(a.rooms, 1, 32)
         p.room_size = int_in(a.room_size or 3, 2, 4)

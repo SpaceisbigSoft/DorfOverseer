@@ -294,6 +294,12 @@ function start_project(params, now, dry_run)
             L = plain
             site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)
         end
+        -- A tight landing can still take its ordinary tombs or barracks.
+        if not site and params.memorial_row and (L.summary or {}).memorial_recesses then
+            params.memorial_row = nil
+            L = layouts.make(kind, params)
+            site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)
+        end
         if site and params.core_site and not core_site_levels(params.core_site, {site})[site.z] then
             local ok, better = pcall(choose_site, L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil, params.core_site)
             if ok and better and (not site.in_district or better.in_district) then core_alternate = better end

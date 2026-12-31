@@ -155,12 +155,18 @@ function save_projects(data, keep)
             if over then
                 local piles = pile_corners(p)
                 for i_, a in ipairs(project_areas(p)) do
+                    local memorial
+                    if i_ == 1 and p.phase == 'done' and (p.kind == 'tombs' or p.kind == 'barracks') then
+                        memorial = {id = p.id, kind = p.kind, area = p.area, z = p.z, stair = p.stair, anchor = p.anchor,
+                                    links = p.links, cells = {zone = p.cells and p.cells.zone},
+                                    summary = {memorial_recesses = (p.summary or {}).memorial_recesses}}
+                    end
                     -- (0.105.40b fix) a well's outline marked: ai-insane leaves its doors to the well's rules
                     table.insert(data.old_areas, {x1 = a.x1, y1 = a.y1, x2 = a.x2, y2 = a.y2, z = a.z,
                                                   well = p.kind == 'well' or nil, kind = p.kind,
                                                   landing = p.kind == 'bedrooms' and p.phase == 'done' and p.stair or nil,
                                                   abandoned = p.kind == 'bedrooms' and p.phase == 'cancelled' or nil,
-                                                  piles = i_ == 1 and piles or nil})
+                                                  piles = i_ == 1 and piles or nil, memorial_project = memorial})
                 end
                 if p.phase == 'done' then data.dropped_done = data.dropped_done + 1 end
                 table.remove(data.list, i)

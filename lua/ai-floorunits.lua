@@ -326,6 +326,13 @@ local function cut_hall(L, entry_door)
     end
     local T = xf(0, 1, 1, 0, -ymin, -1)          -- (x, y) -> (y - ymin, x - 1)
     local u = new_unit('hall', ymax - ymin + 1, xmax - 1)
+    if (L.summary or {}).memorial_recesses then
+        u.memorial_recesses = {}
+        for _, c in ipairs(L.summary.memorial_recesses) do
+            local x, y = xf_point(T, c.x, c.y)
+            table.insert(u.memorial_recesses, {x = x, y = y})
+        end
+    end
     for x, col in pairs(L.tiles) do
         for y in pairs(col) do
             if x >= 2 then mark(u.tiles, xf_point(T, x, y)) end
@@ -435,7 +442,9 @@ function compose(units, info, placement, opts)
                 smooth = {}, engrave = {}, tiles = {}, halls = {}, courts = {}, furniture = {}, summary = {},
                 style = info.style or {smooth = 0}, engrave_all = info.engrave_all == true, orient = 0}
     for k, v in pairs(type(info.furniture) == 'table' and info.furniture or {}) do L2.furniture[k] = v end
-    for k, v in pairs(type(info.summary) == 'table' and info.summary or {}) do L2.summary[k] = v end
+    for k, v in pairs(type(info.summary) == 'table' and info.summary or {}) do
+        if k ~= 'memorial_recesses' then L2.summary[k] = v end
+    end
     L2.summary.floor = placement.floor_id
 
     -- the new hall tiles first (and the hub's, for a floor's first project);
@@ -457,6 +466,12 @@ function compose(units, info, placement, opts)
         assert(type(u) == 'table', ('compose: no unit %s'):format(tostring(put.unit)))
         local T = put.T
         assert(type(T) == 'table', 'compose: a put without its T')
+        for _, c in ipairs(u.memorial_recesses or {}) do
+            local x, y = xf_point(T, c.x, c.y)
+            local row = L2.summary.memorial_recesses or {}
+            L2.summary.memorial_recesses = row
+            table.insert(row, {x = x, y = y})
+        end
         local set = {}
         for x, col in pairs(dig_tiles(u.dig)) do
             for y in pairs(col) do

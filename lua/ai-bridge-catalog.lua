@@ -718,7 +718,7 @@ ACTIONS = {
     entomb_dead = function(a)
         local n = int_in(a.max or 3, 1, 10)
         if not n then return reject('entomb_dead: max is 1-10') end
-        return reqscript('ai-welfare').entomb_dead(n, a.dry_run == true)
+        return reqscript('ai-welfare').entomb_dead(n, a.dry_run == true, a.memorial_row == true)
     end,
     train_cook = function(a)
         if a.release ~= nil and type(a.release) ~= 'boolean' then return reject('train_cook: release is true or false') end

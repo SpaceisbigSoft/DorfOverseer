@@ -139,11 +139,11 @@ def _():
 def _():
     cat = ((LUA / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
             + (LUA / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
-    assert "return reqscript('ai-welfare').entomb_dead(n, a.dry_run == true)" in cat
+    assert "return reqscript('ai-welfare').entomb_dead(n, a.dry_run == true, a.memorial_row == true)" in cat
     assert "'entomb_dead'," in cat[cat.index("DRY_OK = {}"):]
     assert "CACHE_INVALIDATES.entomb_dead = {'dead'}" in (LUA / "ai-bridge-sections.lua").read_text(encoding="utf-8")
     wel = (LUA / "ai-welfare.lua").read_text(encoding="utf-8")
-    i = wel.index("function entomb_dead(max, dry_run)")
+    i = wel.index("function entomb_dead(max, dry_run, row)")
     body = wel[i:wel.index("\nend\n", i)]
     assert "dfhack.buildings.setOwner" in body and "if not dry_run then" in body
     # (fix148 B8) the body test moved to entomb_takes, shared with the dead report's why.assignable

@@ -816,7 +816,7 @@ function ghost_slab_counts()
     return waiting, none
 end
 
-function place_slabs(max, dry_run)
+function place_slabs(max, dry_run, row)
     OFFSET = elevation_offset()
     local slabs, nspare, dup, spare = memorial_slabs()
     local sp = nspare > 0 and nspare or nil
@@ -834,17 +834,28 @@ function place_slabs(max, dry_run)
     for i = 1, math.min(#dead, SLAB_DEAD_SITES_MAX) do
         if pcall(dfhack.buildings.deconstruct, dead[i]) then cleared = cleared + 1 end
     end
+    local named, reserved = {}, {}
+    if row and (row.piety == true or row.military == true) then
+        local ok, p, r = pcall(function() return reqscript('ai-memorial-row').slabs(_ENV, row) end)
+        if ok then named, reserved = p, r end
+    end
     local spots = {}
     for _, list in ipairs(SLAB_ZONES) do
         local okl, zs = pcall(function() return df.global.world.buildings.other[list] end)
         for _, z in ipairs(okl and zs or {}) do
             local area = zone_area(z.id)
             if area then
-                for _, sp in ipairs(zone_spots(area)) do table.insert(spots, {x = sp.x, y = sp.y, z = area.z}) end
+                for _, sp in ipairs(zone_spots(area)) do
+                    if not reserved[sp.x .. ':' .. sp.y .. ':' .. area.z] then
+                        table.insert(spots, {x = sp.x, y = sp.y, z = area.z})
+                    end
+                end
             end
         end
     end
-    if #spots == 0 then return {ok = false, rejected = true, error = 'no free floor beside a wall in a tomb, meeting or dining hall'} end
+    if #spots == 0 and not next(named) then
+        return {ok = false, rejected = true, error = 'no free floor beside a wall in a tomb, meeting or dining hall'}
+    end
     local ghosts = ghost_hfs()
     local placed, used, last, unreached = {}, {}, nil, 0
     for i = 1, #slabs do        -- (0.118) n of them put up, not the first n looked at: five out of reach held all the others back
@@ -857,13 +868,16 @@ function place_slabs(max, dry_run)
             local x, y, z = dfhack.items.getPosition(it)
             if x then from = xyz2pos(x, y, z) end
         end)
-        for si, sp in ipairs(spots) do
-            if not used[si] then
+        local memorial = named[it.topic]
+        for si = memorial and 0 or 1, #spots do
+            local sp = si == 0 and memorial or spots[si]
+            if si == 0 or not used[si] then
                 local reach = true
                 if from then
                     local okw, yes = pcall(dfhack.maps.canWalkBetween, from, xyz2pos(sp.x, sp.y, sp.z))
-                    reach = not okw or yes
+                    reach = (si ~= 0 and not okw) or yes
                 end
+                if si == 0 and not from then reach = false end
                 if not reach then
                     unreached = unreached + 1
                 else

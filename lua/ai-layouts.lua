@@ -96,7 +96,8 @@ local function new_layout(kind, p)
             tiles = {}, furniture = {}, summary = {}, halls = {},
             courts = {},       -- (dev109) lanes and courts that carry the motif beside the halls (style.inlay)
             rooms_at = {},     -- (0.105.54) a workshops level's rooms by their centre tile (workshops())
-            style = style_of(p or {}), engrave_all = false}
+            style = style_of(p or {}), engrave_all = false,
+            memorial_row = p and p.memorial_row == true and (kind == 'tombs' or kind == 'barracks') or nil}
 end
 
 -- Dig a w x h rectangle with its top-left corner at (x, y).
@@ -705,6 +706,10 @@ local function finish(L)
         end)
     end
     realize(L)                    -- (D0 G4) rooms on turned arms (cross_rooms, ring_rooms)
+    if L.memorial_row then
+        set_bounds(L)
+        reqscript('ai-memorial-row').layout(L, dig_rect)
+    end
     decorate(L)
     set_bounds(L)
     return L
@@ -776,6 +781,7 @@ function orient_layout(L, o)
         end
     end
     L.tiles = turn_set(o, L.tiles)
+    for _, c in ipairs(L.summary.memorial_recesses or {}) do c.x, c.y = turn_rect(o, c.x, c.y, 1, 1) end
     if L.soil then L.soil = turn_set(o, L.soil) end
     set_bounds(L)
     return L
