@@ -261,20 +261,26 @@ local function surface_blocker()
     add('ai-walled-yards', 'blocker')
     add('ai-flush-roof', 'blocker')
     add('ai-fire-deck', 'wagon_blocker')
-    if #blocks < 2 then return blocks[1] end
+    local ok, claims = pcall(reqscript, 'ai-dry-front-claims')
+    local dry_front = ok and claims.blocker() or nil
+    if dry_front then
+        blocks[#blocks + 1] = function(x, y, z) return dry_front(x, y, z, true) end
+    end
+    if #blocks < 2 then return blocks[1], dry_front end
     return function(x, y, z)
         for _, block in ipairs(blocks) do
             local why = block(x, y, z)
             if why then return why end
         end
-    end
+    end, dry_front
 end
 
 local function wagon_look(info)
     local bcache, gcache = {}, {}
+    local surface_block, dry_front = surface_blocker()
     return {
         tile = info,
-        surface_block = surface_blocker(),
+        surface_block = surface_block, dry_front = dry_front,
         building = function(x, y, z)
             local k = (z * 4096 + y) * 4096 + x
             local v = bcache[k]
@@ -310,7 +316,7 @@ end
 
 -- How a blocking tile could be cleared by the AI: 'fell', 'smooth', or nil.
 function wagon_fix(look, blk)
-    if blk.b then return nil end
+    if blk.b or look.dry_front and look.dry_front(blk.x, blk.y, blk.z) then return nil end
     local t = look.tile(blk.x, blk.y, blk.z)
     if not t then return nil end
     if is_tree(t) then return 'fell' end
@@ -456,13 +462,13 @@ end
 local function deep_plan_ok(plan, surf, reserved, info)
     if plan.road > DEEP_ROAD_MAX then return false, 'the road would be too long' end
     local mw, mh = map_size()
-    local surface_block = surface_blocker()
+    local surface_block, dry_front = surface_blocker()
     local mine = {}
     for _, t in ipairs(plan.tiles) do mine[(t.z * 4096 + t.y) * 4096 + t.x] = t.r end
     local function planned(x, y, z) return mine[(z * 4096 + y) * 4096 + x] end
     for _, p in ipairs(plan.tiles) do
         if p.x < 2 or p.y < 2 or p.x > mw - 3 or p.y > mh - 3 then return false, 'off the map\'s edge' end
-        local cap = surface_block and surface_block(p.x, p.y, p.z)
+        local cap = dry_front and dry_front(p.x, p.y, p.z) or surface_block and surface_block(p.x, p.y, p.z)
         if cap then return false, cap end
         if p.z == surf then                     -- (0.109) a pond beside the channel runs down the road
             for ddx = -1, 1 do

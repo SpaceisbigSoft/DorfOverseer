@@ -16,6 +16,11 @@ local function B() return reqscript('ai-builder') end
 local function G() return reqscript('ai-gates') end
 local function book() return U().site_get(KEY, {}) end
 local function work_tiles(p) return {p.foot, p.top, p.post, p.slit} end
+local DRY_FRONT = 'the dry front claims part of the firing deck, its roof or support'
+local function dry_front()
+    local ok, claims = pcall(reqscript, 'ai-dry-front-claims')
+    return ok and claims.blocker() or nil
+end
 
 local function sound(t)
     return t and not (t.aquifer or t.liquid or t.feature or t.warm)
@@ -151,6 +156,15 @@ local function on_yard(p, yard)
     return false
 end
 
+local function post_support(p)
+    local c = p.post
+    return {x1 = c.x, x2 = c.x, y1 = c.y, y2 = c.y, z = c.z - 1, kind = 'fire_deck'}
+end
+
+local function on_dry_front(p, reserved)
+    return reserved and (on_yard(p, reserved) or reserved(p.post.x, p.post.y, p.post.z - 1))
+end
+
 local function on_project(p, areas)
     for _, b in ipairs(deck_boxes(p)) do
         for _, a in ipairs(areas) do
@@ -160,7 +174,7 @@ local function on_project(p, areas)
     return false
 end
 
-local function find(e, home, yard, roof)
+local function find(e, home, yard, roof, reserved)
     local areas = B().level_areas()
     local function free(c)
         return not B().tile_taken(c.x, c.y, c.z) and not (roof and roof(c.x, c.y, c.z))
@@ -171,7 +185,7 @@ local function find(e, home, yard, roof)
             for _, d in ipairs(DIRS) do
                 if (e.outs or {})[gid(m.x + d[1], m.y + d[2], m.z)] then
                     local p = plan(m, d[1], d[2], read, home, free)
-                    if p and not on_yard(p, yard) and not on_project(p, areas) then
+                    if p and not on_yard(p, yard) and not on_project(p, areas) and not on_dry_front(p, reserved) then
                         p.entrance = at(e.x, e.y, e.z)
                         return p
                     end
@@ -205,8 +219,10 @@ function step(a)
     local oky, yard = pcall(function() return reqscript('ai-walled-yards').blocker() end)
     local okr, roof = pcall(function() return reqscript('ai-flush-roof').ground_blocker() end)
     if not (oky and okr) then return {ok = false, error = 'the claims of the yards or the flush roof could not be read'} end
-    p = p or find(e, home, yard, roof)
+    local reserved = dry_front()
+    p = p or find(e, home, yard, roof, reserved)
     if not p or not home(p.foot) then return {ok = false, error = 'no roofed firing deck with a stair on the barracks side'} end
+    if on_dry_front(p, reserved) then return {ok = false, error = DRY_FRONT} end
     local j = next_step(p, read)
     local out = {ok = j.stage ~= 'blocked', stage = j.stage, stair = p.foot, post = p.post, slit = p.slit,
                  dry_run = a.dry_run or nil}
@@ -231,11 +247,13 @@ function step(a)
     if j.mode == 'dig' and U().dig_forbidden(c.x, c.y, c.z) then
         return {ok = false, error = 'the dig guard refused the deck tile'}
     end
+    if on_dry_front(p, dry_front()) then return {ok = false, error = DRY_FRONT} end
     if not B().qf_try(j.mode, {{x = 0, y = 0, text = j.key}}, c.z, c.x, c.y, true, 1, false) then
         return {ok = false, error = 'quickfort refused the deck tile'}
     end
     if a.dry_run then return out end
     if not entrance and U().site_put(KEY, {deck = p}) == false then return {ok = false, error = 'could not claim the deck'} end
+    if on_dry_front(p, dry_front()) then return {ok = false, error = DRY_FRONT} end
     if not B().qf_try(j.mode, {{x = 0, y = 0, text = j.key}}, c.z, c.x, c.y, false, 1, false) then
         return {ok = false, error = 'could not mark the deck tile'}
     end
@@ -291,4 +309,12 @@ end
 function boxes()
     local p = book().deck
     return p and deck_boxes(p) or {}
+end
+
+function dry_front_boxes()
+    local p = book().deck
+    if not p then return {} end
+    local boxes = deck_boxes(p)
+    boxes[#boxes + 1] = post_support(p)
+    return boxes
 end

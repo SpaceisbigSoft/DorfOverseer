@@ -32,12 +32,36 @@ local any_depot, depot_built, deep_dig_left = DEPOT_PART_LOCALS.any_depot, DEPOT
 local DEEP_WANT = {h = 'the ramp\'s open top', ramp = 'a ramp', d = 'dug floor'}
 DEEP_REMOVING = DEEP_REMOVING or {}      -- building id -> true: its removal was ordered
 DEEP_CHECK = DEEP_CHECK or {}            -- {tick, at, res}: the report's last check
+local DRY_FRONT = 'the dry front'
+local function dry_front()
+    local ok, claims = pcall(reqscript, 'ai-dry-front-claims')
+    return ok and claims.blocker() or nil
+end
+
+local function overlaps(reserved, x1, y1, x2, y2, z)
+    if not reserved then return false end
+    for x = x1, x2 do
+        for y = y1, y2 do if reserved(x, y, z) then return true end end
+    end
+    return false
+end
+
+local function road_claim(tiles)
+    local reserved = dry_front()
+    if reserved then
+        for _, p in ipairs(tiles or {}) do
+            if reserved(p.x, p.y, p.z) then return true end
+        end
+    end
+    return false
+end
 
 -- (tests replace this) take a building down: DFHack's own call
 function remove_building(id)
     local ok, r = pcall(function()
         local b = df.building.find(id)
         if not b then return false end
+        if overlaps(dry_front(), b.x1, b.y1, b.x2, b.y2, b.z) then return false end
         dfhack.buildings.deconstruct(b)
         return true
     end)
@@ -146,8 +170,15 @@ function deep_wagon_check(d)
     local function block(x, y, z, what, fix, extra)
         local b = {x = x, y = y, z = z, elevation = ez(z), what = what, fix = fix}
         for k, v in pairs(extra or {}) do b[k] = v end
+        local at = b.at or b                    -- (0.118v) the repair may be under the blocking tile
+        local protected = fix and look.dry_front and (look.dry_front(x, y, z) or look.dry_front(at.x, at.y, at.z))
+        if fix == 'remove' and look.dry_front and b.id then
+            local live = df.building.find(b.id)
+            if live then protected = protected or overlaps(look.dry_front, live.x1, live.y1, live.x2, live.y2, live.z) end
+        end
+        if protected then b.what, b.fix, b.text, fix = DRY_FRONT, nil, nil, nil end
+        what = b.what
         b.text = b.text or ('%s at x%d y%d elevation %d on the depot road'):format(what, x, y, ez(z))
-        local at = b.at or b                    -- (0.118v) where the mark goes: a missing ramp's is a level under it
         local t = info(at.x, at.y, at.z)
         if fix == 'fell' or fix == 'redig' then
             b.pending = t ~= nil and t.designated == true
@@ -175,6 +206,7 @@ function deep_wagon_check(d)
     for u = -1, 0 do
         for v = -1, 1 do
             local x, y = sx + u * dir[1] + v * px, sy + u * dir[2] + v * py
+            if look.dry_front and look.dry_front(x, y, sz, true) then return block(x, y, sz, DRY_FRONT) end
             local t = info(x, y, sz)
             local b = look.building(x, y, sz)
             local bb = building_blocks(b, t)
@@ -193,6 +225,7 @@ function deep_wagon_check(d)
     end
     -- 2. the road and the hall, as dug (the plan's own order: down the road)
     for _, p in ipairs(d.tiles) do
+        if look.dry_front and look.dry_front(p.x, p.y, p.z, true) then return block(p.x, p.y, p.z, DRY_FRONT) end
         local t = info(p.x, p.y, p.z)
         local b = look.building(p.x, p.y, p.z)
         local bb = building_blocks(b, t)
@@ -272,16 +305,23 @@ end
 
 -- Clear a block: the number of tiles marked (or buildings taken down).
 local function deep_fix(b)
+    local function reserved(p)
+        local block = dry_front()
+        return block and block(p.x, p.y, p.z)
+    end
     local n = 0
+    if reserved(b) or b.at and reserved(b.at) then return n end
     if b.fix == 'fell' then
         for _, p in ipairs(b.tiles or {b}) do
             local t = tile_info(p.x, p.y, p.z)
-            if t and is_tree(t) and not t.designated and fell_tree(p.x, p.y, p.z) then n = n + 1 end
+            if t and is_tree(t) and not t.designated and not reserved(p) and fell_tree(p.x, p.y, p.z) then n = n + 1 end
         end
     elseif b.fix == 'smooth' then
         for _, p in ipairs(b.tiles or {b}) do
-            local ok, r = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 's'}}, p.z, p.x, p.y)
-            if ok and stat(r, 'dig_designated') > 0 then n = n + 1 end          -- (0.118v) what the game took
+            if not reserved(p) then
+                local ok, r = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 's'}}, p.z, p.x, p.y)
+                if ok and stat(r, 'dig_designated') > 0 then n = n + 1 end     -- (0.118v) what the game took
+            end
         end
     elseif b.fix == 'redig' then
         local at = b.at or b
@@ -428,6 +468,7 @@ function place_deep_depot(dry_run, opts)
             if not dry_run then save_deep_depot({stage = 'no_road', why = why, tick = deep_now()}) end
             return {ok = false, rejected = true, no_road = true, error = why, dry_run = dry_run or nil}
         end
+        if road_claim(plan.tiles) then return {ok = false, error = 'the dry front claims part of the planned depot road'} end
         local out = {ok = true, stage = 'digging', x = plan.depot.x, y = plan.depot.y,
                      elevation = ez(plan.depot.z), levels = plan.levels, road = plan.road,
                      tiles = #plan.tiles, start = {x = plan.start.x, y = plan.start.y, elevation = ez(plan.start.z)},
@@ -448,7 +489,10 @@ function place_deep_depot(dry_run, opts)
                 return {ok = false, error = ('the game would not designate the wagon road at elevation %d'):format(ez(z))}
             end
         end
-        for _, z in ipairs(zs) do pcall(quickfort_apply, 'dig', by_z[z], z, 0, 0) end
+        for _, z in ipairs(zs) do
+            if road_claim(plan.tiles) then return {ok = false, error = 'the dry front claims part of the planned depot road'} end
+            pcall(quickfort_apply, 'dig', by_z[z], z, 0, 0)
+        end
         save_deep_depot({stage = 'digging', tiles = plan.tiles, depot = plan.depot, hall = plan.hall,
                          levels = plan.levels, road = plan.road, start = plan.start,
                          dir = {plan.dir[1], plan.dir[2]}, inside = opts.inside == true or nil,
@@ -456,6 +500,7 @@ function place_deep_depot(dry_run, opts)
         return out
     end
     if d.stage == 'digging' then
+        if road_claim(d.tiles) then return {ok = false, error = 'the dry front claims part of the depot road'} end
         local left, stalled = deep_dig_left(d)
         if left > 0 then
             local n = opts.pri ~= nil and math.tointeger(tonumber(opts.pri)) or nil
@@ -468,10 +513,13 @@ function place_deep_depot(dry_run, opts)
             local n, now, refused = 0, deep_now(), type(d.refused) == 'table' and d.refused or {}
             for i = 1, math.min(#stalled, DEEP_REDIG_MAX) do
                 local s = stalled[i]
-                local ok, r = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = s.key .. (d.pri or '')}}, s.z, s.x, s.y)
-                local took = ok and stat(r, 'dig_designated') > 0
-                if took then n = n + 1 end
-                refused[('%d,%d,%d'):format(s.x, s.y, s.z)] = not took and now or nil
+                local reserved = dry_front()
+                if not (reserved and reserved(s.x, s.y, s.z)) then
+                    local ok, r = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = s.key .. (d.pri or '')}}, s.z, s.x, s.y)
+                    local took = ok and stat(r, 'dig_designated') > 0
+                    if took then n = n + 1 end
+                    refused[('%d,%d,%d'):format(s.x, s.y, s.z)] = not took and now or nil
+                end
             end
             d.refused = next(refused) and refused or nil
             save_deep_depot(d)
@@ -524,13 +572,23 @@ function place_deep_depot(dry_run, opts)
     end
     if any_depot() and not beside then return {ok = false, rejected = true, error = 'a trade depot already stands'} end
     local c = d.depot
+    if road_claim(d.tiles) or overlaps(dry_front(), c.x - 2, c.y - 2, c.x + 2, c.y + 2, c.z) then
+        return {ok = false, error = 'the dry front claims part of the depot or its road'}
+    end
     local good, failed = qf_try('build', {{x = 0, y = 0, text = 'D'}}, c.z, c.x, c.y, dry_run)
     if failed == 'dry' and opts and opts.mend then        -- (0.110 4.2) why not, and what can be done: lua/ai-depot-spot.lua
         local okh, h = pcall(function()
             return reqscript('ai-depot-spot').help(d, {info = info, built = wagon_building, remove = remove_building,
                 box = function(id) local b = df.building.find(id) return b and {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2} end,
-                try = function(x, y, z) return (qf_try('build', {{x = 0, y = 0, text = 'D'}}, z, x, y, true)) end,
-                dig = function(x, y, z, k) return (qf_try('dig', {{x = 0, y = 0, text = k}}, z, x, y)) end}, dry_run)
+                try = function(x, y, z)
+                    if overlaps(dry_front(), x - 2, y - 2, x + 2, y + 2, z) then return false end
+                    return (qf_try('build', {{x = 0, y = 0, text = 'D'}}, z, x, y, true))
+                end,
+                dig = function(x, y, z, k)
+                    local reserved = dry_front()
+                    if reserved and reserved(x, y, z) then return false end
+                    return (qf_try('dig', {{x = 0, y = 0, text = k}}, z, x, y))
+                end}, dry_run)
         end)
         h = okh and type(h) == 'table' and h or {error = 'its floor could not be read: ' .. tostring(h):sub(1, 120)}
         if h.ok then return {ok = true, stage = 'placed', fixed = h.fixed, note = h.note, dry_run = dry_run or nil} end
@@ -538,6 +596,9 @@ function place_deep_depot(dry_run, opts)
         if h.spot then
             d.depot = {x = h.spot.x, y = h.spot.y, z = c.z}
             c = d.depot
+            if overlaps(dry_front(), c.x - 2, c.y - 2, c.x + 2, c.y + 2, c.z) then
+                return {ok = false, error = 'the dry front claims part of the depot'}
+            end
             good, failed = qf_try('build', {{x = 0, y = 0, text = 'D'}}, c.z, c.x, c.y, dry_run)
         end
         if failed == 'dry' then

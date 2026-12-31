@@ -110,7 +110,7 @@ local function start_group(look, p)
 end
 
 local function fix_for(b, look, blk)
-    if blk.unreadable then return nil end
+    if blk.unreadable or look.dry_front and look.dry_front(blk.x, blk.y, blk.z) then return nil end
     local fix = call(b.wagon_block_fix, look, blk)
     if fix then return fix end
     if blk.b and call(GAME.owned, blk.b) == true then return 'remove' end
@@ -561,6 +561,11 @@ local function mark(b, look, blocks, fixes, now, dry)
     local attempts, dirty
     for i, blk in ipairs(blocks) do
         if n == 12 then break end
+        if not dry then
+            local claims = call(reqscript, 'ai-dry-front-claims')
+            local reserved = claims and claims.blocker()
+            if reserved and reserved(blk.x, blk.y, blk.z) then goto continue end
+        end
         local fix, marked = fixes[i], false
         if fix == 'remove' then
             if not attempts then
@@ -585,6 +590,7 @@ local function mark(b, look, blocks, fixes, now, dry)
             end
         end
         if marked then n = n + 1 end
+        ::continue::
     end
     if dirty and not dry then pcall(b.site_put, REMOVAL_KEY, {day = day, ids = attempts}) end
     return n

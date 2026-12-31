@@ -1,0 +1,263 @@
+"""Live reservation seams for wagon routes, yards, caps and firing decks."""
+
+from harness import ROOT, finish, need_lua, test
+
+SCRIPTS = ("ai-builder-deepdepot", "ai-builder-wagonroad", "ai-wagon-way", "ai-dry-front-claims",
+           "ai-walled-yards", "ai-flush-roof", "ai-fire-deck")
+
+WORLD = r"""
+local sources = ...
+local w = {site = {}, turns = 0, marks = 0, fixes = 0, saves = 0}
+local mods = {}
+local function module(name, env)
+    if sources[name] then
+        env = setmetatable(env or {}, {__index = _G})
+        assert(load(sources[name], name, 't', env))()
+        mods[name] = env
+        return env
+    end
+end
+function reqscript(name) return assert(mods[name], name) end
+local function p(x, y, z) return {x = x, y = y, z = z} end
+local function k(x, y, z) return (z * 4096 + y) * 4096 + x end
+function xyz2pos(x, y, z) return p(x, y, z) end
+local function get(name, default) return w.site[name] or default or {} end
+local function put(name, data) w.site[name] = data; w.saves = w.saves + 1; return true end
+function w.claim(fields)
+    w.site['ai-overseer/dry-front'] = {plan = fields, paused = true, stage = 'complete'}
+end
+local e = {id = 4, x = 9, y = 10, z = 9, kind = 'surface', sealed = true,
+           inside_list = {k(9, 10, 9)}, outs = {[k(8, 10, 9)] = true}}
+local g = {GATES = {entrances = {e}, inside = {[k(10, 10, 9)] = true}},
+           entrance = function() return e end, lid_hatch = function() end, deep_road_keys = function() return {} end}
+local ground, buildings, ids = {}, {}, {}
+local stone = {shape = 'WALL', material = 'STONE', outside = true}
+local floor = {shape = 'FLOOR', material = 'SOIL', outside = true}
+local inside_floor = {shape = 'FLOOR', material = 'STONE', outside = false}
+local sky = {shape = 'EMPTY', outside = true}
+local stair = {shape = 'STAIR_DOWN', material = 'STONE', outside = false}
+local function tile(x, y, z)
+    if w.world == 'roof' then
+        if x == 10 and y == 10 and z == 10 then return sky end
+        if x == 10 and y == 10 and z == 9 then return stair end
+        if x == 11 and y == 10 then return z == 10 and floor or stone end
+        return stone
+    elseif w.world == 'deck' then
+        if z == 10 and x == 17 and y == 20 then return inside_floor end
+        if z == 11 and x == 20 and y == 20 then return sky end
+        return stone
+    end
+    if x < 0 or y < 0 or x >= 40 or y >= 40 then return nil end
+    if w.corridor and (x < 14 or x > 16 or z ~= 10) then return stone end
+    return ground[k(x, y, z)] or floor
+end
+function w.ground(x, y, z, shape)
+    ground[k(x, y, z)] = {shape = shape, material = 'STONE', outside = true}
+end
+function w.built(x, y, z)
+    local trap = {id = 9, kind = 'Trap', name = 'AI trap', occ = 'Obstacle', trap_type = 5}
+    buildings[k(x, y, z)], ids[trap.id] = trap, trap
+end
+df = {
+    global = {cur_year = 250, world = {buildings = {other = {TRADE_DEPOT = {{centerx = 15, centery = 20, z = 10}}}}}},
+    building = {find = function(id) return ids[id] end}, trap_type = {Lever = 7},
+}
+dfhack = {onStateChange = {}, buildings = {findAtTile = function(q) return buildings[k(q.x, q.y, q.z)] end}}
+SC_MAP_LOADED, SC_MAP_UNLOADED, SC_WORLD_UNLOADED = 1, 2, 3
+local function qf(mode, cells, z, x, y, dry)
+    if dry and w.when_dry then w.when_dry(); w.when_dry = nil end
+    if not dry then
+        w.marks = w.marks + 1
+        if mode == 'dig' then w.fixes = w.fixes + 1 end
+    end
+    return true
+end
+local b = module('ai-builder-deepdepot', {
+    PARTS = {}, info = tile, ez = function(z) return z end, tile_info = tile, now_tick = function() return 1000 end,
+    site_get = get, site_put = put, qf_try = qf,
+    is_tree = function() return false end, tile_taken = function() return false end, job_tiles = function() return {} end,
+    deep_depot_data = function() end, pasture_anchors = function() return {} end, level_areas = function() return {} end,
+    court_data = function() return {x = 20, y = 20, z = 10, r = 4, door = {x = 24, y = 20}, secured = true} end,
+    court_door_state = function() return 'built' end, map_size = function() return 40, 40 end,
+    walk_group = function(x, y, z) local t = tile(x, y, z); return t and t.shape ~= 'WALL' and 1 or 0 end,
+})
+mods['ai-builder'] = b
+assert(load(sources['ai-builder-wagonroad'], 'wagonroad', 't', b))()
+function b.wagon_building(x, y, z) return buildings[k(x, y, z)] end
+function b.remove_building(id) w.fixes = w.fixes + 1; return true end
+mods['ai-util'] = {site_get = get, site_put = put, dig_forbidden = function() end,
+                  abs_tick = function() return 1000 end, TICKS_PER_DAY = 1200}
+mods['ai-gates'] = g
+mods['ai-defence-works'] = {boxes = function() return {} end, line_bridges = function() return {} end}
+mods['ai-military'] = {barracks_report = function() return {{id = 7}} end}
+mods['ai-slices'] = {hunt = function(_, spec)
+    if not w.pause then return 'done', spec.fn() end
+    if not w.candidate then
+        w.candidate, w.candidate_info = spec.fn()
+        assert(w.candidate)
+        return 'looking'
+    end
+    if not spec.check(w.candidate, w.candidate_info) then return 'changed' end
+    return 'done', w.candidate, w.candidate_info
+end}
+local claims = module('ai-dry-front-claims')
+local way, yard = module('ai-wagon-way'), module('ai-walled-yards')
+local roof, deck = module('ai-flush-roof'), module('ai-fire-deck')
+function w.deck_world()
+    w.world = 'deck'
+    e.x, e.y, e.z = 19, 20, 10
+    e.inside_list, e.outs = {k(19, 20, 10)}, {[k(20, 20, 10)] = true}
+    g.GATES.inside = {[k(17, 20, 10)] = true}
+    ids[7] = {centerx = 17, centery = 20, z = 10}
+end
+"""
+
+
+def fixture(body, sources=None):
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    if sources is None:
+        paths = {n: ROOT / "lua" / f"{n}.lua" for n in SCRIPTS}
+        sources = {n: p.read_text(encoding="utf-8") for n, p in paths.items() if p.is_file()}
+    return lua.execute(WORLD + body, lua.table_from(sources))
+
+
+@test("a fresh acceptance scan rejects a wagon candidate prepared before the dry-front claim")
+def _():
+    fixture("""
+        w.pause = true
+        assert(way.step().searching and w.saves == 0)
+        w.claim({work = {w.candidate[2]}})
+        local reply = way.step()
+        assert(not reply.ok and reply.search_outcome == 'inconclusive')
+        assert(w.saves == 0 and w.fixes == 0)
+    """)
+
+
+@test("wagons can use a bypass but cannot clear an obstruction in the reserved ground")
+def _():
+    fixture("""
+        w.corridor = true
+        w.claim({work = {p(15, 23, 10)}, support = {p(15, 22, 10)},
+                 bypasses = {{p(15, 10, 10)}, {p(16, 10, 10)}}})
+        assert(way.step().led)
+        local path = w.site['ai-overseer/wagon_way'].path
+        assert(path[#path].y == 1)
+        assert(not b.wagon_lookup().surface_block(15, 10, 10))
+        assert(b.wagon_lookup().surface_block(15, 22, 10))
+        assert(not b.wagon_lookup().surface_block(15, 22, 11))
+        for _, obstruction in ipairs({'boulder', 'trap'}) do
+            if obstruction == 'boulder' then w.ground(15, 10, 10, 'BOULDER') end
+            if obstruction == 'trap' then w.ground(15, 10, 10, 'FLOOR'); w.built(15, 10, 10) end
+            assert(not way.step({look = true}).ok and w.fixes == 0 and w.marks == 0)
+        end
+    """)
+
+
+@test("a reserved bypass at a saved yard's approach blocks the yard before its next mark")
+def _():
+    fixture("""
+        local result = yard.step({kind = 'plot'})
+        assert(result.ok and w.marks == 1)
+        local approach = w.site['ai-overseer/walled-yards'].yards[1].approach
+        local q = p(approach.x, approach.y, 10)
+        w.claim({bypasses = {{q}, {p(1, 2, 3)}}})
+        assert(not yard.step({kind = 'plot'}).ok and w.marks == 1)
+        assert(w.site['ai-overseer/walled-yards'].yards[1].approach.x == q.x)
+    """)
+
+
+@test("the saved claim lists exact cells on every level and stays active when paused or completed")
+def _():
+    fixture("""
+        local work, under, approach, access = p(11, 9, 6), p(11, 9, 5), p(12, 10, 6), p(9, 10, 6)
+        w.claim({work = {work}, support = {under}, approach = {approach}, access = {access},
+                 bypasses = {{p(10, 11, 6)}, {p(11, 11, 6)}}, footprint = {under, p(7, 10, 6)}})
+        local boxes = claims.boxes()
+        local seen = {}
+        for _, box in ipairs(boxes) do
+            assert(box.x1 == box.x2 and box.y1 == box.y2)
+            seen[k(box.x1, box.y1, box.z)] = true
+        end
+        assert(#boxes == 7 and claims.load().stage == 'complete' and claims.load().paused)
+        local all = claims.blocker()
+        for _, point in ipairs({work, under, approach, access, p(10, 11, 6), p(11, 11, 6), p(7, 10, 6)}) do
+            assert(seen[k(point.x, point.y, point.z)] and all(point.x, point.y, point.z))
+        end
+        assert(all(11, 9, 5, true) and all(11, 9, 6, true))
+        assert(not all(11, 9, 4) and not all(10, 11, 6, true) and not all(12, 10, 6, true))
+        assert(w.saves == 0)
+    """)
+
+
+@test("a deep-road repair cannot smooth reserved ground or ignore a hard block at its mouth")
+def _():
+    fixture("""
+        local road = {start = p(15, 20, 10), dir = {0, 1}, depot = p(15, 24, 10),
+                      tiles = {{x = 15, y = 23, z = 10, r = 'd'}}}
+        w.ground(15, 20, 10, 'BOULDER')
+        assert(b.deep_wagon_check(road).block.fix == 'smooth')
+        w.claim({bypasses = {{p(15, 20, 10)}, {p(1, 2, 3)}}})
+        local r = b.deep_wagon_check(road)
+        assert(r.state == 'blocked' and r.block.fix == nil and r.block.what == 'the dry front')
+        w.ground(15, 20, 10, 'FLOOR')
+        w.claim({support = {p(14, 19, 10)}})
+        r = b.deep_wagon_check(road)
+        assert(r.state == 'blocked' and r.block.fix == nil and r.block.what == 'the dry front')
+        assert(w.fixes == 0)
+    """)
+
+
+@test("a known native claim read failure blocks fresh writes without confusing a missing record")
+def _():
+    fixture("""
+        local native_fails = false
+        dfhack.persistent = {getSiteData = function(key, default)
+            if native_fails then error('could not read the save') end
+            return w.site[key] or default
+        end}
+        local absent, ok = claims.load()
+        assert(ok and not next(absent) and not claims.blocker() and #claims.boxes() == 0)
+        native_fails = true
+        local unread, read = claims.load()
+        assert(unread == nil and read == false and claims.boxes() == nil)
+        assert(claims.blocker()(15, 20, 10, true):find('could not be read'))
+        assert(not way.step().ok and not yard.step({kind = 'plot'}).ok and w.saves == 0 and w.marks == 0)
+        w.world = 'roof'
+        assert(not roof.step({entrance_id = 4}).ok)
+        w.deck_world()
+        assert(not deck.step({entrance_id = 4}).ok and w.saves == 0 and w.marks == 0)
+    """)
+
+
+@test("a roof checks its clearance and support on the lower level, including a late claim")
+def _():
+    fixture("""
+        w.world = 'roof'
+        w.claim({access = {p(10, 10, 9)}})
+        assert(not roof.step({entrance_id = 4}).ok and w.marks == 0)
+        w.site['ai-overseer/dry-front'] = nil
+        w.when_dry = function() w.claim({support = {p(11, 10, 9)}}) end
+        assert(not roof.step({entrance_id = 4}).ok and w.marks == 0)
+        assert(not roof.step({entrance_id = 4}).ok and w.marks == 0)
+    """)
+
+
+@test("a deck checks the roof shell and its lower support before selecting or renewing work")
+def _():
+    fixture("""
+        w.deck_world()
+        w.claim({bypasses = {{p(17, 21, 12)}, {p(1, 2, 3)}}})
+        assert(not deck.step({entrance_id = 4}).ok and w.marks == 0)
+        w.site['ai-overseer/dry-front'] = nil
+        assert(deck.step({entrance_id = 4}).ok and w.marks == 1)
+        w.claim({support = {p(18, 20, 10)}})
+        assert(not deck.step({entrance_id = 4}).ok and w.marks == 1)
+        assert(w.site['ai-overseer/fire-deck'].deck ~= nil)
+    """)
+
+
+if __name__ == "__main__":
+    finish()

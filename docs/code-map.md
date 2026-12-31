@@ -34,6 +34,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `brain/planner_fire_deck.py`, `lua/ai-fire-deck.lua` | `fire_deck_on` fits a rock-roofed firing deck above a hillside gate and connects it by a dedicated stair inside the gates. |
 | `brain/planner_walled_yards.py`, `lua/ai-walled-yards.lua` | `walled_yards_on` reserves a plot or pen beside the finished garden court. The gate follows the fort's surface gates. |
 | `brain/planner_flush_roof.py`, `lua/ai-flush-roof.lua` | `flush_roof_on` keeps a hatch as a movable ground-level cap or builds a supported floor above a recessed opening. |
+| `lua/ai-dry-front-claims.lua` | Reserves exact dry-front tiles across levels and keeps the bypasses open to wagons. |
 | `lua/ai-gates.lua` | Maps entrances, finds what closes them, the gate watcher, doors and fortified gates |
 | `lua/ai-feat-siege_aftermath.lua` | Reports completed access shapes near verified exterior walls after a siege |
 | `lua/ai-military.lua` | Squads, routines, kill orders, gear report |

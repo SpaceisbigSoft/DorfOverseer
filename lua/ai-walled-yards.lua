@@ -21,6 +21,20 @@ end
 local function contains(p, x, y, z)
     return z == p.z and in_footprint(p, x, y)
 end
+local DRY_FRONT = 'the dry front claims part of the yard or its approach'
+local function dry_front()
+    local ok, claims = pcall(reqscript, 'ai-dry-front-claims')
+    return ok and claims.blocker() or nil
+end
+
+local function on_dry_front(p, reserved)
+    if not reserved then return false end
+    if reserved(p.approach.x, p.approach.y, p.z) then return true end
+    for x = p.x1, p.x2 do
+        for y = p.y1, p.y2 do if reserved(x, y, p.z) then return true end end
+    end
+    return false
+end
 
 function layout(c, dx, dy, kind)
     local r = kind == 'pen' and 4 or 2 -- a guess for seven by seven pasture or a three by three plot
@@ -115,13 +129,14 @@ local function on_deck(p, boxes)
     return false
 end
 
-local function find(c, kind, yards, deck)
+local function find(c, kind, yards, deck, reserved)
     local b = B()
     local road = G().deep_road_keys(true)
     local wagon = reqscript('ai-wagon-way')
     local ok, roof_boxes = pcall(function() return reqscript('ai-flush-roof').boxes() end)
     if not (ok and roof_boxes) then return end      -- claims not read: no ground is chosen
     local function ground(x, y, z, inner)
+        if reserved and reserved(x, y, z) then return false end
         if road[tile_key(x, y, z)] or wagon.claimed(x, y, z) or yard_at(yards, x, y, z) then return false end
         for _, box in ipairs(roof_boxes) do if contains(box, x, y, z) then return false end end
         local t = b.tile_info(x, y, z)
@@ -169,6 +184,7 @@ local function use(p, dry)
         mode, text = 'build', ('p(%dx%d)'):format(w, h)
     end
     if not B().qf_try(mode, {{x = 0, y = 0, text = text}}, z, x, y, true, 1, false) then return false end
+    if not dry and on_dry_front(p, dry_front()) then return false, DRY_FRONT end
     return dry or B().qf_try(mode, {{x = 0, y = 0, text = text}}, z, x, y, false, 1, false)
 end
 
@@ -192,6 +208,7 @@ function step(a)
     local new = not p
     local deck = deck_boxes()
     if not deck then return {ok = false, error = 'the claims of the firing deck could not be read'} end
+    local reserved = dry_front()
     if new then
         if not allowed then return {ok = false, error = 'this year already has a yard'} end
         if a.kind ~= 'plot' and a.kind ~= 'pen' then return {ok = false, error = 'a plot or pen is required'} end
@@ -199,19 +216,22 @@ function step(a)
         if not (c and c.secured and c.door and B().court_door_state(c) == 'built') then
             return {ok = false, error = 'a finished walled court is required'}
         end
-        p = find(c, a.kind, d.yards, deck)
+        p = find(c, a.kind, d.yards, deck, reserved)
         if not p then return {ok = false, error = 'no free flat ground beside the court'} end
     elseif p.kind ~= a.kind then
         return {ok = false, error = 'the first yard is still being built'}
     elseif on_deck(p, deck) then
         return {ok = false, error = 'the firing deck claims part of the yard or its approach'}
+    elseif on_dry_front(p, reserved) then
+        return {ok = false, error = DRY_FRONT}
     end
     local stage, cells = next_stage(p, state)
     if stage == 'blocked' then return {ok = false, error = 'the yard perimeter is obstructed'} end
     local out = {ok = true, kind = p.kind, stage = stage, dry_run = a.dry_run or nil}
     if stage == 'use' then
         if p.lock then out.waiting = true; return out end
-        if not use(p, a.dry_run) then return {ok = false, error = 'quickfort refused the yard interior'} end
+        local ok, why = use(p, a.dry_run)
+        if not ok then return {ok = false, error = why or 'quickfort refused the yard interior'} end
         if not a.dry_run then
             p.done = true
             if not save(d) then return {ok = false, error = 'could not save the finished yard'} end
@@ -219,6 +239,7 @@ function step(a)
         return out
     end
     if #cells == 0 then out.waiting = true; return out end
+    if on_dry_front(p, dry_front()) then return {ok = false, error = DRY_FRONT} end
     if not B().qf_try('build', cells, p.z, 0, 0, true, #cells, false) then
         return {ok = false, error = 'quickfort refused part of the yard perimeter'}
     end
@@ -228,6 +249,7 @@ function step(a)
         d.yards[#d.yards + 1] = p
         if not save(d) then return {ok = false, error = 'could not claim the yard'} end
     end
+    if on_dry_front(p, dry_front()) then return {ok = false, error = DRY_FRONT} end
     if not B().qf_try('build', cells, p.z, 0, 0, false, 1, false) then
         return {ok = false, error = 'could not mark the yard perimeter'}
     end

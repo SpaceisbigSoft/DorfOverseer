@@ -9,6 +9,19 @@ local REST_DAYS = 28 -- a guess for how long to rest a refused tile
 local function B() return reqscript('ai-builder') end
 local function U() return reqscript('ai-util') end
 local function G() return reqscript('ai-gates') end
+local DRY_FRONT = 'the dry front claims part of the flush roof or its bank'
+local function dry_front()
+    local ok, claims = pcall(reqscript, 'ai-dry-front-claims')
+    return ok and claims.blocker() or nil
+end
+local function on_dry_front(p, reserved)
+    if not reserved then return false end
+    for z = p.clear_z, p.z do
+        if reserved(p.x, p.y, z) then return true end
+    end
+    local b = p.support
+    return reserved(b.x, b.y, p.z) or reserved(b.x, b.y, p.z - 1)
+end
 local function book()
     local d = U().site_get(KEY, {})
     d.roofs = d.roofs or {}
@@ -130,6 +143,7 @@ local function find(e, data, prior)
     local key = spot(e)
     local caps = data.roofs[key] or {}
     local other_roof = roof_blocker(data.roofs, true, key)
+    local reserved = dry_front()
     -- claims that can't be read: no cap placed and none called finished
     local deck_ok, deck = pcall(function() return reqscript('ai-fire-deck').work_blocker() end)
     local works_ok, works = pcall(function() return reqscript('ai-defence-works').boxes() end)
@@ -143,10 +157,12 @@ local function find(e, data, prior)
     local function claimed(x, y, z)
         return wagon.claimed(x, y, z) or road[gid(x, y, z)] or worked(x, y, z)
             or yard and yard(x, y, z) or other_roof and other_roof(x, y, z)
+            or reserved and reserved(x, y, z)
     end
     local function is_exit(x, y, z) return exits[gid(x, y, z)] end
     local function support_taken(x, y, z)
         return worked(x, y, z) or worked(x, y, z - 1) or yard and (yard(x, y, z) or yard(x, y, z - 1))
+            or reserved and (reserved(x, y, z) or reserved(x, y, z - 1))
     end
     local function aperture(x, y, z)
         if is_exit(x, y, z) or (e.porch or {})[gid(x, y, z - 1)] or (e.porch or {})[gid(x, y, z - 2)] then return end
@@ -239,6 +255,7 @@ local function known_shape(t) return t and not t.hidden and t.shape end
 -- A dry refusal can mean the map or a route is unread. Release for a
 -- change to the actual ground only when the tile can be read.
 local function check_prior(e, data, prior)
+    if on_dry_front(prior, dry_front()) then return nil, DRY_FRONT end
     local t = read(prior.x, prior.y, prior.z)
     local kind = building_kind(prior, t)
     if kind == 'roof' then return nil, 'waiting' end
@@ -310,6 +327,7 @@ function step(a)
         return {ok = false, error = message}
     end
     local cells = {{x = 0, y = 0, text = 'Cf'}}
+    if on_dry_front(p, dry_front()) then return {ok = false, error = DRY_FRONT} end
     if not B().qf_try('build', cells, p.z, p.x, p.y, true, 1, false) then
         return refusal('quickfort refused the flush roof')
     end
@@ -324,6 +342,7 @@ function step(a)
         caps[index] = p
         if not U().site_put(KEY, d) then return {ok = false, error = 'could not reserve the flush roof'} end
     end
+    if on_dry_front(p, dry_front()) then return {ok = false, error = DRY_FRONT} end
     if not B().qf_try('build', cells, p.z, p.x, p.y, false, 1, false) then
         return refusal('could not mark the flush roof')
     end

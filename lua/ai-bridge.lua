@@ -294,6 +294,7 @@ BRIDGE_MODULES = {
     'ai-recovery',   -- (0.105.46, I4)
     'ai-shafts', 'ai-giveway', 'ai-farmfield', 'ai-bays', 'ai-seats', 'ai-stages', 'ai-stages-ways', 'ai-stages-book', 'ai-wagon-way', 'ai-receiving-plan', 'ai-receiving', 'ai-water-safe', 'ai-water-safe-works',
     'ai-water-drain', 'ai-cistern-drain', 'ai-water-second-gate', 'ai-cells', 'ai-wards', 'ai-shrine', 'ai-memorial-row', 'ai-fire-deck', 'ai-walled-yards', 'ai-flush-roof',
+    'ai-dry-front-claims',
     'ai-inner-plan', 'ai-inner-bridge', 'ai-inner-game', 'ai-inner-watch', 'ai-core-plan', 'ai-core',   -- (0.120, package 6) the bridge inside the fort
     'ai-floorplan',   -- (layout B)
     'ai-dry-front-plan',
