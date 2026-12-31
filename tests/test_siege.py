@@ -208,9 +208,74 @@ def fort_tiles(lua, w, *xs):
         w.set(x, 9, T(lua, {"shape": "FORTIFICATION", "material": "STONE", "walk": False}))
 
 
+def deck_over_gate():
+    lua, env, w = world()
+    lua.execute("""
+        local env, w, src = ...
+        local entrance = w.G.GATES.entrances[1]
+        local original_tile = env.tile
+        local function tile(x, y, z)
+            if z == 101 and x == 20 then
+                if y == 9 then return {shape='FORTIFICATION', material='STONE'} end
+                if y == 10 then return {shape='FLOOR', material='STONE', walk=true} end
+                if y == 11 then return {shape='STAIR_DOWN', material='STONE', walk=true} end
+            end
+            if z == 101 or z == 102 then return {shape='WALL', material='STONE'} end
+            if z == 100 and x == 20 and y == 11 then return {shape='STAIR_UP', walk=true} end
+            return original_tile(x, y, z)
+        end
+        local p = {entrance=entrance, foot={x=20,y=11,z=100}, top={x=20,y=11,z=101},
+                   post={x=20,y=10,z=101}, slit={x=20,y=9,z=101}, rim={}}
+        for y = 9, 12 do
+            for x = 19, 21 do
+                if x ~= 20 or y == 12 then table.insert(p.rim, {x=x,y=y,z=101}) end
+            end
+        end
+        local saved = {deck=p}
+        local old_req = env.reqscript
+        local deck = setmetatable({df={building={find=function() return {centerx=20,centery=12,z=100} end}}},
+                                  {__index=_G})
+        local mods = {
+            ['ai-fire-deck']=deck,
+            ['ai-util']={site_get=function() return saved end, site_put=function(_, v) saved=v; return true end},
+            ['ai-gates']=w.G,
+            ['ai-builder']={tile_info=tile},
+            ['ai-defence-works']={report=function() return {works={}} end, line_bridges=function() return {} end},
+            ['ai-military']={barracks_report=function() return {{id=1}} end},
+        }
+        env.reqscript = function(name) return mods[name] or old_req(name) end
+        env.tile, deck.reqscript = tile, env.reqscript
+        assert(load(src, 'ai-fire-deck', 't', deck))()
+        w.deck, w.foot, w.post = deck, p.foot, p.post
+    """, env, w, (LUA_DIR / "ai-fire-deck.lua").read_text(encoding="utf-8"))
+    return lua, env, w
+
+
 # --- 1. the survey and the report --------------------------------------------------------
 
 if LuaRuntime is not None:
+    @test("a finished deck contributes one slit and still leaves ground fortification work")
+    def f1_slit_count():
+        lua, env, w = deck_over_gate()
+        assert w.deck.report().stage == "ready"
+        row = py(env.report())["entrances"][0]
+        assert (row["fortifications"], row["posts"], row["smooth"]) == (1, 1, 14), row
+        w.deck.step(T(lua, {"enabled": False}))
+        row = py(env.report())["entrances"][0]
+        assert (row["fortifications"], row["posts"], row["smooth"]) == (0, 0, 14), row
+
+    @test("a completed deck post goes in the burrow before the next gate scan")
+    def f1_archer_burrow():
+        lua, env, w = deck_over_gate()
+        assert not w.inside[w.gkey(w.post.x, w.post.y, w.post.z)]
+        r = py(env.archer_post(1, T(lua, [5]), True))
+        assert r["ok"] and (r["tiles"], r["posts"]) == (1, 1) and len(w.burrows) == 0, r
+        r = py(env.archer_post(1, T(lua, [5]), False))
+        assert r["ok"] and py(w.burrows[1].tiles) == [py(w.post)], r
+        w.inside[w.gkey(w.foot.x, w.foot.y, w.foot.z)] = None
+        r = py(env.archer_post(1, T(lua, [5]), True))
+        assert r["rejected"], r
+
     @test("survey: thin rough walls beside the gate are to smooth, smooth ones to carve; the opening never; "
           "the cavern entrance not surveyed")
     def _():

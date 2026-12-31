@@ -235,11 +235,13 @@ function report()
 end
 
 function posts(e)
-    if book().enabled == false then return {} end
-    local r = report()
-    local p = r.entrance
-    if p and p.x == e.x and p.y == e.y and p.z == e.z and r.stage == 'ready' and barracks_side(e)(r.stair) then
-        return {r.post}
+    local d = book()
+    if d.enabled == false then return {} end
+    local p = d.deck
+    local entrance = p and p.entrance
+    if entrance and entrance.x == e.x and entrance.y == e.y and entrance.z == e.z
+        and next_step(p, read).stage == 'ready' and barracks_side(e)(p.foot) then
+        return {p.post}, p.slit
     end
     return {}
 end

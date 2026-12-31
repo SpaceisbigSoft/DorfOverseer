@@ -242,7 +242,7 @@ function survey(e, inside, T, engines)
         end
         row.engine_spot = best
     end
-    return row, {posts = posts, carve = carve, smooth = smooth, dig = dig}
+    return row, {posts = posts, carve = carve, smooth = smooth, dig = dig, fortifications = fort_tiles}
 end
 
 ---------------------------------------------------------------------------
@@ -353,6 +353,12 @@ local function entrances_of(G)
     return list
 end
 
+local function deck_posts(e)
+    local ok, posts, slit = pcall(function() return reqscript('ai-fire-deck').posts(e) end)
+    if ok and posts then return posts, slit end
+    return {}
+end
+
 function report()
     local G = gates()
     local out = {entrances = {}, scanned = (G.GATES or {}).scanned == true}
@@ -371,10 +377,21 @@ function report()
     if out.scanned and (G.GATES or {}).inside then
         local T = reader()
         for _, e in ipairs(entrances_of(G)) do
-            local ok, row = pcall(survey, e, G.GATES.inside, T, eng)
+            local ok, row, lists = pcall(survey, e, G.GATES.inside, T, eng)
             if ok then
-                local rp = room_posts(e)
-                if #rp > 0 then row.room, row.posts, row.fortifications = #rp, row.posts + #rp, row.fortifications + 3 end
+                local rp, room_digs = room_posts(e)
+                local dp, slit = deck_posts(e)
+                if #rp + #dp > 0 then
+                    row.room, row.posts = #rp + #dp, row.posts + #rp + #dp
+                    local seen = {}
+                    for _, c in ipairs(lists.fortifications) do seen[gkey(c.x, c.y, c.z)] = true end
+                    local function count(c)
+                        local k = gkey(c.x, c.y, c.z)
+                        if not seen[k] then row.fortifications = row.fortifications + 1; seen[k] = true end
+                    end
+                    for _, c in ipairs(room_digs) do if c.k == 'F' then count(c) end end
+                    if slit then count(slit) end
+                end
                 table.insert(out.entrances, row)
             else table.insert(out.entrances, {id = e.id, error = tostring(row):sub(1, 160)}) end
         end
@@ -405,11 +422,8 @@ end
 
 -- (0.110) the archers' room's posts (ai-defence-works)
 function room_posts(e)
-    local ok, l = pcall(function() return reqscript('ai-defence-works').posts(e) end)
-    l = ok and l or {}
-    local okd, deck = pcall(function() return reqscript('ai-fire-deck').posts(e) end)
-    for _, p in ipairs(okd and deck or {}) do table.insert(l, p) end
-    return l
+    local ok, posts, digs = pcall(function() return reqscript('ai-defence-works').posts(e, true) end)
+    return ok and posts or {}, ok and digs or {}
 end
 
 local function entrance_by_id(id)
@@ -510,25 +524,29 @@ function archer_post(entrance_id, squad_ids, dry_run)
     local T = reader()
     local row, lists = survey(e, G.GATES.inside, T, {})
     for _, p in ipairs(room_posts(e)) do table.insert(lists.posts, p) end
-    if #lists.posts == 0 then
+    local deck = deck_posts(e)
+    local posts = #lists.posts + #deck
+    if posts == 0 then
         return {ok = false, rejected = true, error = 'no fortification with roofed floor behind it at that entrance'}
     end
     local tiles, seen = {}, {}
-    local function add(x, y, z)
+    local function add(x, y, z, from_deck)
         local k = gkey(x, y, z)
         if seen[k] then return end
         local t = T(x, y, z)
-        if t and G.GATES.inside[k] and t.walk and not t.outside and not t.liquid then
+        if t and (from_deck or G.GATES.inside[k]) and t.walk and not t.outside and not t.liquid then
             seen[k] = true
             table.insert(tiles, {x = x, y = y, z = z})
         end
     end
     for _, p in ipairs(lists.posts) do add(p.x, p.y, p.z) end
+    -- The deck has checked its shell and inside stair. Its floor may be newer than the gate scan.
+    for _, p in ipairs(deck) do add(p.x, p.y, p.z, true) end
     for _, p in ipairs(lists.posts) do
         for _, d in ipairs(ORTHO) do add(p.x + d[1], p.y + d[2], p.z) end
     end
     if dry_run then
-        return {ok = true, dry_run = true, tiles = #tiles, posts = #lists.posts, squads = #(squad_ids or {})}
+        return {ok = true, dry_run = true, tiles = #tiles, posts = posts, squads = #(squad_ids or {})}
     end
     local b = post_burrow()
     if not b then

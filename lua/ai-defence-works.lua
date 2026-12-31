@@ -995,7 +995,7 @@ function boxes()
     return out
 end
 
-function posts(e)                 -- the archers' room of this way in, once its openings stand
+function posts(e, with_digs)       -- the finished archers' room
     local w
     for _, o in pairs((HAD or load()).works) do
         if o.kind == 'room' and math.abs(o.at.z - e.z) <= 1 and math.max(math.abs(o.at.x - e.x), math.abs(o.at.y - e.y)) <= 3 then w = o end
@@ -1006,6 +1006,7 @@ function posts(e)                 -- the archers' room of this way in, once its 
         local t = GAME.read(c.x, c.y, c.z)
         if not t or not dug(t, c.k) then return {} end
     end
+    if with_digs then return L.posts, L.digs end
     return L.posts
 end
 
