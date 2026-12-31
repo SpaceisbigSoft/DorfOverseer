@@ -258,6 +258,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `brain/ruler_honest.py` | The ruler's word held against the game (0.110, packages 2.8 and 4.7) |
 | (0.110.0) `brain/ruler_stance.py` | Three stances with weight (0.110, package 7.4) |
 | (0.110.0) `brain/saga_tales.py` | A saga worth reading (0.110, 4.5): the season's tale and the year's chapter |
+| `tools/event_atlas.py`, `tests/test_event_atlas.py` | An offline HTML timeline and raw z-level plots from a saga file or fort log folder |
 | (0.110.0) `brain/scenario_dangers.py` | (0.110) Six more dangers for the bench (merged into scenario_defs, as scenario_rules is |
 | (0.110.0) `brain/scenario_gauntlet.py` | (0.110, package 2.5) The gauntlet: nineteen dangers and two crash drills one after another in ONE game, one start, nobody at the keyboard (brain/scenario_long.py has the game, the quiet between two, the saves, the command line) |
 | (0.110.0) `brain/scenario_ground.py` | (0.110, package 5.1) The siege proving ground |
