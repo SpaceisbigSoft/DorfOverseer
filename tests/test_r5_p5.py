@@ -189,10 +189,11 @@ def _():
 
 # --- the refactor the text assert blocked: the floors' switch written another way ----------
 
-REFACTOR_FROM = """    local floors_on = type(floor_site) == 'function' and type(floor_mode) == 'function'
+REFACTOR_FROM = """    local floors_on = not (params.ward_zone or params.shrine_role) and type(floor_site) == 'function' and type(floor_mode) == 'function'
         and FLOOR_KINDS and FLOOR_KINDS[kind] and params.floor ~= false and params.join ~= false
         and floor_mode() == 'hallway'"""
 REFACTOR_TO = """    local function floors_wanted()
+        if params.ward_zone or params.shrine_role then return false end
         if type(floor_site) ~= 'function' or type(floor_mode) ~= 'function' then return false end
         if not (FLOOR_KINDS and FLOOR_KINDS[kind]) then return false end
         if params.floor == false or params.join == false then return false end
