@@ -248,7 +248,7 @@ function fortify(id, style, starts)
         end
     end
     put(plan.inner, 'd', 'inner_doors')
-    put(plan.traps, 'Tc', 'traps')
+    put(off_wagon_traps(plan.traps), 'Tc', 'traps')
     put(plan.statues, 's', 'statues')
     out.kept_doors = plan.kept_doors
     -- (0.105.32) a door or hatch put where a stuck one was taken down: never on a lever for a year
@@ -1027,6 +1027,7 @@ function trap_tiles(e, n, starts)
     -- (0.109) nor on the depot's wagon road or in its hall: a wagon passes no trap
     -- (behind that gate they go in the passage to the fort, past the 9 tiles of the hall)
     for k in pairs(deep_road_keys(true)) do reserved[k] = true end
+    local claim = wagon_trap_claim()
     local far = e.deep_road and 24 or 8
     while head <= #queue and #picks < n do
         local k = queue[head]
@@ -1044,7 +1045,7 @@ function trap_tiles(e, n, starts)
         local d = dist[k]
         if d >= 2 and #picks < n then
             local tt = T(x, y, z)
-            if tt and DOOR_GROUND[tt.shape] and not tt.liquid and not tt.occupied and not reserved[k] then
+            if tt and DOOR_GROUND[tt.shape] and not tt.liquid and not tt.occupied and not reserved[k] and not (claim and claim(x, y, z)) then
                 table.insert(picks, k)
             end
         end
@@ -1069,6 +1070,7 @@ function place_traps(id, kind, n, starts)
     starts = starts or fort_starts(citizen_starts())      -- (0.105.33) as the scan reads them
     cache, edge_cache = {}, {}
     local tiles = trap_tiles(e, n, starts)
+    if #off_wagon_traps(tiles) ~= #tiles then return {ok = false, error = 'the wagon road moved onto the selected traps'} end
     if #tiles == 0 then return {ok = false, error = 'no free floor just inside that gate for traps'} end
     local placed, failed = 0, {}
     local first
@@ -1148,6 +1150,7 @@ function build_gatehouse(id, kind, n, dry_run, starts, reinforce)
         end
         return {ok = false, error = why}
     end
+    plan.corridor = off_wagon_traps(plan.corridor)
     n = math.max(0, math.min(#plan.corridor, math.floor(tonumber(n) or #plan.corridor)))
     local br = plan.bridge
     local out = {ok = true, bridge = {x = br.x, y = br.y, z = br.z}, dir = br.dir, length = plan.len,

@@ -154,7 +154,7 @@ local function wall_ground(G)
 end
 
 -- The longest lane that fits: {len, walls = {{x, y, z}}, floor = {...}, piles} or nil and why.
-function plan_lane(G, e, L)
+function plan_lane(G, e, L, claimed)
     local why, on_wall = nil, wall_ground(G)
     local off = {}
     for _, r in ipairs(G.wing_keepouts(L.z) or {}) do
@@ -162,6 +162,7 @@ function plan_lane(G, e, L)
     end
     local piles
     local function ground(x, y, kinds)
+        if claimed and claimed(x, y, L.z) then return nil, 'the wagon road' end
         local t = G.T(x, y, L.z)
         if not t then return nil, 'off the map' end
         for _, r in ipairs(off) do
@@ -256,7 +257,7 @@ function idle_traps(G, L)
     return out
 end
 
-function lane_row(G, e, recs)
+function lane_row(G, e, recs, claimed)
     local row = {id = e.id, x = e.x, y = e.y, z = e.z}
     local L, why = line_of(G, e)
     if not L then row.state, row.why = 'none', why return row end
@@ -271,7 +272,7 @@ function lane_row(G, e, recs)
         row.length, row.walls = rec.len, {planned = #rec.walls, built = built}
         row.state = missing > 0 and 'broken' or (built == #rec.walls and 'standing' or 'building')
     else
-        local p, w = plan_lane(G, e, L)
+        local p, w = plan_lane(G, e, L, claimed)
         row.state, row.why, row.length = p and 'possible' or 'none', w, p and p.len or nil
         if p then row.walls = {planned = #p.walls, built = 0} end
     end
@@ -281,7 +282,7 @@ function lane_row(G, e, recs)
         if b and b.kind == 'Trap' then
             traps.planned = traps.planned + 1
             if b.built then traps.built = traps.built + 1 end
-        elseif not b and trap_ground(G, f) then free = free + 1 end
+        elseif not b and trap_ground(G, f) and not (claimed and claimed(table.unpack(f))) then free = free + 1 end
     end
     row.floor, row.traps, row.free = #floor, traps, free
     row.idle = #idle_traps(G, L)
@@ -315,10 +316,11 @@ function survey()
     local G = gates()
     if not (G.GATES and G.GATES.scanned) then return {scanned = false, lanes = {}} end
     fresh(G)
+    local claimed = G.wagon_trap_claim and G.wagon_trap_claim()
     local out, recs = {scanned = true, lanes = {}}, records()
     for _, e in ipairs(G.GATES.entrances or {}) do
         if e.gatehouse == 'standing' then
-            local ok, row = pcall(lane_row, G, e, recs)
+            local ok, row = pcall(lane_row, G, e, recs, claimed)
             out.lanes[#out.lanes + 1] = ok and row
                 or {id = e.id, x = e.x, y = e.y, z = e.z, state = 'none', why = tostring(row):sub(1, 160)}
         end
@@ -339,6 +341,7 @@ function act(a)
         return {ok = false, rejected = true, error = 'the lane goes in front of a gatehouse that stands'}
     end
     fresh(G)
+    local claimed = G.wagon_trap_claim and G.wagon_trap_claim()
     local L, why = line_of(G, e)
     if not L then return {ok = false, rejected = true, error = why} end
     local recs = records()
@@ -357,7 +360,7 @@ function act(a)
         out.traps = 0
         for _, f in ipairs(trap_floor(L, rec)) do
             if out.traps >= n then break end
-            if trap_ground(G, f) and not building_on(f[1], f[2], f[3]) then
+            if trap_ground(G, f) and not (claimed and claimed(table.unpack(f))) and not building_on(f[1], f[2], f[3]) then
                 if a.dry_run or place('Tc', f[1], f[2], f[3]) then out.traps = out.traps + 1 end
             end
         end
@@ -366,7 +369,7 @@ function act(a)
     elseif a.step == 'walls' then
         local walls, floor, len = rec and rec.walls, rec and rec.floor, rec and rec.len
         if not rec then
-            local p, w = plan_lane(G, e, L)
+            local p, w = plan_lane(G, e, L, claimed)
             if not p then return {ok = false, rejected = true, error = w} end
             walls, floor, len = p.walls, p.floor, p.len
             if a.dry_run then out.walls, out.length = #walls, len return out end
@@ -383,6 +386,9 @@ function act(a)
             end
         end
         if rec then                                 -- again: the ground may have changed since it was planned
+            for _, w in ipairs(walls) do
+                if claimed and claimed(table.unpack(w)) then return {ok = false, error = 'the wagon road crosses the lane'} end
+            end
             local kept, w = ways_kept(G, L, len, walls)
             if not kept then return {ok = false, rejected = true, error = w} end
         end

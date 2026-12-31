@@ -148,7 +148,7 @@ def _():
 # --- 2. version marks and `modules` ------------------------------------------
 
 MARKED = BRIDGE_PARTS + HUB_PARTS + OTHER_PARTS + ["ai-builder"] + BUILDER_PARTS + ["ai-gates"] + GATES_PARTS + ["ai-military-gear", "ai-society-burrows", "ai-constructions", "ai-nobles-swap"]   # (r11 n1 fixes)
-MARKED += ["ai-dry-front-claims", "ai-apron-canopy", "ai-ready-bolts"]
+MARKED += ["ai-dry-front-claims", "ai-apron-canopy", "ai-ready-bolts", "ai-trade-siege-lane"]
 
 @test("marks: every part carries one version mark, the same string as BRIDGE_VERSION")
 def _():

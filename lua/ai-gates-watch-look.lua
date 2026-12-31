@@ -1093,6 +1093,18 @@ function gate_wagon_claimed(x, y, z)
     return ok and claimed == true
 end
 
+function wagon_trap_claim()
+    local ok, mod = pcall(reqscript, 'ai-trade-siege-lane')
+    if ok and mod then return mod.trap_claim() end
+end
+
+function off_wagon_traps(list)
+    local claim, out = wagon_trap_claim(), {}
+    if not claim then return list end
+    for _, k in ipairs(list) do if not claim(unkey(k)) then out[#out + 1] = k end end
+    return out
+end
+
 function gate_wall_key(walls, reinforce)
     if not reinforce or #walls == 0 then return 'Cw' end
     local ok, safe = pcall(function()

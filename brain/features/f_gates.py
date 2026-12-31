@@ -76,6 +76,10 @@ def switch_rule(s, ctx, proposals, notes) -> None:
     want = {"on": on, "pulse": on and bool(_cfg(ctx.cfg, "gates_pulse_on")),
             "split": on and bool(_cfg(ctx.cfg, "gates_split_on"))}
     have = {"on": sec.get("on"), "pulse": sec.get("pulse_on"), "split": sec.get("split_on")}
+    if isinstance(sec.get("trade_siege_lane_on"), bool):
+        from planner_trade_siege_lane import CONFIG as trade_lane
+        want["trade_siege_lane"] = bool(_d(ctx.cfg).get("trade_siege_lane_on", trade_lane["trade_siege_lane_on"]))
+        have["trade_siege_lane"] = sec["trade_siege_lane_on"]
     for k in ("let_in", "lost_close", "canopy", "call", "second_way", "past", "sealed", "race", "first", "sortie", "perch", "call_back", "call_soldier", "lying", "guard_back", "hidden_were"):
         if isinstance(sec.get(k + "_on"), bool):
             want[k], have[k] = on and bool(_cfg(ctx.cfg, f"gates_{'past_beast' if k == 'past' else k}_on")), sec[k + "_on"]

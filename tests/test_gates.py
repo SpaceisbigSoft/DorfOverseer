@@ -1000,6 +1000,30 @@ def _():
     assert M.place_traps(1, "spikes", 3, starts()).rejected
 
 
+@test("wagon shoulders and turns leave trap candidates on a distinct branch")
+def _():
+    setup(buildings=[DOOR_A])
+    e = [e for e in find()[0] if e.kind == "surface" and e.y == 2][0]
+    e.id = 1
+    M.GATES = LUA.table_from({"entrances": LUA.table_from({1: e})})
+    plain = M.trap_tiles(e, 2, starts())
+    first = {tuple(M.unkey(plain[i])) for i in range(1, 3)}
+    placed = []
+    old = M.wagon_trap_claim
+    claim = LUA.eval("function(f) return function(...) return f(...) end end")(lambda x, y, z: (x, y, z) in first)
+    M.wagon_trap_claim = lambda: claim
+    M.place_hook = lambda _, pos: placed.append((pos.x, pos.y, pos.z)) or True
+    try:
+        r = M.place_traps(1, "cage", 2, starts())
+        assert r.ok and len(placed) == 2 and not first.intersection(placed), placed
+        M.wagon_trap_claim = lambda: None
+        placed.clear()
+        assert M.place_traps(1, "cage", 2, starts()).ok and set(placed) == first
+    finally:
+        M.place_hook = None
+        M.wagon_trap_claim = old
+
+
 @test("fortify places every piece of each style: inner doors, gatehouse traps, statues")
 def _():
     for style, want in (("fortified", "inner_doors"), ("gatehouse", "traps"), ("grand", "statues")):
