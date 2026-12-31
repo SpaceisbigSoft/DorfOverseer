@@ -204,8 +204,10 @@ def court_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     }
     joined = _section(s, "inner_depot").get("joined")
     has_join = joined is True or _number(joined) is not None or bool(_d(sec.get("bridge")))
-    book = _book(memory)
-    refresh = has_join and book.get("sent") != opts
+    reported = _d(sec.get("options"))
+    reports_options = all(type(reported.get(key)) is bool for key in opts)
+    current = reported if reports_options else _book(memory).get("sent")
+    refresh = has_join and current != opts
     if stage in ("none", "wait", "done") and not refresh:
         return
 
@@ -216,7 +218,8 @@ def court_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if why:
         text += f" ({why})"
     proposals.append(Proposal("receiving", {"type": "receiving", **opts}, text, 7))
-    book["sent"] = opts
+    if not reports_options:
+        _book(memory)["sent"] = opts
 
 
 def guest_coming(s: dict, cfg: dict) -> bool:

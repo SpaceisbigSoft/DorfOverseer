@@ -30,6 +30,14 @@ local function receiving(a)
     return call(COURT, 'step', opts, dry)
 end
 
+local function court_report()
+    local report = call(COURT, 'report', OPTS)
+    if type(report) == 'table' and not report.error then
+        report.options = {want = OPTS.want == true, guests = OPTS.guests == true, street = OPTS.street == true}
+    end
+    return report
+end
+
 local function set_on(script, opts, dry)
     local result = call(script, 'set_on', opts, dry)
     if type(result) == 'boolean' then
@@ -65,7 +73,7 @@ FEATURE = {
     dry_ok = {'wagon_way', 'receiving', 'receiving_switch'},
     sections = {
         wagons_way = function() return call(WAY, 'report') end,
-        receiving = function() return call(COURT, 'report', OPTS) end,
+        receiving = court_report,
     },
     on_load = function()
         OPTS = {}

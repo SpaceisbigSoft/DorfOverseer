@@ -35,7 +35,7 @@ MAPS = ("brook_sand", "volcano", "aquifer_light", "aquifer_heavy", "shore", "gla
         "deep_soil", "winter", "cliff", "evil")
 
 ENGINE = r"""
-local NAMES, DIR, MAP, PER_S, _, GROUND = ...
+local NAMES, DIR, MAP, PER_S, _, GROUND, GATE_FIXTURE = ...
 local W = {errors = {}, idx = {}, persist = {}, buildings = {}, placed = {}, log = {}, now = 0, ids = 100, items = {},
   X = GROUND and GROUND.X or 144, Y = GROUND and GROUND.Y or 144, Z = GROUND and GROUND.Z or 90}
 local X, Y, Z = W.X, W.Y, W.Z
@@ -104,6 +104,7 @@ end
 local function strictly(t, what)
   return setmetatable(t, {__index = function(_, k) error('EMBARK: no ' .. what .. '.' .. tostring(k), 2) end})
 end
+local function false_all(t) return setmetatable(t or {}, {__index = function() return false end}) end
 
 -- df ------------------------------------------------------------------------------------------------------
 df = {}
@@ -667,13 +668,25 @@ dfhack.TranslateName = function() return 'Madeup' end
 dfhack.with_suspend = function(f, ...) return f(...) end
 dfhack.gui = strictly({showAnnouncement = function() end, getCurFocus = function() return {'dwarfmode/Default'} end, getDFViewscreen = function() return {} end, getCurViewscreen = function() return {} end,
   matchFocusString = function() return false end, getSelectedBuilding = function() end}, 'dfhack.gui')
-function dfhack.run_command_silent(c, a) W.ran = W.ran or {} W.ran[#W.ran + 1] = c
-  if c == 'dig-now' and a then local x, y, z = a:match('(%d+),(%d+),(%d+)') W.dig(tonumber(x), tonumber(y), tonumber(z)) end return '', 0 end
+local Gates = assert(load(GATE_FIXTURE, '@tests/embark_gates.lua'))(W, own, false_all)
+CR_OK = 0
+function dfhack.run_command_silent(c, a, flag, id, mode)
+  W.ran = W.ran or {}
+  W.ran[#W.ran + 1] = c
+  if c == 'lever' and a == 'pull' then
+    if flag == '--id' and mode == '--instant' then return Gates.pull_instant(id) end
+    return 'queued lever pulls are unavailable in Embark', 1
+  end
+  if c == 'dig-now' and a then local x, y, z = a:match('(%d+),(%d+),(%d+)') W.dig(tonumber(x), tonumber(y), tonumber(z)) end
+  return '', CR_OK
+end
 dfhack.run_command = dfhack.run_command_silent
 dfhack.run_script = function() end
-dfhack.job = strictly({getWorker = function() end, removeJob = function() return true end, removeWorker = function() return true end, getName = function() return 'job' end, linkIntoWorld = function() end,
-  attachJobItem = function() end, addGeneralRef = function() end, checkBuildingsNow = function() end, checkDesignationsNow = function() end, getHolder = function() end, listNewlyCreated = function() end}, 'dfhack.job')
-dfhack.items = strictly({getPosition = function(i) return i.pos.x, i.pos.y, i.pos.z end, getHolderUnit = function() end, getOwner = function() end, getContainer = function() end, getHolderBuilding = function() end, getGeneralRef = function() end,
+dfhack.job = strictly({getWorker = function() end, removeJob = Gates.remove_job, removeWorker = function() return true end, getName = function() return 'job' end,
+  linkIntoWorld = Gates.start_link_job, attachJobItem = Gates.attach_link_part, addGeneralRef = Gates.add_link_ref, checkBuildingsNow = function() end,
+  checkDesignationsNow = function() end, getHolder = Gates.link_holder, listNewlyCreated = function() end}, 'dfhack.job')
+dfhack.items = strictly({getPosition = function(i) return i.pos.x, i.pos.y, i.pos.z end, getHolderUnit = function() end,
+  getOwner = function() end, getContainer = function() end, getHolderBuilding = function(i) return i.building_ end, getGeneralRef = Gates.get_general_ref,
   getDescription = function() return 'thing' end, getContainedItems = function() return {} end, getValue = function() return 1 end, moveToGround = function() end}, 'dfhack.items')
 dfhack.constructions = strictly({findAtTile = function(a, b, c) local t = peek(xyz(a, b, c)) return t and t.mat == 'CONSTRUCTION' and {} or nil end, designateRemove = function() return true end, designateNew = function() return true end}, 'dfhack.constructions')
 dfhack.designations = strictly({markPlant = function(p) p.marked_ = true W.felled = (W.felled or 0) + 1 return true end, unmarkPlant = function(p) p.marked_ = nil return true end, canMarkPlant = function(p) return not p.marked_ end, canUnmarkPlant = function(p) return p.marked_ end, isPlantMarked = function(p) return p.marked_ == true end}, 'dfhack.designations')
@@ -699,11 +712,12 @@ dfhack.matinfo = strictly({decode = minfo, find = function(s) if s == 'MUD' then
 -- the seven --------------------------------------------------------------------------------------------------
 local units = {}
 local NONE = setmetatable({}, {__index = function() return false end})
-local function false_all(t) return setmetatable(t or {}, {__index = function() return false end}) end
 for i = 1, 7 do
   units[i] = {id = i, race = 1, caste = 0, civ_id = 1, profession = 0, hist_figure_id = -1, pos = {x = 0, y = 0, z = 0}, flags1 = false_all(), flags2 = false_all(), flags3 = false_all(), flags4 = false_all(), job = {current_job = nil, hunt_target = nil},
     status = {labors = setmetatable({}, {__index = function() return true end}), current_soul = nil, misc_traits = vec{}}, military = {squad_id = -1, squad_position = -1}, inventory = vec{}, burrows = vec{}, relationship_ids = setmetatable({}, {__index = function() return -1 end}),
-    counters = setmetatable({}, {__index = function() return 0 end}), counters2 = setmetatable({}, {__index = function() return 0 end}), general_refs = vec{}, specific_refs = vec{}, owned_buildings = vec{}, name = {}, sex = 1, birth_year = 60, enemy = {}, body = {wounds = vec{}, blood_count = 5000, blood_max = 5000}, mood = -1, path = {}, idle_area = {x = 0, y = 0, z = 0}, syndromes = {active = vec{}}, training_level = 9, meeting = {}, health = nil}
+    counters = setmetatable({}, {__index = function() return 0 end}), counters2 = setmetatable({}, {__index = function() return 0 end}), general_refs = vec{}, specific_refs = vec{}, owned_buildings = vec{}, name = {}, sex = 1, birth_year = 60, enemy = {}, body = {wounds = vec{}, blood_count = 5000, blood_max = 5000},
+    mood = -1, path = {path = {x = vec{}, y = vec{}, z = vec{}}}, idle_area = {x = 0, y = 0, z = 0},
+    syndromes = {active = vec{}}, training_level = 9, meeting = {}, health = nil}
 end
 W.units = units
 local yes, no = function() return true end, function() return false end
@@ -736,8 +750,9 @@ local map_features, global_indices, local_indices, feature_xy = {}, {}, {}, {}
 for i = 0, GROUND and 3 or 2 do
   map_features[i + 1], global_indices[i + 1], local_indices[i + 1], feature_xy[i + 1] = W.gfeat[i], i, -1, 5
 end
-local world = {cur_savegame = {save_dir = 'madeup', map_header = {}}, world_data = {name = {}, active_site = vec{{id = 1, pos = {x = 5, y = 5}}}, region_details = vec{}, geo_biomes = vec{}, world_width = 33, world_height = 33, regions = vec{{evil = MAP == 'evil', good = false, type = 0, plants = vec{}}}},
-  items = {all = vec{}, other = empties}, units = {active = vec(units), all = vec(units), other = empties}, plants = {all = vec(PLANTS), tree_dry = vec{}, tree_wet = vec{}, shrub_dry = vec{}, shrub_wet = vec{}},
+local world = {reindex_pathfinding = false,
+  cur_savegame = {save_dir = 'madeup', map_header = {}}, world_data = {name = {}, active_site = vec{{id = 1, pos = {x = 5, y = 5}}}, region_details = vec{}, geo_biomes = vec{}, world_width = 33, world_height = 33, regions = vec{{evil = MAP == 'evil', good = false, type = 0, plants = vec{}}}},
+  items = {all = vec{}, other = setmetatable({}, getmetatable(empties))}, units = {active = vec(units), all = vec(units), other = empties}, plants = {all = vec(PLANTS), tree_dry = vec{}, tree_wet = vec{}, shrub_dry = vec{}, shrub_wet = vec{}},
   jobs = {list = {next = nil}, postings = vec{}}, raws = {inorganics = {all = RAWS}, plants = {all = vec{}}, creatures = {all = vec{}}, itemdefs = {all = vec{}}, reactions = {reactions = vec{}}, buildings = {all = vec{}}},
   map = {x_count = X, y_count = Y, z_count = Z, x_count_block = X // 16, y_count_block = Y // 16, z_count_block = Z, region_x = 0, region_y = 0, region_z = 100},
   features = {map_features = vec(map_features), feature_global_idx = vec(global_indices), feature_local_idx = vec(local_indices),
@@ -766,6 +781,8 @@ CLASS.world_geo_biome = function() return GEO end
 setmetatable(df, {__index = function(t, k)
   local c = {_name = k, is_instance = function(a, o) if o == nil then o = a end return type(o) == 'table' and rawget(o, '_t') == k end, find = CLASS[k] or function() end, new = function() return {} end}
   rawset(t, k, c) return c end})
+
+Gates.install_inventory()
 
 -- the scripts, as DFHack loads them: once, each in its own environment -------------------------------------
 local loaded = {quickfort = quickfort, ['repeat-util'] = {scheduleEvery = function() end, cancel = function() end}}
@@ -876,6 +893,9 @@ function W.work(only_dig)
     if b.kind_ == 'Floodgate' then b.gate_flags.closed = true end
     for x = b.x1, b.x2 do for y = b.y1, b.y2 do own(x, y, b.z).bocc = df.tile_building_occ[shut]
       if b.kind_ == 'Construction' then W.set(x, y, b.z, b.text_:find('^Cw') and 'WALL' or 'FLOOR', {mat = 'CONSTRUCTION'}) end end end end end end
+  if not only_dig then
+    for _, b in real_ipairs(W.buildings) do if #b.jobs > 0 then Gates.finish_links(b) end end
+  end
   W.tick(1200)
   return dug
 end
@@ -1011,7 +1031,8 @@ class Embark:
         self.lua = LuaRuntime(encoding="utf-8", unpack_returned_tuples=True)
         types = json.loads((ROOT / "tests/fixtures/df-names.json").read_text(encoding="utf-8"))["types"]
         enums = {k: v["v"] for k, v in types.items() if v.get("k") == "enum" and k != "tiletype"}
-        self.W = self.lua.execute(ENGINE, self.table(enums), str(ROOT / "lua"), map_name, LUA_PER_S, None, self.table(ground))
+        gates = Path(__file__).with_name("embark_gates.lua").read_text(encoding="utf-8")
+        self.W = self.lua.execute(ENGINE, self.table(enums), str(ROOT / "lua"), map_name, LUA_PER_S, None, self.table(ground), gates)
         self.big = max(1.0, self.W.X * self.W.Y / (144 * 144))         # (a real map is up to four times as wide: so is a search's time)
         self.W.wagon(*(wagon or start))
         if packed is not None and packed.get("home") and not wagon:

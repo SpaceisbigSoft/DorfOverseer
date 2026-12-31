@@ -73,7 +73,18 @@ class Fort(FY.Fort):
         if not self.green:
             FY._part(w, "labor").update(shrubs=0)
         w["stocks"]["wood"] = max(3, _n(w["stocks"].get("wood")))
+        stock = w["stocks"]
+        self.E.W.add_mechanisms(_n(stock.get("mechanisms_free", stock.get("mechanisms"))))
+        self._mechanism_stock()
         self.sections()
+
+    def _mechanism_stock(self) -> int:
+        """Keep the modeled report in step with the parts the bridge can use."""
+        counts = self.E.mod("ai-gates").mechanism_counts()
+        stock = self.w["stocks"]
+        stock["mechanisms"] = counts.usable + counts.reserved
+        stock["mechanisms_free"] = FY._part(self.w, "entrances")["free_mechanisms"] = counts.usable
+        return counts.usable
 
     def sections(self) -> None:
         """The land's own sections, as the bridge reads them off this map."""
@@ -126,6 +137,7 @@ class Fort(FY.Fort):
             self.E.W.tick(30)
         r = r if isinstance(r, dict) else {"ok": False, "error": str(r)[:200]}
         self.E.work()
+        self._mechanism_stock()
         bad = self.E.danger()
         what = kind + "".join(f" {a[k]}" for k in ("kind", "cavern", "outside", "shop") if a.get(k))
         said = "yes" if r.get("ok") else str(r.get("error") or r.get("stage") or r)[:600]
@@ -159,6 +171,10 @@ class Fort(FY.Fort):
 
     def did(self, a: dict, r: dict) -> None:
         super().did(a, r)
+        if a.get("type") == "place_traps":
+            # Trap placement still uses the report-only bench's stock debit.
+            self.E.W.spend_mechanisms(_n(a.get("count")) or 1)
+            self._mechanism_stock()
         if a.get("type") == "slaughter_one" and a.get("starving"):
             so, st, om = FY._part(self.w, "society"), self.w["stocks"], FY._part(self.w, "others_on_map")
             so["grazers_unpastured"] = max(0, _n(so.get("grazers_unpastured")) - (0 if a.get("any") else 1))
@@ -268,7 +284,12 @@ class Fort(FY.Fort):
             stuck += meals
         tiles = _n(FY._part(w, "farms").get("tiles"))
         FY._part(w, "farms")["tiles"] = self.plots
+        free = self._mechanism_stock()
         super()._stores(n)
+        made = st["mechanisms_free"] - free
+        if made > 0:
+            self.E.W.add_mechanisms(made)
+            self._mechanism_stock()
         w["orders"] += [{k: v for k, v in o.items() if k != "_none"} for o in stuck]
         FY._part(w, "farms")["tiles"] = max(tiles if self.plots else 0, self.plots)
         st["wood"], st["boulders"] = wood, max(rock, 40) if self.rock else 0

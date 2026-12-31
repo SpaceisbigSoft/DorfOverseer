@@ -170,6 +170,31 @@ def _():
             assert ask(P.court_rule, s, ctx) == ([], expected)
 
 
+@test("a held court offer retries until the bridge applies its options and after the bridge reloads")
+def _():
+    from planner import select
+
+    ctx = Ctx(max_actions_per_cycle=1, years_on=False, upkeep_first_on=True)
+    s = fort(inner_depot={"joined": True})
+    reset = {"want": False, "guests": False, "street": False}
+    s["receiving"].update(stage="none", why="the receiving court is switched off", options=reset)
+    wanted = {"want": True, "guests": False, "street": False}
+    thirst = Proposal("well", {"type": "place_well", "inside_only": True}, "water for thirsty dwarves", 5)
+    with (patch.object(P, "young_fort", return_value=False),
+          patch.object(L, "lane_quiet", return_value=True),
+          patch.object(T, "how", return_value="private")):
+        offer, = ask(P.court_rule, s, ctx)[0]
+        assert offer.action == {"type": "receiving", **wanted}
+        assert select([offer, thirst], s, ctx.memory, ctx.cfg)[0] == [thirst]
+        s["date"]["tick"] += TICKS_PER_DAY
+        assert select(ask(P.court_rule, s, ctx)[0], s, ctx.memory, ctx.cfg)[0] == [offer]
+        s["receiving"]["options"] = wanted
+        assert ask(P.court_rule, s, ctx) == ([], [])
+        ctx.memory = Memory.from_dict(ctx.memory.to_dict())
+        s["receiving"]["options"] = reset
+        assert ask(P.court_rule, s, ctx)[0] == [offer]
+
+
 @test("switches send only changed settings, and the off hook clears all three")
 def _():
     s = fort()
@@ -318,7 +343,8 @@ def _():
     dry = {"want": False, "guests": False, "street": True}
     assert work["receiving"](lua.table_from(real))["ok"] is True
     assert work["receiving"](lua.table_from({**dry, "guests": 1, "dry_run": True}))["ok"] is True
-    assert sections["receiving"]()["tag"] == "court"
+    report = sections["receiving"]()
+    assert report["tag"] == "court" and to_py(report["options"]) == real
     assert args(4) == ("court.step", real, False)
     assert args(5) == ("court.step", dry, True)
     assert args(6) == ("court.report", real)
@@ -340,7 +366,7 @@ def _():
     feature["on_load"]()
     assert args(14) == ("way.forget",)
     assert args(15) == ("court.forget",)
-    sections["receiving"]()
+    assert to_py(sections["receiving"]()["options"]) == {"want": False, "guests": False, "street": False}
     assert args(16) == ("court.report", {})
 
     fail["ai-wagon-way"] = True
