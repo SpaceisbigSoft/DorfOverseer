@@ -208,6 +208,8 @@ function deep_wagon_check(d)
             local x, y = sx + u * dir[1] + v * px, sy + u * dir[2] + v * py
             if look.dry_front and look.dry_front(x, y, sz, true) then return block(x, y, sz, DRY_FRONT) end
             local t = info(x, y, sz)
+            local winter = look.winter and wagon_winter_block(t, x, y, sz)
+            if winter then return block(x, y, sz, winter) end
             local b = look.building(x, y, sz)
             local bb = building_blocks(b, t)
             if bb and bb ~= 'floored' then
@@ -227,6 +229,8 @@ function deep_wagon_check(d)
     for _, p in ipairs(d.tiles) do
         if look.dry_front and look.dry_front(p.x, p.y, p.z, true) then return block(p.x, p.y, p.z, DRY_FRONT) end
         local t = info(p.x, p.y, p.z)
+        local winter = look.winter and wagon_winter_block(t, p.x, p.y, p.z)
+        if winter then return block(p.x, p.y, p.z, winter) end
         local b = look.building(p.x, p.y, p.z)
         local bb = building_blocks(b, t)
         if bb and bb ~= 'floored' then
@@ -343,11 +347,18 @@ local function deep_check_cached(d)
     local now = deep_now() or 0
     local at = d.depot and ('%s,%s,%s'):format(d.depot.x, d.depot.y, d.depot.z) or ''
     local c = DEEP_CHECK
-    if c.res and c.at == at and c.tick and now >= c.tick and now - c.tick < DEEP_WAGON_CHECK_TICKS then return c.res end
+    local winter = winter_roads_on()
+    if c.res and c.at == at and c.winter == winter and c.tick and now >= c.tick and now - c.tick < DEEP_WAGON_CHECK_TICKS then
+        return c.res
+    end
     local ok, res = pcall(deep_wagon_check, d)
     res = ok and res or {state = 'unknown', why = tostring(res)}
-    DEEP_CHECK = {tick = now, at = at, res = res}
+    DEEP_CHECK = {tick = now, at = at, res = res, winter = winter}
     return res
+end
+
+function deep_winter_wagon_check(d)
+    if winter_roads_on() then return deep_check_cached(d) end
 end
 
 -- (0.109) DFHack's wagon check answers for all the depots together (true when any is

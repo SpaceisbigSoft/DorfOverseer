@@ -37,9 +37,9 @@ function W.key(x,y,z) return x..','..y..','..z end
 -- module's searches read millions of tiles (the cistern's runs to its deadline)
 W.idx = {}
 local SOIL_WALL = {shape='WALL', material='SOIL', aquifer=false, liquid=false, feature=false,
-                   outside=false, designated=false, building=false}
+                   outside=false, subterranean=true, designated=false, building=false}
 local STONE_WALL = {shape='WALL', material='STONE', aquifer=false, liquid=false, feature=false,
-                    outside=false, designated=false, building=false}
+                    outside=false, subterranean=true, designated=false, building=false}
 function W.get(x,y,z)
   local sx, sy = W.size[1], W.size[2]
   if x < 0 or y < 0 or z < 0 or x >= sx or y >= sy or z >= W.size[3] then return nil end
@@ -47,7 +47,7 @@ function W.get(x,y,z)
   local t = W.idx[n]
   if not t then
     t = {shape='WALL', material=W.soil_levels[z] and 'SOIL' or 'STONE', aquifer=false, liquid=false, feature=false,
-         outside=false, designated=false, building=false}
+         outside=false, subterranean=true, designated=false, building=false}
     W.tiles[W.key(x,y,z)] = t
     W.idx[n] = t
   end
@@ -966,6 +966,7 @@ def soil_floor(x1, y1, x2, y2, z, **extra):
     for x in range(x1, x2 + 1):
         for y in range(y1, y2 + 1):
             W.set(x, y, z, LUA.table_from({"shape": "FLOOR", "material": "SOIL", **extra}))
+            W.get(x, y, z).subterranean = extra.get("subterranean")
 
 
 def plot_tiles(cells):

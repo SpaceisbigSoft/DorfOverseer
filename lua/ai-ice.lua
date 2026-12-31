@@ -27,19 +27,27 @@ WATER_ZONES_KEY = 'ai-overseer/water_zones'     -- (ai-builder-farms' own key)
 -- is water, as before 0.112 (and no fort is founded on a glacier).
 ICE_GROUND_ON = true
 local BIOME = {}          -- region tile -> is it a glacier (for one map)
-function lasting(x, y, z)
+function lasting_status(x, y, z)
     if not ICE_GROUND_ON then return false end
     local ok, yes = pcall(function()
         local rx, ry = dfhack.maps.getTileBiomeRgn(x, y, z)
         if type(rx) == 'table' or type(rx) == 'userdata' then rx, ry = rx.x, rx.y end
-        if not rx then return false end
+        if not (rx and ry) then return nil end
         local world = tostring(df.global.world.cur_savegame.save_dir)
         if BIOME.of ~= world then BIOME = {of = world} end
         local k = rx * 100000 + ry
-        if BIOME[k] == nil then BIOME[k] = df.biome_type[dfhack.maps.getBiomeType(rx, ry)] == 'GLACIER' end
+        if BIOME[k] == nil then
+            local kind = df.biome_type[dfhack.maps.getBiomeType(rx, ry)]
+            if not kind then return nil end
+            BIOME[k] = kind == 'GLACIER'
+        end
         return BIOME[k]
     end)
-    return ok and yes == true
+    if ok then return yes end
+end
+
+function lasting(x, y, z)
+    return lasting_status(x, y, z) == true
 end
 
 -- Pure: is this zone the AI's 3x3 round water tile (x, y, z)? `z` is

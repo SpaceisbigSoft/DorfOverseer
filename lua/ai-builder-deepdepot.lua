@@ -174,6 +174,28 @@ local function wagon_ground(t)
     return nil
 end
 
+function winter_roads_on()
+    local ok, on = pcall(function() return reqscript('ai-wagon-way').winter_on() end)
+    return not ok or on ~= false
+end
+
+-- A bridge or ramp top can pass the shape check, but cannot make water or thawing ice safe.
+function wagon_winter_block(t, x, y, z)
+    if not t then return 'unreadable wagon ground', true end
+    if t.liquid or (t.depth or 0) > 0 then return 'water on the wagon ground' end
+    if t.material == 'POOL' or t.material == 'RIVER' or t.material == 'BROOK' then return 'a pool or river bed' end
+    if t.material ~= 'FROZEN_LIQUID' then return nil end
+    local ok, lasting = pcall(function() return reqscript('ai-ice').lasting_status(x, y, z) end)
+    if ok and lasting == true then return nil end
+    if ok and lasting == false then return 'seasonal ice' end
+    return 'ice of unknown footing', true
+end
+
+local function winter_block(t, x, y, z)
+    local why, unreadable = wagon_winter_block(t, x, y, z)
+    if why then return {x = x, y = y, z = z, what = why, winter = true, unreadable = unreadable} end
+end
+
 -- What a blocking tile is, in words.
 local function wall_words(t)
     if is_tree(t) or t.material == 'TREE' or t.material == 'ROOT' then return 'a tree' end
@@ -205,8 +227,7 @@ end
 
 -- One tile of a wagon's 3x3, as DFHack's is_wagon_traversible judges it.
 -- true (and maybe a level change pushed), or false and what is there.
-local function wagon_tile(look, x, y, z, centre_ramp, g, push)
-    local t = look.tile(x, y, z)
+local function wagon_tile(look, t, x, y, z, centre_ramp, g, push)
     if not t then return false, 'the map\'s edge' end
     local b = look.building(x, y, z)
     local bb = building_blocks(b, t)
@@ -239,16 +260,33 @@ local function wagon_fits(look, cx, cy, cz, g)
     local function push(x, y, z) table.insert(pushes, {x = x, y = y, z = z}) end
     for _, o in ipairs(WAGON_AROUND) do
         local x, y = cx + o[1], cy + o[2]
-        local claim = look.surface_block and look.surface_block(x, y, cz)
-        if claim then
+        local t = look.winter and look.tile(x, y, cz) or nil
+        local winter = look.winter and winter_block(t, x, y, cz)
+        local claim = not winter and look.surface_block and look.surface_block(x, y, cz)
+        if winter then
+            table.insert(blocks, winter)
+        elseif claim then
             table.insert(blocks, {x = x, y = y, z = cz, what = claim, unreadable = true, surface_claim = true})
         else
-            local ok, what, b = wagon_tile(look, x, y, cz, ramp, g, push)
+            if not look.winter then t = look.tile(x, y, cz) end
+            local ok, what, b = wagon_tile(look, t, x, y, cz, ramp, g, push)
             if not ok then table.insert(blocks, {x = x, y = y, z = cz, what = what, b = b}) end
         end
     end
     if #blocks > 0 then return false, blocks end
     return true, pushes
+end
+
+function wagon_winter_footprint(look, x, y, z)
+    if not look.winter then return nil end
+    local first
+    for _, o in ipairs(WAGON_AROUND) do
+        local tx, ty = x + o[1], y + o[2]
+        local block = winter_block(look.tile(tx, ty, z), tx, ty, z)
+        if block and block.unreadable then return block end
+        first = first or block
+    end
+    return first
 end
 
 -- The map look-ups the wagon check uses: `info` a cached tile_info.
@@ -279,7 +317,7 @@ local function wagon_look(info)
     local bcache, gcache = {}, {}
     local surface_block, dry_front = surface_blocker()
     return {
-        tile = info,
+        tile = info, winter = winter_roads_on(),
         surface_block = surface_block, dry_front = dry_front,
         building = function(x, y, z)
             local k = (z * 4096 + y) * 4096 + x
@@ -316,7 +354,7 @@ end
 
 -- How a blocking tile could be cleared by the AI: 'fell', 'smooth', or nil.
 function wagon_fix(look, blk)
-    if blk.b or look.dry_front and look.dry_front(blk.x, blk.y, blk.z) then return nil end
+    if blk.winter or blk.b or look.dry_front and look.dry_front(blk.x, blk.y, blk.z) then return nil end
     local t = look.tile(blk.x, blk.y, blk.z)
     if not t then return nil end
     if is_tree(t) then return 'fell' end
@@ -364,14 +402,23 @@ function wagon_reaches_edge(look, seeds, g, skip, dead, breath)
         end
         return top
     end
+    local deadline = os.clock() + DEEP_WAGON_SECONDS
+    local n, failed = 0, {}
+    local function admit(p)
+        local blocked = wagon_winter_footprint(look, p.x, p.y, p.z)
+        if blocked then
+            blocked.d = edge_d(p.x, p.y)
+            table.insert(failed, blocked)
+        else
+            hpush({x = p.x, y = p.y, z = p.z, d = edge_d(p.x, p.y)})
+        end
+    end
     for k in pairs(skip or {}) do seen[k] = true end
     for _, s in ipairs(seeds) do
         local k = key(s.x, s.y, s.z)
         seen[k] = true
-        hpush({x = s.x, y = s.y, z = s.z, d = edge_d(s.x, s.y)})
+        admit(s)
     end
-    local deadline = os.clock() + DEEP_WAGON_SECONDS
-    local n, failed = 0, {}
     local visited = {}
     while #heap > 0 do
         if breath and breath() then g = look.group(seeds[1].x, seeds[1].y, seeds[1].z) end
@@ -397,7 +444,7 @@ function wagon_reaches_edge(look, seeds, g, skip, dead, breath)
                             local qk = key(q.x, q.y, q.z)
                             if not seen[qk] then
                                 seen[qk] = true
-                                hpush({x = q.x, y = q.y, z = q.z, d = edge_d(q.x, q.y)})
+                                admit(q)
                             end
                         end
                     else
@@ -463,6 +510,7 @@ local function deep_plan_ok(plan, surf, reserved, info)
     if plan.road > DEEP_ROAD_MAX then return false, 'the road would be too long' end
     local mw, mh = map_size()
     local surface_block, dry_front = surface_blocker()
+    local winter = winter_roads_on()
     local mine = {}
     for _, t in ipairs(plan.tiles) do mine[(t.z * 4096 + t.y) * 4096 + t.x] = t.r end
     local function planned(x, y, z) return mine[(z * 4096 + y) * 4096 + x] end
@@ -473,8 +521,11 @@ local function deep_plan_ok(plan, surf, reserved, info)
         if p.z == surf then                     -- (0.109) a pond beside the channel runs down the road
             for ddx = -1, 1 do
                 for ddy = -1, 1 do
-                    local n = info(p.x + ddx, p.y + ddy, p.z)
+                    local x, y = p.x + ddx, p.y + ddy
+                    local n = info(x, y, p.z)
                     if not n or n.liquid then return false, 'water beside the surface channel' end
+                    local weather = winter and wagon_winter_block(n, x, y, p.z)
+                    if weather then return false, weather end
                     local claim = surface_block and surface_block(p.x + ddx, p.y + ddy, p.z)
                     if claim then return false, claim end
                 end
@@ -562,6 +613,7 @@ function find_deep_depot(reserved, accept, breath)
         return v or nil
     end
     local gcache = {}
+    local winter = winter_roads_on()
     local function ground(x, y, z)
         local k = (z * 4096 + y) * 4096 + x
         local v = gcache[k]
@@ -571,6 +623,7 @@ function find_deep_depot(reserved, accept, breath)
             local t = info(x, y, z)
             v = t ~= nil and t.outside == true and not t.hidden and not t.liquid and not t.feature
                 and not t.building and not t.designated and GROUND[t.shape] == true and not is_tree(t)
+                and (not winter or not wagon_winter_block(t, x, y, z))
                 and not tile_taken(x, y, z, true) and groups[walk_group(x, y, z)] == true
             for _, a in ipairs(anchors) do
                 if v and a.z == z and math.max(math.abs(a.x - x), math.abs(a.y - y)) < DEEP_DEPOT_CLEAR then v = false end
@@ -680,9 +733,11 @@ function deep_depot_hunt(accept)
     return S.hunt('deep_depot', {key = accept and 'inside' or 'first', now = deep_now(), fn = find, check = function(plan)
         if not plan then return true end
         local s = plan.start
+        local winter = winter_roads_on()
         local function ground(x, y, z)
             local t = tile_info(x, y, z)
             return t ~= nil and t.outside == true and not t.liquid and not t.building and not t.designated
+                and (not winter or not wagon_winter_block(t, x, y, z))
                 and GROUND[t.shape] == true and not is_tree(t) and not tile_taken(x, y, z, true)
         end
         return deep_start_ok(s.x, s.y, s.z, plan.dir, ground) and deep_plan_ok(plan, s.z, level_areas(), tile_info)

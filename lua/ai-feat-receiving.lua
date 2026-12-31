@@ -54,8 +54,13 @@ local function receiving_switch(a)
     a = type(a) == 'table' and a or {}
     local dry = a.dry_run == true
     local way_ok, way_changed = true, false
+    local winter_ok, winter_changed = true, false
     if type(a.way) == 'boolean' then
         way_ok, way_changed = set_on(WAY, a.way, dry)
+    end
+    if type(a.winter) == 'boolean' then
+        local result = call(WAY, 'set_winter', a.winter, dry)
+        winter_ok, winter_changed = result.ok == true, result.changed == true
     end
     local opts = {}
     if type(a.court) == 'boolean' then
@@ -65,7 +70,7 @@ local function receiving_switch(a)
         opts.guest = a.guest
     end
     local court_ok, court_changed = set_on(COURT, opts, dry)
-    return {ok = way_ok and court_ok, changed = way_changed or court_changed}
+    return {ok = way_ok and winter_ok and court_ok, changed = way_changed or winter_changed or court_changed}
 end
 
 FEATURE = {

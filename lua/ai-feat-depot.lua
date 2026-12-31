@@ -513,9 +513,16 @@ end
 -- Do the wagons get there? true and by what, else false, why, and whether d.clear_since is to be
 -- written (since when our own check reads clear). Reads only with dry.
 function proven(d, dry)
-    local s = B().deep_depot_status()
+    local builder = B()
+    local s = builder.deep_depot_status()
     if not (s and s.depot == 'built') then return false, 'the depot in the hall is not built yet' end
     if s.gate_up then return false, 'its gate is up' end
+    if (s.wagon_access == true or s.dfhack_wagon_access == true) and builder.deep_winter_wagon_check then
+        local check = builder.deep_winter_wagon_check(d)
+        if check and check.state ~= 'clear' then
+            return false, check.block and check.block.text or 'the winter wagon check has not cleared the road'
+        end
+    end
     if s.wagon_access == true then return true, 'the game' end
     local dep = look_at(d.depot)
     if s.wagon_check == 'clear' and (try(function() return dep.b.times_wagon_completed_dropoff end) or 0) > 0 then

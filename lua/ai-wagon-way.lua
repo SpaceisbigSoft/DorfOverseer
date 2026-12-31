@@ -91,7 +91,7 @@ local function fits(b, look, x, y, z, g)
     local ok, detail = call(b.wagon_fits_with, look, x, y, z, g)
     if ok == true then return true, detail or {} end
     if ok == false and type(detail) == 'table' and #detail > 0 then return false, detail end
-    return false, {{x = x, y = y, z = z, what = 'unreadable ground', unreadable = true}}
+    return false, {{x = x, y = y, z = z, what = 'unreadable ground', unreadable = true, fit_unreadable = true}}
 end
 
 local function group(look, x, y, z)
@@ -115,7 +115,7 @@ local function start_group(look, p)
 end
 
 local function fix_for(b, look, blk)
-    if blk.unreadable or look.dry_front and look.dry_front(blk.x, blk.y, blk.z) then return nil end
+    if blk.unreadable or blk.winter or look.dry_front and look.dry_front(blk.x, blk.y, blk.z) then return nil end
     local fix = call(b.wagon_block_fix, look, blk)
     if fix then return fix end
     if blk.b and call(GAME.owned, blk.b) == true then return 'remove' end
@@ -291,7 +291,9 @@ function search(from, clear, breath)
 
     local ok0, up0 = fits(b, look, from.x, from.y, from.z, g)      -- (a start on a ramp goes up from it)
     if not ok0 then
-        for _, blk in ipairs(up0) do if blk.surface_claim then return nil, blk.what end end
+        for _, blk in ipairs(up0) do
+            if blk.surface_claim or blk.winter or look.winter and blk.fit_unreadable then return nil, blk.what end
+        end
     end
     enqueue(from.x, from.y, from.z, key(from.x, from.y, from.z), 0, nil, ok0 and {lifts = up0} or {})
     local taken = 0
@@ -323,10 +325,11 @@ function tiles(path)
     return out
 end
 
-local record_cache, tile_cache, report_anchors
+local record_cache, tile_cache, report_anchors, winter_looked
 
 function forget()
     record_cache, tile_cache, report_anchors = nil, nil, nil
+    winter_looked = nil
 end
 
 local function table_or_empty(t)
@@ -392,6 +395,7 @@ local function record(b)
             anchor_key = type(raw.anchor_key) == 'string' and raw.anchor_key or nil,
         }
         if type(raw.on) ~= 'boolean' then record_cache.on = nil end
+        if raw.winter == false then record_cache.winter = false end
     end
     return record_cache
 end
@@ -457,11 +461,26 @@ function set_on(on, dry)
     return {ok = true, changed = changed, dry_run = dry and true or nil}
 end
 
+function winter_on() return record().winter ~= false end
+
+function set_winter(on, dry)
+    local b = builder()
+    local old = record(b)
+    local changed = (on ~= false) ~= (old.winter ~= false)
+    if changed and not dry then
+        local r = copy(old)
+        r.winter = on
+        if not save(b, r) then return rejected('could not save the winter road switch') end
+        winter_looked = nil
+    end
+    return {ok = true, changed = changed, dry_run = dry and true or nil}
+end
+
 local function scan(b, path, first)
     local look = call(b.wagon_lookup) or {}
     local g = start_group(look, path[1])
     local blocks, seen, start_blocked = {}, {}, false
-    local prev, lifts
+    local prev, lifts, unreadable, winter_origin
     local function add(blk)
         local k = key(blk.x, blk.y, blk.z)
         if not seen[k] then
@@ -473,7 +492,11 @@ local function scan(b, path, first)
         local p = path[i]
         local ok, detail = fits(b, look, p.x, p.y, p.z, g)
         if not ok then
-            for _, blk in ipairs(detail) do add(blk) end
+            for _, blk in ipairs(detail) do
+                if blk.fit_unreadable or blk.winter and blk.unreadable then unreadable = blk.what end
+                if i == 1 and blk.winter and not blk.unreadable then winter_origin = blk end
+                add(blk)
+            end
             if i == 1 then start_blocked = true end
         end
         if lifts and p.z ~= prev.z then
@@ -487,7 +510,7 @@ local function scan(b, path, first)
         end
         prev, lifts = p, ok and detail or nil
     end
-    return look, blocks, start_blocked
+    return look, blocks, start_blocked, unreadable, winter_origin
 end
 
 local function fixes_for(b, look, blocks)
@@ -532,6 +555,17 @@ local function dry_front_conflicts(b, path)
     return false
 end
 
+local function winter_conflict(b, path)
+    if type(b.wagon_winter_footprint) ~= 'function' or call(b.winter_roads_on) == false then return nil end
+    local look = call(b.wagon_lookup)
+    if not look then return NO_READ end
+    for _, p in ipairs(path) do
+        local ok, block = pcall(b.wagon_winter_footprint, look, p.x, p.y, p.z)
+        if not ok then return NO_READ end
+        if block then return block.what end
+    end
+end
+
 local function lead(b, from, now, dry)
     local function find(breath)
         local path, info = search(from, false, breath)
@@ -553,6 +587,7 @@ local function lead(b, from, now, dry)
         fn = find,
         check = function(found, found_info)
             if not found then return true end
+            if winter_conflict(b, found) then return false end
             local look, blocks = scan(b, found, 2)
             local p = found[1]
             if look.surface_block then
@@ -569,7 +604,12 @@ local function lead(b, from, now, dry)
     return state, path, info
 end
 
-local function eligibility(r, from, now, forced)
+local function winter_due(b, r, now)
+    return call(b.winter_roads_on) == true and #r.path > 0
+        and (not winter_looked or now // SEASON ~= winter_looked // SEASON)
+end
+
+local function eligibility(b, r, from, now, forced)
     if r.on == false then return 'off' end
     if not from then return 'no_origin' end
     if #r.path == 0 or not r.from or (from.why ~= 'way in' and not same(from, r.from)) then
@@ -580,6 +620,7 @@ local function eligibility(r, from, now, forced)
         end
         return 'lead'
     end
+    if r.state == 'clear' and winter_due(b, r, now) then return 'inspect' end
     if not forced and r.looked and now // SEASON == r.looked // SEASON
         and (r.state == 'clear' or now - r.looked < DAY) then
         return 'done'
@@ -643,7 +684,7 @@ function step(opts, dry)
     local from, anchors = resolve_origin(b)
     local now = integer(call(b.now_tick)) or 0
     local forced = opts and opts.look == true
-    local mode = eligibility(r, from, now, forced)
+    local mode = eligibility(b, r, from, now, forced)
     if mode == 'no_origin' then return answer(rejected('no depot or way in to start the wagons\' way')) end
     if mode == 'cooldown' then return answer({ok = false, rejected = true, waiting = true}) end
     if mode == 'done' then return answer({ok = false, rejected = true, done = true, state = r.state}) end
@@ -657,6 +698,7 @@ function step(opts, dry)
                 r.log = log
             end
             if not save(b, r) then return rejected('could not save the wagons\' way') end
+            if r.state == 'clear' and r.looked == now then winter_looked = now end
             if mode == 'inspect' and forced then result.inspection_completed = true end
         end
         return answer(result)
@@ -678,6 +720,8 @@ function step(opts, dry)
         end
         if path then
             if dry_front_conflicts(b, path) then return answer(inconclusive('the dry front claims part of the wagons\' way')) end
+            local winter = winter_conflict(b, path)
+            if winter then return answer(inconclusive(winter)) end
             route(from, path, info)
             return keep({ok = true, led = true, length = #path, cleared = info.cleared},
                 ('Led the wagons\' way over %d middles with %d blocking tiles'):format(#path, info.cleared))
@@ -695,7 +739,13 @@ function step(opts, dry)
     end
 
     r.looked = now
-    local look, blocks, start_blocked = scan(b, r.path, 1)
+    local look, blocks, start_blocked, unreadable, winter_origin = scan(b, r.path, 1)
+    if unreadable and call(b.winter_roads_on) == true then
+        local result = inconclusive(unreadable)
+        result.waiting = true
+        if not dry then winter_looked = nil end
+        return answer(result)
+    end
     if #blocks == 0 then
         r.state, r.why, r.block = 'clear', nil, nil
         return keep({ok = true, clear = true})
@@ -707,27 +757,33 @@ function step(opts, dry)
             ('Led the wagons\' way round over %d middles with %d blocking tiles'):format(#path, info.cleared))
     end
 
-    local path, info = search(r.from, false)
-    if path and not start_blocked and #path <= #r.path * 1.5 + 10 then return round(path, info) end
+    local path, info, hard
+    if winter_origin then
+        hard = winter_origin
+    else
+        path, info = search(r.from, false)
+        if path and not start_blocked and #path <= #r.path * 1.5 + 10 then return round(path, info) end
 
-    local fixes, hard = fixes_for(b, look, blocks)
-    if fixes then
-        local n = mark(b, look, blocks, fixes, now, dry)
-        r.state, r.why, r.block = 'clearing', nil, nil
-        local waiting = n == 0 or nil
-        local text = n > 0 and ('Clearing the wagons\' way with %d marks'):format(n)
-            or 'Waiting for the wagons\' way to clear'
-        return keep({ok = n > 0, marked = n, waiting = waiting, rejected = waiting}, text)
-    end
+        local fixes
+        fixes, hard = fixes_for(b, look, blocks)
+        if fixes then
+            local n = mark(b, look, blocks, fixes, now, dry)
+            r.state, r.why, r.block = 'clearing', nil, nil
+            local waiting = n == 0 or nil
+            local text = n > 0 and ('Clearing the wagons\' way with %d marks'):format(n)
+                or 'Waiting for the wagons\' way to clear'
+            return keep({ok = n > 0, marked = n, waiting = waiting, rejected = waiting}, text)
+        end
 
-    path, info = search(r.from, true)
-    if not path and info ~= NO_WAY then return answer(inconclusive(info)) end
-    if path and start_blocked then
-        -- A detour still uses the origin's footprint.
-        local fresh, remaining = scan(b, path, 1)
-        if fixes_for(b, fresh, remaining) then info.cleared = #remaining else path = nil end
+        path, info = search(r.from, true)
+        if not path and info ~= NO_WAY then return answer(inconclusive(info)) end
+        if path and start_blocked then
+            -- A detour still uses the origin's footprint.
+            local fresh, remaining = scan(b, path, 1)
+            if fixes_for(b, fresh, remaining) then info.cleared = #remaining else path = nil end
+        end
+        if path then return round(path, info) end
     end
-    if path then return round(path, info) end
 
     local what = hard.what or 'an obstruction'
     local why = ('%s at x%d y%d z%d'):format(what, hard.x, hard.y, hard.z)
@@ -749,7 +805,7 @@ local function report_origin(b, r, now)
         if previous and previous.key == key then report_anchors.from = previous.from end
     end
     if report_anchors.key == '' then return nil end
-    if #r.path == 0 and r.from and r.from.why == 'way in' and eligibility(r, r.from, now, false) == 'cooldown' then
+    if #r.path == 0 and r.from and r.from.why == 'way in' and eligibility(b, r, r.from, now, false) == 'cooldown' then
         if not r.anchor_key or r.anchor_key == report_anchors.key then return r.from end
         -- A changed anchor list can still lead to the same entrance. Resolve
         -- the new list once so that it doesn't release the same failed origin.
@@ -766,8 +822,8 @@ function report()
     local r = record(b)
     local now = integer(call(b.now_tick)) or 0
     local from = r.on ~= false and report_origin(b, r, now) or nil
-    local mode = eligibility(r, from, now, false)
-    local look_eligible = eligibility(r, from, now, true) == 'inspect'
+    local mode = eligibility(b, r, from, now, false)
+    local look_eligible = eligibility(b, r, from, now, true) == 'inspect'
     local check_id
     if mode == 'lead' or look_eligible then
         -- A new origin or a completed search starts a new check. Keep the
@@ -780,7 +836,9 @@ function report()
     local log = {}
     for i = math.max(1, #r.log - 2), #r.log do log[#log + 1] = r.log[i].text end
     return {
-        on = r.on ~= false, state = r.state, from = read_origin(r.from), length = #r.path,
+        on = r.on ~= false, winter_on = r.winter ~= false,
+        state = r.on ~= false and r.state == 'clear' and winter_due(b, r, now) and 'checking' or r.state,
+        from = read_origin(r.from), length = #r.path,
         why = r.why, block = read_block(r.block), looked = r.looked, log = log,
         eligible = mode == 'inspect' or mode == 'lead',
         look_eligible = look_eligible, check_id = check_id,

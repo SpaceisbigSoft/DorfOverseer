@@ -434,6 +434,10 @@ Check that the bridge reaches `ready` and `guest.ways` stays at `0`.
 Watch for visitors drinking in the court's tavern without passing the inner bridge.
 Check that all fort residents are inside when the inner bridge is raised.
 If farms or yards find no place, check whether the claimed ground was the reason. It should never be the cause.
+
+F07 `winter_wells_roads_on`. On a cold embark, watch dwarves draw from the underground cistern through freeze and thaw.
+Check that an actual wagon reaches the depot on a dry three-wide way, including at a glacier boundary. Reload with a saved winter route
+and check that its ground is inspected before it reports clear.
 ## (0.120, package 5b) Seats, one library, the old dormitory: built and on, never seen
 - `seats_on` — in a new hall, each table has its own chair and each chair has a walk from the stair. In an old hall, watch `seats_mend`
   place a chair where one fits, and check that the dining shortage follows the count of usable seats.

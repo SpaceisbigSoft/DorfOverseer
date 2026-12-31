@@ -15,7 +15,7 @@ COURT_CONFIG = {
     "receiving_ward": 40,
     "receiving_cooldown_ticks": 1200,
 }
-CONFIG = {**WAY_CONFIG, **GUEST_CONFIG, **COURT_CONFIG}
+CONFIG = {**WAY_CONFIG, **GUEST_CONFIG, **COURT_CONFIG, "winter_wells_roads_on": True}
 _SEASON = 100800
 _RECHECK = ("clearing", "blocked", "none")
 _SWITCHES = {
@@ -111,6 +111,10 @@ def switch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         wanted = _on(ctx.cfg, _SWITCHES[key])
         if isinstance(current, bool) and current != wanted:
             changes[key] = wanted
+    winter = _section(s, "wagons_way").get("winter_on")
+    wanted = _on(ctx.cfg, "winter_wells_roads_on")
+    if isinstance(winter, bool) and winter != wanted:
+        changes["winter"] = wanted
     if changes:
         proposals.append(Proposal(
             "receiving_switch", {"type": "receiving_switch", **changes},

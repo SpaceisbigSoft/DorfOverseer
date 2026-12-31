@@ -599,6 +599,7 @@ end
 -- rests there and has no deadline, so its answer is the one of a search never cut.
 function plan_cistern(first, last, opts)
     opts = type(opts) == 'table' and opts or {}
+    local underground = winter_roads_on()
     local maxlen = math.tointeger(tonumber(opts.tunnel)) or CISTERN_MAX_TUNNEL
     if maxlen < 2 then maxlen = CISTERN_MAX_TUNNEL end
     local okf, far_len = pcall(cistern_far_len, maxlen)
@@ -734,7 +735,8 @@ function plan_cistern(first, last, opts)
                 if pause then pause(true) end
                 for x = math.max(area.x1, inner.x1) + 4, math.min(area.x2, inner.x2) - 4 do
                     local f = tile_info(x, y, zw)
-                    if f and f.shape == 'FLOOR' and not f.outside and reached(x, y, zw) then
+                    if f and f.shape == 'FLOOR' and not f.outside and (not underground or f.subterranean == true)
+                            and reached(x, y, zw) then
                         local d = dist[(y - area.y1) * W_ + (x - area.x1)]
                         if d then
                             if not nearest_water or d < nearest_water then nearest_water = d end
@@ -760,12 +762,14 @@ function plan_cistern(first, last, opts)
                     -- nothing over the room the water could climb into (a floor or a wall)
                     local f = tile_info(x, y, zw)
                     if f and f.shape == 'FLOOR' and not f.outside and not f.building and not f.liquid
+                            and (not underground or f.subterranean == true)
                             and reached(x, y, zw) and not building_at(x, y, zw) then
                         local ok = true
                         for dy = -CISTERN_HALF - 1, CISTERN_HALF + 1 do
                             for dx = -CISTERN_HALF - 1, CISTERN_HALF + 1 do
                                 if not G.is(x + dx, y + dy, z, CISTERN_GROUND.SOLID) then ok = false break end
                                 if math.abs(dx) <= CISTERN_HALF and math.abs(dy) <= CISTERN_HALF then
+                                    if underground and not G.is(x + dx, y + dy, z, CISTERN_GROUND.UNDER) then ok = false break end
                                     if not G.is(x + dx, y + dy, zw, CISTERN_GROUND.CAPPED) then ok = false break end
                                 end
                             end
@@ -916,20 +920,27 @@ function cistern_plan_valid(p)
     end
     local c, z = p.cistern, p.cistern.z
     local zi = tonumber(p.intake_z) or z
+    local underground = winter_roads_on()
     -- (0.118) a small pool lower than it was planned at, or no longer asked for; (0.118o) or a large one grown small since
     if p.source == 'surface pool' and water_extent(p.water.x, p.water.y, zi, CISTERN_MIN_SURFACE_WATER) < CISTERN_MIN_SURFACE_WATER
             and not cistern_pool_fills(p.water.x, p.water.y, zi, (c.x2 - c.x1 + 1) * (c.y2 - c.y1 + 1), #p.tunnel_path, zi - z) then
         return false, 'its pool no longer holds enough to fill it'
     end
     for x = c.x1 - 1, c.x2 + 1 do for y = c.y1 - 1, c.y2 + 1 do
-        if not solid_rock(tile_info(x, y, z)) then
+        local t = tile_info(x, y, z)
+        if not solid_rock(t) then
             return false, ('the cistern\'s rock is no longer solid at x%d y%d'):format(x, y)
+        end
+        if underground and x >= c.x1 and x <= c.x2 and y >= c.y1 and y <= c.y2
+                and (t.subterranean ~= true or t.outside) then
+            return false, ('the cistern\'s vessel is not underground at x%d y%d'):format(x, y)
         end
     end end
     for x = c.x1, c.x2 do for y = c.y1, c.y2 do
         if not capped(tile_info(x, y, p.well.z)) then return false, 'the floor over the cistern is open' end
     end end
     local f = tile_info(p.well.x, p.well.y, p.well.z)
+    if underground and f and f.subterranean ~= true then return false, 'the well\'s floor is not underground' end
     if not (f and f.shape == 'FLOOR' and not f.outside and not f.building and not f.liquid)
             or building_at(p.well.x, p.well.y, p.well.z) then
         return false, 'the well\'s floor is taken'

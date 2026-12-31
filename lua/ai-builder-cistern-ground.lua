@@ -12,10 +12,10 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-cistern-ground'] 
 local ez = ez
 local DIR8, capped = CISTERN_PART_LOCALS.DIR8, CISTERN_PART_LOCALS.capped      -- (0.118y) for cistern_sealed, at the end
 
-local SOLID, STILL, RIVER, WET, CAPPED, HARD = 1, 2, 4, 8, 16, 32      -- (0.118y) HARD: rock dig-now leaves (no plug)
+local SOLID, STILL, RIVER, WET, CAPPED, HARD, UNDER = 1, 2, 4, 8, 16, 32, 64
 local ROW = 4096                -- a tile's key: (y + 2) * ROW + x + 2
 CISTERN_GROUND_TICKS = 1200     -- what was read is kept this long at most: the game goes on between two slices
-CISTERN_GROUND = {SOLID = SOLID, STILL = STILL, RIVER = RIVER, WET = WET, CAPPED = CAPPED, HARD = HARD}
+CISTERN_GROUND = {SOLID = SOLID, STILL = STILL, RIVER = RIVER, WET = WET, CAPPED = CAPPED, HARD = HARD, UNDER = UNDER}
 
 -- (0.118y) What DFHack's dig-now never digs (dig-now.cpp is_diggable), so no plug may be of it. A tree's root is a wall
 -- like any other and counts as solid rock (solid_rock leaves out the trunk and what is built only).
@@ -25,6 +25,7 @@ PLUG_TRIES = 3           -- (0.118y) dig-now left the plug so often, whatever th
 local function bits_of(t)
     if not t then return 0 end
     local b = solid_rock(t) and SOLID or 0
+    if t.subterranean == true and not t.outside then b = b | UNDER end
     if PLUG_UNDUG[t.material] then b = b | HARD end
     if t.liquid and not t.magma then
         b = b | WET
