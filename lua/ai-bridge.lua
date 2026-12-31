@@ -278,6 +278,7 @@ BRIDGE_MODULES = {
     'ai-industry', 'ai-industry-explore', 'ai-insane', 'ai-joins', 'ai-killer-kind', 'ai-killers', 'ai-killzone', 'ai-labor', 'ai-layouts', 'ai-military', 'ai-military-gear',
     'ai-mine-branch', 'ai-mine-branch-game', 'ai-mine-breach', 'ai-mine-breach-game',
     'ai-mine-egress', 'ai-mine-recall', 'ai-mine-recall-game',
+    'ai-ore-monument',
     'ai-mission-send', 'ai-missions', 'ai-moods', 'ai-noble-demands', 'ai-nobles', 'ai-overlay',
     'ai-mandates', 'ai-court-rooms', 'ai-barony', 'ai-depot-spot', 'ai-agreements',   -- (0.110)
     'ai-overseer-settings', 'ai-paper', 'ai-pile-links', 'ai-ping', 'ai-provisions', 'ai-reports', 'ai-siege',
