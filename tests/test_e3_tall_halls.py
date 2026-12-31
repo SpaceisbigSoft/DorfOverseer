@@ -32,18 +32,19 @@ def smooth(tiles):
         tile.smoothing, tile.smoothed = False, True
 
 
-def reload_without_drawing(landmark_id):
-    """Keep the map and jobs, but read both saved records as older saves."""
+def reload_saved(landmark_id, *, drop_drawing=False):
+    """Round-trip the saved records while leaving map tiles and jobs in place."""
     key = "ai-overseer/landmarks"
     landmarks = json.loads(json.dumps(fort.py(fort.W.persist[key])))
     saved = next(row for row in landmarks["list"] if row["landmark_id"] == landmark_id)
-    saved.pop("drawing", None)
+    if drop_drawing:
+        saved.pop("drawing", None)
     fort.W.persist[key] = fort.lt(landmarks)
     key = "ai-overseer/projects"
     projects = json.loads(json.dumps(fort.py(fort.W.persist[key])))
     fort.W.persist[key] = fort.lt(projects)
     report = fort.report()
-    assert report.id == landmark_id and report.drawing is None
+    assert report.id == landmark_id and report.drawing == saved.get("drawing")
     assert fort.lua_list(report.project_ids) == saved["project_ids"]
     return saved, {p["id"]: p["phase"] for p in projects["list"]}
 
@@ -79,6 +80,8 @@ def cut_and_build(kind, wonder, levels, cuts, rails, *, reload_pending=False, lo
     assert len(pids) == height
     assert dig_levels(site.z, height) == {site.z}, "the first dig marked a lower hall floor"
     assert fort.report().drawing == drawing
+    _, phases = reload_saved(result.landmark_id)
+    assert [phases[pid] for pid in pids] == ["dig", *(["landmark_wait"] * (height - 1))]
 
     fort.dig_all()
     top_phase = furnish(pids[0])
@@ -89,7 +92,7 @@ def cut_and_build(kind, wonder, levels, cuts, rails, *, reload_pending=False, lo
     smooth(tile for tile in all_smoothing if tile is not last_wall)
     last_wall.smoothing, last_wall.smoothed = True, False
     if reload_pending:
-        saved, phases = reload_without_drawing(result.landmark_id)
+        saved, phases = reload_saved(result.landmark_id, drop_drawing=True)
         assert saved["wall_finish"][0]["smooth"]
         assert [phases[pid] for pid in pids] == [top_phase, "landmark_wait", "landmark_wait"]
         api = fort.design_bridge()
@@ -104,6 +107,7 @@ def cut_and_build(kind, wonder, levels, cuts, rails, *, reload_pending=False, lo
     cut_total, rail_total = 0, 0
     railed_levels = set()
     for _ in range(cuts + rails + height):
+        reload_saved(result.landmark_id)
         report = fort.report()
         if report.status == "built":
             break
@@ -113,6 +117,8 @@ def cut_and_build(kind, wonder, levels, cuts, rails, *, reload_pending=False, lo
             assert action.stage == "tall_dig" and action.level == next_level, dict(action)
             z = site.z - next_level + 1
             assert dig_levels(site.z, height) == {z}
+            _, phases = reload_saved(result.landmark_id)
+            assert phases[pids[next_level - 1]] == "dig"
             fort.dig_all()
             pid = pids[next_level - 1]
             phase = furnish(pid)
@@ -158,6 +164,7 @@ def cut_and_build(kind, wonder, levels, cuts, rails, *, reload_pending=False, lo
             assert report.stage == "stalled" and report.status == "building" and report.why, dict(report)
             assert fort.W.peek(lost["x"], lost["y"], opening["z"]).shape == "FLOOR"
             return
+        reload_saved(result.landmark_id)
         fort.dig_all()
         for level in levels_run:
             if not level.rails:
@@ -169,7 +176,7 @@ def cut_and_build(kind, wonder, levels, cuts, rails, *, reload_pending=False, lo
                 fort.W.set(cell.x, cell.y, z, fort.lt({"building": True}))
             if level.level < height - 1:
                 if reload_pending:
-                    saved, phases = reload_without_drawing(result.landmark_id)
+                    saved, phases = reload_saved(result.landmark_id, drop_drawing=True)
                     upper, lower = saved["open"]
                     assert upper["railed"] and lower["wave"] == 0
                     assert phases[pids[2]] == "landmark_wait"
@@ -238,7 +245,7 @@ def _():
     smooth(t for t in fort.W.tiles.values() if t.smoothing)
     assert fort.B.landmark_step(r.landmark_id, False).ok
     assert fort.B.cancel_project(pids[1]).ok
-    _, phases = reload_without_drawing(r.landmark_id)
+    _, phases = reload_saved(r.landmark_id, drop_drawing=True)
     assert [phases[pid] for pid in pids[1:]] == ["cancelled", "cancelled"]
     showpieces = fort.LUA.execute("""
         local src, B = ...
@@ -255,7 +262,7 @@ def _():
     assert not dig_levels(site.z, height)
     resumed = showpieces.resume(fort.lt(args))
     assert resumed.ok and not resumed.failed and not resumed.warning, dict(resumed)
-    _, phases = reload_without_drawing(r.landmark_id)
+    _, phases = reload_saved(r.landmark_id, drop_drawing=True)
     assert fort.report().status == "building"
     assert [phases[pid] for pid in pids[1:]] == ["dig", "landmark_wait"]
     assert dig_levels(site.z, height) == {site.z - 1}
