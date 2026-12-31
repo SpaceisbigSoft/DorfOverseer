@@ -8,6 +8,32 @@
 
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-links'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
+local LINK_CANCELLED_KEY = 'ai-overseer/gate-link-cancellations'
+local LINK_CANCELLED_KEEP = 64   -- (guess) recent confirmed removals while the link waits
+
+function gate_link_cancellations()
+    local rows = U.site_get(LINK_CANCELLED_KEY, {}).list
+    return type(rows) == 'table' and rows or {}
+end
+
+-- Keep the proof with the game that actually removed the job.
+function save_gate_link_cancellation(lever, target, job)
+    local rows = gate_link_cancellations()
+    local changed = false
+    for i = #rows, 1, -1 do
+        if rows[i].lever == lever and rows[i].target == target then
+            table.remove(rows, i)
+            changed = true
+        end
+    end
+    if job then
+        rows[#rows + 1] = {lever = lever, target = target, job = job, tick = U.abs_tick()}
+        while #rows > LINK_CANCELLED_KEEP do table.remove(rows, 1) end
+        changed = true
+    end
+    if changed then return U.site_put(LINK_CANCELLED_KEY, {list = rows}) end
+end
+
 -- (0.105.23, 14.1 step 4a) A hatch (or door) its lever's link shut: DF
 -- shuts a door or hatch when a lever is linked to it, and the founding
 -- stair's hatch is every fort's way in, so it would stay shut with the

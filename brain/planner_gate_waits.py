@@ -47,7 +47,7 @@ def link_cancel_key(lever, target, load: str) -> str:
     return f"lever:{lever}>{target}@{load}"
 
 
-def link_failure(memory, lever, target, load) -> tuple:
+def link_failure(memory, lever, target, load, receipts=None) -> tuple:
     failures = _d(getattr(memory, "gate_failures", None))
     ticks = _d(getattr(memory, "gate_failure_ticks", None))
     key = f"lever:{lever}>{target}"
@@ -55,7 +55,13 @@ def link_failure(memory, lever, target, load) -> tuple:
         cancelled = link_cancel_key(lever, target, load)
         if cancelled in failures:
             key = cancelled
-    return failures.get(key), ticks.get(key)
+    why, when = failures.get(key), ticks.get(key)
+    for cancellation in _l(receipts):
+        row = _d(cancellation)
+        if row.get("lever") == lever and row.get("target") == target and type(row.get("tick")) is int:
+            if type(when) is not int or row["tick"] > when:
+                why, when = f"the link job {row.get('job')} was cancelled", row["tick"]
+    return why, when
 
 
 def ground_refused_near(s: dict, e: dict, memory, cfg: dict, now: int):

@@ -286,8 +286,11 @@ def _():
     assert not retry
     PG._lever_rule(s, m, cfg, [e], abs_tick(receipt_state) + 3 * D, retry)
     assert len(retry) == 1 and retry[0].action.get("target_id") == 500, retry
+    old_key = GW.link_cancel_key(223, 500, "previous-load")
+    m.gate_failures[old_key], m.gate_failure_ticks[old_key] = "previous cancellation", abs_tick(s)
     planner.record([(retry[0], {"ok": True})], at(receipt_state, 3 * D), m)
     assert key not in m.gate_failures and key not in m.gate_failure_ticks
+    assert old_key not in m.gate_failures and old_key not in m.gate_failure_ticks
 
 
 @test("N1.1: gate lever rule off and old reports offer no link repair")
@@ -417,9 +420,14 @@ def link_lua():
             table.remove(lever.jobs, 1)
             return true
         end}}
+        site = {}
+        U = {site_get = function(key, default) return site[key] or default end,
+             site_put = function(key, value) site[key] = value; return true end,
+             abs_tick = function() return game_tick end}
         GATES = {}
         function reqscript(name) return {free_gate_jobs = free_gate_jobs} end
     """)
+    L.execute((LUA / "ai-gates-links.lua").read_text(encoding="utf-8"))
     L.execute(chunk("ai-gates-works.lua", "local link_load_seed", '-- (fix148 B7) The "AI gate'))
     L.execute(chunk("ai-gates-stuck.lua", "function free_gate_jobs", "function arm()"))
     source = (LUA / "ai-bridge-actions-fort.lua").read_text(encoding="utf-8")
@@ -531,6 +539,7 @@ def _():
     L.execute(lifecycle[lifecycle.rindex("if dfhack and dfhack.onStateChange then"):])
     old = L.eval("link_job_report(lever)")
     s = lever_fort({"job_id": old.job_id, "target": old.target, "load": old.load, "reach": False})
+    L.globals().game_tick = abs_tick(s)
     m = peace()
     props, _ = links(s, m)
     p = props[0]
@@ -540,7 +549,7 @@ def _():
     assert r.ok and L.eval("#removed == 1 and #lever.jobs == 0")
     receipt = {key: r[key] for key in ("ok", "cancelled_link", "lever_id", "target_id", "job_id", "link_load")}
 
-    L.execute("dfhack.onStateChange['ai-gates-save'](SC_MAP_UNLOADED); lever.jobs = {make_job(7, 500)}")
+    L.execute("dfhack.onStateChange['ai-gates-save'](SC_MAP_UNLOADED); lever.jobs = {make_job(7, 500)}; site = {}")
     new = L.eval("link_job_report(lever)")
     assert (new.job_id, new.target) == (old.job_id, old.target) and new.load != old.load
     assert call(L.table_from(dict(request, _n="queued"))).rejected
@@ -561,6 +570,50 @@ def _():
     retry = []
     PG._lever_rule(after, m, CFG, [e], abs_tick(after), retry)
     assert any(p.action.get("target_id") == 500 for p in retry), retry
+
+
+@test("N1.1: a cancellation in the saved game holds after reload until the original deadline")
+def _():
+    L = link_lua()
+    if L is None:
+        return
+    call = L.eval("act_free_gate_jobs")
+    old = L.eval("link_job_report(lever)")
+    state = lever_fort({"job_id": old.job_id, "target": old.target, "load": old.load, "reach": False})
+    L.globals().game_tick = abs_tick(state)
+    proposals, _ = links(state, peace())
+    args = L.table_from(proposals[0].action)
+    args.dry_run = True
+    assert call(args).would_cancel_link == 1 and len(L.eval("gate_link_cancellations()")) == 0
+    args.dry_run = False
+    L.globals().fail_remove = "false"
+    assert not call(args).ok and len(L.eval("gate_link_cancellations()")) == 0
+    L.globals().fail_remove = None
+    assert call(args).ok
+    L.execute("invalidate_gate_link_load()")
+    saved = L.eval("gate_link_cancellations and gate_link_cancellations()")
+    assert saved is not None and len(saved) == 1
+    state["entrances"].update(link_load=L.eval("gate_link_load()"), free_levers=[{"id": 223}],
+                              unlinked_levers=[], link_cancelled=[dict(saved[1])])
+    gate = {"id": 1, "kind": "surface", "x": 70, "y": 120, "z": 167, "bridges_unworked": [500]}
+    cfg = dict(CFG, gate_retry_ticks=3 * D)
+    fresh = peace()  # The current game proves removal even if the original reply was lost.
+    retry = []
+    PG._lever_rule(state, fresh, cfg, [gate], abs_tick(state) + 3 * D - 1, retry)
+    assert retry == []
+    from planner_killzone import _link_rule
+
+    killzones = {"entrances": [dict(gate, drawbridge={"id": 500, "built": True, "linked": False})]}
+    assert not _link_rule(at(state, 3 * D - 1), killzones, [], fresh, cfg)
+    PG._lever_rule(state, fresh, cfg, [gate], abs_tick(state) + 3 * D, retry)
+    assert len(retry) == 1 and retry[0].action["target_id"] == 500
+    assert call(args).rejected and L.eval("#removed") == 1
+    assert L.eval("gate_link_cancellations()[1].tick") == abs_tick(state)
+    L.execute("site = {}")  # Earlier save without the removal, with reused IDs.
+    state["entrances"].pop("link_cancelled")
+    retry.clear()
+    PG._lever_rule(state, fresh, cfg, [gate], abs_tick(state), retry)
+    assert len(retry) == 1 and retry[0].action["target_id"] == 500
 
 
 if __name__ == "__main__":

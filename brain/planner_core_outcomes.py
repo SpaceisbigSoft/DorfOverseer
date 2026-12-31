@@ -251,13 +251,10 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
             }
     elif t == "link_lever" and not a.get("dry_run"):
         key = f"lever:{a.get('lever_id')}>{a.get('target_id')}"
-        load = _d(state.get("entrances")).get("link_load")
-        if isinstance(load, str) and load:
-            from planner_gate_waits import link_cancel_key
-
-            cancel_key = link_cancel_key(a.get("lever_id"), a.get("target_id"), load)
-            memory.gate_failures.pop(cancel_key, None)
-            memory.gate_failure_ticks.pop(cancel_key, None)
+        for cancel_key in (memory.gate_failures.keys() | memory.gate_failure_ticks.keys()):
+            if isinstance(cancel_key, str) and cancel_key.startswith(key + "@"):
+                memory.gate_failures.pop(cancel_key, None)
+                memory.gate_failure_ticks.pop(cancel_key, None)
         if r.get("ok") is False:
             memory.gate_failures[key] = str(r.get("error") or "refused")[:300]
             memory.gate_failure_ticks[key] = now

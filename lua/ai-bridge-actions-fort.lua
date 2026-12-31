@@ -352,7 +352,7 @@ function act_free_gate_jobs(a)
     local opts = {replan = a.replan == true, dead_plans = a.dead_plans == true,
                   link_lever = tonumber(a.link_lever), cancel_link = a.cancel_link == true,
                   link_target = a.link_target, link_job = a.link_job, link_load = a.link_load,
-                  link_target_missing = a.link_target_missing == true or nil}
+                  link_target_missing = a.link_target_missing == true or nil, link_retry = a.link_retry == true or nil}
     return reqscript('ai-gates').free_gate_jobs(id, a.dry_run == true, a.ai_plan == true, opts)   -- (0.105.36)
 end
 

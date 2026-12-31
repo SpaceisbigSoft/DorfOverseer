@@ -1013,6 +1013,8 @@ function summary()
     if F and GATES.scanned then pcall(F.note_report, _ENV) end
     local out = GATES_ORIG.summary()
     out.link_load = gate_link_load()
+    local okc, cancels = pcall(gate_link_cancellations)
+    if okc and #cancels > 0 then out.link_cancelled = cancels end
     if not halted then pcall(let_in_start) end                      -- (0.106.3) (its timer dies with the map)
     out.let_in = {n = LETIN.n, why = LETIN.why, error = LETIN.error}
     out.wet_ways = GATES.wet_ways      -- (0.116) ways in that are swum, not walked (ai-wet-ways)

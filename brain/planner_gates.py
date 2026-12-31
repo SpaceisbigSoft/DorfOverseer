@@ -538,7 +538,7 @@ def _lever_rule(s: dict, memory, cfg: dict, es: list, now: int, proposals: list,
         if not lever:
             continue
         for bid in _link_wanted(s, e, lever["id"], hatches=hatches and _lever_hatches_ok(e, cfg)):
-            why, when = link_failure(memory, lever["id"], bid, ent.get("link_load"))
+            why, when = link_failure(memory, lever["id"], bid, ent.get("link_load"), ent.get("link_cancelled"))
             short = why and "free mechanisms" in why
             wait = cfg["link_mechanisms_retry_ticks"] if short else cfg["gate_retry_ticks"]
             if why and "traceback" in why:

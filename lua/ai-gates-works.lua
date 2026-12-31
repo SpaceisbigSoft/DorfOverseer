@@ -521,6 +521,7 @@ function link_lever(lever_id, target_id, dry_run, target_ok, item_ok)
     end
     dfhack.job.linkIntoWorld(job, true)
     lever.jobs:insert('#', job)
+    pcall(save_gate_link_cancellation, lever_id, target_id)
     pcall(function() reqscript('ai-feat-donow').lever_work(lever.id) end)      -- (0.118) before other work
     -- (0.105.23) once the mechanic links it, a door or hatch is shut by the
     -- link: the watch opens it again and gives it its lever at once
@@ -869,6 +870,9 @@ function fix_link_job(lever_id, cancel, dry_run, opts)
         local called, removed = pcall(dfhack.job.removeJob, job)
         if not called or removed ~= true then
             return stale_link(('the game would not cancel the link job at lever %d'):format(id))
+        end
+        if opts.link_retry and expected_target then
+            pcall(save_gate_link_cancellation, id, expected_target, job_id)
         end
         GATES.rescan = true
         return {ok = true, cancelled_link = 1, lever_id = id, job_id = job_id, target_id = expected_target,

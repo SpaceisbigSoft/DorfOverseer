@@ -44,7 +44,6 @@ MARKS = {
     "dig_way_in": "cave_in",
     "farm_thresholds": "steer",
     "fortify_entrance": "second_way",
-    "free_gate_jobs": "link_retry",
     "give_room": "name",
     "lake_cistern": "shut",
     "location_access": "door ours visitor_shut",

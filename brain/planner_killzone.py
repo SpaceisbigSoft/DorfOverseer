@@ -203,7 +203,7 @@ def _link_rule(s: dict, kz: dict, proposals: list, memory=None, cfg: dict = PLAN
                           and _lever_far_enough(lv, br)), None)
             if lever is None:
                 continue
-            _, when = link_failure(memory, lever["id"], br["id"], entrances.get("link_load"))
+            _, when = link_failure(memory, lever["id"], br["id"], entrances.get("link_load"), entrances.get("link_cancelled"))
             if isinstance(when, int) and 0 <= abs_tick(s) - when < cfg["gate_retry_ticks"]:
                 continue
             free = entrances.get("free_mechanisms")
