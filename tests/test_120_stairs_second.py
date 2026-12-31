@@ -5,11 +5,14 @@
 from __future__ import annotations
 
 import sys
+from types import SimpleNamespace
 
 from harness import finish, need_lua, test
 
 need_lua()
 import embark_world as EW  # noqa: E402
+import planner_stairs_wide as stairs  # noqa: E402
+from planner_core_base import TICKS_PER_DAY, TICKS_PER_YEAR  # noqa: E402
 
 LAND = "tests/fixtures/f120/goblins1.embark.json.gz"
 
@@ -71,9 +74,10 @@ def ready_fort():
     return E, B, main
 
 
-def mark_second(E, B):
+def mark_second(E, B, **params):
+    params.setdefault("reason", "ease traffic")
     for _ in range(6):                  # (a search cut short goes on at the next asking)
-        r = call(E, B.second_stair, {"reason": "ease traffic"}, False)
+        r = first(E.act("second_stair", **params))
         if not r.get("timed_out"):
             break
     assert r["ok"] and r["joins"] >= 2, (r, E.errors)
@@ -145,14 +149,54 @@ def hand_ground():
     return E, B, x, y, z
 
 
-@test("a dry run marks nothing; the staircase joins two levels, 10 tiles off, under the surface; a second asking waits, then is done")
+@test("84 days of measured crowding lead to a second staircase with an independent walk")
 def _():
     E, B, main = ready_fort()
+    utility = E.mod("ai-util")
+    feature = E.mod("ai-feat-stairs").FEATURE
+    bridge = E.mod("ai-bridge")
+    memory = SimpleNamespace(ext={})
+    state = {"dwarves": {"total": 60}, "stocks": {"drink": 1800, "food": 2900, "prepared_meals": 1400},
+             "buildings": {"other": {"Bed": 32, "FarmPlot": 4}, "workshops": {"Still": 1, "Kitchen": 1}},
+             "farms": {"plots": 4}, "labor": {"miners": 4}, "projects": {"open": []}, "civ_alert": False}
+
+    def read_crowding():
+        now = E.call(utility.abs_tick)
+        week = now // (7 * TICKS_PER_DAY)
+        assert first(E.call(utility.site_put, "ai-overseer/stair-use", {
+            "weeks": [{"week": week - i, "n": 100, "crowded": 12, "crawl": 0, "most": 2} for i in range(4)],
+        }))
+        E.call(feature.on_load)
+        state["stairs"] = first(E.call(bridge.SECTIONS.stairs))
+        assert (state["stairs"]["use"]["looks"], state["stairs"]["use"]["pct"]) == (400, 12)
+        year, tick = divmod(now, TICKS_PER_YEAR)
+        state["date"] = {"year": year, "tick": tick}
+        stairs.note(state, memory, stairs.CONFIG)
+        return now
+
+    read_crowding()
+    assert stairs.stair_action(state, memory, stairs.CONFIG, 1, 1, [])[0] is None
+    for _ in range(11):
+        E.W.tick(7 * TICKS_PER_DAY)
+        read_crowding()
+        assert stairs.stair_action(state, memory, stairs.CONFIG, 1, 1, [])[0] is None
+    E.W.tick(6 * TICKS_PER_DAY)
+    read_crowding()
+    assert stairs.stair_action(state, memory, stairs.CONFIG, 1, 1, [])[0] is None
+    E.W.tick(TICKS_PER_DAY)
+    now = read_crowding()
+    proposal, why = stairs.stair_action(state, memory, stairs.CONFIG, 1, 1, [])
+    assert proposal == {"type": "second_stair", "reason": "crowd", "form": "row"}, why
+    assert "84 days" in why
+    params = {key: value for key, value in proposal.items() if key != "type"}
     before = marks(E), rows(E), first(call(E, B.load_projects))
-    r = call(E, B.second_stair, {}, True)
+    r = first(E.act("second_stair", **params, dry_run=True))
     assert r.get("timed_out") or r["ok"] and r["dry_run"] and r["joins"] >= 2, r
     assert (marks(E), rows(E), first(call(E, B.load_projects))) == before
-    r, p = mark_second(E, B)
+    r, p = mark_second(E, B, **params)
+    stairs.record(proposal, r, memory, now)
+    assert [entry["text"] for entry in stairs.journal(state, memory)] == ["digging begun on a second staircase"]
+    assert not stairs.journal(state, memory)
     assert max(abs(r["x"] - main["x"]), abs(r["y"] - main["y"])) >= 10, r
     cells = p["shaft_stairs"] + p["gallery"]
     assert len(cells) == r["tiles"] and max(c["z"] for c in cells) < main["z_top"], p
@@ -162,6 +206,9 @@ def _():
     assert not again["ok"] and again["rejected"] and again["waiting"], again
     open_second(E, B, p)
     assert call(E, B.second_reached, p) == (r["joins"], True)
+    state["stairs"] = first(E.call(bridge.SECTIONS.stairs))
+    assert state["stairs"]["second"]["state"] == "open"
+    assert stairs.stair_action(state, memory, stairs.CONFIG, 1, 1, [])[0] is None
     s = next(s for s in rows(E) if s["role"] == "second" and s["state"] != "given")
     assert s["state"] == "open" and len(s["steps"]) == 3, s
     assert s["from"] == "stairwell" and (s["x"], s["y"]) == (r["x"], r["y"]), s
