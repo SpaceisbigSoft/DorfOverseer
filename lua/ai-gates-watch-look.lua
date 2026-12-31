@@ -37,6 +37,12 @@ end
 -- Replace a queued move only after the safety check and after its job is gone.
 function pull_bridge_instant(e, g, b, close)
     if pending_bridge_lever(e, g, true) then
+        -- Replacing one bridge's move must leave jobs for other gates in place.
+        local this_bridge = {[g.id] = true}
+        for _, lever in ipairs(g.levers or {}) do
+            local pending, read = lever_pull_pending(lever.id)
+            if not read or ((pending or lever.id == g.lever_id) and not bridge_lever_ok(lever, this_bridge)) then return false end
+        end
         if bridge_pull_hold(g.lever_id) then return false end
         remove_bridge_pulls(e, g)
         if pending_bridge_lever(e, g, true) then return false end

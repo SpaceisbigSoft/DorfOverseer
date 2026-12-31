@@ -847,6 +847,25 @@ def _():
     assert w.W.gate == "open" and back(state.calls) == [79] and not back(state.pending())
 
 
+@test("An urgent open keeps a queued pull that also works a sibling bridge")
+def _():
+    for preferred_queued in (False, True):
+        w, g, entrance, gate, state = two_lever_move(raised=True)
+        sibling = 88
+        gate.levers[1].targets = w.lt([GATE, sibling])
+        entrance.equipment[2] = w.lt({"id": sibling, "kind": "bridge", "lever_id": 78})
+        entrance.equipment[2].levers = w.lt([back(gate.levers[1])])
+        w.W.bld[sibling] = w.lt({"id": sibling, "jobs": {}, "gate_flags": {"raised": True}})
+        w.W.links[sibling] = w.lt([78])
+        if preferred_queued:
+            w.W.bld[79].jobs = w.lt([{"job_type": w.W.df.job_type.PullLever}])
+        state.outside = 1
+        assert g.set_entrance(entrance, False) == 0
+        assert not back(state.calls)
+        assert back(state.pending()) == ([78, 79] if preferred_queued else [78])
+        assert state.bridge.gate_flags.raised and w.W.bld[sibling].gate_flags.raised
+
+
 @test("The watcher leaves the bridge open if the old pull took effect during cancellation")
 def _():
     w, g, entrance, _, state = two_lever_move(raised=True)
