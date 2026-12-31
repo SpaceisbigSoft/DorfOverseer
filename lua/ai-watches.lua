@@ -26,7 +26,7 @@ LIST = {
     {file = 'ai-store-watch', timers = 2, name = {'stores'}, every = '50, and 1 while an ordered load is in hand', reads = 'the refuge\'s and cells\' piles, ordered loads', acts = 'a free hauler to a load ordered for the refuge', away = 'on', ends = 'no pile to watch'},
     {file = 'ai-tree-stair', timers = 1, name = {'tree_stair'}, every = 100, reads = 'its own stairs', acts = 'takes its stair down', away = 'on', ends = 'no stair kept'},
     -- the gates
-    {file = 'ai-gates-watch-look', timers = 4, name = {'gates', 'gates_reopen'}, every = 100, reads = 'units, citizens twice', acts = 'gates', away = 'on', ends = 'disarmed'},
+    {file = 'ai-gates-watch-look', timers = 5, name = {'gates', 'gates_reopen'}, every = 100, reads = 'units, citizens twice', acts = 'gates', away = 'on', ends = 'disarmed'},
     {file = 'ai-gates-links', timers = 3, name = {'gate_links'}, every = 100, reads = 'levers', acts = 'gates', away = 'on', ends = 'no link job left'},
     {file = 'ai-gates-save', timers = 3, name = {'let_in', 'trees_marked'}, every = 100, reads = 'units', acts = 'gates; a tree\'s mark', away = 'on', ends = 'nothing shut; no tree marked'},
     {file = 'ai-gates-stuck', timers = 2, every = 601, reads = 'once', acts = 'the shelter', away = 'ends', ends = 'one look'},

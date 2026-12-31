@@ -673,8 +673,14 @@ end
 
 -- (0.104.81, 13c) a watcher that errors closes nothing: its error is kept
 -- for the report (the brain says it) instead of vanishing in the pcall
+local function follow_yards()
+    local ok, waiting = pcall(function() return reqscript('ai-walled-yards').follow(GATES) end)
+    return ok and waiting == true
+end
+
 local function watched_check()
     local ok, err = (dfhack.ai_watched or pcall)(function() return check() end, 'gates')
+    if ok then follow_yards() end
     if ok then
         GATES.watch_error = nil
     else
@@ -782,13 +788,23 @@ end
 -- watcher is armed again
 local function reopen_tick()
     GATES.reopen_timer = nil
-    if GATES.armed or not GATES.closed or next(GATES.closed) == nil then return end
+    if GATES.armed then return end
+    GATES.closed = GATES.closed or {}
     for _, e in ipairs(GATES.entrances or {}) do
         if GATES.closed[e.id] and not (GATES.were_keep and were_holds(e)) then (dfhack.ai_watched or pcall)(function() set_entrance(e, false) end, 'gates_reopen') end
     end
+    local yards_waiting = follow_yards()
     local First = gate_first()
     if First then pcall(First.observe, _ENV, true) end
-    if next(GATES.closed) ~= nil then
+    if next(GATES.closed) ~= nil or yards_waiting then
+        GATES.reopen_timer = dfhack.timeout(CHECK_TICKS, 'ticks', reopen_tick)
+    end
+end
+
+-- The load hook also uses this when only a yard lock was left to release.
+function reconcile_yard_locks()
+    local waiting = follow_yards()
+    if waiting and not GATES.armed and not (GATES.reopen_timer and dfhack.timeout_active(GATES.reopen_timer)) then
         GATES.reopen_timer = dfhack.timeout(CHECK_TICKS, 'ticks', reopen_tick)
     end
 end
@@ -808,6 +824,7 @@ function open_all()
         end
     end
     GATES.closed = GATES.closed or {}
+    reconcile_yard_locks()
     pcall(open_lever_hatches)            -- (0.105.23) a lever's hatch its link shut
     local First = gate_first()
     if First then pcall(First.observe, _ENV, true) end

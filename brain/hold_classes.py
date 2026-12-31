@@ -49,7 +49,7 @@ _EXPANSION_RULES = {
     "beast_hunt",   # (0.105.54) the seal opened for a fight with the cavern beast: waits in a crisis
     "mission", "mission_pets", "mission_way", "contact", "training_squad",
     # building above ground and set pieces, landmarks, the grove, the garden court
-    "hall", "wings", "soil_floor", "keep", "construct_blocks", "stairwell", "garden_court",
+    "hall", "wings", "soil_floor", "keep", "construct_blocks", "stairwell", "garden_court", "walled_yards",
     "landmark", "landmark_level", "landmark_sites", "landmark_step", "grove", "grove_guard",
     # siege works, gatehouses, the cut entrance, walls on the gates (not the cavern doors)
     "siege_engine", "siege_shop", "siege_parts", "siege_ammo", "siege_operator", "fortify_post",

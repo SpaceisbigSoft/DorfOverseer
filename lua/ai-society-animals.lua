@@ -46,10 +46,16 @@ local function pen_load(zone)
 end
 
 -- Pastures that exist, with the room left in each: {zone, spare}, most room first.
+local function ready_pen(zone)
+    if not tostring(zone.name or ''):find('^AI Walled Pen ') then return true end
+    local ok, ready = pcall(function() return reqscript('ai-walled-yards').pen_ready(zone) end)
+    return ok and ready == true
+end
+
 local function pens()
     local out = {}
     for _, z in ipairs(df.global.world.buildings.all) do
-        if z:getType() == df.building_type.Civzone and z.type == df.civzone_type.Pen then
+        if z:getType() == df.building_type.Civzone and z.type == df.civzone_type.Pen and ready_pen(z) then
             local area = area_of(z)
             local dogs = tostring(z.name or '') == GATE_DOGS_NAME        -- (0.118s) a guard post: no room for the herd in it
             table.insert(out, {zone = z, area = area, spare = dogs and 0 or area - pen_load(z), dogs = dogs or nil})

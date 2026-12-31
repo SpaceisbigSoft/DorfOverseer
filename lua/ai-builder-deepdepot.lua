@@ -239,18 +239,29 @@ local function wagon_fits(look, cx, cy, cz, g)
     local function push(x, y, z) table.insert(pushes, {x = x, y = y, z = z}) end
     for _, o in ipairs(WAGON_AROUND) do
         local x, y = cx + o[1], cy + o[2]
-        local ok, what, b = wagon_tile(look, x, y, cz, ramp, g, push)
-        if not ok then table.insert(blocks, {x = x, y = y, z = cz, what = what, b = b}) end
+        local claim = look.surface_block and look.surface_block(x, y, cz)
+        if claim then
+            table.insert(blocks, {x = x, y = y, z = cz, what = claim, unreadable = true, surface_claim = true})
+        else
+            local ok, what, b = wagon_tile(look, x, y, cz, ramp, g, push)
+            if not ok then table.insert(blocks, {x = x, y = y, z = cz, what = what, b = b}) end
+        end
     end
     if #blocks > 0 then return false, blocks end
     return true, pushes
 end
 
 -- The map look-ups the wagon check uses: `info` a cached tile_info.
+local function surface_blocker()
+    local ok, block = pcall(function() return reqscript('ai-walled-yards').blocker() end)
+    if ok then return block end
+end
+
 local function wagon_look(info)
     local bcache, gcache = {}, {}
     return {
         tile = info,
+        surface_block = surface_blocker(),
         building = function(x, y, z)
             local k = (z * 4096 + y) * 4096 + x
             local v = bcache[k]
@@ -432,6 +443,7 @@ end
 local function deep_plan_ok(plan, surf, reserved, info)
     if plan.road > DEEP_ROAD_MAX then return false, 'the road would be too long' end
     local mw, mh = map_size()
+    local surface_block = surface_blocker()
     local mine = {}
     for _, t in ipairs(plan.tiles) do mine[(t.z * 4096 + t.y) * 4096 + t.x] = t.r end
     local function planned(x, y, z) return mine[(z * 4096 + y) * 4096 + x] end
@@ -442,6 +454,8 @@ local function deep_plan_ok(plan, surf, reserved, info)
                 for ddy = -1, 1 do
                     local n = info(p.x + ddx, p.y + ddy, p.z)
                     if not n or n.liquid then return false, 'water beside the surface channel' end
+                    local claim = surface_block and surface_block(p.x + ddx, p.y + ddy, p.z)
+                    if claim then return false, claim end
                 end
             end
         end

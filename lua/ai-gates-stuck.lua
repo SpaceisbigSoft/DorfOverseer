@@ -1119,6 +1119,7 @@ function on_map_loaded()
     if okf and fort == false then return {ok = true, not_fort = true} end
     local saved = U.site_get(GATES_SAVE_KEY, {})
     if type(saved) ~= 'table' or not (saved.armed or next(saved.gates or {}) ~= nil) then
+        pcall(reconcile_yard_locks)
         return {ok = true, nothing = true}
     end
     local out = {ok = true, saved_gates = #(saved.gates or {}), armed_in_save = saved.armed == true or nil}

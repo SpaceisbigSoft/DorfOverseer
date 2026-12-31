@@ -285,6 +285,9 @@ function search(from, clear, breath)
     end
 
     local ok0, up0 = fits(b, look, from.x, from.y, from.z, g)      -- (a start on a ramp goes up from it)
+    if not ok0 then
+        for _, blk in ipairs(up0) do if blk.surface_claim then return nil, blk.what end end
+    end
     enqueue(from.x, from.y, from.z, key(from.x, from.y, from.z), 0, nil, ok0 and {lifts = up0} or {})
     local taken = 0
     while #heap > 0 do
