@@ -553,7 +553,18 @@ function find_drift(a, metal, areas, groups, zs, filter)
     ready_events()
     local function k(x, y, z) return x .. ',' .. y .. ',' .. z end
     local c = {veins = 0, on_levels = 0, usable = 0, searched = 0, visited = 0, room = 0, level = 0, unsafe = {}}
-    local seen_cache = {}
+    local seen_cache, seen_windows = {}, {}
+    local function has_seen_ground(x, y, z)
+        local r = DRIFT_MAX
+        local window = ((x - r) // 16) .. ',' .. ((x + r) // 16) .. ','
+            .. ((y - r) // 16) .. ',' .. ((y + r) // 16) .. ',' .. z
+        local seen = seen_windows[window]
+        if seen == nil then
+            seen = seen_near(seen_cache, x, y, z, r)
+            seen_windows[window] = seen
+        end
+        return seen
+    end
     local seeds = {}
     each_vein(a, function(block, ev, metals, index)
         local has = false
@@ -567,7 +578,7 @@ function find_drift(a, metal, areas, groups, zs, filter)
             c.on_levels = c.on_levels + #tiles
             for _, tile in ipairs(tiles) do
                 local tx, ty = p.x + tile // 16, p.y + tile % 16
-                if not near_levels(tx, ty, p.z, areas, 2) and seen_near(seen_cache, tx, ty, p.z, DRIFT_MAX)
+                if not near_levels(tx, ty, p.z, areas, 2) and has_seen_ground(tx, ty, p.z)
                         and not (QUIET and QUIET.stop(tx, ty, p.z)) then
                     c.usable = c.usable + 1
                     table.insert(seeds, {x = tx, y = ty, z = p.z, mat = ev.inorganic_mat, vein = vein_id,

@@ -488,6 +488,28 @@ def _():
     run_lua(DRIFT, DRIFT_BODY, setup=False)
 
 
+@test("(lua) drift checks a shared block window once per search")
+def _():
+    need_lua()
+    run_lua(DRIFT, """function(env)
+        env.reqscript = function() return {
+            citizen_positions = function() return {{x = 2, y = 2, z = 10}} end,
+            load_projects = function() return {list = {{area = {x1 = 1, y1 = 1, x2 = 5, y2 = 4, z = 10}}}} end,
+        } end
+        local seen_near, checks = env.seen_near, 0
+        env.seen_near = function(...)
+            checks = checks + 1
+            return seen_near(...)
+        end
+        for search = 1, 2 do
+            local result = env.mine('IRON', 40, true)
+            assert(result.ok and result.drift == 6, tostring(result.error))
+            assert(env.DRIFT_LAST.usable == 2)
+            assert(checks == search, 'searched the same block window ' .. checks .. ' times')
+        end
+    end""", setup=False)
+
+
 LEVELS_BODY = """function(env, dig, dug)
     env.reqscript = function() return {citizen_positions = function() return {{x = 2, y = 2, z = 10}} end} end
     local zs = env.fort_levels({{x1 = 0, y1 = 0, x2 = 3, y2 = 3, z = 12}, {z = 7}, {x1 = 1}})
