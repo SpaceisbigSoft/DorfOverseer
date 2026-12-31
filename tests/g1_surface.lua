@@ -42,6 +42,14 @@ function surface_fixture(sources)
     function B.tile_info(x, y, z) return f.map[key(x, y, z)] end
     f.inspect = B.tile_info
     function B.map_size() return 64, 64 end
+    function B.level_areas() return f.level_boxes or {} end
+    function f.level_claim(x, y, z) f.level_boxes = {{x1=x, x2=x, y1=y, y2=y, z=z}} end
+    function f.line_claim(x, y, z) f.line_bridges = {{x=x, y=y, z=z}} end
+    function f.roof_claim(x, y, z)
+        req('ai-flush-roof').ground_blocker = function()
+            return function(a, b, c) if a == x and b == y and c == z then return 'the flush roof' end end
+        end
+    end
     function B.pasture_anchors() return {} end
     function B.now_tick() return f.now end
     B.site_get, B.site_put = read, save
@@ -106,7 +114,15 @@ function surface_fixture(sources)
     function G.deep_road_keys() return {} end
     mods['ai-util'] = {site_get = read, site_put = save, dig_forbidden = function() end}
     mods['ai-gates'] = G
-    mods['ai-defence-works'] = {report = function() return {works = {}} end}
+    mods['ai-defence-works'] = {
+        line_bridges = function() return f.line_bridges or {} end,
+        report = function()
+            f.defence_reads = (f.defence_reads or 0) + 1
+            local works = {}
+            for _, b in ipairs(f.line_bridges or {}) do table.insert(works, {kind = 'line', bridge = b}) end
+            return {works = works}
+        end,
+    }
     mods['ai-military'] = {barracks_report = function() return {{id = 1}} end}
     mods['ai-builder'] = load_module('ai-builder-deepdepot', setmetatable(B, {__index = _G}))
     function B.wagon_building() end

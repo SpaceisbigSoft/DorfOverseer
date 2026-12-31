@@ -15,9 +15,9 @@ from util import hold_fps
 # (0.109.2) cistern_step too: its steps only look at the dwarves' work and the
 # water; what shuts the floodgate never waits (planner_cistern_wait:
 # cistern_shut_now reads the report, cistern_never_waits books no wait)
-WAIT_BACKOFF_TYPES = {"unload_depot", "cistern_step"}
+WAIT_BACKOFF_TYPES = {"unload_depot", "cistern_step", "fire_deck"}
 WAIT_BACKOFF_MAX_DAYS = 28
-WAIT_BACKOFF_CAPS = {"cistern_step": 8}      # its stage moves on by itself: looked at within the week
+WAIT_BACKOFF_CAPS = {"cistern_step": 8, "fire_deck": 8}  # a guess for stages that move on by themselves
 
 
 def _first_int(text) -> int | None:

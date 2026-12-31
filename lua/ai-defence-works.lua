@@ -3,13 +3,9 @@
 -- thrower (5.4). ai-defence-plans says where they go and what they are made of; here one engine digs and builds
 -- them all, and a watcher works their bridges.
 --
---   step(kind, spot, opts, dry)  the next step of a work, its place looked for first (spread over several calls)
---   todo(w, L)                   pure but for the reads: {stage, wait, cells | piece}; what is missing is asked for
---                                again: a mark taken back, a bed carried off, a bridge that fell
---   feed(w)                      loads for the refuge's two piles ordered (ai-defence-audit fill)
---   look()                       the watcher: the bridges raised and lowered (NEVER SEALED IN, below)
---   report()                     the works' rows of the `defence` section
---   boxes()                      the ground the works keep (ai-builder level_areas: no other dig comes near)
+-- step() searches in slices and does the next job. todo() reads the work and
+-- updates its link flag. look() moves bridges. report() lists the works.
+-- boxes() and line_bridges() read claims for other builders.
 --
 -- Never sealed in. The refuge's bridge goes up only for a danger INSIDE the fort, with everybody who hides in it
 -- or the danger close; it comes down when none is inside any more, for one of the fort's own left before it with
@@ -991,6 +987,14 @@ function boxes()
     local out = {}
     for _, w in pairs((HAD or load()).works) do
         pcall(function() for _, b in ipairs(layout_of(w).boxes) do table.insert(out, b) end end)
+    end
+    return out
+end
+
+function line_bridges()
+    local out = {}
+    for _, w in pairs(GAME.load().works or {}) do
+        if w.kind == 'line' then table.insert(out, w.site.bridge) end
     end
     return out
 end

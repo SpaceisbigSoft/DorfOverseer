@@ -276,6 +276,25 @@ if LuaRuntime is not None:
         r = py(env.archer_post(1, T(lua, [5]), True))
         assert r["rejected"], r
 
+    @test("a deck post that fails the siege tile check never empties the existing burrow")
+    def f1_archer_empty_burrow():
+        lua, env, w = deck_over_gate()
+        r = py(env.archer_post(1, T(lua, [5]), False))
+        assert r["ok"] and py(w.burrows[1].tiles) == [py(w.post)], r
+        lua.execute("""
+            local env, p = ...
+            local tile = env.tile
+            env.tile = function(x, y, z)
+                local t = tile(x, y, z)
+                if x == p.x and y == p.y and z == p.z then t.liquid = true end
+                return t
+            end
+        """, env, w.post)
+        for dry in (True, False):
+            r = py(env.archer_post(1, T(lua, [5]), dry))
+            assert r.get("rejected") and not r["ok"], r
+            assert py(w.burrows[1].tiles) == [py(w.post)] and len(w.defend) == 1
+
     @test("survey: thin rough walls beside the gate are to smooth, smooth ones to carve; the opening never; "
           "the cavern entrance not surveyed")
     def _():

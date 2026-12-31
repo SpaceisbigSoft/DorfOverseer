@@ -15,6 +15,7 @@ local function U() return reqscript('ai-util') end
 local function B() return reqscript('ai-builder') end
 local function G() return reqscript('ai-gates') end
 local function book() return U().site_get(KEY, {}) end
+local function work_tiles(p) return {p.foot, p.top, p.post, p.slit} end
 
 local function sound(t)
     return t and not (t.aquifer or t.liquid or t.feature or t.warm)
@@ -79,7 +80,7 @@ function plan(mouth, dx, dy, read, home, free)
             if u == -3 or v ~= 0 then table.insert(p.rim, tile(u, v)) end
         end
     end
-    for _, c in ipairs({p.foot, p.top, p.post, p.slit}) do
+    for _, c in ipairs(work_tiles(p)) do
         local t = read(c.x, c.y, c.z)
         if not (sound(t) and not (t.building or t.designated or t.smoothing) and (not free or free(c))) then return end
         if c ~= p.foot and not (rock(t) and t.shape == 'WALL') then return end
@@ -100,9 +101,8 @@ local function barracks_side(e)
         for _, b in ipairs(way.equipment or {}) do exclude(b.x1, b.y1, b.x2, b.y2, b.z) end
         for _, b in ipairs(way.outer or {}) do exclude(b.x1, b.y1, b.x2, b.y2, b.z) end
     end
-    for _, w in ipairs(reqscript('ai-defence-works').report().works) do
-        local b = w.kind == 'line' and w.bridge
-        if b and b.z == e.z then
+    for _, b in ipairs(reqscript('ai-defence-works').line_bridges()) do
+        if b.z == e.z then
             exclude(b.x, b.y, b.x + (b.w or 1) - 1, b.y + (b.h or 1) - 1, b.z)
         end
     end
@@ -151,15 +151,27 @@ local function on_yard(p, yard)
     return false
 end
 
-local function find(e, home, yard)
-    local function free(c) return not B().tile_taken(c.x, c.y, c.z) end
+local function on_project(p, areas)
+    for _, b in ipairs(deck_boxes(p)) do
+        for _, a in ipairs(areas) do
+            if a.z == b.z and a.x1 <= b.x2 and b.x1 <= a.x2 and a.y1 <= b.y2 and b.y1 <= a.y2 then return true end
+        end
+    end
+    return false
+end
+
+local function find(e, home, yard, roof)
+    local areas = B().level_areas()
+    local function free(c)
+        return not B().tile_taken(c.x, c.y, c.z) and not (roof and roof(c.x, c.y, c.z))
+    end
     for _, k in ipairs(e.inside_list or {}) do
         local m = coord(k)
         if m.z == e.z then
             for _, d in ipairs(DIRS) do
                 if (e.outs or {})[gid(m.x + d[1], m.y + d[2], m.z)] then
                     local p = plan(m, d[1], d[2], read, home, free)
-                    if p and not on_yard(p, yard) then
+                    if p and not on_yard(p, yard) and not on_project(p, areas) then
                         p.entrance = at(e.x, e.y, e.z)
                         return p
                     end
@@ -192,7 +204,9 @@ function step(a)
     end
     local oky, yard = pcall(function() return reqscript('ai-walled-yards').blocker() end)
     yard = oky and yard or nil
-    p = p or find(e, home, yard)
+    local okr, roof = pcall(function() return reqscript('ai-flush-roof').ground_blocker() end)
+    roof = okr and roof or nil
+    p = p or find(e, home, yard, roof)
     if not p or not home(p.foot) then return {ok = false, error = 'no roofed firing deck with a stair on the barracks side'} end
     local j = next_step(p, read)
     local out = {ok = j.stage ~= 'blocked', stage = j.stage, stair = p.foot, post = p.post, slit = p.slit,
@@ -200,13 +214,19 @@ function step(a)
     if not out.ok then out.error = 'the deck lost its rock shell or clear floor'; return out end
     if not j.pos then return out end
     if on_yard(p, yard) then return {ok = false, error = 'the yard claims part of the firing deck or its roof'} end
+    if roof then
+        for _, q in ipairs(work_tiles(p)) do
+            if roof(q.x, q.y, q.z) then return {ok = false, error = 'the flush roof claims a deck work tile'} end
+        end
+    end
     local c = j.pos
     if j.stage == 'foot' and reqscript('ai-wagon-way').claimed(c.x, c.y, c.z) then
         return {ok = false, error = 'the wagon road claims the deck stair foot'}
     end
     local t = read(c.x, c.y, c.z)
     if t.building or t.designated or t.smoothing or B().job_tiles()[('%d,%d,%d'):format(c.x, c.y, c.z)] then
-        out.waiting = true
+        out.ok, out.waiting = false, true
+        out.error = 'the deck ' .. j.stage .. ' tile is busy'
         return out
     end
     if j.mode == 'dig' and U().dig_forbidden(c.x, c.y, c.z) then
@@ -254,6 +274,18 @@ function wagon_blocker()
     local f = p.foot
     return function(x, y, z)
         if x == f.x and y == f.y and z == f.z then return 'the firing deck stair' end
+    end
+end
+
+-- A flush roof can share untouched rock, but cannot take a tile this deck changes.
+function work_blocker()
+    local p = book().deck
+    if not p then return end
+    local tiles = work_tiles(p)
+    return function(x, y, z)
+        for _, c in ipairs(tiles) do
+            if x == c.x and y == c.y and z == c.z then return 'the firing deck' end
+        end
     end
 end
 

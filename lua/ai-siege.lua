@@ -545,6 +545,7 @@ function archer_post(entrance_id, squad_ids, dry_run)
     for _, p in ipairs(lists.posts) do
         for _, d in ipairs(ORTHO) do add(p.x + d[1], p.y + d[2], p.z) end
     end
+    if #tiles == 0 then return {ok = false, rejected = true, error = 'no safe floor for the archer post'} end
     if dry_run then
         return {ok = true, dry_run = true, tiles = #tiles, posts = posts, squads = #(squad_ids or {})}
     end

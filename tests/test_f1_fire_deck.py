@@ -42,6 +42,24 @@ def slider_and_switch():
     assert picked[-1].action == {"type": "fire_deck", "enabled": True}
 
 
+@test("F1 leaves a blocked site alone and resumes when its shell is clear again")
+def blocked_stage():
+    from planner import Memory, PLANNER_CONFIG
+    from planner_fire_deck import offer
+
+    entrance = {"kind": "surface", "sealed": True, "id": 1, "x": 10, "y": 10, "z": 10}
+    deck = {"enabled": True, "stage": "blocked", "entrance": {k: entrance[k] for k in ("x", "y", "z")}}
+    s = {"fire_deck": deck, "entrances": {"entrances": [entrance]}, "civ_alert": False, "others_on_map": {"threats": []}}
+    ctx = SimpleNamespace(cfg=dict(PLANNER_CONFIG), citizens=40, traits={"militarism": 40, "fortification": 40},
+                          memory=Memory(), rules={}, now=100)
+    picked = []
+    offer(s, ctx, picked, [])
+    assert not picked and "fire_deck" not in ctx.memory.ext
+    deck["stage"] = "post"
+    offer(s, ctx, picked, [])
+    assert [p.action for p in picked] == [{"type": "fire_deck", "entrance_id": 1}]
+
+
 @test("F1 skips an old report after normalization and accepts the live empty Lua section")
 def report_availability():
     need_lua()
@@ -121,6 +139,9 @@ def supported_shell_and_stages():
         assert(step({enabled=false,dry_run=true}).changed and saved.enabled == nil)
         assert(step({enabled=false}).changed and saved.enabled == false)
         assert(#posts({}) == 0)
+        local claim = work_blocker()
+        for _, c in ipairs({p.foot, p.top, p.post, p.slit}) do assert(claim(c.x, c.y, c.z)) end
+        assert(not claim(8, 9, 11) and not claim(8, 10, 12))
         assert(step({enabled=true}).changed and saved.enabled == true)
         changes['10,10,12'] = air
         assert(not candidate())

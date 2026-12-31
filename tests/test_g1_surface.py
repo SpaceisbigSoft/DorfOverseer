@@ -156,6 +156,78 @@ def yard_detour():
         assert f.pedestrian_lane()
 
 
+@test("F1 a marked deck tile waits with increasing delays while its stage stays busy")
+def busy_deck_wait():
+    from planner import Memory, PLANNER_CONFIG
+    from planner_core import TICKS_PER_DAY, note_refusal, refusal_key
+    from planner_fire_deck import offer
+
+    f = fort()
+    f.deck_site()
+    assert f.deck().stage == "foot"
+    f.finish_jobs()
+    f.inspect(30, 12, 11).designated = True
+    marks = f.marks
+    ctx = SimpleNamespace(cfg=dict(PLANNER_CONFIG), citizens=40, traits={"militarism": 40, "fortification": 40},
+                          memory=Memory(), rules={}, now=100)
+    state = {"civ_alert": False, "others_on_map": {"threats": []},
+             "entrances": {"entrances": [{"id": 1, "kind": "surface", "sealed": True, "x": 32, "y": 12, "z": 10}]},
+             "fire_deck": {"enabled": True, "stage": "stair", "entrance": {"x": 32, "y": 12, "z": 10}}}
+    for days in (2, 4, 8, 8):
+        picked = []
+        offer(state, ctx, picked, [])
+        assert len(picked) == 1
+        result = dict(f.deck())
+        assert result.get("waiting") and result.get("ok") is False and f.marks == marks, result
+        note_refusal(ctx.memory, picked[0], result, ctx.now)
+        until = ctx.memory.refusals[refusal_key(picked[0])]["until"]
+        assert until - ctx.now == days * TICKS_PER_DAY
+        ctx.now = until - 1
+        picked = []
+        offer(state, ctx, picked, [])
+        assert not picked
+        ctx.now = until
+    f.inspect(30, 12, 11).designated = None
+    assert f.deck().ok and f.marks == marks + 1
+
+
+@test("F1 a reserved defence roof does not get claimed by the deck")
+def deck_defence_overlap():
+    f = fort()
+    f.deck_site()
+    f.level_claim(31, 13, 12)
+    for dry in (True, False):
+        result = f.deck(dry)
+        assert not result.ok and not f.marks and not f.site["ai-overseer/fire-deck"], dict(result)
+    f.level_boxes = None
+    assert f.deck().stage == "foot" and f.marks == 1
+
+
+@test("F1 the saved second-line bridge is kept clear without advancing the defence report")
+def deck_bridge_read():
+    f = fort()
+    f.deck_site()
+    f.line_claim(30, 12, 10)
+    assert not f.deck(True).ok
+    assert not f.defence_reads, f.defence_reads
+    f.line_bridges = None
+    assert f.deck(True).stage == "foot" and not f.defence_reads
+
+
+@test("F1 a flush-roof claim is checked on work tiles and can share the rim")
+def deck_flush_roof_claim():
+    f = fort()
+    f.deck_site()
+    f.roof_claim(31, 12, 11)
+    assert not f.deck().ok and not f.site["ai-overseer/fire-deck"] and not f.marks
+    f.roof_claim(31, 13, 11)
+    assert f.deck().stage == "foot" and f.marks == 1
+    f.finish_jobs()
+    f.roof_claim(31, 12, 11)
+    blocked = f.deck()
+    assert not blocked.ok and "flush roof" in blocked.error and f.marks == 1
+
+
 @test("G1 a finished deck stair leaves its gate usable and refuses a wagon in the same throat")
 def deck_built_first():
     f = fort()
