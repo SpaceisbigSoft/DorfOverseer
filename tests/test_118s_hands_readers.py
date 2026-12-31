@@ -7,6 +7,7 @@ rest, pieces made and used at once.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -129,6 +130,86 @@ def _():
     off(2, now)
     look(102)
     assert m.ext["order_tally"].get("rest")
+
+
+def cloth_order(i, material, **changes):
+    return {"id": i, "by_ai": True, "recipe": "weave_plant_cloth", "material": material,
+            "amount_left": 5, "amount_total": 5, **changes}
+
+
+@test("order life converts live replacement materials once across many removed orders")
+def _():
+    memory = Memory()
+    s = FO.fort(100)
+    removed = [cloth_order(i, f"gone-{i}") for i in range(20)]
+    live = [cloth_order(i, f"live-{i}") for i in range(20, 56)]
+    s["orders"] = removed + live
+    L.note(s, {}, memory, CFG)
+    for row in removed:
+        L.record({"type": "cancel_work_order", "order_id": row["id"]}, {"ok": True}, memory, abs_tick(s))
+    s = FO.fort(101)
+    s["orders"] = live
+    calls = 0
+
+    def called(code, _offset, fn, value):
+        nonlocal calls
+        if code.co_filename == L.__file__ and fn is str and type(value) is str and value.startswith("live-"):
+            calls += 1
+
+    monitoring = sys.monitoring
+    tool = monitoring.PROFILER_ID
+    monitoring.use_tool_id(tool, "round2 order material counts")
+    try:
+        monitoring.register_callback(tool, monitoring.events.CALL, called)
+        monitoring.set_events(tool, monitoring.events.CALL)
+        L.note(s, {}, memory, CFG)
+    finally:
+        monitoring.set_events(tool, 0)
+        monitoring.register_callback(tool, monitoring.events.CALL, None)
+        monitoring.free_tool_id(tool)
+    assert calls == len(live), calls
+    assert len(memory.ext[L.TALLY]["rest"]) == len(removed)
+
+
+@test("order life preserves first 40 characters, manual and repeating filters, and malformed saved keys")
+def _():
+    memory, state = Memory(), {}
+    s = FO.fort(100)
+    prefix = "P" * 40
+    s["orders"] = [cloth_order(1, prefix + " old"), cloth_order(2, "other"), cloth_order(3, "manual"),
+                   cloth_order(4, "repeat"), cloth_order(5, ""), cloth_order(6, "future")]
+    L.note(s, state, memory, CFG)
+    for row in s["orders"]:
+        L.record({"type": "cancel_work_order", "order_id": row["id"]}, {"ok": True}, memory, abs_tick(s))
+    memory.ext[L.BOOK]["open"]["6"]["at"] += 3 * TICKS_PER_DAY
+    s = FO.fort(101)
+    now = abs_tick(s)
+    s["orders"] = [cloth_order(7, prefix + " new"), cloth_order(8, prefix + " duplicate"), cloth_order(9, "manual", by_ai=False),
+                   cloth_order(10, "repeat", repeats=True), cloth_order(11, None)]
+    assert L.note(s, state, memory, CFG) == []
+    assert L.note(s, state, memory, CFG) == []          # repeated report does not book a second rest
+    assert json.dumps(state[L.BOOK], sort_keys=True) == json.dumps(s[L.BOOK], sort_keys=True)
+    book = memory.to_dict()["ext"]
+    assert list(book[L.BOOK]["open"]) == ["7", "8", "11"]
+    assert book[L.TALLY]["recent"] == "ttttt"
+    assert book[L.TALLY]["rest"] == {
+        f"weave_plant_cloth|{mat}": [1, now, 4] for mat in ("other", "manual", "repeat")
+    }
+
+    # An older entry may omit m. Its raw None never matches the live empty key.
+    s = FO.fort(102)
+    s["orders"] = [cloth_order(7, prefix), cloth_order(8, prefix), cloth_order(12, "")]
+    old = memory.ext[L.BOOK]["open"]["11"]
+    old.pop("m")
+    old["end"] = "taken off"
+    L.note(s, state, memory, CFG)
+    assert memory.ext[L.TALLY]["rest"]["weave_plant_cloth|"] == [1, abs_tick(s), 4]
+
+    # A non-string legacy recipe can still match the same raw live recipe.
+    memory.ext[L.BOOK]["open"]["13"] = {"r": 90, "m": "", "n": 5, "left": 5, "at": abs_tick(s), "end": "taken off"}
+    s["orders"].append(cloth_order(14, None, recipe=90))
+    L.note(s, state, memory, CFG)
+    assert "90|" not in memory.ext[L.TALLY]["rest"]
 
 
 @test("steel made and forged away before the order was judged: it made something, whatever the count says")

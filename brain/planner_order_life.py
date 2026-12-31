@@ -147,6 +147,18 @@ def _rows(s: dict) -> dict:
             and o.get("recipe") and _int(o.get("id")) is not None}
 
 
+def _replacement_pairs(rows: dict):
+    pairs = set()
+    for row in rows.values():
+        if type(row) is not dict:
+            return False
+        recipe, material = row["recipe"], row.get("material")
+        if type(recipe) is not str or material is not None and type(material) is not str:
+            return False
+        pairs.add((recipe, str(material or "")[:40]))
+    return pairs
+
+
 def note(s: dict, state: dict, memory, cfg: dict) -> list:
     """Once a report, after the order watch."""
     if memory is None:
@@ -159,15 +171,27 @@ def note(s: dict, state: dict, memory, cfg: dict) -> list:
         return []
     now, b = abs_tick(s), _book(memory)
     rows, live, waiting, spent = _rows(s), b["open"], 0, {}
+    replacements = None
     for k, e in list(live.items()):
         if k not in rows:
-            if (_int(_d(e).get("at")) or 0) > now:      # (an older save: this order is not placed yet, so it never ended)
+            entry = _d(e)
+            if (_int(entry.get("at")) or 0) > now:      # (an older save: this order is not placed yet, so it never ended)
                 del live[k]
                 continue
-            _end(_tally(memory), _d(e), now, memory)
-            if _d(e).get("end") != "taken off" or not any(o["recipe"] == e.get("r") and str(o.get("material") or "")[:40] == e.get("m")
-                                                          for o in rows.values()):
-                _rest(_tally(memory), _d(e), now, s, cfg)      # (0.118) not for a spare copy: its like stands and is the one wanted
+            if type(e) is not dict or type(entry.get("r")) is not str or type(entry.get("m")) is not str:
+                replacements = False
+            _end(_tally(memory), entry, now, memory)
+            rest = entry.get("end") != "taken off"
+            if not rest:
+                if replacements is None:
+                    replacements = _replacement_pairs(rows)
+                if replacements is False:
+                    rest = not any(o["recipe"] == e.get("r") and str(o.get("material") or "")[:40] == e.get("m")
+                                   for o in rows.values())
+                else:
+                    rest = (entry.get("r"), entry.get("m")) not in replacements
+            if rest:
+                _rest(_tally(memory), entry, now, s, cfg)     # (0.118) not for a spare copy whose like stands
             del live[k]
     for k, o in rows.items():
         left = _int(o.get("amount_left")) or 0
