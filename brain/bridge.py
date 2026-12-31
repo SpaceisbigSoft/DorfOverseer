@@ -514,12 +514,13 @@ class Bridge:
         if no:
             return no
         action = self._stamp(action)
-        payload = json.dumps(_plain(action), separators=(",", ":"))
+        payload = json.dumps(_plain(action), separators=(",", ":")) if "_n" in action or "_v" in action else None
         start = time.perf_counter()
-        reply = self._ask("act", json.dumps(action, separators=(",", ":")), "_n" in action)
+        text = json.dumps(action, separators=(",", ":"))
+        reply = self._ask("act", text, "_n" in action)
         ms = (time.perf_counter() - start) * 1000
         note_call_ms(ms)
-        self._log_act(payload, reply, ms)
+        self._log_act(text if payload is None else payload, reply, ms)
         if not reply.get("ok") and not reply.get("rejected"):
             raise _refused(reply)
         return reply
@@ -604,24 +605,25 @@ class Bridge:
 
     def _chunks(self, held: list, host: dict | None) -> list:
         """The held actions (and the host, last) cut into calls under the caps;
-        an action too long for any batch alone goes by act."""
+        an action too long for any batch alone goes by act. Keep the sizing
+        text only for a batch first in line, before any callbacks can run."""
         items = [(a, cb, False) for a, cb in held] + ([(host, None, True)] if host is not None else [])
         chunks, cur, texts = [], [], []
         for item in items:
             payload = json.dumps(item[0], separators=(",", ":"))
             if not batch_fits([payload]):
                 if cur:
-                    chunks.append(cur)
-                chunks.append([item])          # alone: by act
+                    chunks.append((cur, texts if not chunks and len(cur) > 1 else None))
+                chunks.append(([item], None))  # alone: by act
                 cur, texts = [], []
                 continue
             if cur and (len(cur) >= BATCH_MAX_ACTIONS or not batch_fits(texts + [payload])):
-                chunks.append(cur)
+                chunks.append((cur, texts if not chunks and len(cur) > 1 else None))
                 cur, texts = [], []
             cur.append(item)
             texts.append(payload)
         if cur:
-            chunks.append(cur)
+            chunks.append((cur, texts if not chunks and len(cur) > 1 else None))
         return chunks
 
     def _send(self, held: list, host: dict | None = None):
@@ -630,7 +632,7 @@ class Bridge:
         host_reply = None
         held = [(self._stamp(a), cb) for a, cb in held]         # (before the cut: the numbers count in the size)
         host = self._stamp(host) if host is not None else None
-        for chunk in self._chunks(held, host):
+        for chunk, payloads in self._chunks(held, host):
             has_host = chunk[-1][2]
             if len(chunk) == 1:
                 a, cb, is_host = chunk[0]
@@ -641,7 +643,7 @@ class Bridge:
                 continue
             # (0.111) a cut-off first part holds real actions too, not the host's alone
             real = has_host or any(a.get("type") not in BOOKKEEPING for a, _, _ in chunk)
-            replies = self._batch_call([a for a, _, _ in chunk], real)
+            replies = self._batch_call([a for a, _, _ in chunk], real, payloads=payloads)
             if replies is None:
                 # the batch failed as a whole: each alone, as before (nothing ran)
                 for a, cb, is_host in chunk:
@@ -669,12 +671,13 @@ class Bridge:
                     self._notify(cb, None if err else reply, err)
         return host_reply
 
-    def _batch_call(self, actions: list, has_host: bool):
+    def _batch_call(self, actions: list, has_host: bool, *, payloads: list[str] | None = None):
         """One `batch` call: the replies in order, or None when it failed as a
         whole and may be sent again action by action (refused; malformed or
         no answer while it held only bookkeeping), or the DFHackError when no
         answer or a malformed one came and a real action was in it."""
-        payloads = [json.dumps(a, separators=(",", ":")) for a in actions]
+        if payloads is None:
+            payloads = [json.dumps(a, separators=(",", ":")) for a in actions]
         text = batch_text(payloads)
         numbered = all("_n" in a for a in actions)
         start = time.perf_counter()

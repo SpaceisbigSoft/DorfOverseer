@@ -127,5 +127,63 @@ def _():
     ).encode()
 
 
+@test("the direct legacy action and first batch reuse their wire JSON")
+def _():
+    ok = {"ok": True}
+    direct, stream = bridge_for(logging.INFO, ok)
+    bridge, _ = bridge_for(logging.CRITICAL, {"ok": True, "results": [ok, ok]})
+    action = {"type": "tool", "name": 'quote" and \\ slash'}
+    other = {"type": "work_order"}
+    action_text = json.dumps(action, separators=(",", ":"))
+    other_text = json.dumps(other, separators=(",", ":"))
+    with patch.object(bridge_mod.json, "dumps", wraps=json.dumps) as dumps:
+        assert direct.act(action) is ok
+        assert bridge._send([(action, None)], host=other) is ok
+    assert [call.args[0] for call in dumps.call_args_list if call.kwargs] == [action, action, other]
+    assert direct.df.calls + bridge.df.calls == [
+        (("ai-bridge", "act", action_text), {}),
+        (("ai-bridge", "batch", f"[{action_text},{other_text}]"), {"timeout": 12.0}),
+    ]
+    assert f"INFO act {action_text} -> " in stream.getvalue()
+
+
+@test("callbacks can mutate a later action after a batch, oversized single, or fallback")
+def _():
+    for lead in ("batch", "single", "fallback"):
+        first = {"type": "tool"}
+        if lead == "single":
+            first["text"] = ('"\\' * 100)
+        later = {"type": "tool", "details": {"text": "before"}}
+        seen = []
+        ok = {"ok": True}
+        batch = {"ok": True, "results": [ok, ok]}
+        refusal = {"ok": False, "rejected": True, "error": "batch refused before it ran"}
+        replies = {"batch": [batch, batch], "single": [ok, batch], "fallback": [refusal, ok, ok]}
+        bridge, _ = bridge_for(logging.CRITICAL, *replies[lead])
+
+        def changed(reply, error):
+            seen.append((reply, error))
+            later["details"]["text"] = "after"
+
+        held = {
+            "batch": [(first, changed), ({"type": "tool"}, None), (later, None)],
+            "single": [(first, changed), (later, None)],
+            "fallback": [(first, changed)],
+        }[lead]
+        host = later if lead == "fallback" else {"type": "work_order"}
+        with patch.multiple(bridge_mod, BATCH_MAX_ACTIONS=2, BATCH_MAX_CMDLINE=120):
+            assert bridge._send(held, host=host) is ok
+        assert seen == [(ok, None)]
+        sent = [json.loads(args[2]) for args, _ in bridge.df.calls]
+        if lead == "fallback":
+            assert sent[0][1]["details"]["text"] == "before"
+            assert sent[2]["details"]["text"] == "after"
+        else:
+            assert sent[1][0]["details"]["text"] == "after"
+        assert [args[1] for args, _ in bridge.df.calls] == {
+            "batch": ["batch", "batch"], "single": ["act", "batch"], "fallback": ["batch", "act", "act"],
+        }[lead]
+
+
 if __name__ == "__main__":
     finish()
