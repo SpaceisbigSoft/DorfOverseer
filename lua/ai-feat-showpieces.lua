@@ -67,10 +67,15 @@ function resume(a)
     if not stands and #again >= #(rec.project_ids or {}) then return no('no level of it stands: nothing to finish', {gone = true}) end
     local open_ = b.open_projects(data)
     if #open_ >= b.slot_cap(open_) then return no(('already %d unfinished building projects'):format(#open_), {waiting = true}) end
-    local tiles, dug = 0, {}
+    local tiles, dug, held = 0, {}, {}
     for i, p in ipairs(again) do
         local n, why, later = rock_of(p)
         if not n then return no(('level %s: %s'):format(tostring(p.id), why), {gone = not later or nil}) end
+        -- A lower level with no designations never passed its wall and rail checks.
+        if rec.wall_finish and (tonumber(p.params and p.params.level) or 0) > 1 and p.designated == 0 then
+            if why == 0 then return no('the saved lower level has no dig plan', {gone = true}) end
+            held[p.id] = true
+        end
         tiles, dug[i] = tiles + n, why - n
     end
     -- (dug: how many tiles of each level were open already, for what the later reports show)
@@ -79,8 +84,9 @@ function resume(a)
     if a.dry_run then return out end
     local now, was = b.now_tick(), {}
     for _, p in ipairs(again) do
-        was[p.id] = {p.unreached, p.cancelled_tick, p.cancelled_year, p.dig_pri}
-        p.phase, p.unreached, p.cancelled_tick, p.cancelled_year, p.dig_pri = 'dig', nil, nil, nil, nil
+        was[p.id] = {p.unreached, p.cancelled_tick, p.cancelled_year, p.dig_pri, p.started, p.dug_seen, p.resumed}
+        p.phase = held[p.id] and 'landmark_wait' or 'dig'
+        p.unreached, p.cancelled_tick, p.cancelled_year, p.dig_pri = nil, nil, nil, nil
         p.started = {year = now // 403200, tick = now % 403200}
         p.dug_seen, p.resumed = nil, true
     end
@@ -91,7 +97,7 @@ function resume(a)
         for _, p in ipairs(cur.list) do
             local w = was[p.id]
             if w and (not only or only[p.id]) then
-                p.phase, p.resumed = 'cancelled', nil
+                p.phase, p.started, p.dug_seen, p.resumed = 'cancelled', w[5], w[6], w[7]
                 p.unreached, p.cancelled_tick, p.cancelled_year, p.dig_pri = w[1], w[2], w[3], w[4]
             end
         end
@@ -104,21 +110,25 @@ function resume(a)
         back()
         return {ok = false, error = 'could not save the landmark: its levels stay as they were'}
     end
-    local marked, bad, failed = 0, {}, 0
+    local marked, bad, failed, attempts = 0, {}, 0, 0
     for _, p in ipairs(again) do
-        local okp, r = pcall(b.prioritize_project, p.id, RESUME_PRIORITY)
-        if okp and r and r.ok then marked = marked + (math.tointeger(r.tiles) or 0)
-        else
-            bad[p.id], failed = true, failed + 1
-            out.warning = tostring(okp and r and r.error or r):sub(1, 160)
+        if not held[p.id] then
+            attempts = attempts + 1
+            local okp, r = pcall(b.prioritize_project, p.id, RESUME_PRIORITY)
+            if okp and r and r.ok then marked = marked + (math.tointeger(r.tiles) or 0)
+            else
+                bad[p.id], failed = true, failed + 1
+                out.warning = tostring(okp and r and r.error or r):sub(1, 160)
+            end
         end
     end
-    if failed > 0 then back(bad) end
-    if failed == #again then
+    if failed > 0 and failed == attempts then
+        back()
         rec.status, rec.stage, rec.done, rec.resumed, rec.cared = old[1], old[2], old[3], old[4], old[5]
         U.site_put(b.LANDMARKS_KEY, d)
         return {ok = false, error = 'the game marked none of it: ' .. tostring(out.warning)}
     end
+    if failed > 0 then back(bad) end
     out.marked, out.failed = marked, failed > 0 and failed or nil
     return out
 end

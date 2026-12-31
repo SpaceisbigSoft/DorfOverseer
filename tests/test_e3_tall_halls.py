@@ -225,5 +225,46 @@ def _():
     cut_and_build(*DRAWINGS[0], lose_wave=True)
 
 
+@test("a cancelled tall hall resumes the middle stair and keeps its bottom level held")
+def _():
+    bp = fort.LIB["chronicle_hall_2"]
+    w, h, height, _ = fort.blueprint.env_of(bp)
+    site = fort.rock_site(w, h, height)
+    r = fort.B.build_landmark(fort.lt(bp), "S1", fort.meta(), fort.lt(fort.NOW), False)
+    assert r.ok, dict(r)
+    pids = fort.lua_list(r.project_ids)
+    fort.dig_all()
+    furnish(pids[0])
+    smooth(t for t in fort.W.tiles.values() if t.smoothing)
+    assert fort.B.landmark_step(r.landmark_id, False).ok
+    assert fort.B.cancel_project(pids[1]).ok
+    _, phases = reload_without_drawing(r.landmark_id)
+    assert [phases[pid] for pid in pids[1:]] == ["cancelled", "cancelled"]
+    showpieces = fort.LUA.execute("""
+        local src, B = ...
+        local env = setmetatable({reqscript = function(name)
+            if name == 'ai-builder' then return B end
+            if name == 'ai-util' then return {site_put = B.site_put} end
+            error(name)
+        end}, {__index = _G})
+        assert(load(src, 'ai-feat-showpieces', 't', env))()
+        return env
+    """, (fort.LUA_DIR / "ai-feat-showpieces.lua").read_text(encoding="utf-8"), fort.B)
+    args = {"landmark_id": r.landmark_id}
+    assert showpieces.resume(fort.lt(dict(args, dry_run=True))).ok
+    assert not dig_levels(site.z, height)
+    resumed = showpieces.resume(fort.lt(args))
+    assert resumed.ok and not resumed.failed and not resumed.warning, dict(resumed)
+    _, phases = reload_without_drawing(r.landmark_id)
+    assert fort.report().status == "building"
+    assert [phases[pid] for pid in pids[1:]] == ["dig", "landmark_wait"]
+    assert dig_levels(site.z, height) == {site.z - 1}
+    assert any(t.designated and str(t.dig_text).startswith("i") for t in fort.W.tiles.values())
+    fort.dig_all()
+    furnish(pids[1])
+    smooth(t for t in fort.W.tiles.values() if t.smoothing)
+    assert fort.report().stage == "open" and not dig_levels(site.z, height)
+
+
 if __name__ == "__main__":
     finish()

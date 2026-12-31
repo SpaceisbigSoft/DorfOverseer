@@ -447,9 +447,8 @@ function cancel_project(id, unreached)
     p.cancelled_tick = now_tick()   -- (0.105.47) a cavern well's cooldown counts from here (ai-well-safety)
     if p.kind == 'landmark' and p.params and p.params.landmark_id then
         for _, q in ipairs(data.list) do
-            if q.phase == 'landmark_wait' and q.params.landmark_id == p.params.landmark_id then
+            if q.phase == 'landmark_wait' and q.params and q.params.landmark_id == p.params.landmark_id then
                 q.phase = 'cancelled' -- held levels never made dig designations
-                q.cells.dig = {}
             end
         end
     end
