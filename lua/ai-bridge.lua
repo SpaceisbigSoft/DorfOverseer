@@ -295,6 +295,7 @@ BRIDGE_MODULES = {
     'ai-water-drain', 'ai-cistern-drain', 'ai-water-second-gate', 'ai-cells', 'ai-wards', 'ai-shrine', 'ai-memorial-row', 'ai-fire-deck', 'ai-walled-yards', 'ai-flush-roof',
     'ai-inner-plan', 'ai-inner-bridge', 'ai-inner-game', 'ai-inner-watch', 'ai-core-plan', 'ai-core',   -- (0.120, package 6) the bridge inside the fort
     'ai-floorplan',   -- (layout B)
+    'ai-dry-front-plan',
     'ai-slices', 'ai-cavern-scan',   -- (0.105.46, I6)
     'ai-cavern-feet', 'ai-cavern-ways', 'ai-cavern-lids', 'ai-breach-lids', 'ai-cavern-news', 'ai-cavern-garden',   -- (0.106)
     'ai-mood-animals', 'ai-quiet', 'ai-worksteps',

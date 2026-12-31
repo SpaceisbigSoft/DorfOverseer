@@ -442,3 +442,7 @@ For mining recall, compare the dry labor report's route and time with a miner's 
 For guarded mines, verify the mouth fits off a landing, its lever works from home, and ore waits for the bridge test.
 For a breached mine, watch a wounded or carrying dwarf retreat, verify the lever responds, and check which side a retiring wall's builder works from.
 For siege aftermath, compare the report's wall-adjacent access shapes with the map after the danger clears. Their ownership is unverified.
+
+The dry-front plan still needs a DF 53.17 check of the channel's resulting floor and ramps, the worker's return through every cut,
+and wagon passage on the untouched approach and bypasses. Close the gates and check the fort floor under the gatehouse and the
+level under the ditch for new access. The snapshot planner has no switch and places no orders.
