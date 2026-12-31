@@ -8,7 +8,7 @@ sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "brain"), str(ROOT / "tools")]
 
 from harness import finish, need_lua, test  # noqa: E402
 from planner import Memory, PLANNER_CONFIG, jail_plan, plan  # noqa: E402
-from planner_core import level_refused  # noqa: E402
+from planner_core import Proposal, level_refused  # noqa: E402
 from test_planner import fort  # noqa: E402
 
 
@@ -79,11 +79,39 @@ def _():
     assert cells.report().underway == 1 and cells.report().planned_cells == 4
     bed = next(c for c in planned.cells.build.values() if c.text == "b")
     x, y = planned.anchor.x + bed.x, planned.anchor.y + bed.y
-    E.W.building("Bed", x, y, x, y, planned.z)
+    built = E.W.building("Bed", x, y, x, y, planned.z)
     from planner_cells import housing_beds
     section = dict(cells.report())
     assert section["built_beds"] == 1 and housing_beds({"cells": section}, 7) == 6
+    E.lua.execute("""
+        local C, bed = ...
+        local old, df0, hack0 = C.reqscript, C.df, C.dfhack
+        C.df = {global = {world = {buildings = {other = {BED = {bed}, ZONE_DUNGEON = {{z = bed.z}}}}}}}
+        C.dfhack = {buildings = {containsTile = function(_, x, y) return x == bed.centerx and y == bed.centery end}}
+        C.reqscript = function()
+            local function projects() return {list = {}} end
+            return {load_projects = projects, projects_read_only = projects}
+        end
+        local ok, after = pcall(C.report)
+        C.reqscript, C.df, C.dfhack = old, df0, hack0
+        assert(ok and after and after.built_beds == 1)
+    """, cells, built)
+    assert housing_beds({"cells": section}, 7, {"cells_on": False}) == 7
     assert not E.errors, E.errors
+
+
+@test("dungeon beds do not make a bedroom order expendable")
+def _():
+    from planner_dig_budget import essential
+
+    s = fort()
+    s["dwarves"]["total"] = 10
+    s["buildings"]["other"]["Bed"] = 12
+    s["homes"] = {}
+    s["cells"] = {"built_beds": 4}
+    p = Proposal("build", {"type": "start_project", "kind": "bedrooms"}, "beds", 6)
+    assert essential(p, s, PLANNER_CONFIG) == "dwarves without a bed"
+    assert essential(p, s, {**PLANNER_CONFIG, "cells_on": False}) != "dwarves without a bed"
 
 
 if __name__ == "__main__":

@@ -444,7 +444,7 @@ def character_slot_reserved(s: dict, traits: dict, cfg: dict, memory, open_: lis
     citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))
     b = _d(s.get("buildings"))
     from planner_cells import housing_beds
-    if housing_beds(s, int(_d(b.get("other")).get("Bed") or 0)) < citizens:
+    if housing_beds(s, int(_d(b.get("other")).get("Bed") or 0), cfg) < citizens:
         return None
     if not _d(b.get("zones")).get("DiningHall"):
         return None
@@ -488,7 +488,7 @@ def first_basics(s: dict, cfg: dict, memory, rooms_share: float | None = None, b
     b = _d(s.get("buildings"))
     from planner_cells import housing_beds
     zones = _d(b.get("zones"))
-    homes, need = housing_beds(s, int(_d(b.get("other")).get("Bed") or 0)), citizens
+    homes, need = housing_beds(s, int(_d(b.get("other")).get("Bed") or 0), cfg), citizens
     if rooms_share is not None:                 # (a room has its zone from the day its level is dug, weeks before the bed)
         homes, need = max(homes, int(zones.get("Bedroom") or 0)), citizens * rooms_share
     if homes + beds_coming < need or not zones.get("DiningHall"):

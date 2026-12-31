@@ -298,11 +298,13 @@ def essential(p: Proposal, s, cfg):
             if shop in _ESSENTIAL_SHOPS and not _whole(workshops.get(shop)):
                 return shop
     if kind == "bedrooms":
+        from planner_cells import housing_beds
+
         homes = _section(s, "homes")
         shortage = _rooms_short(
             _whole(homes.get("rooms_wanted")), _whole(homes.get("free_bedrooms")), _whole(homes.get("free_waiting")),
         )
-        beds = _whole(_record(buildings.get("other")).get("Bed"))
+        beds = housing_beds(s, _whole(_record(buildings.get("other")).get("Bed")), cfg)
         if shortage > 0 or beds < _whole(_section(s, "dwarves").get("total")):
             return "dwarves without a bed"
     if kind == "dining" and not _whole(_record(buildings.get("zones")).get("DiningHall")):
@@ -361,7 +363,9 @@ def bay(action, s, memory, cfg, traits):
         return None
     homes = _section(s, "homes")
     wanted, free, waiting = (homes.get(key) for key in ("rooms_wanted", "free_bedrooms", "free_waiting"))
-    beds = _record(_section(s, "buildings").get("other")).get("Bed")
+    from planner_cells import housing_beds
+
+    beds = housing_beds(s, _record(_section(s, "buildings").get("other")).get("Bed"), cfg)
     total = _section(s, "dwarves").get("total")
     if any(type(count) is not int for count in (wanted, free, waiting, beds, total)):
         return None

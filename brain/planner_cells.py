@@ -53,9 +53,9 @@ def furnished(action, cfg):
     return action
 
 
-def housing_beds(s, built):
+def housing_beds(s, built, cfg=None):
     jail_beds = _d(_d(s).get("cells")).get("built_beds")
-    if type(built) is int and type(jail_beds) is int and jail_beds > 0:
+    if enabled(cfg) and type(built) is int and type(jail_beds) is int and jail_beds > 0:
         return max(0, built - jail_beds)
     return built
 

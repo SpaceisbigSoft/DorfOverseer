@@ -152,6 +152,9 @@ def charcoal_keep(s: dict, cfg, line: int) -> int:
     beds, people = _d(_d(s.get("buildings")).get("other")).get("Bed"), _d(s.get("dwarves")).get("total")
     if not isinstance(beds, int) or not isinstance(people, int):
         return line
+    from planner_cells import housing_beds
+
+    beds = housing_beds(s, beds, cfg)
     return min(line, int(_opt(cfg, "type_charcoal_keep")) + max(0, people - beds))
 
 

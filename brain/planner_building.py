@@ -686,7 +686,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
             notes.append(why)
 
     young = young_fort(s, cfg)
-    beds = housing_beds(s, other.get("Bed", 0))
+    beds = housing_beds(s, other.get("Bed", 0), cfg)
     # Beds of levels still being dug; once furnishing starts, the (planned) beds
     # are buildings and already in the bed count.
     planned_beds = sum((p.get("summary") or {}).get("beds", 0) for p in open_
