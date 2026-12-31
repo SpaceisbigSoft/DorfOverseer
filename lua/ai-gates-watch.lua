@@ -199,7 +199,7 @@ local function lever_pull_pending(lever_id)
         end
         return false
     end)
-    return okp and pending
+    return okp and pending, okp
 end
 
 local function pull(lever_id)
@@ -669,7 +669,9 @@ end
 
 local function set_bridge(e, g, b, close, pulled, at_once)
     at_once = at_once or close and first_bridge(b)
-    if at_once and just_pulled(g.id, close) then return false end   -- (0.118) the same way only
+    -- (0.105.153) a gate opened briefly and shut again: at once
+    local instant = GATES.pull_now or at_once
+    if just_pulled(g.id, close) then return false end   -- (0.118) the same way only
     local ok, c = pcall(function() return b.gate_flags.raised end)   -- (13c) not `closed`
     -- (0.105.33) nor while it moves (a pull now would send it back)
     local okm, moving = pcall(function() return b.gate_flags.raising or b.gate_flags.lowering end)
@@ -678,19 +680,19 @@ local function set_bridge(e, g, b, close, pulled, at_once)
     -- hostile on it is raised under); (item2) both wait while one of the
     -- fort's own is beside it or about to step on it, or the units can't be
     -- read, unless it is a close with an enemy within IMMINENT (bridge_hold)
-    if not (ok and c ~= close and not (okm and moving) and g.lever_id and #b.jobs == 0) then return false end
+    if not (ok and c ~= close and okm and not moving and g.lever_id and #b.jobs == 0) then return false end
     if pulled[g.lever_id] then return false end
-    local pending = pending_bridge_lever(e, g)
-    if pending and pending ~= g.lever_id then return false end
+    if not instant and pending_bridge_lever(e, g, true) then return false end
     if bridge_hold(b, close) then
         GATES.bridge_holds = (GATES.bridge_holds or 0) + 1
         return false
     end
     pulled[g.lever_id] = true
-    -- (0.105.153) a gate opened briefly and shut again: at once
-    local done = ((GATES.pull_now or at_once) and pull_instant or pull)(g.lever_id) or false
+    local done
+    if instant then done = pull_bridge_instant(e, g, b, close)
+    else done = pull(g.lever_id) or false end
     GATES.open_pulled, GATES.shut_pulled = GATES.open_pulled or {}, GATES.shut_pulled or {}
-    local t = done and at_once and now_tick_abs() or nil
+    local t = done and instant and now_tick_abs() or nil
     GATES.open_pulled[g.id], GATES.shut_pulled[g.id] = not close and t or nil, close and t or nil
     -- (0.105.48, K2) a close pull is a dwarf's job: the bridge reads down until
     -- it is done, which is not "found open" (the watcher's own pull on its way)

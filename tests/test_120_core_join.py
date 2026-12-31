@@ -129,37 +129,51 @@ end
 GATE_JOBS = r"""
 local W, gate, entrance = ...
 local G, df, dfh = W.G, W.df, W.dfh
-local state = {calls = {}, danger = false}
+local state = {calls = {}, danger = false, outside = 0}
 local function build(id)
     W.bld[id] = {id = id, jobs = {}}
     return W.bld[id]
 end
 local bridge = build(gate)
 bridge.gate_flags = {raised = false, raising = false, lowering = false}
-build(78)
-build(79)
+state.bridge = bridge
+build(78).name = 'AI gate lever'
+build(79).name = 'AI gate core lever'
+local function toggle()
+    bridge.gate_flags.raised = not bridge.gate_flags.raised
+    W.gate = bridge.gate_flags.raised and 'shut' or 'open'
+    W.changed()
+end
 df.job_type = {PullLever = 9}
 df.global.cur_year, df.global.cur_year_tick = 1, 5000
 dfh.units.getCitizens = function() return {} end
 dfh.persistent.getSiteData, dfh.persistent.saveSiteData = W.U.site_get, W.U.site_put
 dfh.job = {removeJob = function(job)
+    if state.refuse_cancel then return false end
     for id = 78, 79 do
         for i, candidate in ipairs(W.bld[id].jobs) do
-            if candidate == job then table.remove(W.bld[id].jobs, i); return true end
+            if candidate == job then
+                table.remove(W.bld[id].jobs, i)
+                if state.finish_on_cancel then toggle() end
+                return true
+            end
         end
     end
     return false
 end}
-dfh.run_command_silent = function(command, _, _, id)
+dfh.run_command_silent = function(command, _, _, id, instant)
     if command == 'lever' then
         local lid = tonumber(id)
         table.insert(state.calls, lid)
-        table.insert(W.bld[lid].jobs, {job_type = df.job_type.PullLever})
+        if instant == '--instant' then toggle()
+        else table.insert(W.bld[lid].jobs, {job_type = df.job_type.PullLever}) end
     end
     return '', 0
 end
-G.visible_dangers = function() return state.danger and {{pos = {x = 15, y = 50, z = 100}}} or {} end
-G.citizens_outside = function() return 0 end
+G.visible_dangers = function()
+    return state.danger and {{pos = {x = 15, y = 50, z = 100}, smash = state.smash}} or {}
+end
+G.citizens_outside = function() return state.outside end
 G.bridge_occupied = function() return false end
 G.lure_holds = function() return {} end
 G.seal_holds = function() return {ids = {}, levers = {}} end
@@ -180,9 +194,7 @@ state.pull = function(id)
     local jobs = W.bld[id].jobs
     assert(#jobs == 1)
     table.remove(jobs, 1)
-    bridge.gate_flags.raised = not bridge.gate_flags.raised
-    W.gate = bridge.gate_flags.raised and 'shut' or 'open'
-    W.changed()
+    toggle()
 end
 return state
 """
@@ -769,6 +781,87 @@ def _():
         g.check()
     assert w.W.gate == "open" and not g.GATES.closed[w.entrance]
     assert back(state.calls) == [78, 79, 78] and not back(state.pending())
+
+
+def two_lever_move(raised):
+    w = CoreFort()
+    g = w.W.G
+    entrance = g.GATES.entrances[w.entrance]
+    gate = entrance.equipment[1]
+    gate.lever_id = 79
+    gate.levers = w.lt([
+        {"id": 78, "name": "AI gate lever", "targets": [GATE]},
+        {"id": 79, "name": "AI gate core lever", "targets": [GATE]},
+    ])
+    w.W.links[GATE] = w.lt([78, 79])
+    state = w.lua.execute(GATE_JOBS, w.W, GATE, entrance)
+    state.bridge.gate_flags.raised = raised
+    w.W.gate = "shut" if raised else "open"
+    w.W.bld[78].jobs = w.lt([{"job_type": w.W.df.job_type.PullLever}])
+    g.GATES.closed[w.entrance] = True
+    return w, g, entrance, gate, state
+
+
+@test("Way out waits for an alternate opening job and can safely replace it with an instant pull")
+def _():
+    w, g, _, _, state = two_lever_move(raised=True)
+    way = w.W.load("ai-way-out", (ROOT / "lua" / "ai-way-out.lua").read_text(encoding="utf-8"))
+    r = back(way.open_way(w.entrance))
+    assert r["waiting"] and r["opened"] == 0 and back(state.pending()) == [78], r
+
+    state.refuse_cancel = True
+    r = back(way.open_way(w.entrance, w.lt({"instant": True})))
+    assert r["waiting"] and r["opened"] == 0 and back(state.pending()) == [78], r
+    assert w.W.gate == "shut" and not back(state.calls)
+    state.refuse_cancel = False
+    state.bridge.gate_flags.raising = True
+    r = back(way.open_way(w.entrance, w.lt({"instant": True})))
+    assert r["waiting"] and r["opened"] == 0 and back(state.pending()) == [78], r
+    state.bridge.gate_flags.raising = False
+    r = back(way.open_way(w.entrance, w.lt({"instant": True})))
+    assert r["opened"] == 1 and w.W.gate == "open", r
+    assert back(state.calls) == [79] and not back(state.pending())
+
+
+@test("Way out keeps a shared lever's pending job and waits for its bridge")
+def _():
+    w, _, _, gate, state = two_lever_move(raised=True)
+    gate.levers[1].targets = w.lt([GATE, 88])
+    w.W.links[88] = w.lt([78])
+    way = w.W.load("ai-way-out", (ROOT / "lua" / "ai-way-out.lua").read_text(encoding="utf-8"))
+    for instant in (False, True):
+        r = back(way.open_way(w.entrance, w.lt({"instant": instant})))
+        assert r["waiting"] and r["opened"] == 0, r
+        assert back(state.pending()) == [78] and not back(state.calls)
+
+
+@test("The watcher opens at once for citizens outside when its old lever still has the job")
+def _():
+    w, g, entrance, _, state = two_lever_move(raised=True)
+    state.outside = 1
+    state.refuse_cancel = True
+    assert g.set_entrance(entrance, False) == 0
+    assert w.W.gate == "shut" and back(state.pending()) == [78] and not back(state.calls)
+    state.refuse_cancel = False
+    assert g.set_entrance(entrance, False) == 1
+    assert w.W.gate == "open" and back(state.calls) == [79] and not back(state.pending())
+
+
+@test("The watcher leaves the bridge open if the old pull took effect during cancellation")
+def _():
+    w, g, entrance, _, state = two_lever_move(raised=True)
+    state.outside = 1
+    state.finish_on_cancel = True
+    assert g.set_entrance(entrance, False) == 0
+    assert w.W.gate == "open" and not back(state.pending()) and not back(state.calls)
+
+
+@test("The watcher upgrades a queued close when a building destroyer comes near")
+def _():
+    w, g, _, _, state = two_lever_move(raised=False)
+    state.danger, state.smash = True, True
+    g.check()
+    assert w.W.gate == "shut" and back(state.calls) == [79] and not back(state.pending())
 
 
 if __name__ == "__main__":

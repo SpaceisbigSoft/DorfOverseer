@@ -9,14 +9,17 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.1
 
 local U, unkey, gate_name, lever_pull_pending, pull, set_entrance = U, unkey, gate_name, lever_pull_pending, pull, set_entrance   -- (r9) the hub's and earlier parts' locals
 
--- A newly preferred lever must wait for a pull already queued at another AI lever of this bridge.
-function pending_bridge_lever(e, g)
-    if lever_pull_pending(g.lever_id) then return g.lever_id end
-    if #(g.levers or {}) < 2 then return nil end
-    local ids = entrance_gate_ids(e)
-    for _, lever in ipairs(g.levers) do
-        if lever.id ~= g.lever_id and bridge_lever_ok(lever, ids) and lever_pull_pending(lever.id) then
-            return lever.id
+-- Any linked pull can move the bridge. Only the AI's levers can be used to cancel jobs.
+function pending_bridge_lever(e, g, include_foreign)
+    if g.lever_id then
+        local pending, read = lever_pull_pending(g.lever_id)
+        if pending or (include_foreign and not read) then return g.lever_id end
+    end
+    local ids = not include_foreign and entrance_gate_ids(e)
+    for _, lever in ipairs(g.levers or {}) do
+        if lever.id ~= g.lever_id and (include_foreign or bridge_lever_ok(lever, ids)) then
+            local pending, read = lever_pull_pending(lever.id)
+            if pending or (include_foreign and not read) then return lever.id end
         end
     end
 end
@@ -29,6 +32,20 @@ function remove_bridge_pulls(e, g)
         lever = pending_bridge_lever(e, g)
     end
     return n
+end
+
+-- Replace a queued move only after the safety check and after its job is gone.
+function pull_bridge_instant(e, g, b, close)
+    if pending_bridge_lever(e, g, true) then
+        if bridge_pull_hold(g.lever_id) then return false end
+        remove_bridge_pulls(e, g)
+        if pending_bridge_lever(e, g, true) then return false end
+    end
+    local ok, needs_pull = pcall(function()
+        local f = b.gate_flags
+        return f.raised ~= close and not f.raising and not f.lowering and #b.jobs == 0
+    end)
+    return ok and needs_pull and pull_instant(g.lever_id) or false
 end
 
 ---------------------------------------------------------------------------
@@ -597,7 +614,8 @@ function check()
                 held_by_seal = held_by_seal or seal_holds()
                 -- (0.105.48, K2) the watcher's own close pull still on its way (queued
                 -- at the lever, or pulled within the last 10 looks): not "found open"
-                local pending = pending_bridge_lever(e, g)
+                local pending = pending_bridge_lever(e, g, true)
+                local instant = first_bridge(b) or smasher_at(e) or e.deep_road
                 local own_pull = pending ~= nil
                 local cp = GATES.close_pulled and GATES.close_pulled[g.id]
                 local tnow = now_tick_abs()
@@ -608,14 +626,17 @@ function check()
                         drift_open, drift_let = true, true
                         GATES.let_open = (GATES.let_open or 0) + 1
                     end                 -- (else: the own pull on its way, no danger near: waited for)
-                elseif ok and still and (not pending or pending == g.lever_id) and #b.jobs == 0
+                elseif ok and still and (not pending or instant) and #b.jobs == 0
+                        and not just_pulled(g.id, true)
                         and (not last or now < last or now - last > 10 * CHECK_TICKS) then
                     clear_lying(e)
                     -- (item2) checked as the watcher's own pull is (bridge_hold)
                     local okh, held = pcall(bridge_hold, b, true)
-                    if not (okh and held) then
+                    if okh and not held then
                         -- (0.118) only a pull that was made: one refused (somebody on it) was not asked again for 1000 ticks
-                        local okp, done = pcall((first_bridge(b) or smasher_at(e) or e.deep_road) and pull_instant or pull, g.lever_id)
+                        local okp, done
+                        if instant then okp, done = pcall(pull_bridge_instant, e, g, b, true)
+                        else okp, done = pcall(pull, g.lever_id) end
                         if okp and done then GATES.repulled[g.id] = now end
                     end
                 end

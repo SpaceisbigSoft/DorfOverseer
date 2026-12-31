@@ -574,19 +574,17 @@ function open_way(id, o)
             elseif lid and own then
                 if g.kind == 'bridge' then
                     local busy = st.moving or (st.jobs or 0) > 0
-                    local okq, pending = pcall(G.lever_pull_pending, lid)
-                    -- (0.105.48 round 2, A5 #11/#12) at once: a dwarf's pull still
-                    -- queued at the lever (nobody comes: the lever cut off, the
-                    -- civilians burrowed; or open_all's own) is no wait: the
-                    -- instant pull takes it away first (pull_instant)
-                    if o.instant and not st.moving then pending = false end
+                    local okq, pending
+                    if G.pending_bridge_lever then okq, pending = pcall(G.pending_bridge_lever, e, g, true)
+                    else okq, pending = pcall(G.lever_pull_pending, lid) end
+                    -- An instant pull can replace a queued job once it has been safely removed.
                     -- (0.106) judged as the watcher's own pull is: also one beside it or
                     -- about to step on it (a pull at once came down on them)
                     local okoc, occ = pcall(G.bridge_hold, b, false)
                     -- (0.106.3) or pulled at once just now (open_entrance above): a second
                     -- pull would send it back up
                     if G.just_pulled and G.just_pulled(g.id) then busy = true end
-                    if busy or (okq and pending) then
+                    if busy or not okq or (pending and not o.instant) then
                         out.waiting = out.waiting + 1
                         table.insert(out.did, where .. ': already moving or a pull is on its way')
                     elseif not okoc or occ then
@@ -598,7 +596,12 @@ function open_way(id, o)
                             o.instant and ' at once' or '', where))
                     elseif not pulled[lid] then
                         pulled[lid] = true
-                        local okp, done = pcall(o.instant and G.pull_instant or G.pull, lid)
+                        local okp, done
+                        if o.instant and G.pull_bridge_instant then
+                            okp, done = pcall(G.pull_bridge_instant, e, g, b, false)
+                        else
+                            okp, done = pcall(o.instant and G.pull_instant or G.pull, lid)
+                        end
                         if okp and done then
                             out.opened = out.opened + 1
                             if not o.instant then out.waiting = out.waiting + 1 end
