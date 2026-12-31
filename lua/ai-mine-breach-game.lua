@@ -194,15 +194,23 @@ local function get_safety(c, row, plan, land, foes, retire)
     local home = row.w.site.home == 'far' and span.far or span.near
     if on(sides.far, home[1]) or on(sides.home, far[1]) then return end
     if not c.folk then c.folk = M.folk() end
-    local group = row.up and c.game.group(far[1]) or nil
     local outside, occupied, dist = {}, false
+    local far_group
     local function ring_dist(p)
         dist = dist or c.game.dist(far, 80, span.tiles) or {}
         local n = dist[key(p)]
         return n and n + 1 or nil
     end
     for _, p in ipairs(c.folk) do
-        if on(sides.far, p) or land.mine[key(p)] or (group and group ~= 0 and group == c.game.group(p)) then
+        local beyond = on(sides.far, p) or land.mine[key(p)]
+        if not beyond and not on(sides.home, p) then
+            -- The indoor survey stops at the cavern boundary even when DF's walk group continues.
+            far_group = far_group or c.game.group(far[1])
+            local group = c.game.group(p)
+            if not far_group or far_group == 0 or not group or group == 0 then return end
+            beyond = group == far_group
+        end
+        if beyond then
             outside[#outside + 1] = {id = p.id, name = p.name, dist = ring_dist(p)}
         end
         for _, q in ipairs(span.tiles) do if key(p) == key(q) then occupied = true end end

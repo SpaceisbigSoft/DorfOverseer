@@ -282,6 +282,21 @@ def _():
     assert w.W.IW.LOOK_ERROR is None
 
 
+@test("mine breach watcher: a miner across a cavern boundary prevents a premature raise")
+def _():
+    w = watched_mine()
+    w.W.set(66, 68, 50, 50, 100, "FLOOR", w.lt({"feature": True}))
+    w.W.changed()
+    miner = w.W.dwarf(68, 50, 100)
+    pulls = w.W.pulls
+    w.foe(62, 50, 100)
+    w.pass_(200)
+    assert w.W.recalls and w.up() is False and w.W.pulls == pulls, (w.up(), w.W.pulls, w.W.IW.LOOK_ERROR)
+    w.W.folk[miner].pos = w.lt({"x": 44, "y": 50, "z": 100})
+    w.pass_(100)
+    assert w.up() is True and w.W.pulls == pulls + 1 and w.W.IW.LOOK_ERROR is None
+
+
 @test("mine breach watcher: every retired link passes dry checks before any wall is marked")
 def _():
     w = watched_mine()
