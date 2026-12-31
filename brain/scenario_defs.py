@@ -34,6 +34,7 @@ import scenario_fetch as SFE    # (0.118y) one lost in the caverns fetched throu
 import scenario_firsts as SF     # (0.109) built features never seen working in a game
 import scenario_orders as SO    # (0.109.1) what DF does with orders and do-now; birds, the leash
 import scenario_pr2 as SP2
+import scenario_pr7 as SP7
 import scenario_probe as SP
 import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rules and what they follow
 import scenario_ruler as SRU     # (0.109) the ruler's
@@ -139,6 +140,7 @@ SCENARIOS: dict[str, dict] = {
     **SP2.SCENARIOS,
     **SP3.SCENARIOS,
     **SP6.SCENARIOS,
+    **SP7.SCENARIOS,
 }
 
 
@@ -711,6 +713,8 @@ def judge(tr: Track, evidence: dict, final: bool = False):
     if got and got[0] == "pass" and rule.get("waves"):
         got = SBE.waved(tr) or got               # (0.118)
     if got and got[0] == "pass":
+        if tr.sc.get("probe_code") and not evidence.get("cycles") and not final:
+            return None  # the native read can arrive before the first full cycle on the marked copy
         # never a pass on evidence that isn't there
         bad = missing_evidence(tr, evidence)
         if bad:

@@ -4,6 +4,9 @@ PART_VERSION = '0.110.0'
 
 local BEAT = 25  -- a guess for sampling short native jobs
 local READERS = {haunted_jobs = 'ai-scenario-pr2', plant_supply = 'ai-scenario-pr2', moon_recall = 'ai-scenario-pr2'}
+for _, name in ipairs({'finish_noise', 'meals', 'dance', 'guild', 'rooms', 'cells'}) do READERS[name] = 'ai-scenario-pr7' end
+for _, name in ipairs({'deliveries', 'grove', 'pasture', 'roof_crops'}) do READERS[name] = 'ai-scenario-pr7-ground' end
+for _, name in ipairs({'palette', 'map_markers'}) do READERS[name] = 'ai-scenario-pr7-views' end
 
 local function refuse(reason, may_change)
     return {ok = false, rejected = true, never = not may_change, error = reason}
@@ -23,14 +26,23 @@ function stage(a, dry, T)
         if not result then return refuse(fault or 'native stage did not take') end
     end
     local state = {trial = a.trial, values = {samples = 0}}
-    reqscript('ai-scenario-scenes').begin_scene(a.trial, state, BEAT, function(_, scene)
-        local read, values, fault = pcall(trial.read, anchor, scene.values, T)
+    local run = reqscript('ai-scenario-scenes').begin_scene(a.trial, state, trial.beat or BEAT, function(watch, scene)
+        local read, values, fault, done = pcall(trial.read, anchor, scene.values, T)
         if not read or not values then
             scene.unread = tostring(read and fault or values or 'native observations could not be read'):sub(1, 200)
+            if trial.stop then
+                pcall(trial.stop, anchor)
+                watch.done = true
+            end
             return
         end
         values.samples = scene.values.samples + 1
         scene.values, scene.unread = values, nil
+        if done then
+            if trial.stop then pcall(trial.stop, anchor) end
+            watch.done = true
+        end
     end, T)
+    if trial.stop then run.unmake = function() trial.stop(anchor) end end
     return {ok = true, what = a.trial, witness = anchor.witness}
 end

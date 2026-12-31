@@ -256,6 +256,7 @@ BRIDGE_MODULES = {
     'ai-scenario-fetch',
     'ai-scenario-probe', 'ai-scenario-pr2',
     'ai-scenario-p3',
+    'ai-scenario-pr7', 'ai-scenario-pr7-read', 'ai-scenario-pr7-ground', 'ai-scenario-pr7-views',
     'ai-scenario-dry', 'ai-scenario-stair', 'ai-scenario-short',   -- (0.119)
     'ai-scenario-probe-services', 'ai-scenario-pr1', 'ai-scenario-pr6',
     'ai-dig-stale', 'ai-minds-moves', 'ai-store-watch',   -- (0.114)

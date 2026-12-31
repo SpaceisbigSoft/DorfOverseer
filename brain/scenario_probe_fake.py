@@ -15,6 +15,6 @@ def facts(slot, sc, now):
         return None
     trial, needs = sc["stage"][1]["trial"], sc["rule"]["needs"]
     samples = (now - slot.stage_at) // 25
-    values = {k: int(slot.play == "pass" and samples >= 120) * n for k, n in needs.items()}
+    values = {k: int(slot.play == "pass" and samples >= 36) * n for k, n in needs.items()}
     values.update(slot.s.get("probe_values", {}), samples=samples)
     return {"op": trial, "ran": now - slot.stage_at, "scene": {"trial": trial, "values": values}}

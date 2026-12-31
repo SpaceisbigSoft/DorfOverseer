@@ -1330,7 +1330,7 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic, *, batch_dir: Pat
             if saves_of and name not in saves_of:            # (told, so the batch never reads as a whole one)
                 rows.append({"scenario": name, "outcome": "not run", "reasons": ["no late fort's save"], "deaths": None})
                 continue
-            if _says(said, name) == "never":
+            if not SCENARIOS[name].get("probe_code") and _says(said, name) == "never":
                 why = f"cannot be staged on this save: {said[name].get('why')}"
                 say(f"--- {i + 1} of {len(names)}: {name}: void, not played: {why}")
                 rows.append({"scenario": name, "outcome": "void", "reasons": [why], "deaths": None, "unstageable": True})
@@ -1351,7 +1351,8 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic, *, batch_dir: Pat
             say(f"--- {i + 1} of {len(names)}: {name}")
             s = {**s, "save": saves_of.get(name, a.save)}
             try:
-                rest = [] if saves_of or args else [n for n in dict.fromkeys(todo) if n not in said and n != name]
+                rest = [] if saves_of or args else [n for n in dict.fromkeys(todo)
+                                                    if n not in said and n != name and not SCENARIOS[n].get("probe_code")]
                 stop.wait(popen(run_cmd(name, s, out, a.days, args, getattr(a, "spend_tokens", False))
                                 + (["--check-for", ",".join(rest)] if rest else []) + switch_args(a)))
             except OSError as e:
@@ -1366,7 +1367,7 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic, *, batch_dir: Pat
             rows.append(row)
             for n, r in _staging(out).items():
                 said.setdefault(n, r)
-            todo.sort(key=lambda n: _says(said, n) == "refused")           # (stable: those that can be judged first)
+            todo.sort(key=lambda n: not SCENARIOS[n].get("probe_code") and _says(said, n) == "refused")
             write_json(out_dir / "batch.json", {**more, "runs": rows})      # (kept, whatever comes)
         code = batch_end(rows, out_dir, more, "scenario")
     if any(r.get("copy") for r in rows):
