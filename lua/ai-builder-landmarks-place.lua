@@ -523,7 +523,8 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
     local a = site.anchor
     local rec = {landmark_id = id, name = meta.name, purpose = meta.purpose, by = meta.by, ground = site.ground,
                  status = 'building', levels = #plan.levels, quarter = plan.q, cost = cost, started = now_date(now),
-                 deity_hf = meta.deity_hf, zone = zone, words = site.words, project_ids = {}, drawing = meta.drawing}
+                 deity_hf = meta.deity_hf, zone = zone, words = site.words, project_ids = {}, drawing = meta.drawing,
+                 design_request = meta.design_request}
     local tall = site.ground == 'rock' and (bp.tall_hall == true or (meta.hall_purpose and B.is_tall_hall(bp, meta.hall_purpose)))
     if tall then rec.wall_finish = {} end
     local rollback_tall
@@ -685,6 +686,14 @@ end
 -- The bridge's entry: a drawing on an offered site. Refused with every
 -- reason (8 at most), else started (dry_run: checked only).
 function build_landmark(bp, site_id, meta, now, dry_run)
+    if meta.design_request then
+        for _, rec in ipairs(landmarks_data().list) do
+            if rec.design_request == meta.design_request and rec.purpose == meta.purpose and rec.status ~= 'dropped' then
+                return {ok = true, already = true, landmark_id = rec.landmark_id, project_ids = rec.project_ids,
+                        dry_run = dry_run or nil}
+            end
+        end
+    end
     local site, why = offered_site(site_id)
     if not site then
         return {ok = false, rejected = true, error = why,

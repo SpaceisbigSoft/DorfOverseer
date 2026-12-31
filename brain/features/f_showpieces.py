@@ -104,6 +104,9 @@ def resume_rule(s, ctx, proposals, notes) -> None:
 def hold_filter(s, ctx, proposals, notes) -> None:
     """The landmark that is due and lacks only a slot: ordinary levels leave it the next one."""
     import planner_design as pd
+    from planner_slow_years import holding
+    if holding(ctx.memory, ctx.cfg):
+        return
     e = pd.active_landmark(ctx.memory)
     # (0.110 8.6) the ruler's own has a building place beside the fort's: no level of the fort's waits for it
     if (not e or e.get("ruler") is True or e.get("status") == "building" or not overdue(s, ctx.memory, ctx.cfg)
@@ -118,6 +121,31 @@ def hold_filter(s, ctx, proposals, notes) -> None:
         proposals[:] = [p for p in proposals if not any(p is q for q in held)]
         notes.append(f"{str(e.get('name'))[:40]} has waited long enough: the next building slot is its own ("
                      + ", ".join(sorted({q.rule for q in held})) + " later)")
+
+
+def defer_displays(s, ctx, proposals, notes):
+    from planner_design import active_landmark, landmark_request
+    from planner_dig_budget import essential
+    from planner_slow_years import holding
+
+    slow = holding(ctx.memory, ctx.cfg)
+    entry = active_landmark(ctx.memory)
+    kept = []
+    for p in proposals:
+        a = p.action
+        display = a.get("type") in ("blueprint_sites", "build_blueprint") or p.rule == "landmark_level"
+        ruler = _d(entry).get("ruler") is True and p.rule in ("landmark", "landmark_sites", "landmark_level")
+        if display and not ruler and not essential(p, s, ctx.cfg):
+            if slow:
+                continue
+            if p.rule == "landmark" and a.get("type") == "build_blueprint":
+                request = landmark_request(entry)
+                if request:
+                    p.action = dict(a, design_request=request)
+        kept.append(p)
+    if len(kept) < len(proposals):
+        proposals[:] = kept
+        notes.append("new showpieces wait while the game runs slowly")
 
 
 def renewal_filter(s, ctx, proposals, notes) -> None:

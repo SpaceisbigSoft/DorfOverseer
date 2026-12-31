@@ -213,6 +213,14 @@ def active_landmark(memory) -> dict | None:
     return None
 
 
+def landmark_request(e):
+    e = _d(e)
+    if type(e.get("id")) is not int or type(e.get("since")) is not int:
+        return None
+    copies = _l(e.get("old_copies"))
+    return f"{e['id']}:{e['since']}:{copies[-1] if copies else 0}"
+
+
 def _era(history: dict) -> int:
     return len(_l(_d(history).get("eras")))
 
@@ -830,6 +838,19 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
             e["name"] = clean_name(f"{e['name']} by {by_it['name']}", e["name"])
             notes.append(f"design: {game_text(e['name'], 40)} is to lie towards the {by_it['kind']}")
     st = e.get("status")
+    if cfg.get("slow_years_on", True) and st in ("due", "sites", "drawing"):
+        request = landmark_request(e)
+        seen = next((row for row in _l(_d(s.get("landmarks")).get("list")) if request and isinstance(row, dict)
+                     and row.get("design_request") == request and row.get("purpose") == e.get("kind")
+                     and row.get("status") in ("building", "built", "done") and type(row.get("id")) is int), None)
+        if seen:
+            from planner_core_base import stamp_tick
+
+            start = stamp_tick(seen.get("started"))
+            p = Proposal("landmark", {"type": "build_blueprint", "by": seen.get("by")}, "", 6)
+            reply = dict(seen, ok=True, landmark_id=seen["id"])
+            notes.extend(note_design(p, reply, s, memory, now if start is None else start))
+            st = e.get("status")
     if st == "building":
         rep = _report_entry(s, e)
         if rep is not None and (rep.get("status") in ("built", "done") or rep.get("done")):

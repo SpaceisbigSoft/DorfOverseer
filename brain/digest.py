@@ -210,7 +210,7 @@ SECTION_DEFAULTS = {
 # (0.105.36) not REQUIRED (the plan goes on without them), but a missing one is
 # listed in _errors as a failed one is: the default (civ_alert False) is not
 # what the game said, and note_cycle must not take it as the player's lowering
-UNREAD_IS_ERROR = ("civ_alert",)
+UNREAD_IS_ERROR = ("civ_alert", "paused")
 
 # (0.105.33) Sections the rules read through their own guards (`"error" in d`,
 # `is True`, or "None: no such section"): a failure is listed in _errors, so

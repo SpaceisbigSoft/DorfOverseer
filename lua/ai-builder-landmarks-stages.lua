@@ -788,7 +788,8 @@ function landmarks_report()
         end
         local e = {id = l.landmark_id, name = l.name, purpose = l.purpose, status = status, stage = stage,
                    levels = l.levels, project_ids = l.project_ids, started = l.started, by = l.by,
-                   ground = l.ground, why = why, drawing = l.drawing, wall_stalled = wall_stalled}
+                   ground = l.ground, why = why, drawing = l.drawing, wall_stalled = wall_stalled,
+                   design_request = l.design_request}
         if l.wall_finish and data then
             for _, pid in ipairs(l.project_ids or {}) do
                 local p = project_of(data, pid)

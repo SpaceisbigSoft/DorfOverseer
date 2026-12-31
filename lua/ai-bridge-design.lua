@@ -83,6 +83,12 @@ function act_build_blueprint(a)
                   drawing = a.by == 'library' and type(a.drawing) == 'string' and a.drawing or nil,
                   shrine_season = a.shrine_season == true,
                   ruler = a.ruler == true or nil}      -- (0.109) in the ruler's own building place
+    if a.design_request ~= nil then
+        if type(a.design_request) ~= 'string' or #a.design_request > 64 or not a.design_request:match('^%d+:%d+:%d+$') then
+            return reject('bad landmark design request')
+        end
+        meta.design_request = a.design_request
+    end
     return reqscript('ai-builder').build_landmark(a.bp, a.site, meta, get_date(), a.dry_run == true)
 end
 

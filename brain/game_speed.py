@@ -75,7 +75,7 @@ def reset() -> None:
     LAST.clear()
     LAST.update(at=None, why="no report yet", calm_at=None, calm_tick=None, calm_n=0, tick=None,
                 cap=None, ours=False, owner=False, have=False, pop=None, sealed=[], calm_s=FPS_CONFIG["fps_calm_s"],
-                gaps=[], pace_cap=None, urgent="", fights=None)
+                gaps=[], pace_cap=None, urgent="", fights=None, requested_cap=None)
 
 
 reset()
@@ -284,6 +284,7 @@ class Governor:
     def __init__(self, say=print, cap=None, cfg=None):
         self.say = say
         self.cap, bad = (cap, "") if cap is not None else configured_cap(cfg)
+        LAST["requested_cap"] = self.cap
         if bad:
             say(f"Game speed: {bad}: DF's own cap is left alone.")
         self.tried_at, self.tried, self.told = float("-inf"), None, None
@@ -358,14 +359,14 @@ def poll_seconds(base: float, st: dict | None = None) -> float:
     return min(base, max(POLL_MIN_S, base * util.HOLD_TPS / pace))
 
 
-def slow_levels(peak, least: tuple, share: tuple) -> tuple[float, float]:
+def slow_levels(peak, least: tuple, share: tuple, *, sample=None, cfg=None) -> tuple[float, float]:
     """(slow under, fine again over) for the median FPS. A share of the cap in force
     (at most DF's default 100: 120 at a cap of 300 is not slow; the cap not known: the
     session's best, at most 100), and less of it in a small fort: there the slowness
     is not the dwarves', and keeping newcomers away cures nothing."""
-    if not _on():
+    if not _on(cfg):
         return max(least[0], share[0] * peak), max(least[1], share[1] * peak)
-    cap, pop = LAST["cap"], LAST["pop"]
+    cap, pop = (LAST["cap"], LAST["pop"]) if sample is None else sample
     ref = min(util.HOLD_TPS, cap if _num(cap) and cap > 0 else peak)
     k = 1.0
     if pop is not None:

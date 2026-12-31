@@ -11,6 +11,22 @@ import game_speed
 import util
 
 
+def running_sample(s):
+    """The simulation FPS in a fresh running report, with the cap in force."""
+    from math import isfinite
+
+    errors = util.as_dict(s.get("_errors"))
+    if s.get("paused") is not False or {"paused", "perf"} & errors.keys():
+        return None
+    fps = util.as_dict(s.get("perf")).get("fps")
+    if not util.is_num(fps) or not isfinite(fps) or fps <= 0:
+        return None
+    cap = util.as_dict(s.get("game_speed")).get("cap")
+    if not util.is_num(cap) or not isfinite(cap) or cap <= 0:
+        cap = None
+    return fps, cap
+
+
 def _note_cycle(s, memory, cfg):
     from planner_switch import wall_now
     game_speed.note_report(s, memory, cfg)

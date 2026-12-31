@@ -66,7 +66,7 @@ NAMES = ("upkeep", "squadown", "alarm", "beastgate", "beastbelow", "weres", "gat
          "peoples", "agreements", "trademore", "tradefeel", "heirs", "homeland", "lurkers", "dryland", "barren", "friends", "freetime", "repairs", "lone_builder", "ownworks", "warway", "quarryway", "stages", "water_safe", "stairs", "links",
          "quiet_beds", "cottage_court", "ore_budget", "bays", "giveway", "work_places", "nofarm", "dig_budget", "habits", "wonder", "inner_bridge", "receiving", "wagon_way", "guest_way", "inner_core", "alarm_test", "halls_forms", "dorm_reuse", "seats", "library", "cells",
          "wards", "ruler", "shrine", "prayer_access", "charter", "memorial_row", "fire_deck", "walled_yards", "flush_roof",
-         "apron_canopy", "ore_monument")
+         "apron_canopy", "ore_monument", "slow_years")
 STAGES = ("safety", "needs", "works", "late", "filter")
 KEYS = {"name": str, "config": dict, "rules": (list, tuple), "classes": dict, "sections": dict, "words": dict,
         "themes": dict, "emergency": (list, tuple, set, frozenset), "no_cooldown": (list, tuple, set, frozenset),
