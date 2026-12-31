@@ -441,3 +441,4 @@ If farms or yards find no place, check whether the claimed ground was the reason
 For mining recall, compare the dry labor report's route and time with a miner's walk from the cavern way and a dug ore branch.
 For guarded mines, verify the mouth fits off a landing, its lever works from home, and ore waits for the bridge test.
 For a breached mine, watch a wounded or carrying dwarf retreat, verify the lever responds, and check which side a retiring wall's builder works from.
+For siege aftermath, compare the report's wall-adjacent access shapes with the map after the danger clears. Their ownership is unverified.

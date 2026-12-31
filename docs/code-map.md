@@ -35,6 +35,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `brain/planner_walled_yards.py`, `lua/ai-walled-yards.lua` | `walled_yards_on` reserves a plot or pen beside the finished garden court. The gate follows the fort's surface gates. |
 | `brain/planner_flush_roof.py`, `lua/ai-flush-roof.lua` | `flush_roof_on` keeps a hatch as a movable ground-level cap or builds a supported floor above a recessed opening. |
 | `lua/ai-gates.lua` | Maps entrances, finds what closes them, the gate watcher, doors and fortified gates |
+| `lua/ai-feat-siege_aftermath.lua` | Reports completed access shapes near verified exterior walls after a siege |
 | `lua/ai-military.lua` | Squads, routines, kill orders, gear report |
 | `lua/ai-society.lua` | Shelter burrow, pastures, population cap, sending dwarves away |
 | `lua/ai-industry.lua` | Ore uncovered near the fort, by metal; mining a vein safely |
