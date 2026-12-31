@@ -35,7 +35,7 @@ import preset_replay as PR  # noqa: E402
 YEAR = FY.YEAR
 PEOPLE = ((15, 7), (110, 11), (195, 16), (360, 24), (450, 32), (540, 40), (700, 50), (870, 60), (1050, 70), (1220, 80), (1400, 90), (1560, 100))
 STORES = {"drink": 10, "prepared_meals": 6, "plants": 3, "meat": 2, "wood": 1, "boulders": 1}      # (a head)
-FAR = 60                       # tiles round the stair that are drawn
+FAR = 60                       # tiles round the stair in the usual drawing box
 _n = FY._n
 
 
@@ -264,15 +264,37 @@ def planned(E) -> dict[int, list]:
     return out
 
 
+def _outlying_beds(W, marks, dug, top, bounds):
+    """Yield dug bed tiles outside the usual drawing box."""
+    x1, y1, x2, y2 = bounds
+    for mark in marks:
+        if not isinstance(mark, dict) or mark.get("kind") != "Bed":
+            continue
+        z, left, north, right, south = (mark.get(key) for key in ("z", "x1", "y1", "x2", "y2"))
+        if not all(type(n) is int for n in (z, left, north, right, south)):
+            continue
+        if not (0 <= z < top and z in dug and 0 <= left <= right < W.X and 0 <= north <= south < W.Y):
+            continue
+        if x1 <= left <= right <= x2 and y1 <= north <= south <= y2:
+            continue
+        floor = dug[z]
+        for y in range(north, south + 1):
+            for x in range(left, right + 1):
+                if (x, y) in floor and not (x1 <= x <= x2 and y1 <= y <= y2):
+                    tile = W.peek(x, y, z)
+                    if tile.shape == "FLOOR" and not tile.magma and not tile.aq:
+                        yield x, y
+
+
 def drawing(E, name: str, people: int = 0, year: int = 0, more=()) -> dict:
     """The fort as it stands on the bench's map: every level the dwarves dug on, one box, and the buildings."""
     W = E.W
     f = E.mod("ai-util").site_get("ai-overseer/founded", E.lua.table_from({}))
     first = [f.x, f.y] if f and f.x else None
-    dug: dict = {}
+    dug: dict[int, set[tuple[int, int]]] = {}
     for t in W.idx.values():
         if t.sub is not False and not t.fg and t.shape not in ("WALL", "BRANCH") and not (t.water or 0) and t.x is not None:
-            dug.setdefault(t.z, []).append((t.x, t.y))
+            dug.setdefault(t.z, set()).add((t.x, t.y))
     if not dug:
         return {"name": name, "people": people, "year": year, "stair": first or [0, 0], "levels": [], "marks": []}
     if not first:
@@ -283,6 +305,12 @@ def drawing(E, name: str, people: int = 0, year: int = 0, more=()) -> dict:
     x1, x2 = max(0, min(x for x, _ in near) - 3), min(W.X - 1, max(x for x, _ in near) + 3)
     y1, y2 = max(0, min(y for _, y in near) - 3), min(W.Y - 1, max(y for _, y in near) + 3)
     top = max([*dug, f.z or 0] if f else dug)
+    marks = [{"kind": b.kind_, "x1": b.x1, "y1": b.y1, "x2": b.x2, "y2": b.y2, "z": b.z} for b in W.buildings.values() if b.kind_ != "Wagon"]
+    marks = [*more, *marks]
+    bounds = x1, y1, x2, y2
+    for x, y in _outlying_beds(W, marks, dug, top, bounds):
+        x1, x2 = min(x1, max(0, x - 3)), max(x2, min(W.X - 1, x + 3))
+        y1, y2 = min(y1, max(0, y - 3)), max(y2, min(W.Y - 1, y + 3))
     off = _n(E.mod("ai-builder").OFFSET)
     levels = [{"z": z, "elev": z + off, "x": x1, "y": y1, "rows": E.look(z, x1, y1, x2, y2).split("\n"), "outside": z >= top}
               for z in sorted({*dug, top}, reverse=True)]
@@ -292,7 +320,7 @@ def drawing(E, name: str, people: int = 0, year: int = 0, more=()) -> dict:
         footprint = None
     # When planned runs are absent, plan_noise uses its shape rule.
     for lv in levels:                                          # (open ground nobody dug, [y, x1, x2]: plan_noise took a hillside's for ore)
-        mine, land = set(dug.get(lv["z"], ())), []
+        mine, land = dug.get(lv["z"], set()), []
         for y, row in enumerate(lv["rows"], lv["y"]):
             for run in re.finditer(r"[^#a]+", row):
                 x = run.start()
@@ -308,8 +336,6 @@ def drawing(E, name: str, people: int = 0, year: int = 0, more=()) -> dict:
         if footprint is not None:
             lv["planned"] = [[y, max(a, x1), min(b, x2)] for y, a, b in footprint.get(lv["z"], ())
                              if y1 <= y <= y2 and a <= x2 and b >= x1]
-    marks = [{"kind": b.kind_, "x1": b.x1, "y1": b.y1, "x2": b.x2, "y2": b.y2, "z": b.z} for b in W.buildings.values() if b.kind_ != "Wagon"]
-    marks = [*more, *marks]
     links = hall_links(E) if footprint is not None else []
     return {"name": name, "people": people, "year": year, "stair": [sx, sy], "levels": levels, "marks": marks, "links": links}
 
