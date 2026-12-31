@@ -94,6 +94,58 @@ def _():
     assert old and "ward_zone" not in old[0] and old[0]["beds"] > 4, old
 
 
+@test("eight seasons of ward demand around 70 percent keep one expansion across reload")
+def _():
+    from planner import TICKS_PER_DAY, TICKS_PER_YEAR, record
+
+    m = Memory()
+    ready = []
+    for season in range(8):
+        day = 90 + season * 84
+        occupied = 28 if season % 2 == 0 else 42  # 56% and 84% around the 70% admission threshold.
+        for sample in range(3):
+            s = ward(0, occupied=occupied)
+            years, tick = divmod((day + sample) * TICKS_PER_DAY, TICKS_PER_YEAR)
+            s["date"].update(year=s["date"]["year"] + years, tick=tick)
+            s["health"]["hospital"][0]["zones"][0]["beds"] = s["wards"]["finished"] = 50
+            note_cycle(s, m)
+            plans = [p for p in plan(s, m)[0] if p.action.get("ward_zone") == 41]
+            expect = (season == 1 and sample == 2) or 2 <= season <= 4
+            assert len(plans) == int(expect), (season, sample, plans)
+        ready.append(bool(plans))
+        if season == 3:
+            m = Memory.from_dict(m.to_dict())
+        if season == 4:
+            proposal, = plans
+            assert proposal.action["beds"] == 4 and proposal.action["urgent"]
+            record([(proposal, {"ok": True, "project_id": 94})], s, m)
+            m = Memory.from_dict(m.to_dict())
+    assert ready == [False, True, True, True, True, False, False, False]
+    assert m.ext["wards"]["project"] == 94
+
+
+@test("missing or empty ward reports leave cells and the legacy hospital plan alone")
+def _():
+    s = ward(171, occupied=2, welfare=55, citizens=67)
+    s["settings"]["traits"]["justice"] = 100
+    s["buildings"]["zones"].pop("Dungeon", None)
+    original = s.pop("wards")
+    off = {**PLANNER_CONFIG, "wards_on": False}
+
+    def actions(state, cfg):
+        m = Memory()
+        note_cycle(state, m, cfg)
+        return [p.action for p in plan(state, m, cfg)[0] if p.action.get("kind") in ("jail", "hospital")]
+
+    legacy = actions(s, PLANNER_CONFIG)
+    assert any(a.get("cells_furnished") for a in legacy), legacy
+    for bad in ({}, {"available": True}, {**original, "finished": 0, "occupied": 0}):
+        assert actions({**s, "wards": bad}, PLANNER_CONFIG) == legacy
+    assert actions({**s, "wards": original}, off) == legacy
+    cells_off = {**PLANNER_CONFIG, "cells_on": False}
+    assert any(a.get("ward_zone") == original["zone_id"] for a in actions({**s, "wards": original}, cells_off))
+
+
 @test("a rotated four-bed bay leaves two free floor rows beside each bed")
 def _():
     need_lua()
@@ -117,13 +169,23 @@ def _():
     """, e.mod("ai-wards"), e.mod("ai-layouts"))
 
 
-@test("the bridge builds and joins a four-bed bay beside the live first ward")
-def _():
-    need_lua()
-    from test_120_work_join import place, plain, ready_fort
+def ready_ward(*, north=False):
+    from test_120_work_join import place, ready_fort
+
     e = ready_fort()
-    first = place(e, "hospital", beds=4, floor=False)
     builder = e.mod("ai-builder")
+    check = builder.check_site
+    if north:
+        e.lua.execute("""
+            local B = ...
+            local check = B.check_site
+            B.check_site = function(L, extra, x, y, z, ...)
+                if y >= 70 then return false, 'the first ward has only the north spur' end
+                return check(L, extra, x, y, z, ...)
+            end
+        """, builder)
+    first = place(e, "hospital", beds=4, floor=False)
+    builder.check_site = check
     p = next(x for x in builder.load_projects().list.values() if x.id == first["project_id"])
     e.work()
     e.finish()
@@ -145,9 +207,35 @@ def _():
         local site = {id = 1, buildings = {loc}}
         M.dfhack = setmetatable({world = {getCurrentSite = function() return site end}}, {__index = M.dfhack})
         M.df = setmetatable({abstract_building_type = {[1] = 'HOSPITAL'},
-                             civzone_type = {[0] = 'MeetingHall'}, job_type = {Rest = 1200}}, {__index = M.df})
+                             job_type = {Rest = 1200}}, {__index = M.df})
         z.site_id, z.location_id = 1, loc.id
     """, e.mod("ai-wards"), e.W, ward)
+    return e, builder, ward
+
+
+@test("the bridge builds and joins a four-bed bay beside the live first ward")
+def _():
+    need_lua()
+    from test_120_work_join import place, plain
+
+    e, builder, ward = ready_ward()
+    z = ward.z
+    before = plain(builder.load_projects())
+    missing = plain(e.act("start_project", kind="hospital", beds=4, ward_zone=ward.id + 1000))
+    assert missing["error"] == "the first ward is gone" and not missing["ok"], missing
+    old_reach = builder.stair_reach
+    e.lua.execute("""
+        local B, z = ...
+        local reach = B.stair_reach
+        B.stair_reach = function(stair)
+            local reached = reach(stair)
+            return function(level) return level ~= z and reached(level) end
+        end
+    """, builder, z)
+    unreachable = plain(e.act("start_project", kind="hospital", beds=4, ward_zone=ward.id))
+    builder.stair_reach = old_reach
+    assert unreachable["error"] == "no safe bay beside the ward or second stair with nearby water", unreachable
+    assert not unreachable["ok"] and plain(builder.load_projects()) == before
     old_mode, old_boxes = builder.floor_mode, builder.floor_keep_boxes
     e.lua.execute("""
         local B, z = ...

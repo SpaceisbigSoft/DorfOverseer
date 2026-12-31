@@ -132,5 +132,133 @@ def _():
     assert essential(p, s, {**PLANNER_CONFIG, "cells_on": False}) != "dwarves without a bed"
 
 
+@test("cells and a ward bay share their first choice and keep separate routes in either order")
+def _():
+    need_lua()
+    from planner_cells import housing_beds
+    from test_120_wards import ready_ward
+    from test_120_work_join import place, plain, start
+
+    for first_kind, built_first in (("jail", False), ("hospital", False), ("jail", True), ("hospital", True)):
+        e, builder, ward = ready_ward(north=True)
+        z = ward.z
+        e.lua.execute("""
+            local B, z = ...
+            local check = B.check_site
+            B.floor_mode = function() return 'hallway' end
+            B.floor_keep_boxes = function()
+                return {{x1 = 80, x2 = 80, y1 = 55, y2 = 66, z = z, by_tile = true, why = 'planned hall arm'}}
+            end
+            B.check_site = function(L, extra, x, y, level, ...)
+                -- Keep two equally long jail spurs; all admitted sites still use the real tile checks.
+                if L.summary.cells and (level ~= z or y ~= 70 or (x ~= 79 and x ~= 61)) then
+                    return false, 'outside the two jail spurs'
+                end
+                return check(L, extra, x, y, level, ...)
+            end
+        """, builder, z)
+        args = {"jail": {"cells": 2, "cells_furnished": True, "floor": False},
+                "hospital": {"beds": 4, "ward_zone": ward.id, "urgent": True}}
+
+        jail = plain(start(e, "jail", **args["jail"], dry_run=True))
+        bay = plain(start(e, "hospital", **args["hospital"], dry_run=True))
+        assert jail["ok"] and bay["ok"], (jail, bay)
+        assert jail["anchor"] == {"x": 79, "y": 70} and bay["anchor"] == {"x": 76, "y": 65}
+        layouts = e.mod("ai-layouts")
+        rooms = layouts.make("jail", e.lua.table_from(args["jail"])).zone
+        wing = layouts.make("hospital", e.lua.table_from({"ward_turn": 1})).tiles
+        dx = jail["anchor"]["x"] - bay["anchor"]["x"]
+        dy = jail["anchor"]["y"] - bay["anchor"]["y"]
+        assert any(wing[x] and wing[x][y] for room in rooms.values()
+                   for x in range(room.x + dx, room.x + dx + 3) for y in range(room.y + dy, room.y + dy + 3))
+
+        def project(result):
+            return next(p for p in builder.load_projects().list.values() if p.id == result["project_id"])
+
+        def routes(*results):
+            stairs = e.W.group(70, 70, z)
+            assert stairs > 0 and e.W.group(ward.centerx, ward.centery, z) == stairs
+            for result in results:
+                saved = project(result)
+                for room in saved.cells.zone.values():
+                    assert e.W.group(saved.anchor.x + room.x + 1, saved.anchor.y + room.y + 1, z) == stairs
+                if saved.ward_entry:
+                    assert all(e.W.group(tile.x, tile.y, z) == stairs for tile in saved.ward_entry.values())
+
+        def furnish(result):
+            e.work()
+            reply = e.call(builder.furnish_project, result["project_id"], True)
+            assert reply["ok"], (result, reply)
+            e.work()
+            # Embark does not complete every furniture order. Close only this project's reservation.
+            data = builder.load_projects()
+            next(p for p in data.list.values() if p.id == result["project_id"]).phase = "done"
+            assert builder.save_projects(data)
+
+        first = place(e, first_kind, **args[first_kind])
+        assert first["anchor"] == (jail if first_kind == "jail" else bay)["anchor"], first
+        if built_first:
+            furnish(first)
+            assert project(first).phase == "done"
+        else:
+            assert project(first).phase == "dig"
+        assert builder.save_projects(builder.load_projects())
+        if built_first:
+            routes(first)
+        else:
+            routes()
+
+        other = "hospital" if first_kind == "jail" else "jail"
+        if other == "hospital":
+            keep = builder.floor_keep_boxes
+            e.lua.execute("""
+                local B, z = ...
+                local keep = B.floor_keep_boxes
+                B.floor_keep_boxes = function(...)
+                    local boxes = keep(...)
+                    boxes[#boxes + 1] = {x1 = 71, x2 = 79, y1 = 56, y2 = 57, z = z, by_tile = true}
+                    return boxes
+                end
+            """, builder, z)
+            before = plain(builder.load_projects())
+            marked = [(t.x, t.y, t.z, t.digkey) for t in e.W.marked().values()]
+            for _ in range(2):
+                refused = plain(start(e, other, **args[other]))
+                assert refused == {"ok": False, "rejected": True,
+                                   "error": "no safe bay beside the ward or second stair with nearby water"}, refused
+                assert plain(builder.load_projects()) == before
+                assert [(t.x, t.y, t.z, t.digkey) for t in e.W.marked().values()] == marked
+            builder.floor_keep_boxes = keep
+
+        second = place(e, other, **args[other])
+        assert second["anchor"] == ({"x": 75, "y": 57} if other == "hospital" else {"x": 61, "y": 70}), second
+        assert second["tiles"] == (bay if other == "hospital" else jail)["tiles"], second
+        assert second["new_corridor"] == (bay if other == "hospital" else jail)["new_corridor"], second
+        p, q = project(first), project(second)
+        assert p.z == q.z == z
+
+        def cut(project):
+            return {(project.anchor.x + c.x, project.anchor.y + c.y) for c in project.cells.dig.values()}
+
+        assert not cut(p) & cut(q)
+        assert not (cut(p) | cut(q)) & {(80, y) for y in range(55, 67)}
+        assert (70, 70) not in cut(p) | cut(q)
+        if not built_first:
+            furnish(first)
+        furnish(second)
+        routes(first, second)
+
+        # The fake does not assign patients. Give the first ward one standing bed in its zone.
+        x, y = ward.centerx, ward.centery
+        e.W.building("Bed", x, y, x, y, z)
+        ward_report = e.mod("ai-wards").report()
+        cell_report = dict(e.mod("ai-cells").report())
+        beds = sum(b.kind_ == "Bed" and b.built_ for b in e.W.buildings.values())
+        assert ward_report.finished == 1 and ward_report.expansion, dict(ward_report)
+        assert beds >= 7 and cell_report["built_beds"] == 2, (beds, cell_report)
+        assert housing_beds({"cells": cell_report}, beds) == beds - 2
+        assert not e.errors, e.errors
+
+
 if __name__ == "__main__":
     finish()
