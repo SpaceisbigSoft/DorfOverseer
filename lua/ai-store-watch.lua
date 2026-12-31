@@ -32,6 +32,7 @@
 KEY = 'ai-overseer/store-watch'
 DAY = 1200
 BEAT = 50
+CLAIM_MAP_ON = true
 SAVE_GAP = 300
 UNTAKEN = 900                  -- a load nobody took for so long: DF drops such a job after some 1,000 ticks
 NAMES = {'^AI refuge ', '^AI cell '}
@@ -180,6 +181,29 @@ function GAME.claim(id)
     for _, o in ipairs(df.global.world.buildings.other.STOCKPILE) do
         for _, c in ipairs(o.storage.container_item_id) do if c == id then return o.id end end
     end
+end
+local default_claim = GAME.claim
+
+local function claim_map()
+    local owners = {}
+    for _, pile in ipairs(df.global.world.buildings.other.STOCKPILE) do
+        local owner = pile.id
+        if owner == nil then return nil end
+        for _, id in ipairs(pile.storage.container_item_id) do
+            if owners[id] == nil then owners[id] = owner end
+        end
+    end
+    return owners
+end
+
+local function claim_in_look(id, claims)
+    if not CLAIM_MAP_ON or GAME.claim ~= default_claim then return try(GAME.claim, id), claims end
+    -- nil: no demand. true: one direct lookup. false: the map could not be read.
+    if claims == nil then return try(GAME.claim, id), true end
+    if claims == true then claims = try(claim_map) or false end
+    if claims then return claims[id], claims end
+    -- A direct lookup can still find a match before an unreadable pile.
+    return try(GAME.claim, id), claims
 end
 
 -- == The books ==
@@ -400,7 +424,7 @@ end
 
 -- == One reading ==
 
-local function look_pile(P, t, alarm, here)
+local function look_pile(P, t, alarm, here, claims)
     local p, first = book_of(P.id, P.name, t), false
     if not p.at or p.at > t then                    -- (new to the books, or an older save: from now on)
         if p.at then p.today, p.total = fresh(t // DAY, 0), fresh(nil, 0) end
@@ -412,7 +436,10 @@ local function look_pile(P, t, alarm, here)
         local id = tostring(r.id)
         local was = p.seen[id]                  -- c: another pile that had it on its own list of barrels when it came here
         local c = was and was.c
-        if not was then c = try(GAME.claim, r.box or r.id); if c == P.id then c = nil end end
+        if not was then
+            c, claims = claim_in_look(r.box or r.id, claims)
+            if c == P.id then c = nil end
+        end
         seen[id] = {n = r.n, k = r.kind, b = r.box, c = c, job = r.job}
     end
     if first then
@@ -456,6 +483,7 @@ local function look_pile(P, t, alarm, here)
     p.seen, p.have, p.at = seen, have, t
     p.kind = P.has.rows[1] and P.has.rows[1].kind or p.kind
     p.other = P.has.other
+    return claims
 end
 
 FAST = nil
@@ -491,7 +519,8 @@ function look()
     call_back(now)
     for _, p in pairs(books().piles) do roll(p, t) end
     local here = look_loads(t, alarm, now)
-    for _, P in ipairs(list) do look_pile(P, t, alarm, here[P.id]) end
+    local claims
+    for _, P in ipairs(list) do claims = look_pile(P, t, alarm, here[P.id], claims) end
     if not alarm then give(t, now) end
     follow()
     HAND = {}

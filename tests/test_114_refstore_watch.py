@@ -5,6 +5,7 @@ that took it; the day's balance closes; the caravan gets nothing out of them. lu
 """
 from __future__ import annotations
 
+import json
 import sys
 import types
 from pathlib import Path
@@ -117,6 +118,137 @@ class Hall:
         t = r["total"]
         assert t["start"] + sum((t.get("came") or {}).values()) - sum((t.get("out") or {}).values()) == r["have"], r
         return t
+
+
+def claim_replay(on, scenario):
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    world = lua.execute(SIM, (ROOT / "lua/ai-store-watch.lua").read_text(encoding="utf-8"))
+    reads, reports, log, saves = lua.execute(r"""
+local W, on, scenario = ...
+local M = W.M
+M.CLAIM_MAP_ON = on
+local cells = {W.pile(101, 'AI refuge drink', 1, 9, 90), W.pile(102, 'AI cell drink', 11, 19, 90)}
+local piles = M.df.global.world.buildings.other.STOCKPILE
+local books, rows, jobs, reads, reports, log, saves = {}, {{}, {}}, {}, {}, {}, {}, {}
+local pile_reads, container_reads = 0, 0
+local function copy(v)
+    if type(v) ~= 'table' then return v end
+    local out = {}
+    for k, value in pairs(v) do out[k] = copy(value) end
+    return out
+end
+local function vector(items, visit)
+    return setmetatable({}, {__index = function(_, i)
+        local item = items[i]
+        if item ~= nil then visit() end
+        return item
+    end})
+end
+for i = 1, 24 do W.pile(i, '', 1, 9, 100) end
+for i, pile in ipairs(piles) do
+    local items = {}
+    for j = 1, 40 do items[j] = i * 1000 + j end
+    books[pile.id] = items
+    pile.storage.container_item_id = vector(items, function() container_reads = container_reads + 1 end)
+end
+M.df.global.world.buildings.other.STOCKPILE = vector(piles, function() pile_reads = pile_reads + 1 end)
+books[1][1], books[2][1] = 11, 11
+if scenario == 'bad' then piles[#piles].storage = nil end
+if scenario == 'replace' then
+    M.GAME.claim = function(id) log[#log + 1] = 'claim ' .. id; return 9 end
+end
+M.GAME.piles = function()
+    local out = {}
+    for i, b in ipairs(cells) do out[i] = {id = b.id, name = b.name, b = b} end
+    return out
+end
+M.GAME.contents = function(b) return {rows = rows[b.id - 100], ids = {}, other = {n = 0}} end
+M.GAME.alarm_step = function()
+    log[#log + 1] = 'alarm'
+    if #reports == 2 then books[3][2], books[4][1] = 111, 111 end
+end
+M.GAME.danger = function() return {[102] = true} end
+M.GAME.call_off = function(id, jid)
+    log[#log + 1] = 'cancel ' .. jid
+    jobs[id] = nil
+    return true
+end
+M.GAME.where = function(id) return jobs[id] and {job = {id = jobs[id]}} or {} end
+M.GAME.hands = function(give)
+    local id = give[1].id
+    log[#log + 1] = 'give ' .. id
+    return {[tostring(id)] = {id = 7, name = 'Urist'}}
+end
+M.GAME.save = function(d)
+    log[#log + 1] = 'save'
+    saves[#saves + 1] = copy(d)
+end
+M.TIMER = 1
+W.timers[1] = {}
+local function look()
+    pile_reads, container_reads = 0, 0
+    W.tick = W.tick + 301
+    M.look()
+    reads[#reads + 1] = {pile_reads, container_reads}
+    reports[#reports + 1] = copy(M.report())
+end
+local function add(at, id, box)
+    table.insert(rows[at], {id = id, box = box, n = 10, kind = 'DRINK'})
+end
+local function order(at, id, jid)
+    jobs[id] = jid
+    M.ordered(cells[at], {id = id}, {id = jid}, 'DRINK', 5)
+end
+add(1, 1, 11)      -- first of two piles claiming this barrel
+add(1, 2, 12)      -- miss, including when the last pile is malformed
+add(2, 3, 2002)    -- this pile's own claim is suppressed
+add(2, 4, 11)      -- later lookup must find the earlier claim after a failed index
+for id = 5, 44 do add(id % 2 + 1, id, id + 10) end
+order(1, 501, 901)
+order(2, 502, 902)
+look()
+look()            -- unchanged rows need no indexes or claims
+add(2, 101, 111)
+look()            -- one new row sees the move in alarm_step
+books[2][2] = 503
+order(2, 503, 903)
+local ordered_claim = M.S.loads['903'].claim
+look()
+return reads, reports, log, {saves, ordered_claim}
+""", world, on, scenario)
+    return back(reads), json.dumps(back(reports), sort_keys=True), back(log), json.dumps(back(saves), sort_keys=True)
+
+
+@test("claim indexing cuts repeat walks and leaves zero or one new row at the old read count")
+def _():
+    need_lua()
+    old, *before = claim_replay(False, "normal")
+    new, *after = claim_replay(True, "normal")
+    assert before == after
+    assert new[1] == old[1] == [0, 0]
+    assert new[2] == old[2] and new[2][1] > 0
+    assert new[0][0] * 10 < old[0][0] and new[0][1] * 10 < old[0][1], (old, new)
+    assert before[1][:4] == ["alarm", "cancel 902", "give 901", "save"]
+    saved, ordered_claim = json.loads(before[2])
+    assert ordered_claim == 2
+    assert saved[0]["piles"]["101"]["seen"]["1"]["c"] == 1
+    assert "c" not in saved[0]["piles"]["102"]["seen"]["3"]
+    assert saved[-1]["piles"]["102"]["seen"]["101"]["c"] == 3
+
+
+@test("claim indexing preserves earlier matches on a malformed walk and honors claim overrides")
+def _():
+    need_lua()
+    for scenario in ("bad", "replace"):
+        old, *before = claim_replay(False, scenario)
+        new, *after = claim_replay(True, scenario)
+        assert before == after
+        if scenario == "replace":
+            assert old == new
+        else:
+            assert json.loads(after[2])[0][0]["piles"]["102"]["seen"]["4"]["c"] == 1
 
 
 @test("a load is followed from its order to the pile; what comes unordered, or by the bench's hand, is told apart")
