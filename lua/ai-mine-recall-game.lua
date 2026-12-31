@@ -53,6 +53,17 @@ function record(kind, tiles, id, home, marked)
     return stored
 end
 
+local function cavern_id(data)
+    local plan = data.plan
+    return table.concat({'cavern_way', data.started or '?', R.key(plan.top), plan.bottom_z}, ':')
+end
+
+function cavern_recalled(data)
+    local d, id = load(), cavern_id(data)
+    local incident = d.incidents and d.incidents[id]
+    return (incident and incident.active) or #(d.recalled[id] or {}) > 0
+end
+
 function grounds(d)
     d = d or load()
     local out = {}
@@ -65,8 +76,7 @@ function grounds(d)
         if plan then
             local cells = way.plan_cells(plan)
             for _, p in ipairs(cells) do p.kind = kinds[p.text] end
-            local id = table.concat({'cavern_way', data.started or '?', R.key(plan.top), plan.bottom_z}, ':')
-            out[#out + 1] = {id = id, kind = 'cavern_way', tiles = cells}
+            out[#out + 1] = {id = cavern_id(data), kind = 'cavern_way', tiles = cells}
         end
     end
     table.sort(out, function(a, b) return a.id < b.id end)

@@ -330,6 +330,50 @@ def py(v):
 READY = lambda w: w["state"] == "ready" and w["gate"] == "closed"      # noqa: E731
 
 
+@test("a saved mining recall holds both cavern-way dig stages for that exact plan")
+def _():
+    f = Fort()
+    f.report()
+    args = f.lua.table_from({"unfound_ok": True})
+    for _attempt in range(20):
+        result = py(f.W.env.build_step(args, False, f.layers))
+        if f.W.site[SITE] and f.W.site[SITE].plan:
+            break
+    else:
+        assert False, result
+    f.lua.execute("""
+        local w, pure, game = ...
+        for i, src in ipairs({pure, game}) do
+            local name = i == 1 and 'ai-mine-recall' or 'ai-mine-recall-game'
+            local env = setmetatable({}, getmetatable(w.env))
+            w.mods[name] = env
+            assert(load(src, name, 't', env))()
+        end
+    """, f.W, *( (ROOT / "lua" / f"ai-mine-{name}.lua").read_text(encoding="utf-8")
+                 for name in ("recall", "recall-game")))
+    mine = f.W.mods["ai-mine-recall-game"]
+    ground = mine.grounds()[1]
+    saved = mine.load()
+    saved.incidents = f.lua.table_from({ground.id: f.lua.table_from({"active": True})})
+    f.W.site["ai-overseer/mine-ground"] = saved
+    # Try the stalled retry first, then remove a mark to trigger initial dig again.
+    marked = [(k, t.mark) for k, t in f.tiles.items() if t.mark]
+    assert marked
+    f.W.site[SITE].dig_stalled = True
+    original_marks = f.W.marks
+    for stage in ("digging", "dig"):
+        assert f.W.env.status(f.W.site[SITE]).state == stage
+        for dry in (True, False):
+            result = py(f.W.env.build_step(args, dry, f.layers))
+            assert "recalled" in str(result.get("why") or result.get("error")), result
+            assert f.W.marks == original_marks
+        f.setmark(*marked[0][0], None)
+    # An older recall at identical coordinates must never hold a newly booked plan.
+    f.W.site[SITE].started += 1
+    assert py(f.W.env.build_step(args, False, f.layers)).get("stage") == "dig"
+    assert f.W.marks > original_marks
+
+
 @test("B: a miner takes a job days after DF made it. Off: the last tile is marked, 'lost' and marked again for a year, "
       "never dug; on: the way stands, shut, within a year, its last tile marked once")
 def _():

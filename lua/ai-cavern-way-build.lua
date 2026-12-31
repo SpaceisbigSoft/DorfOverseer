@@ -66,6 +66,12 @@ function build_step(a, dry_run, layers)
     -- (G1) never on its door only: walled shut (ai-cavern-plug) while no drawbridge works
     local okp, pg = pcall(function() return reqscript('ai-cavern-plug').step(d, st, dry_run, t) end)
     if okp and type(pg) == 'table' then return pg end
+    if st.state == 'dig' or st.state == 'digging' or st.state == 'breach' then
+        local okm, mine = pcall(reqscript, 'ai-mine-recall-game')
+        if okm and mine and mine.cavern_recalled and mine.cavern_recalled(d) then
+            return wait('miners are recalled from this cavern way')
+        end
+    end
     local off = offset()
     local where = ('x%d y%d elevation %d'):format(plan.top.x, plan.top.y, plan.top.z + off)
     if st.state == 'dig' then
