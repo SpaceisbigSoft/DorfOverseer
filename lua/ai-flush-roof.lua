@@ -220,14 +220,38 @@ local function pending(caps)
     end
 end
 
-local function floor_job(p)
-    local t = read(p.x, p.y, p.z)
-    if not (t and t.building) then return false end
-    local ok, found = pcall(function()
+local function building_kind(p, t)
+    if not (t and t.building) then return end
+    local ok, kind = pcall(function()
         local b = dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
-        return b and b:getType() == df.building_type.Construction and b.type == df.construction_type.Floor
+        if not b then return end
+        if b:getType() == df.building_type.Construction and b.type == df.construction_type.Floor then return 'roof' end
+        return 'other'
     end)
-    return ok and found
+    if ok then return kind end
+end
+
+local NO_CAP = 'no supported ground-level cap off the old gated route and wagon road'
+local LOST_BANK = 'the roof lost its original support'
+
+local function known_shape(t) return t and not t.hidden and t.shape end
+
+-- A dry refusal can mean the map or a route is unread. Release for a
+-- change to the actual ground only when the tile can be read.
+local function check_prior(e, data, prior)
+    local t = read(prior.x, prior.y, prior.z)
+    local kind = building_kind(prior, t)
+    if kind == 'roof' then return nil, 'waiting' end
+    if kind == 'other' then return nil, 'a different building stands where the roof goes', true end
+    if not known_shape(t) or t.building then return nil, NO_CAP end
+    if t.shape ~= 'EMPTY' then return nil, 'the flush roof tile has changed', true end
+    local sx, sy, z = prior.support.x, prior.support.y, prior.z
+    local floor = known_shape(read(sx, sy, z))
+    local wall = known_shape(read(sx, sy, z - 1))
+    if floor and floor ~= 'FLOOR' or wall and wall ~= 'WALL' then return nil, LOST_BANK, true end
+    local p = find(e, data, prior)
+    if p and (p.support.x ~= sx or p.support.y ~= sy) then return nil, LOST_BANK end
+    return p, NO_CAP
 end
 
 local function tile_key(p) return tostring(gid(p.x, p.y, p.z)) end
@@ -255,19 +279,18 @@ function step(a)
         table.remove(caps, index)
         if #caps == 0 then d.roofs[key] = nil end
     end
-    if prior and floor_job(prior) then return {ok = true, waiting = true, stage = 'roof', dry_run = a.dry_run or nil} end
-    local p, uncovered = find(e, d, prior)
-    local error_msg
-    if prior and p and (prior.support.x ~= p.support.x or prior.support.y ~= p.support.y) then
-        error_msg = 'the roof lost its original support'
-    elseif not p then
-        if not prior and #caps > 0 and uncovered == false then return {ok = true, stage = 'roofed', dry_run = a.dry_run or nil} end
-        error_msg = 'no supported ground-level cap off the old gated route and wagon road'
-    elseif read(p.x, p.y, p.z).building then
-        error_msg = 'a different building stands where the roof goes'
+    local p, error_msg, drop
+    if prior then
+        p, error_msg, drop = check_prior(e, d, prior)
+        if error_msg == 'waiting' then return {ok = true, waiting = true, stage = 'roof', dry_run = a.dry_run or nil} end
+    else
+        local uncovered
+        p, uncovered = find(e, d)
+        if not p and #caps > 0 and uncovered == false then return {ok = true, stage = 'roofed', dry_run = a.dry_run or nil} end
+        error_msg = NO_CAP
     end
-    if error_msg then
-        if prior and not a.dry_run then
+    if not p then
+        if drop and not a.dry_run then
             release()
             d.refused[tile_key(prior)] = nil
             if not U().site_put(KEY, d) then return {ok = false, error = 'could not release the flush roof'} end
@@ -276,7 +299,11 @@ function step(a)
     end
     local function refusal(message)
         if not a.dry_run then
-            if refused(d, p) and index and not (floor_job(p) or roof_built(p)) then release() end
+            local gave_up = refused(d, p)
+            if gave_up and index then
+                local t = read(p.x, p.y, p.z)
+                if known_shape(t) == 'EMPTY' and not t.building then release() end
+            end
             if not U().site_put(KEY, d) then return {ok = false, error = 'could not save the flush roof refusal'} end
         end
         return {ok = false, error = message}
@@ -313,7 +340,8 @@ function report()
             local prior = pending(caps)
             if hatch(e) then done[key] = 'hatch'
             elseif prior then
-                if not floor_job(prior) then ready[key] = true end
+                local p, _, drop = check_prior(e, d, prior)
+                if p or drop then ready[key] = true end
             else
                 local p, uncovered = find(e, d)
                 if p then ready[key] = true

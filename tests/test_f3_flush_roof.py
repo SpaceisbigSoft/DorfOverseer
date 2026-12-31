@@ -224,8 +224,9 @@ def wide_opening():
     from lupa.lua53 import LuaRuntime
 
     lua = LuaRuntime(unpack_returned_tuples=True)
-    lua.execute((ROOT / "lua" / "ai-flush-roof.lua").read_text(encoding="utf-8"))
+    lua.globals().ROOF_SOURCE = (ROOT / "lua" / "ai-flush-roof.lua").read_text(encoding="utf-8")
     lua.execute("""
+        assert(load(ROOF_SOURCE,'roof'))()
         local function k(x,y,z) return (z*4096+y)*4096+x end
         local e = {id=4,x=9,y=10,z=9,kind='surface',sealed=true,
                    inside_list={k(9,10,9)},outs={[k(8,10,9)]=true}}
@@ -233,6 +234,7 @@ def wide_opening():
         local old_cap = {x=10,y=10,z=10,clear_z=9,support={x=11,y=10}}
         local data = {roofs={[marker]=old_cap}}
         local built, refuse, bank, separate = false, false, true, false
+        local unread_bank, unread_top, wagon, replaced_top = false, false, false, false
         df = {global={cur_year=251, cur_year_tick=0}}
         local g = {GATES={entrances={e},inside={[k(10,10,9)]=true,[k(10,11,8)]=true,[k(10,13,9)]=true}}}
         function g.entrance() return e end
@@ -247,10 +249,14 @@ def wide_opening():
                 if x == 11 and z == 9 then return {shape='WALL'} end
             end
             if y ~= 10 and y ~= 11 then return end
-            if x == 11 and z == 10 and (bank or y == 10) then return {shape='FLOOR',outside=true} end
-            if x == 11 and z == 9 and (bank or y == 10) then return {shape='WALL'} end
+            if x == 11 and z == 10 then return {shape='FLOOR',outside=true} end
+            if x == 11 and z == 9 and not (unread_bank and y == 11) then
+                return {shape=(bank or y == 10) and 'WALL' or 'FLOOR'}
+            end
             if x ~= 10 then return end
             if z == 10 then
+                if y == 11 and unread_top then return end
+                if y == 11 and replaced_top then return {shape='FLOOR',material='STONE',outside=true} end
                 if y == 10 or built then return {shape='FLOOR',material='CONSTRUCTION'} end
                 return {shape='EMPTY',outside=true}
             end
@@ -267,7 +273,9 @@ def wide_opening():
         function reqscript(name)
             if name == 'ai-gates' then return g end
             if name == 'ai-builder' then return builder end
-            if name == 'ai-wagon-way' then return {claimed=function() end} end
+            if name == 'ai-wagon-way' then return {claimed=function(x,y,z)
+                return wagon and x == 10 and y == 11 and z == 8
+            end} end
             if name == 'ai-walled-yards' then return {blocker=function() end} end
             assert(name == 'ai-util')
             return {TICKS_PER_DAY=1200, abs_tick=function() return df.global.cur_year * 403200 end,
@@ -284,12 +292,29 @@ def wide_opening():
         assert(step({entrance_id=4,dry_run=true}).y == 11 and not built)
         refuse = true
         assert(not step({entrance_id=4}).ok and blocker()(10,11,10))
+        unread_bank = true
+        assert(load(ROOF_SOURCE,'roof'))()
+        assert(not step({entrance_id=4}).ok and blocker()(10,11,10), 'an unread bank after reload keeps its claim')
+        assert(not report().ready[marker] and not report().done[marker])
+        unread_bank, unread_top = false, true
+        assert(not step({entrance_id=4}).ok and blocker()(10,11,10), 'an unread cap tile keeps its claim')
+        unread_top, wagon = false, true
+        assert(not step({entrance_id=4}).ok and blocker()(10,11,10), 'a temporary route claim keeps the cap reserved')
+        assert(not report().ready[marker])
+        wagon = false
+        assert(report().ready[marker], 'normal reads resume work on the original bank')
         bank = false
+        assert(report().ready[marker], 'a confirmed lost bank can be released')
         assert(not step({entrance_id=4,dry_run=true}).ok and blocker()(10,11,10))
         assert(not step({entrance_id=4}).ok and not blocker()(10,11,10), 'release the cap when its bank is lost')
         local no_bank = report()
         assert(not no_bank.ready[marker] and not no_bank.done[marker], 'an open ramp without a bank is still uncovered')
         bank = true
+        assert(not step({entrance_id=4}).ok and blocker()(10,11,10))
+        replaced_top = true
+        assert(report().ready[marker])
+        assert(not step({entrance_id=4}).ok and not blocker()(10,11,10), 'release the cap when the target is replaced')
+        replaced_top = false
         assert(not step({entrance_id=4}).ok and blocker()(10,11,10))
         assert(not step({entrance_id=4}).ok and blocker()(10,11,10))
         assert(not step({entrance_id=4}).ok and not blocker()(10,11,10), 'release a cap Quickfort keeps refusing')
