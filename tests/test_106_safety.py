@@ -275,7 +275,7 @@ def _():
 def _():
     br, sent = B.Bridge.__new__(B.Bridge), []
     br.pending = []
-    br.log = NS(log=lambda *a: None)
+    br.log = NS(log=lambda *a: None, isEnabledFor=lambda level: True)
     br.df = NS(run_json=lambda *a, **k: sent.append(a) or {"ok": True})
     for bad in (None, "x", 1.5, True, []):
         assert br.act({"type": "expel_dwarf", "unit_id": bad})["rejected"], bad
@@ -415,7 +415,8 @@ def _():
             calls.append(a[1])
             return answer if a[1] == "batch" else {"ok": True}
         br = B.Bridge.__new__(B.Bridge)
-        br.log = NS(log=lambda *a: None, error=lambda *a: None, warning=lambda *a: None, info=lambda *a: None)
+        br.log = NS(log=lambda *a: None, error=lambda *a: None, warning=lambda *a: None,
+                    info=lambda *a: None, isEnabledFor=lambda level: True)
         br.df, br.version = NS(run_json=run_json, timeout_s=1.0), {"commands": ["batch"]}
         br.pending = [({"type": "report_status", "status": {}}, None), ({"type": "ledger_set", "values": {}}, None)]
         try:

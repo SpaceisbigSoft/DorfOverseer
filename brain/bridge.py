@@ -246,7 +246,8 @@ class Bridge:
             reply = (self.df.run_json("ai-bridge", *args, timeout=timeout) if timeout
                      else self.df.run_json("ai-bridge", *args))
         except DFHackError as e:
-            self.log.error("%s -> %s", " ".join(args), e)
+            if self.log.isEnabledFor(logging.ERROR):
+                self.log.error("%s -> %s", " ".join(args), e)
             raise
         ms = (time.perf_counter() - start) * 1000
         if args and args[0] in CALL_MS_SKIP:
@@ -258,7 +259,8 @@ class Bridge:
         # The overseer checks status every 2 s; logging each one would fill the
         # log with noise. Everything else (reports, actions, events) is logged.
         level = logging.DEBUG if args and args[0] == "status" and reply.get("ok") else logging.INFO
-        self.log.log(level, "%s -> %s (%.0f ms)", " ".join(args), json.dumps(reply), ms)
+        if self.log.isEnabledFor(level):
+            self.log.log(level, "%s -> %s (%.0f ms)", " ".join(args), json.dumps(reply), ms)
         if not reply.get("ok"):
             raise BridgeError(reply.get("error", "unknown error from ai-bridge"))
         return reply
@@ -552,7 +554,8 @@ class Bridge:
 
     def _log_act(self, payload: str, reply: dict, ms: float) -> None:
         level = logging.INFO if reply.get("ok") else logging.WARNING
-        self.log.log(level, "act %s -> %s (%.0f ms)", payload, json.dumps(reply), ms)
+        if self.log.isEnabledFor(level):
+            self.log.log(level, "act %s -> %s (%.0f ms)", payload, json.dumps(reply), ms)
 
     # --- (0.105.40, Phase 13e) several actions in one call -------------------
 
@@ -699,16 +702,20 @@ class Bridge:
         if not isinstance(reply, dict) or not reply.get("ok") or not isinstance(results, list) or len(results) != len(actions) \
                 or not all(isinstance(r, dict) for r in results):
             if has_host and not numbered and not _nothing_ran(reply) and _safe("safety_batch_on"):
-                self.log.error("batch of %d %s -> malformed answer %s (%.0f ms); not sent again", len(actions),
-                               text, json.dumps(reply), ms)
+                if self.log.isEnabledFor(logging.ERROR):
+                    self.log.error("batch of %d %s -> malformed answer %s (%.0f ms); not sent again", len(actions),
+                                   text, json.dumps(reply), ms)
                 return DFHackError("malformed answer to batch: it may have run, so nothing is sent again")
-            self.log.warning("batch of %d -> %s (%.0f ms); sent one by one", len(actions), json.dumps(reply), ms)
+            if self.log.isEnabledFor(logging.WARNING):
+                self.log.warning("batch of %d -> %s (%.0f ms); sent one by one", len(actions), json.dumps(reply), ms)
             return None
         times = reply.get("times") if isinstance(reply.get("times"), list) else []
         # each action's own line, as act writes it (its time in the game)
-        for i, (p, r) in enumerate(zip((json.dumps(_plain(a), separators=(",", ":")) for a in actions), results)):
-            t = times[i] if i < len(times) and isinstance(times[i], (int, float)) else 0
-            self._log_act(p, r, t)
+        for i, (a, r) in enumerate(zip(actions, results)):
+            level = logging.INFO if r.get("ok") else logging.WARNING
+            if self.log.isEnabledFor(level):
+                t = times[i] if i < len(times) and isinstance(times[i], (int, float)) else 0
+                self._log_act(json.dumps(_plain(a), separators=(",", ":")), r, t)
         self.log.info("batch of %d -> ok (%.0f ms, %s ms in the game)", len(actions), ms, reply.get("ms"))
         return results
 
