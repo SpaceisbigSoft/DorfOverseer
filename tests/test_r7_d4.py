@@ -129,7 +129,7 @@ NAMES_AT_6298B4A["planner_building"] = """
     "_cistern_rule", "_clamp", "_cleanup_rule", "_d", "_deep_notes", "_dig_stall_rule", "_entrance_spot",
     "_has_shop", "_holding_off", "_idle_share", "_join_rule", "_l", "_ladder_kind", "_ladder_word",
     "_lever_state", "_location", "_location_short", "_loop_count", "_number", "_office_held", "_planned_note",
-    "_planned_parts_rule", "_pop_cap_rule", "_project_rules", "_real_locations", "_record_any_outcome",
+    "_planned_parts_rule", "_pop_cap_rule", "_project_rules", "_project_steps", "_real_locations", "_record_any_outcome",
     "_redig_rule", "_refused_wait", "_restraint_order", "_room_repair_rule", "_shrink_rule", "_soil_floor_rule",
     "_soldier_swap", "_stairwell_rule", "_stalled_days", "_stuck_again_rule", "_stuck_before", "_traits",
     "_watchdog_notes", "_water_rules", "_water_traffic_rule", "_water_zone_rule", "_weapon_gaps",

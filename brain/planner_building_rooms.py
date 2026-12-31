@@ -1,6 +1,6 @@
 """planner_building_rooms: the rooms the projects rule weighs (stairwell, deep
 notes, gardens, prayer, dining, hospital, barracks, temples, tombs), the
-dig stalls and redigs and room sizes (split out of planner_building in
+project steps, dig stalls, redigs and room sizes (split out of planner_building in
 r7 d4, moved unchanged). planner_building keeps _project_rules,
 social_shortfall, temple_size and the placement customs (tests patch
 names there that these read) and re-exports every name here."""
@@ -24,7 +24,7 @@ from planner_wells import *  # noqa: F401,F403  (13c: split out by theme)
 from planner_garden import garden_pace  # (0.105.47) the statue gardens sooner by Agriculture
 from planner_alloys import gear_metals  # (fix41) tin and bismuth kept for bronze while there is no iron
 
-__all__ = ["_stairwell_rule", "_deep_notes", "ORDINALS", "garden_name", "SOCIAL_KINDS", "prayer_uncovered", "dining_shortfall", "hospital_shortfall", "DIG_FIRST_KINDS", "WELL_DIG_ASK", "_well_dig_rule", "_dig_stall_rule", "_redig_rule", "barracks_wanted", "room_size", "more_temple", "has_grand_temple", "tombs_short"]
+__all__ = ["_stairwell_rule", "_deep_notes", "ORDINALS", "garden_name", "SOCIAL_KINDS", "prayer_uncovered", "dining_shortfall", "hospital_shortfall", "DIG_FIRST_KINDS", "WELL_DIG_ASK", "_well_dig_rule", "_project_steps", "_dig_stall_rule", "_redig_rule", "barracks_wanted", "room_size", "more_temple", "has_grand_temple", "tombs_short"]
 
 
 def _stairwell_rule(s: dict, memory, cfg: dict, traits: dict, proposals: list) -> None:
@@ -369,6 +369,85 @@ def _well_dig_rule(s: dict, memory, cfg: dict, p: dict, rec: dict, days: int, no
         notes.append(f"the well's channel{where} hasn't been dug in {days} days: {chk.get('text') or cause}. "
                      f"{WELL_DIG_ASK[cause][0].upper()}{WELL_DIG_ASK[cause][1:]}"
                      + (f" (the spot is given up in {give_up} days)" if give_up else ""))
+
+
+def _project_steps(s: dict, cfg: dict, projects: list, proposals: list, notes: list, memory) -> None:
+    """Advance open and decorating projects in report order."""
+    from planner_dress import rooms_ready
+    # Move projects along. The game says what's next for each one; older
+    # bridges don't, so the phases are also read directly.
+    for p in projects:
+        dig, fur = p.get("dig") or {}, p.get("furnish") or {}
+        step = p.get("next")
+        if step is None and "next" not in p:
+            if p.get("phase") == "dig" and dig.get("total") and dig.get("dug") == dig.get("total"):
+                step = "furnish"
+            elif p.get("phase") == "furnish" and fur and fur.get("done", 0) == fur.get("placed", 0):
+                step = "finish"
+        what = f"{p.get('kind')} level #{p.get('id')}"
+        if step == "furnish":
+            if s["tools"].get("buildingplan") is True:
+                left = f" ({dig['stuck']} spots the game cancelled stay rock)" if dig.get("stuck") else ""
+                proposals.append(Proposal("project", {"type": "furnish_project", "project_id": p["id"]},
+                                          f"{what} is dug out: furnish it{left}", 3))
+            else:
+                notes.append(f"{what} is dug, waiting for buildingplan to be on")
+        elif not step and cfg.get("shops_early_on") is True and rooms_ready(p) and _d(s.get("tools")).get("buildingplan") is True:
+            proposals.append(Proposal("project", {"type": "furnish_project", "project_id": p["id"], "early": True},
+                                      f"{what} is still being dug ({dig.get('dug')} of {dig.get('total')} tiles), but the "
+                                      f"room of its {', '.join(rooms_ready(p))} is ready: build there now", 3))
+        elif step == "finish":
+            # Includes levels with nothing to build (storage: only stockpiles).
+            proposals.append(Proposal("project", {"type": "finish_project", "project_id": p["id"]},
+                                      f"{what} is fully built", 3))
+        elif step == "cancel":
+            action = {"type": "cancel_project", "project_id": p["id"]}
+            memorial = (p.get("summary") or {}).get("memorial")
+            if memorial:
+                action["memorial"] = memorial      # owed again; built elsewhere
+            proposals.append(Proposal("project", action,
+                                      f"{what}: {dig.get('stuck', 0)} of {dig.get('total', 0)} tiles were "
+                                      "cancelled by the game (e.g. damp stone); give up on this spot", 3))
+        elif step == "engrave":
+            lost = _d(p.get("decor")).get("smooth_lost")
+            if lost and not _d(p.get("decor")).get("timed_out"):
+                from features.f_smooth import no_room
+                full = no_room(s, cfg, memory, lost)
+                if full:                    # (0.113) else marked and set aside again by turns
+                    notes.append(f"{what}: {lost} tiles of rock stay rough for now: {full}")
+                    continue
+            proposals.append(Proposal("project", {"type": "engrave_project", "project_id": p["id"]},
+                                      f"{what}: {_d(p.get('decor')).get('smooth_lost')} tiles of rock are rough and "
+                                      "nobody was asked: marked again" if _d(p.get("decor")).get("smooth_lost") else
+                                      f"{what} is smoothed: engrave its halls", 3))
+        elif step != "furnish" and p.get("phase") == "dig" and (dig.get("stuck") or dig.get("marked")):
+            if dig.get("marked"):
+                # (0.105.35) nothing waits for the player: the AI makes them real (was Needs you)
+                proposals.append(Proposal("project", {"type": "unmark_project_dig", "project_id": p["id"]},
+                                          f"{what}: {dig['marked']} tiles are designated in marker (blueprint) "
+                                          "mode, which dwarves never dig: make them real dig designations", 3))
+            if dig.get("stuck"):
+                # (0.100.1, overnight run) nothing left being dug and the rest no
+                # longer designated: it never finishes, and it held a building
+                # slot (with a stuck well, both slots) for five game years while
+                # it waited for the player. After STUCK_PROJECT_DAYS it's given up.
+                started = stamp_tick(p.get("started"))
+                age = (abs_tick(s) - started) // TICKS_PER_DAY if started is not None else None
+                # (R37 1b) a job nobody holds (`queued`) is still a job on it
+                jobs_on = int(dig.get("digging") or 0) + int(dig.get("queued") or 0)
+                if not jobs_on and not dig.get("marked") and age is not None \
+                        and age >= cfg["stuck_project_days"]:
+                    proposals.append(Proposal("project", {"type": "cancel_project", "project_id": p["id"]},
+                                              f"{what}: {dig['stuck']} tiles are no longer designated and nothing "
+                                              f"is being dug ({age} days since it started): give it up, so the "
+                                              "slot goes to the next level", 3))
+                elif not dig.get("marked"):
+                    # (0.105.35) said, not Needs you: the AI gives it up itself
+                    left = (" once its stalled dig is given up (it has no start date)" if age is None
+                            else " once nothing more is being dug" if jobs_on
+                            else f" in {max(1, cfg['stuck_project_days'] - age)} day(s)")
+                    notes.append(f"{what}: {dig['stuck']} tiles are no longer designated, so it won't finish: "
+                                 f"the AI gives it up{left}, so the slot goes to the next level")
 
 
 def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, notes: list | None = None) -> None:
