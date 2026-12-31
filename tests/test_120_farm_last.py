@@ -196,13 +196,13 @@ def _():
 def _():
     E = embark(DEEP)
     E.lua.execute("""
-        local B, way = ...
-        local from = {x = 5, y = 5, z = 100, why = 'depot'}
+        local B, way, W = ...
+        local depot = W.building('TradeDepot', 5, 3, 9, 7, 100)
+        local from = {x = depot.centerx, y = depot.centery, z = depot.z, why = 'depot'}
         local path = {}
-        for x = 5, 1, -1 do path[#path + 1] = {x = x, y = 5, z = 100} end
-        B.site_get = function() return {from = from, path = path, state = 'clear'} end
+        for x = from.x, 1, -1 do path[#path + 1] = {x = x, y = from.y, z = from.z} end
+        assert(B.site_put('ai-overseer/wagon_way', {from = from, path = path, state = 'clear'}))
         way.forget()
-        way.origin = function() return from end
 
         local c = {data = {}, stairs = {}, reserved = way.boxes()}
         assert(#c.reserved == 1 and c.reserved[1].wagon)
@@ -213,6 +213,7 @@ def _():
         end
         local site = B.farm_last_site({plots = 1}, c)
         assert(site and B.GAVE.wagon)
+        assert(way.claimed(site.anchor.x, site.anchor.y, site.z))
 
         B.map_size = function() return 11, 11 end
         B.wagon_lookup = function() return {} end
@@ -223,8 +224,8 @@ def _():
             return false, {{x = p.x, y = p.y, z = z, what = 'farm plot'}}
         end
         local r = way.step({look = true}, true)
-        assert(r.ok and r.led and r.round)
-    """, E.mod("ai-builder"), E.mod("ai-wagon-way"))
+        assert(r.ok and r.led and r.round, r.error)
+    """, E.mod("ai-builder"), E.mod("ai-wagon-way"), E.W)
 
 
 if __name__ == "__main__":
