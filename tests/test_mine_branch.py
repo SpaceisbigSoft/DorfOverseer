@@ -93,7 +93,7 @@ def _():
     """)
 
 
-@test("mine bridge: commissioning holds for a dwarf well past the span")
+@test("mine bridge: commissioning holds for citizens and other living units past the span")
 def _():
     from inner_world import Inner
 
@@ -110,7 +110,14 @@ def _():
     assert w.do("step", bridge).get("stage") == "test"
     w.pass_(100)
     assert w.up() is False and w.W.pulls == 0
-    w.lua.execute("local w = ...; w.folk[#w.folk] = nil", w.W)
+    w.lua.execute("""
+        local w = ...
+        w.folk[#w.folk] = nil
+        w.other_units = {{pos={x=68,y=50,z=100}}}
+    """, w.W)
+    w.pass_(150)
+    assert w.up() is False and w.W.pulls == 0
+    w.W.other_units[1].dead = True
     w.pass_(500)
     assert w.do("state", bridge) == "ready" and w.W.pulls == 2
     assert w.W.IW.LOOK_ERROR is None

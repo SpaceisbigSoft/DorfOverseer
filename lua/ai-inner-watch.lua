@@ -266,7 +266,7 @@ end
 
 local function far_folk_can_come(c, r)
     if r.w.who == 'mine' then
-        local sides, folk = c.gm.sides(c.d, r.w, true), read_list(c, 'folk')
+        local sides, folk = c.gm.sides(c.d, r.w, true), read_list(c, 'mine_folk')
         if not (sides and folk) then return true end
         for _, p in ipairs(folk) do
             if has(sides.far, p) then return true end

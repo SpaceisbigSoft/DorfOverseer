@@ -186,6 +186,21 @@ function GAME.folk()
     return out
 end
 
+function GAME.mine_folk()
+    return try(function()
+        local out = {}
+        for _, u in ipairs(U().units_active()) do
+            if not dfhack.units.isDead(u) then
+                local x, y, z = dfhack.units.getPosition(u)
+                if x and x >= 0 and y >= 0 and z >= 0 then
+                    out[#out + 1] = {x = x, y = y, z = z}
+                end
+            end
+        end
+        return out
+    end)
+end
+
 function GAME.dist(starts, most, blocked)
     return try(function()
         local g, steps, queue, stop = G(), {}, {}, {}

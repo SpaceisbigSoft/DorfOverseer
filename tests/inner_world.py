@@ -19,12 +19,21 @@ W.set(59, 65, 45, 55, 100, 'FLOOR')
 W.home = {beds = 9, food = 90, drink = 90}      -- what lies in the room; W.far: in the work room
 W.far = {beds = 0, food = 0, drink = 0}
 W.items, W.floors, W.breaches, W.kept, W.lines = 0, {}, {}, nil, {}
+W.other_units = {}
 W.U.dig_keep_off = function(name, tiles) W.kept = tiles end
+W.U.units_active = function()
+    local units = {}
+    for _, u in ipairs(W.folk) do units[#units + 1] = u end
+    for _, u in ipairs(W.other_units) do units[#units + 1] = u end
+    return units
+end
 W.watched = 0
 function W.inner()                              -- the modules loaded anew, as after a reload of the save
     for _, n in ipairs({'plan', 'game', 'bridge', 'watch'}) do W.load('ai-inner-' .. n, src[n]) end
     local GM = W.mods['ai-inner-game']
     local g = GM.GAME
+    GM.dfhack.units.isDead = function(u) return u.dead == true end
+    GM.dfhack.units.getPosition = function(u) return u.pos.x, u.pos.y, u.pos.z end
     g.halted = function() return W.halted == true end
     g.count = function(side)
         local o = {beds = 0, food = 0, drink = 0, folk = 0}
