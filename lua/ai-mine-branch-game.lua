@@ -100,6 +100,14 @@ local function pending(d, metal)
     end
 end
 
+local function bridge_wait()
+    local ok, d = pcall(function() return reqscript('ai-inner-game').load() end)
+    local known = ok and type(d) == 'table' and type(d.switches) == 'table'
+    if known and d.switches.on == true then return end
+    return {ok = false, rejected = true, waiting = true,
+            error = known and 'inner bridges are switched off' or 'the inner bridge switch could not be read'}
+end
+
 local function game(plan, d)
     local function save()
         d.works[plan.id] = plan
@@ -171,6 +179,8 @@ local function game(plan, d)
 end
 
 function advance(metal, dry)
+    local hold = bridge_wait()
+    if hold then return hold end
     local d = M().load()
     local plan = pending(d, metal)
     local incident = plan and d.incidents and d.incidents[plan.id]
@@ -179,6 +189,8 @@ function advance(metal, dry)
 end
 
 function start(metal, marked, drift, dry, out)
+    local hold = bridge_wait()
+    if hold then return hold end
     if not drift or not drift.site then return rejected('no ore branch fits off a landing') end
     local site, tiles = drift.site, {}
     -- The drift starts with the mouth and a small blind pad for the bridge test.

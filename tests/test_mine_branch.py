@@ -161,14 +161,14 @@ def _():
         local flags = {[11]={dig=0},[12]={dig=0},[13]={dig=0},[20]={dig=1}}
         local block = {flags={}}
         local saved, saves = {works={}}, 0
-        local ready, hazard
+        local ready, hazard, bridges_on
         local function empty() return {} end
         local quiet = {merge_beds=empty, read_beds=empty, project_beds=empty}
         local recall = {
             load = function() return copy(saved) end,
             save = function(d)
                 saves = saves + 1
-                if saves == 2 then return false end
+                if saves == 2 and bridges_on then return false end
                 saved = copy(d)
                 return true
             end,
@@ -195,7 +195,8 @@ def _():
             dig_forbidden=function() return false end,
             dig_near_hazard=function(x) if hazard == 'water' and x == 13 then return 'water' end end,
         },
-            ['ai-inner-bridge']={state=function(id) assert(id == 5); return 'ready' end},
+            ['ai-inner-bridge']={state=function(id) assert(id == 5); return 'ready' end, watch_ensure=function() end},
+            ['ai-inner-game']={load=function() return {switches={on=bridges_on}} end},
             ['ai-builder']=builder, ['ai-mine-recall-game']=recall, ['ai-mine-branch']=pure, ['ai-quiet']=quiet}
         local function reload()
             local env = setmetatable({reqscript=function(n) return assert(mods[n], n) end}, {__index=_G})
@@ -206,6 +207,11 @@ def _():
         local start = {x=10,y=10,z=10}
         local tiles = {{x=11,y=10,z=10},{x=12,y=10,z=10},{x=13,y=10,z=10}}
         local drift = {site=assert(pure.site(start,tiles,{})),home=start}
+        local off = branch.start('IRON',tiles,drift,false,{ok=true})
+        assert(off.ok == false, 'disabled inner bridges started work')
+        assert(saves == 0 and flags[11].dig == 0, 'disabled inner bridges started work')
+        assert(not branch.advance('IRON',true).ok)
+        bridges_on = true
         local result = branch.start('IRON',tiles,drift,false,{})
         assert(not result.ok and result.error:find('could not be marked'), result.error)
         local plan = saved.works['mine_branch:11,10,10']
@@ -219,6 +225,9 @@ def _():
         assert(plan.tiles[1].kind == 'Default' and plan.tiles[2].kind == 'Default')
         assert(flags[11].dig == 1 and flags[12].dig == 1 and flags[13].dig == 0 and flags[20].dig == 1)
         plan.bridge, ready = 5, true
+        bridges_on = false
+        assert(not branch.advance('IRON',false).ok and flags[13].dig == 0 and not plan.released)
+        bridges_on = true
         for _, case in ipairs({'heat', 'water', 'ramp'}) do
             hazard = case
             assert(not branch.advance('IRON',true).ok, case .. ' passed the dry release check')
