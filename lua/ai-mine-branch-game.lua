@@ -120,10 +120,12 @@ local function game(plan, d)
     end
     local function mark(tiles, dry)
         local flags, jobs, hazards = {}, B().job_tiles(true), {}
+        local held = U.ore_monument_lookup and U.ore_monument_lookup()
         for _, p in ipairs(tiles) do
             local t = read(p)
             if not t then return false end
             if t.shape == 'WALL' then
+                if held and held(p.x, p.y, p.z) then return false end
                 if t.warm or U.dig_forbidden(p.x, p.y, p.z) or U.dig_near_hazard(p.x, p.y, p.z, hazards) then
                     return false
                 end

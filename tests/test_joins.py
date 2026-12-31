@@ -194,6 +194,31 @@ def _():
     assert r is None and reads["n"] < 20, (why, reads["n"])
 
 
+@test("reserved ore is neither join rock nor open or planned space")
+def _():
+    reader = LUA.execute("""
+        local M = ...
+        local U, req, recent = M.reqscript('ai-util'), M.reqscript, M.recent_tiles
+        local backup = U.ore_monument_lookup
+        local B = {
+            load_projects = function() return {list = {}} end,
+            tile_info = function() return {shape = 'WALL'} end,
+            natural_wall = function() return true end,
+        }
+        U.ore_monument_lookup = function()
+            return function(x, y, z) return x == 5 and y == 5 and z == 11 end
+        end
+        M.reqscript = function(n) assert(n == 'ai-builder', n) return B end
+        M.recent_tiles = function() return {} end
+        local reader = M.game_reader(11)
+        M.reqscript, M.recent_tiles, U.ore_monument_lookup = req, recent, backup
+        return reader
+    """, M)
+    assert reader(1, 1).rock
+    tile = reader(5, 5)
+    assert not tile.rock and not tile.open and not tile.other
+
+
 @test("held landmark rock is reserved and does not seed a join")
 def _():
     read, step = LUA.execute("""

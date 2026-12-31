@@ -83,19 +83,40 @@ function W.hall(m)
             return {shape=t.shape or (y==26 and 'FLOOR' or 'WALL'), material=t.mat, hidden=t.hidden,
                     outside=t.outside, subterranean=t.subterranean ~= false, liquid=t.flow_size>0,
                     aquifer=t.water_table, feature=t.feature_local or t.feature_global, warm=t.warm==true,
-                    designated=t.dig~=0, marked=false, smoothed=false, smoothing=t.smoothing==true,
+                    designated=t.dig~=0, marked=false, smoothed=t.smoothed==true, smoothing=t.smoothing==true,
                     building=t.building==true}
         end,
         walk_group = function() return 1 end,
     }
     local U = {report_citizens=function() return W.citizens end, deep_tile=function(x,y,z) return D.tile(x,y,z).deep end,
                KEEP_OFF={}}
+    W.gear = {bars={IRON=51}, all_bars={IRON=51}, forges=1}
+    W.announcements = 0
+    local gate = {GATES={inside=setmetatable({}, {__index=function() return W.home_reached~=false end})},
+                  key=function(x,y,z) return x .. ',' .. y .. ',' .. z end,
+                  fort_interior=function() return {group=1,what='founding stair'} end}
+    D.dfhack.persistent.deleteSiteData = function(key)
+        assert(key==W.key)
+        W.records[W.site] = nil
+        return true
+    end
+    D.dfhack.gui = {showAnnouncement=function() W.announcements = W.announcements+1 end}
+    function B.qf_try(mode,cells,z,ax,ay,dry)
+        assert(mode=='dig' and ax==0 and ay==0)
+        for _, c in ipairs(cells) do
+            assert(c.text=='s' or c.text=='e')
+            if not dry and c.x~=W.skip_x then W.set(c.x,c.y,z,'smoothing',true) end
+        end
+        return true, nil, {dig_designated=dry and #cells or #cells-(W.skip_x and 1 or 0)}
+    end
+    function B.stat(result,name) return result and result[name] or 0 end
     D.dfhack.buildings = {findAtTile=function() end, findCivzonesAt=function() return {} end}
     D.dfhack.units = {isActive=function(u) return u.inactive ~= true end}
     function W.start_job(x,y,z,kind)
         D.df.global.world.jobs.list.next = {item={pos={x=x,y=y,z=z},job_type=kind}}
     end
     function W.set(x,y,z,field,value) D.set(x,y,z,{[field]=value}) end
+    function W.engrave_hall() W.engraved = {['43,26,27'] = true} end
     function W.claim(x,y,z) W.work_boxes = {{x1=x,x2=x,y1=y,y2=y,z=z}} end
     function W.overlap(x,y,z,raw)
         local get = D.maps.getTileBlock
@@ -112,9 +133,15 @@ function W.hall(m)
     end
     m.xyz2pos = function(x,y,z) return {x=x,y=y,z=z} end
     m.reqscript = function(name)
-        if name=='ai-overseer-settings' then return {load_settings=function() return W.settings end} end
+        if name=='ai-overseer-settings' then
+            return {load_settings=function() return W.settings end, save_settings=function(s) W.settings=s end}
+        end
         if name=='ai-util' then return U end
         if name=='ai-builder' then return B end
+        if name=='ai-gates' then return gate end
+        if name=='ai-military' then return {gear_report=function() return W.gear end} end
+        if name=='ai-industry' then return {metals_of=function() return {'IRON'} end} end
+        if name=='ai-noble-demands' then return {engravings_on=function() return W.engraved or {} end} end
         if name=='ai-feat-works_finish' then
             return {known=function() return W.work_known~=false end, boxes=function() return W.work_boxes or {} end}
         end
@@ -268,6 +295,56 @@ def _():
     report = m.report()
     assert report.enabled is False and report.possible is None
     assert w.hall_reads == 0 and w.geometry_reads == 0 and w.writes == 1
+
+
+@test("a live vein holds a complete record and retries just the unmarked safe wall")
+def _():
+    w = world()
+    m = w.module()
+    w.hall(m)
+    assert m.live_report is not None, "no live ore monument report"
+    row = m.live_report()
+    assert row.eligible and row.candidate.inorganic == w.D.HEMATITE and not row.active
+    candidate = row.candidate
+    dry = m.preserve(candidate, 50, True)
+    assert dry.ok and dry.marked == 4 and w.writes == 0 and m.load() is None
+    w.skip_x = 43
+    result = m.preserve(candidate, 50, False)
+    assert result.ok and result.marked == 3 and m.load().bar_floor == 50 and w.writes == 1
+    assert m.live_lookup()(43, 25, 27) == m.REFUSAL
+    assert m.live_report().remaining_unsmoothed and m.live_report().active
+    w.skip_x = None
+    assert m.preserve(candidate, 50, False).marked == 1 and w.writes == 1
+    assert all(w.D.tile(x, 25, 27).dig == 0 for x in range(43, 47))
+    for x in range(43, 47):
+        w.set(x, 25, 27, "smoothing", False)
+        w.set(x, 25, 27, "smoothed", True)
+    assert not m.live_report().eligible
+    w.engrave_hall()
+    assert m.preserve(candidate, 50, False).marked == 4
+    w.gear.bars.IRON = 49
+    assert m.live_lookup()(43, 25, 27) is None
+    assert not m.preserve(candidate, 50, False).ok
+    assert m.set_on(False, True).ok and w.settings.ore_monument_on is True
+    assert m.set_on(False, False).ok and w.settings.ore_monument_on is False
+    assert m.live_lookup() is None
+
+
+@test("unproved home access holds smoothing, and a strayed dig clears the record once")
+def _():
+    w = world()
+    m = w.module()
+    w.hall(m)
+    candidate = m.live_report().candidate
+    w.home_reached = False
+    assert not m.preserve(candidate, 50, False).ok and w.writes == 0
+    w.home_reached = True
+    assert m.preserve(candidate, 50, False).ok
+    w.set(43, 25, 27, "vein", w.D.ADAM)
+    assert m.live_lookup()(44, 25, 27) is None
+    m.reconcile()
+    m.reconcile()
+    assert m.load() is None and w.announcements == 1
 
 
 if __name__ == "__main__":

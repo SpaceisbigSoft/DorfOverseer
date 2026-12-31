@@ -452,5 +452,6 @@ The dry-front plan still needs a DF 53.17 check of the channel's resulting floor
 and wagon passage on the untouched approach and bypasses. Close the gates and check the fort floor under the gatehouse and the
 level under the ditch for new access. The snapshot planner has no switch and places no orders.
 
-The `ore_monument_on` setting controls the offline hall diagnostic. A live rollout needs verified access to the working face
-without relying on gates, and a test that the reservation covers every dig writer and yields when the fort needs that ore.
+With `ore_monument_on`, confirm in a used underground hall that workers finish the marked face, leave the wall standing, and return home.
+Check that mining and joins go around the reserved tiles while bars are plentiful and can use them when bars fall short. Dig one wall
+from another path and verify the save clears the reservation with one message. The reservation is advisory and leaves other dig writers alone.

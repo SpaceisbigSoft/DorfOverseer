@@ -519,10 +519,10 @@ local function quiet_miner(q, areas, offset)
     return ok and m or nil
 end
 
-function find_drift(a, metal, areas, groups, zs, filter)
+function find_drift(a, metal, areas, groups, zs, filter, held)
     local now = abs_tick()
     local cache = filter and 'mine:' .. metal or metal
-    local last = DRIFT_FAILED[cache]
+    local last = not held and DRIFT_FAILED[cache]
     if now and type(last) == 'table' and last.tick and now >= last.tick and now - last.tick < DRIFT_RETRY_TICKS then
         return nil, {cached = true, why = last.why, days = (now - last.tick) // 1200}
     end
@@ -569,6 +569,7 @@ function find_drift(a, metal, areas, groups, zs, filter)
     -- looked at once however many searches pass it (safe and room_wall read ~50 tiles)
     local rock_ok, hazards, rooms = {}, {}, {}
     local function sound(x, y, z)
+        if held and held(x, y, z) then return false end
         local kk = k(x, y, z)
         local v = rock_ok[kk]
         if v == nil then
@@ -669,7 +670,7 @@ function find_drift(a, metal, areas, groups, zs, filter)
         end
     end
     c.why = drift_why(c)
-    if now then DRIFT_FAILED[cache] = {tick = now, why = c.why} end
+    if now and not held then DRIFT_FAILED[cache] = {tick = now, why = c.why} end
     DRIFT_LAST = c
     return nil, c
 end
@@ -814,6 +815,7 @@ function mine(metal, count, dry_run, prospect, quiet, branch)
         if g and g ~= 0 then groups[g] = true end
     end
     QUIET = quiet_miner(quiet, areas)
+    local held = U.ore_monument_lookup and U.ore_monument_lookup()
     local best, best_d, best_mat
     local filter = branch and branch.filter(groups)
     if not filter then each_vein(a, function(block, ev, metals, index)
@@ -840,7 +842,8 @@ function mine(metal, count, dry_run, prospect, quiet, branch)
                         end
                     end
                 end
-                if reach and not by_levels(tx, ty, p.z, areas) and safe(tx, ty, p.z) and not room_wall(tx, ty, p.z)
+                if reach and not (held and held(tx, ty, p.z)) and not by_levels(tx, ty, p.z, areas) and safe(tx, ty, p.z)
+                        and not room_wall(tx, ty, p.z)
                         and not (QUIET and QUIET.stop(tx, ty, p.z)) then
                     best, best_d, best_mat = {x = tx, y = ty, z = p.z}, d, ev.inorganic_mat
                 end
@@ -852,7 +855,7 @@ function mine(metal, count, dry_run, prospect, quiet, branch)
         -- A drift can start on an empty fort level and reach a hidden vein.
         local zs = fort_levels(areas)
         local info
-        drift, info = find_drift(a, metal, areas, groups, zs, filter)
+        drift, info = find_drift(a, metal, areas, groups, zs, filter, held)
         if drift then best, best_mat = drift.vein, drift.mat end
         drift_info = info
     end
@@ -893,7 +896,7 @@ function mine(metal, count, dry_run, prospect, quiet, branch)
                 local k = nx .. ',' .. ny
                 if not seen[k] then
                     seen[k] = true
-                    if vein_at(nx, ny, t.z) == best_mat and is_wall(nx, ny, t.z) and safe(nx, ny, t.z)
+                    if vein_at(nx, ny, t.z) == best_mat and not (held and held(nx, ny, t.z)) and is_wall(nx, ny, t.z) and safe(nx, ny, t.z)
                             and not by_levels(nx, ny, t.z, areas) and not room_wall(nx, ny, t.z)
                             and not (QUIET and (QUIET.stop(nx, ny, t.z) or not QUIET.take(nx, ny, t.z))) then
                         table.insert(queue, {x = nx, y = ny, z = t.z})
@@ -910,7 +913,7 @@ function mine(metal, count, dry_run, prospect, quiet, branch)
             local kk = x .. ',' .. y
             local v = rock_ok[kk]
             if v == nil then
-                v = (is_wall(x, y, z) and not by_levels(x, y, z, areas) and safe(x, y, z)
+                v = (not (held and held(x, y, z)) and is_wall(x, y, z) and not by_levels(x, y, z, areas) and safe(x, y, z)
                      and not room_wall(x, y, z)
                      and not (QUIET and (QUIET.stop(x, y, z) or not QUIET.quiet(x, y, z)))) and true or false
                 rock_ok[kk] = v

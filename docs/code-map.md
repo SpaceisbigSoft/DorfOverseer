@@ -40,7 +40,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `lua/ai-military.lua` | Squads, routines, kill orders, gear report |
 | `lua/ai-society.lua` | Shelter burrow, pastures, population cap, sending dwarves away |
 | `lua/ai-industry.lua` | Ore uncovered near the fort, by metal; mining a vein safely |
-| `lua/ai-ore-monument.lua` | An offline ore hall diagnostic and site reservation helper. The live dig guards and smoothing action stay dormant. |
+| `lua/ai-ore-monument.lua`, `ai-feat-ore_monument.lua`, `brain/planner_ore_monument.py` | The live `ore_monument` report picks a standing vein by a reached hall. `preserve_ore_monument` passes the bar floor, preserves its exact wall tiles and orders normal finishing. Ore mining, mine branches and joins share the soft reservation. |
 | `lua/ai-mine-recall.lua`, `lua/ai-mine-recall-game.lua` | Owned mining ground, routes home, and saved dig marks. Dry report under `labor.mine_recall`. |
 | `lua/ai-mine-branch.lua`, `lua/ai-mine-branch-game.lua` | New guarded ore branches from stair landings. `mine_branch_on` defaults on. |
 | `lua/ai-mine-breach.lua`, `lua/ai-mine-breach-game.lua`, `lua/ai-mine-egress.lua` | Mine recall, bridge safety, edge route proof and retirement in the inner watch. `mine_breach_on` defaults on. |

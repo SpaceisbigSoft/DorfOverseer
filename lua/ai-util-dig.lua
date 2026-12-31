@@ -547,6 +547,11 @@ end
 
 -- The first refused tile of a list of {x, y, z} (or {x, y} with `z`):
 -- why, the tile; nil when every tile may be dug. `by`: kept as a refusal.
+function ore_monument_lookup()
+    local ok, read = pcall(function() return reqscript('ai-ore-monument').live_lookup() end)
+    return ok and read or nil
+end
+
 function dig_check_tiles(tiles, z, by)
     for _, t in ipairs(tiles or {}) do
         local tz = t.z or z

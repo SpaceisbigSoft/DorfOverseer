@@ -423,6 +423,8 @@ WAITS = {
     "walled_yards": ("character", "a farming or herding fort with a completed walled court and free flats beside it", "f2_walled_yards"),
     "walled_yards_mode": ("occasion", "a switch toggle after a yard claims ground", "f2_walled_yards"),
     "flush_roof": ("character", "a recessed gated opening with ground-level support and free wagon clearance", "f3_flush_roof"),
+    "preserve_ore_monument": ("character", "a dry exposed vein by a used hall with bars to spare", "120_ore_monument"),
+    "ore_monument_mode": ("occasion", "the ore monument switch changes", "120_ore_monument"),
     "receiving": ("occasion", "a fort whose depot inside is joined, with Outsiders, Surface and Trade over -40; never played", "120_receiving_brain"),
     "receiving_switch": ("occasion", "a switch of the depot's court that differs from the fort's; never played", "120_receiving_brain"),
     "zoo_trained": ("gated", "an animal trained by an order of zoo_training's: told when the order is tidied away", "118_crafts_shown"),

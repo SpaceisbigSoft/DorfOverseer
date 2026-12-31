@@ -24,6 +24,10 @@ local function checked(record)
         if not integer(i) or i < 1 or i > n then return nil end
     end
     local seen, copy = {}, {inorganic = inorganic, tiles = {}}
+    if record.bar_floor ~= nil then
+        copy.bar_floor = integer(record.bar_floor)
+        if not copy.bar_floor then return nil end
+    end
     for i = 1, n do
         local p = tiles[i]
         if type(p) ~= 'table' then return nil end
@@ -101,7 +105,7 @@ function reserve(record, authorize)
     if why then return false, why end
     if old and not same(old, copy) then return false, 'another ore monument is already saved' end
     if not active_checked(copy, authorize) then return false, 'the ore monument is no longer eligible' end
-    if old then return true end
+    if old and (not copy.bar_floor or old.bar_floor == copy.bar_floor) then return true end
     local ok, saved = pcall(function() return dfhack.persistent.saveSiteData(KEY, copy) end)
     if ok and (saved == true or saved == nil and same(load(), copy)) then return true end
     return false, 'the ore monument could not be saved'
@@ -151,7 +155,7 @@ local function jobs_now()
     while link and n < JOB_MAX do
         local j = link.item
         local p = j.pos
-        jobs[coord(p)] = true
+        jobs[coord(p)] = df.job_type[j.job_type] or true
         if df.job_type[j.job_type] == 'DigChannel' then jobs[key(p.x, p.y, p.z - 1)] = true end
         link, n = link.next, n + 1
     end
@@ -183,7 +187,7 @@ local function indoor(t)
         and t.aquifer == false and t.warm == false
 end
 
-local function survey_reader(B, U, jobs, boxes)
+local function survey_reader(B, U, jobs, boxes, home, active_tiles)
     local cache = {}
     local function tile(x, y, z)
         local k = key(x, y, z)
@@ -192,8 +196,12 @@ local function survey_reader(B, U, jobs, boxes)
         return t
     end
     local function free(p, t, owner)
-        if not indoor(t) or t.hidden ~= false or t.designated ~= false or t.marked ~= false
-                or t.smoothing ~= false or t.building ~= false or jobs[coord(p)] then return false end
+        local k = coord(p)
+        local owned = active_tiles and active_tiles[k]
+        local job = jobs[k]
+        if not indoor(t) or t.hidden ~= false or t.designated ~= false or t.marked ~= false or t.building ~= false
+                or not owned and t.smoothing ~= false
+                or job and not (owned and (job == 'SmoothWall' or job == 'DetailWall')) then return false end
         for _, row in ipairs(boxes) do
             local b = row.box
             if row.owner ~= owner and b.z == p.z and b.x1 <= p.x and p.x <= b.x2 and b.y1 <= p.y and p.y <= b.y2 then
@@ -217,12 +225,13 @@ local function survey_reader(B, U, jobs, boxes)
             local t = tile(p.x, p.y, p.z)
             if t and t.shape == 'FLOOR' and free(p, t, owner) then
                 local g = integer(B.walk_group(p.x, p.y, p.z))
-                if g and g > 0 then return g end
+                if g and g > 0 and (not home or g == home.group and home.contains(p)) then return g end
             end
         end,
         ore = function(p, owner)
             local t = tile(p.x, p.y, p.z)
-            if not t or t.shape ~= 'WALL' or t.material ~= 'MINERAL' or t.smoothed ~= false or not free(p, t, owner) then return end
+            if not t or t.shape ~= 'WALL' or t.material ~= 'MINERAL' or not free(p, t, owner) then return end
+            if t.smoothed ~= false and not (active_tiles and active_tiles[coord(p)]) then return end
             local i = wall_inorganic(p)
             local raw = i and df.global.world.raws.inorganics.all[i]
             if not raw or not raw.metal_ore or #raw.metal_ore.mat_index == 0 then return end
@@ -253,7 +262,7 @@ local function walk(starts, visit, cap)
     return starts, seen
 end
 
-local function hall_candidate(p, read, occupied, budget)
+local function hall_candidate(p, read, occupied, budget, active)
     local cells, floors, starts = {}, {}, {}
     for _, c in ipairs(p.links) do
         local dx, dy = signed(c.x), signed(c.y)
@@ -282,6 +291,12 @@ local function hall_candidate(p, read, occupied, budget)
             end
         end
     end
+    if active then
+        for _, wall in ipairs(active.tiles) do
+            if walls[coord(wall)] ~= active.inorganic then return end
+        end
+        return active, reach
+    end
     table.sort(order, by_coord)
     local checked_ = {}
     for _, wall in ipairs(order) do
@@ -291,14 +306,14 @@ local function hall_candidate(p, read, occupied, budget)
             local vein, seen = walk({wall}, function(at) return walls[at] == i end, 12)
             if #vein >= 4 then
                 table.sort(vein, by_coord)
-                return {inorganic = i, tiles = vein}
+                return {inorganic = i, tiles = vein}, reach
             end
             for at in pairs(seen) do checked_[at] = true end
         end
     end
 end
 
-local function diagnostic_candidate()
+local function diagnostic_candidate(home, active)
     local B, U = reqscript('ai-builder'), reqscript('ai-util')
     local data = B.projects_read_only()
     local projects = hall_projects(data)
@@ -311,27 +326,173 @@ local function diagnostic_candidate()
     local jobs = jobs_now()
     local boxes = boxes_now(B, reqscript('ai-feat-works_finish'), data)
     if not (jobs and boxes) then return end
-    local read = survey_reader(B, U, jobs, boxes)
+    local active_tiles = {}
+    for _, p in ipairs(active and active.tiles or {}) do active_tiles[coord(p)] = true end
+    local read = survey_reader(B, U, jobs, boxes, home, active_tiles)
     local floors, budget = FLOOR_MAX, {walls = WALL_MAX}
     for _, project in ipairs(projects) do
         local n = #project.links
         if n > floors or budget.walls == 0 then break end
         floors = floors - n
-        local possible = hall_candidate(project, read, occupied, budget)
-        if possible then return possible end
+        local possible, faces = hall_candidate(project, read, occupied, budget, active)
+        if possible then return possible, faces, jobs end
     end
 end
 
 -- A local route from a citizen in the hall is evidence of use. A live monument
 -- also needs a guarded reservation and a safe route from the rest of the fort.
-function report()
+local function enabled()
     local ok, settings = pcall(function() return reqscript('ai-overseer-settings').load_settings() end)
-    local enabled = ok and type(settings) == 'table' and settings.ore_monument_on ~= false
-    local out = {enabled = enabled, eligible = false, active = false, remaining_unsmoothed = false,
+    return ok and type(settings) == 'table' and settings.ore_monument_on ~= false
+end
+
+function report()
+    local out = {enabled = enabled(), eligible = false, active = false, remaining_unsmoothed = false,
                  blocker = 'ore monument reservation and fort access are unverified'}
-    if enabled then
+    if out.enabled then
         local read, possible = pcall(diagnostic_candidate)
         if read then out.possible = possible end
     end
     return out
+end
+
+local function metals(inorganic)
+    return reqscript('ai-industry').metals_of(inorganic)
+end
+
+local function supplied(record)
+    local gear = reqscript('ai-military').gear_report()
+    local reserves = type(gear) == 'table' and gear.bars
+    if type(reserves) ~= 'table' or not integer(gear.forges) or gear.forges == 0 then return false end
+    local total = 0
+    for _, count in pairs(reserves) do
+        if not integer(count) then return false end
+        total = total + count
+    end
+    if total < record.bar_floor then return false end
+    local products = metals(record.inorganic)
+    if #products == 0 or type(gear.all_bars) ~= 'table' then return false end
+    for _, metal in ipairs(products) do
+        if (integer(gear.all_bars[metal]) or 0) < math.max(1, record.bar_floor) then return false end
+    end
+    return true
+end
+
+local function home_ground()
+    local G = reqscript('ai-gates')
+    local inside, home = G.GATES.inside, G.fort_interior()
+    if type(inside) ~= 'table' or not home or not home.group or home.group == 0 then return end
+    return {group = home.group, contains = function(p) return inside[G.key(p.x, p.y, p.z)] == true end}
+end
+
+local function finish_plan(candidate, faces, jobs)
+    local B, z = reqscript('ai-builder'), candidate.tiles[1].z
+    local dug, done = {}, {}
+    local ok, engraved = pcall(function() return reqscript('ai-noble-demands').engravings_on({[z] = true}) end)
+    if ok and type(engraved) == 'table' then done = engraved end
+    local engrave = false
+    for _, p in ipairs(faces) do
+        if done[coord(p)] then engrave = true; break end
+    end
+    for _, p in ipairs(candidate.tiles) do
+        local t, k = B.tile_info(p.x, p.y, p.z), coord(p)
+        if not t then return nil end
+        if not (t.smoothing or jobs[k]) then
+            local step = t.smoothed == false and 's' or engrave and not done[k] and 'e'
+            if step then dug[#dug + 1] = {x = p.x, y = p.y, text = step} end
+        end
+    end
+    return dug
+end
+
+local function live_plan(active)
+    local home = home_ground()
+    if not home then return end
+    local candidate, faces, jobs = diagnostic_candidate(home, active)
+    if not candidate then return end
+    local marks = finish_plan(candidate, faces, jobs)
+    if marks then return candidate, marks end
+end
+
+function live_report()
+    local row = {enabled = enabled(), eligible = false, active = false, remaining_unsmoothed = false}
+    if not row.enabled then return row end
+    local old, why = load()
+    if why then return row end
+    local active = old and old.bar_floor and old or nil
+    row.active = active ~= nil
+    local ok, candidate, marks = pcall(live_plan, active)
+    if ok and candidate then
+        row.candidate = candidate
+        row.metals = metals(candidate.inorganic)
+        row.eligible = #marks > 0 and #row.metals > 0
+        row.remaining_unsmoothed = row.active and row.eligible or false
+    elseif active then
+        row.candidate = active
+    end
+    return row
+end
+
+local function rejected(why)
+    return {ok = false, rejected = true, error = why}
+end
+
+function set_on(on, dry)
+    if type(on) ~= 'boolean' then return rejected('ore_monument_mode needs on: true or false') end
+    local S = reqscript('ai-overseer-settings')
+    local settings = S.load_settings()
+    if not dry then
+        settings.ore_monument_on = on
+        S.save_settings(settings)
+        if enabled() ~= on then return rejected('the ore monument mode could not be saved') end
+    end
+    return {ok = true, enabled = on, dry_run = dry or nil}
+end
+
+function preserve(candidate, bar_floor, dry)
+    if not enabled() then return rejected('the ore monument is switched off') end
+    candidate, bar_floor = checked(candidate), integer(bar_floor)
+    if not (candidate and bar_floor) then return rejected('an ore vein and its bar reserve are needed') end
+    candidate.bar_floor = bar_floor
+    local old, why = load()
+    if why or old and not same(old, candidate) then return rejected(why or 'another ore monument is saved') end
+    local read, actual, cells = pcall(live_plan, old and old.bar_floor and old or nil)
+    if not read or not actual or not same(candidate, actual) or #cells == 0 then return rejected('the vein or its standing face changed') end
+    local B, z = reqscript('ai-builder'), candidate.tiles[1].z
+    if not B.qf_try('dig', cells, z, 0, 0, true, #cells) then return rejected('the game would not finish the vein') end
+    local ok, stock = pcall(supplied, candidate)
+    if not ok or not stock then return rejected('the fort needs its bars') end
+    if dry then return {ok = true, marked = #cells, dry_run = true} end
+    local saved, reason = reserve(candidate, function() return true end)
+    if not saved then return rejected(reason) end
+    local good, _, result = B.qf_try('dig', cells, z, 0, 0, false, #cells)
+    return {ok = good, reserved = true, marked = B.stat(result, 'dig_designated')}
+end
+
+-- The caller retains this lookup only for the current search or write.
+function live_lookup()
+    local record = load()
+    if not (record and record.bar_floor and enabled()) then return end
+    local seen, has_stock = {}, nil
+    for _, p in ipairs(record.tiles) do seen[coord(p)] = true end
+    return function(x, y, z)
+        if not seen[key(x, y, z)] then return end
+        if has_stock == nil then has_stock = active_checked(record, function() return supplied(record) end) end
+        if has_stock then return REFUSAL end
+    end
+end
+
+function reconcile()
+    local record = load()
+    if not (record and record.bar_floor and enabled()) then return end
+    local B = reqscript('ai-builder')
+    for _, p in ipairs(record.tiles) do
+        local t = B.tile_info(p.x, p.y, p.z)
+        local i = t and t.shape == 'WALL' and wall_inorganic(p)
+        if t and (t.shape ~= 'WALL' or t.material ~= 'MINERAL' or i and i ~= record.inorganic) then
+            dfhack.persistent.deleteSiteData(KEY)
+            if not load() then dfhack.gui.showAnnouncement('AI Overseer: the vein is gone', COLOR_YELLOW, true) end
+            return
+        end
+    end
 end

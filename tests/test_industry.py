@@ -147,6 +147,19 @@ def _():
     assert r.ok and r.tiles == 7 and dig(6, 2) == 1 and dig(9, 3) == 1 and dig(1, 1) == 0, dict(r)
 
 
+@test("ore mining skips a monument wall while marking the rest of the vein")
+def _():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    env, dig = lua.execute(FAKE, SRC, lua.table_from(MAP))
+    lua.execute("""local E = ...
+        E.reqscript('ai-util').ore_monument_lookup = function()
+            return function(x, y, z) return x == 7 and y == 2 and z == 10 end
+        end
+    """, env)
+    r = env.mine("IRON", 40, False)
+    assert r.ok and r.tiles == 6 and dig(6, 2) == 1 and dig(7, 2) == 0, dict(r)
+
+
 @test("(item4) metal 'GEM': a gem's vein is followed the same way (never beside water); none reachable is refused")
 def _():
     rows = list(MAP)

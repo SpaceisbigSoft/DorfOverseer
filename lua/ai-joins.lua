@@ -397,6 +397,7 @@ function game_reader(z)
     local cache = {}
     local recent = recent_tiles()
     local boxes = planned_boxes(B, z)
+    local held = U.ore_monument_lookup and U.ore_monument_lookup()
     local function in_box(x, y)
         for _, b in ipairs(boxes) do
             if x >= b.x1 and x <= b.x2 and y >= b.y1 and y <= b.y2 then return true end
@@ -431,7 +432,8 @@ function game_reader(z)
             rawset(self, 'passage', passage)
             return passage
         end}
-        v = setmetatable({open = open, recent = recent[('%d,%d,%d'):format(x, y, z)] ~= nil, rock = (B.natural_wall(t)) == true and not t.smoothed,      -- (never an engraved wall)
+        local rock = B.natural_wall(t) == true and not t.smoothed and not (held and held(x, y, z))
+        v = setmetatable({open = open, recent = recent[('%d,%d,%d'):format(x, y, z)] ~= nil, rock = rock,
              -- (0.105.33) a cavern, open sky or open air (a chasm, a shaft)
              -- beside the corridor counts too: it would open the fort onto it
              danger = t.liquid or t.aquifer or t.warm or t.feature or t.outside or t.shape == 'EMPTY' or false,
@@ -467,6 +469,13 @@ local function remember(tiles, z)
 end
 
 local function designate(tiles, z)
+    local held = U.ore_monument_lookup and U.ore_monument_lookup()
+    if held then
+        local free = {}
+        for _, p in ipairs(tiles) do if not held(p.x, p.y, z) then free[#free + 1] = p end end
+        tiles = free
+        if #tiles == 0 then return 0 end
+    end
     remember(tiles, z)
     local n = 0
     for _, p in ipairs(tiles) do
