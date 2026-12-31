@@ -88,10 +88,10 @@ class Fort(FY.Fort):
         stock["mechanisms_free"] = FY._part(self.w, "entrances")["free_mechanisms"] = counts.usable
         return counts.usable
 
-    def sections(self) -> None:
+    def sections(self, names=SECTIONS) -> None:
         """The land's own sections, as the bridge reads them off this map."""
         S = self.E.mod("ai-bridge").SECTIONS
-        for k in SECTIONS:
+        for k in names:
             read = S[k]
             if read is None:
                 self.unsupported_sections.add(k)

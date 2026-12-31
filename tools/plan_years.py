@@ -133,7 +133,9 @@ class Fort(GY.Fort):
         import bench_goods
         bench_goods.join(self)                               # (what stands and lies on this side of a bridge: the bench's map has no items)
         with self.at_the_stair():
-            super().sections()
+            super().sections(name for name in GY.SECTIONS if name != "inner_depot")
+        # The depot's safety check must see the same people as the action does.
+        super().sections(("inner_depot",))
 
     def laid_out(self) -> None:
         """(0.120 p3) What the overseer does round the planner each day and first_years leaves out: the fort's seed, the survey, the
