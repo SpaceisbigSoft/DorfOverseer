@@ -48,6 +48,23 @@ def _():
     assert not fort.W.peek(x, y, z).designated
 
 
+@test("a protected route can hold a staged cut after the hall is dug")
+def _():
+    x, y, z = ready_cut()
+    cells, refusal = fort.B.stage_cells, fort.B.stage_refusal
+    fort.B.stage_cells = fort.LUA.eval("function(_, cells) return cells end")
+    fort.B.stage_refusal = fort.LUA.eval("""function(kind, cells)
+        assert(kind == 'landmark opening' and cells[1].text == 'h')
+        return {stage = 'WAY', error = 'it would cut off the only way home'}
+    end""")
+    try:
+        result = fort.B.landmark_step(1, False)
+        assert result.waiting and result.live_rock and "way home" in result.error, dict(result)
+        assert not fort.W.peek(x, y, z).designated
+    finally:
+        fort.B.stage_cells, fort.B.stage_refusal = cells, refusal
+
+
 @test("switching live rock off uses the old channel action")
 def _():
     x, y, z = ready_cut()
@@ -102,6 +119,35 @@ def _():
         assert result.ok and result.placed >= 3, dict(result)
     finally:
         fort.B.wagon_way_at = old
+
+
+@test("furnishing rereads a wagon route changed outside the cached owner")
+def _():
+    ready_furniture()
+    load = fort.LUA.eval("""function(src, builder)
+        local env = setmetatable({reqscript = function() return builder end}, {__index = _G})
+        assert(load(src, 'ai-wagon-way', 't', env))()
+        return env
+    end""")
+    way = load((fort.LUA_DIR / "ai-wagon-way.lua").read_text(encoding="utf-8"), fort.B)
+    old = fort.B.wagon_way_at
+    replace = fort.LUA.eval("""function(way)
+        local old = reqscript
+        reqscript = function(name) if name == 'ai-wagon-way' then return way end return old(name) end
+        return old
+    end""")
+    old_req = replace(way)
+    fort.B.wagon_way_at = way.claimed
+    try:
+        assert not way.claimed(21, 21, 80)
+        fort.B.site_put("ai-overseer/wagon_way", fort.lt({"path": [{"x": 20, "y": 21, "z": 80}]}))
+        assert not way.claimed(21, 21, 80), "fixture should have an old cache"
+        result = fort.B.landmark_step(1, False)
+        assert result.ok and result.skipped == 1, dict(result)
+        assert [(c.x, c.y) for c in fort.lua_list(fort.W.placed)] == [(21, 23)]
+    finally:
+        fort.B.wagon_way_at = old
+        fort.LUA.globals().reqscript = old_req
 
 
 if __name__ == "__main__":

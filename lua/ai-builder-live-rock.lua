@@ -47,6 +47,8 @@ local function touches_wagon(x, y, z, w, h)
 end
 
 function live_rock_furniture(levels)
+    -- The claim can have changed since the last report or a save was read.
+    pcall(function() reqscript('ai-wagon-way').forget() end)
     local plan, skipped = {}, 0
     for i, level in ipairs(levels) do
         local furniture = {}

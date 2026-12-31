@@ -72,6 +72,7 @@ LANDMARK_MODES = ("guided", "architect")     # (0.105.47, D1) Guided starts land
 NAME_RE = re.compile(r"^[A-Za-z' ]{1,40}$")    # the bridge's memorial rule (act_start_project)
 SURFACE_KINDS = ("ziggurat", "tower")
 OPEN_WATCH_TICKS = 7 * TICKS_PER_DAY        # a guess: a landmark whose openings only wait gets a step (its wait limit) this often
+ROCK_RECHECK_TICKS = TICKS_PER_DAY          # a guess: try changed ground again the next day, then weekly if it still waits
 LEVELS_WAIT_TICKS = 7 * TICKS_PER_DAY       # (r2 h8) a rock landmark's step answered "through its levels": not asked again this soon
 BUILT_KEYS_MAX = 64                         # (r2 h8) the (kind, for) pairs of landmarks built, kept past the list's own cut
 STANDING_PHASES = ("furnish", "decorate", "done")   # (r2 h8) a level in one of these stands (dug out)
@@ -860,6 +861,13 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         if stuck:
             _free_slot(s, e, memory, traits, now, proposals, notes, stuck)
             return
+        rock_wait = _d(e.get("rock_wait"))
+        since = rock_wait.get("at")
+        if (cfg.get("stages_live_rock_on", True) and isinstance(since, int) and rep and rep.get("stage") == rock_wait.get("stage")
+                and 0 <= now - since < (OPEN_WATCH_TICKS if rock_wait.get("repeat") else ROCK_RECHECK_TICKS)):
+            why = rock_wait.get("why") or "ground could not be checked"
+            notes.append(f"design: {game_text(e.get('name'), 40)} waits for clear ground ({why})")
+            return
         # (E1) a rock landmark's openings: proposed when the report says a step can be taken
         # (r2 h8) not while the bridge said lately that it goes on through its
         # levels' projects (an older bridge kept reporting "open" after the
@@ -1185,6 +1193,17 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
                        + "; ".join(reason_text(x) for x in e["reasons"][:3]))
         return out
     if t == "landmark_step":
+        if a.get("landmark_id") != e.get("landmark_id"):
+            return out
+        if r.get("waiting") and r.get("live_rock") is True:
+            why, stage = game_text(r.get("error") or "ground could not be checked", 96), r.get("stage")
+            prev = _d(e.get("rock_wait"))
+            repeat = prev.get("stage") == stage and prev.get("why") == why
+            since = prev.get("at")
+            repeat = repeat and isinstance(since, int) and since < now
+            e["rock_wait"] = {"at": now, "stage": stage, "why": why, "repeat": repeat}
+        else:
+            e.pop("rock_wait", None)
         if r.get("ok") is True and r.get("done"):
             mark_built(memory, e, now)
             out.append(f"design: the landmark {e.get('name')} is built")

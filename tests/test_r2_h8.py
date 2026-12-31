@@ -266,6 +266,37 @@ def _():
     assert "landmark_step" not in acts, acts                # not asked again this week, though the report says 'open'
 
 
+@test("a live-rock refusal paces rechecks without dropping the standing hall")
+def _():
+    import planner_design as PD
+    s = design_fort()
+    s["landmarks"] = {"list": [{"id": 4, "status": "building", "stage": "open", "project_ids": [102, 103]}]}
+    m = lm_memory()
+    p = Proposal("landmark_step", {"type": "landmark_step", "landmark_id": 4}, "x", 6)
+    reply = {"ok": False, "waiting": True, "live_rock": True, "stage": "open", "error": "an aquifer"}
+    now = abs_tick(s)
+
+    def offered(tick, **cfg):
+        props, notes = [], []
+        PD.run_landmarks(s, {"grandeur": 60}, cfg, props, notes, m, "architect", tick)
+        return [p.action["type"] for p in props], notes
+
+    PD.note_design(p, reply, s, m, now)
+    m.atlas = json.loads(json.dumps(m.atlas))
+    actions, notes = offered(now + 1)
+    assert "landmark_step" not in actions and any("an aquifer" in n for n in notes), (actions, notes)
+    assert "landmark_step" in offered(now + 1, stages_live_rock_on=False)[0]
+    assert "landmark_step" in offered(now + TICKS_PER_DAY)[0]
+
+    next_check = now + TICKS_PER_DAY
+    PD.note_design(p, reply, s, m, next_check)
+    assert "landmark_step" not in offered(next_check + TICKS_PER_DAY)[0]
+    assert "landmark_step" in offered(next_check + 7 * TICKS_PER_DAY)[0]
+    PD.note_design(p, {"ok": True, "stage": "open"}, s, m, next_check + 7 * TICKS_PER_DAY)
+    e = m.atlas["landmarks"]["list"][0]
+    assert not e.get("rock_wait") and e["status"] == "building" and e.get("step_fails") == 0
+
+
 if HAVE_LUPA:
     E1 = load_test("test_x_e1.py")
 

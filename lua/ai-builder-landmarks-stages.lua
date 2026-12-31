@@ -249,25 +249,32 @@ end
 local function tall_dig(p, level, data, dry_run)
     local a, dig = anchor_of(p), cells_of(p, 'dig')
     local tiles = layouts.tiles_from_dig(dig)
+    local live_rock = stages_on('live_rock')
     for x, col in pairs(tiles) do
         for y in pairs(col) do
             local t = tile_info(x + a.x, y + a.y, p.z)
             local above = tile_info(x + a.x, y + a.y, p.z + 1)
             if not natural_wall(t) or (above and (above.liquid or above.aquifer)) then
-                return {ok = false, stage = 'tall_dig', error = 'the lower hall rock changed while its walls were finished'}
+                return {ok = false, stage = 'tall_dig', waiting = live_rock or nil, live_rock = live_rock or nil,
+                        error = 'the lower hall rock changed while its walls were finished'}
             end
         end
     end
     local cut = stage_cells({}, dig, p.z, a.x, a.y)
     local refusal = stage_refusal('landmark', cut, {dry_run = dry_run, quiet = true})
-    if refusal then return refusal end
-    if stages_on('live_rock') then
+    if refusal then
+        if live_rock and not refusal.searching then
+            refusal.waiting, refusal.live_rock, refusal.stage = true, true, 'tall_dig'
+        end
+        return refusal
+    end
+    if live_rock then
         local points = {}
         for x, col in pairs(tiles) do
             for y in pairs(col) do points[#points + 1] = {x = x, y = y} end
         end
         local why = live_rock_fault(points, p.z, a.x, a.y, 'WALL')
-        if why then return {ok = false, waiting = true, stage = 'tall_dig', error = why} end
+        if why then return {ok = false, waiting = true, live_rock = true, stage = 'tall_dig', error = why} end
     end
     local want = count(tiles)
     local good, failed, result = qf_try('dig', p.ruler and ruler_dig(dig) or dig, p.z, a.x, a.y, dry_run, want)
@@ -441,10 +448,15 @@ local function open_step(rec, data, dry_run)
             local st, act, lost = open_state(rec, e, data)
             if st == 'ready' and (act == 'wave' or act == 'redo') then
                 local cells = act == 'wave' and e.waves[e.wave + 1] or lost
+                local stage = stage_cells({}, cells, e.z, 0, 0)
+                if #stage > 0 then
+                    local refusal = stage_refusal('landmark opening', stage, {dry_run = dry_run, quiet = true})
+                    if refusal then return nil, refusal.error, refusal.searching and 'searching' or 'live_rock' end
+                end
                 local why = live_rock_fault(cells, e.z, 0, 0, 'FLOOR')
-                if why then return nil, why, true end
+                if why then return nil, why, 'live_rock' end
                 if not qf_try('dig', cells, e.z, 0, 0, true, #cells) then
-                    return nil, ('the game would not cut all the openings of level %d'):format(e.level), true
+                    return nil, ('the game would not cut all the openings of level %d'):format(e.level), 'live_rock'
                 end
             end
         end
@@ -531,8 +543,11 @@ function landmark_step(id, dry_run)
         end
         -- (E1) the openings: the next wave cut, or the rails built
         if opening_stage(rec, data) == 'open' and rock_status(rec, data) ~= 'dropped' then
-            local r, why, waiting = open_step(rec, data, dry_run)
-            if not r then return out({ok = false, stage = 'open', error = why, waiting = waiting}) end
+            local r, why, hold = open_step(rec, data, dry_run)
+            if not r then
+                return out({ok = false, stage = 'open', error = why, waiting = hold and true,
+                            live_rock = hold == 'live_rock' or nil, searching = hold == 'searching' or nil})
+            end
             if not dry_run then rec.stage = 'open' save_landmarks(d) end
             return out({stage = 'open', cut = r.cut, railed = r.railed, levels = r.levels})
         end
@@ -595,7 +610,7 @@ function landmark_step(id, dry_run)
         local plan, why, skipped
         if stages_on('live_rock') then
             plan, why, skipped = live_rock_furniture(rec.surface)
-            if not plan then return out({ok = false, waiting = true, error = why}) end
+            if not plan then return out({ok = false, waiting = true, live_rock = true, stage = rec.stage, error = why}) end
             if not dry_run then
                 for i, l in ipairs(rec.surface) do
                     if #plan[i] > 0 and not qf_try('build', plan[i], l.z, 0, 0, true, #plan[i]) then
