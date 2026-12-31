@@ -14,7 +14,7 @@ and top-level code are pinned, tests/test_r7_d5.py):
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import Proposal, queued
+from planner_core import Proposal, ask_player, queued
 
 
 def lever_serving(s: dict, e: dict, free, proposals: list) -> bool:
@@ -40,6 +40,7 @@ def lever_serving(s: dict, e: dict, free, proposals: list) -> bool:
 
 
 GROUND_REFUSAL = "can't stand on"      # fortify's line_blocked: "the way in at xN yN is a stair up, which ..."
+LINK_CANCEL_NOTES = "gate_link_cancel_notes"
 
 
 def link_cancel_key(lever, target, load: str) -> str:
@@ -156,7 +157,13 @@ def link_jobs_rule(s: dict, memory, proposals: list, notes: list) -> bool:
     from planner_gate_jobs import ledger_held
     if memory is None:
         return False
-    free = _d(s.get("entrances")).get("free_mechanisms")
+    entrances = _d(s.get("entrances"))
+    current_load = entrances.get("link_load")
+    if isinstance(current_load, str) and current_load:
+        for notice in _d(memory.repeat_book.pop(LINK_CANCEL_NOTES, None)).values():
+            if _d(notice).get("load") == current_load and isinstance(notice.get("text"), str):
+                ask_player(notes, notice["text"])
+    free = entrances.get("free_mechanisms")
     for lv, link in _link_levers(s):
         lid, tid = lv["id"], link.get("target")
         job_id, load = link.get("job_id"), link.get("load")

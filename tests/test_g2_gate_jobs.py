@@ -255,19 +255,24 @@ def _():
               dict(live, dry_run=True), dict(live, again=True), dict(live, rejected=True)):
         planner.record([(p, r)], s, m)
         assert not m.gate_failures and not m.gate_failure_ticks, r
+        assert not any(n.startswith(NEEDS_YOU) for n in links(s, m)[1]), r
     dry = Proposal(p.rule, dict(p.action, dry_run=True), p.reason, p.priority)
     planner.record([(dry, live)], s, m)
     assert not m.gate_failure_ticks
     receipt_state = at(s, 70)
-    planner.record([(p, live)], receipt_state, m)
-    assert m.gate_failures[key] == "the link job 7 was cancelled"
+    cfg = dict(CFG, gate_retry_ticks=3 * D)
+    planner.record([(p, live)], receipt_state, m, cfg)
+    assert m.gate_failures[key].startswith("the link job 7 was cancelled")
     assert m.gate_failure_ticks[key] == abs_tick(receipt_state)
+    notices = [n for n in links(receipt_state, m)[1] if n.startswith(NEEDS_YOU)]
+    assert len(notices) == 1 and "can't get there" in notices[0] and "retry after 3 day" in notices[0], notices
+    assert "can't get there" in m.gate_failures[key]
     planner.record([(p, dict(live, again=True))], at(s, 120), m)
     assert m.gate_failure_ticks[key] == abs_tick(receipt_state)
+    assert not any(n.startswith(NEEDS_YOU) for n in links(at(s, 120), m)[1])
     e = {"id": 1, "kind": "surface", "x": 70, "y": 120, "z": 167, "bridges_unworked": [500]}
     s["entrances"]["unlinked_levers"] = []
     s["entrances"]["free_levers"] = [{"id": 223, "x": 111, "y": 148, "z": 167}]
-    cfg = dict(CFG, gate_retry_ticks=3 * D)
     from planner_killzone import _link_rule
 
     killzones = {"entrances": [dict(e, drawbridge={"id": 500, "built": True, "linked": False})]}
@@ -519,6 +524,7 @@ def _():
     current = peace()
     planner.record([(p, receipt)], after, current)
     assert not current.gate_failure_ticks
+    assert not any(n.startswith(NEEDS_YOU) for n in links(after, m)[1])
     retry = []
     PG._lever_rule(after, m, CFG, [e], abs_tick(after), retry)
     assert any(p.action.get("target_id") == 500 for p in retry), retry

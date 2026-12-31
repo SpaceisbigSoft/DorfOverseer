@@ -456,7 +456,9 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
         ok = r.get("ok")
         brief_timeout_now = bool(_hook("brief_timeout", brief_timeout, memory, p, r))   # (0.105.26) a search cut short
         _hook("note_labor_given", note_labor_given, memory, p, r, now)              # (v35 fix) LABOR_CAPS
-        _hook("record_outcome", _record_any_outcome, p.action, r, state, memory, now, brief=brief_timeout_now)
+        _hook("record_outcome", _record_any_outcome, p.action, r, state, memory, now,
+              brief=brief_timeout_now, reason=p.reason,
+              gate_retry_ticks=cfg.get("gate_retry_ticks", PLANNER_CONFIG["gate_retry_ticks"]))
         # (0.107 firstyear) a level refused for the moment (where the dwarves stood, the slots full): an answer to wait
         passing = bool(_hook("momentary", momentary, p, r, cfg))
         _hook("note_refusal", note_refusal, memory, p, dict(r, waiting=True) if passing else r, now,

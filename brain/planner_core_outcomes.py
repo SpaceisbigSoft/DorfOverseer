@@ -14,7 +14,8 @@ def _entrance_spot(state: dict, entrance_id) -> str | None:
     return None
 
 
-def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: bool = False) -> None:
+def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: bool = False, reason: str = "",
+                        gate_retry_ticks: int = PLANNER_CONFIG["gate_retry_ticks"]) -> None:
     """Bookkeeping that holds whether the action worked or was refused, so a
     refusal is never simply asked again every cycle. brief (0.105.26): a
     search the bridge cut short, to be tried again in a day or two (see
@@ -234,12 +235,20 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
                 and r.get("ok") is True and receipt == (lever, target, job, load)
                 and r.get("cancelled_link") == 1 and all(type(i) is int for i in (lever, target, job))
                 and isinstance(load, str) and load and load == _d(state.get("entrances")).get("link_load")):
-            from planner_gate_waits import link_cancel_key
+            from planner_gate_waits import LINK_CANCEL_NOTES, link_cancel_key
 
             # A reply can arrive after a reload. Only reports from its load use the wait.
             key = link_cancel_key(lever, target, load)
-            memory.gate_failures[key] = f"the link job {job} was cancelled"
+            cause = reason.removesuffix(": cancel this link job")
+            message = f"the link job {job} was cancelled"
+            if cause:
+                message = (message + f": {cause}")[:300]
+            memory.gate_failures[key] = message
             memory.gate_failure_ticks[key] = now
+            days = gate_retry_ticks / TICKS_PER_DAY
+            memory.repeat_book.setdefault(LINK_CANCEL_NOTES, {})[key] = {
+                "load": load, "text": f"{message}; retry after {days:g} day(s)",
+            }
     elif t == "link_lever" and not a.get("dry_run"):
         key = f"lever:{a.get('lever_id')}>{a.get('target_id')}"
         load = _d(state.get("entrances")).get("link_load")
