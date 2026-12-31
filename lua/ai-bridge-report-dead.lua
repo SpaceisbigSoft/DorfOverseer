@@ -14,6 +14,12 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-dead'] = '0
 
 local inc = REPORT_PART_LOCALS.inc
 
+DEAD_GHOST_READER_ON = true
+
+local function read_ghostly(u)
+    return u.flags3.ghostly
+end
+
 -- The dead: ghosts of the fort's own, citizens' bodies not yet in a coffin,
 -- and coffins in a tomb zone that are still free for a burial.
 local CORPSE_TYPES = {CORPSE = true, CORPSEPIECE = true, REMAINS = true}
@@ -177,7 +183,12 @@ function get_dead()
     local ghostly = {}
     pcall(function()
         for _, u in ipairs(df.global.world.units.all) do
-            local okg, g = pcall(function() return u.flags3.ghostly end)
+            local okg, g
+            if DEAD_GHOST_READER_ON then
+                okg, g = pcall(read_ghostly, u)
+            else
+                okg, g = pcall(function() return u.flags3.ghostly end)
+            end
             if okg and g then table.insert(ghostly, u) end
         end
     end)
