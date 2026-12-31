@@ -94,7 +94,7 @@ def geometry():
     """)
 
 
-@test("F3 dry and live cap respect the gate and defend the 3-wide footprint in both claim orders")
+@test("F3 protects the wagon footprint and resumes the saved roof with its original support")
 def claim_order():
     need_lua()
     from lupa.lua53 import LuaRuntime
@@ -115,6 +115,7 @@ def claim_order():
         function g.lid_hatch() if hatch_only then return {x=10,y=10,z=10} end end
         function g.deep_road_keys() return {} end
         local built, reserved, wagon_first = false, nil, false
+        local east_support, south_support, refuse_mark = true, false, false
         function reqscript(name)
             if name == 'ai-gates' then return g end
             if name == 'ai-builder' then return builder end
@@ -134,14 +135,20 @@ def claim_order():
                 return built and {shape='FLOOR',material='CONSTRUCTION'} or {shape='EMPTY',outside=true}
             end
             if x == 10 and y == 10 and z == 9 then return {shape='STAIR_DOWN'} end
-            if x == 11 and y == 10 and z == 10 then return {shape='FLOOR',outside=true} end
-            if x == 11 and y == 10 and z == 9 then return {shape='WALL'} end
+            if east_support and x == 11 and y == 10 or south_support and x == 10 and y == 11 then
+                if z == 10 then return {shape='FLOOR',outside=true} end
+                if z == 9 then return {shape='WALL'} end
+            end
         end
         function builder.tile_taken() return false end
         function builder.qf_try(mode,cells,z,x,y,dry)
             assert(mode == 'build' and #cells == 1 and cells[1].text == 'Cf')
             assert(x == 10 and y == 10 and z == 10)
-            if not dry then assert(reserved); built = true end
+            if not dry then
+                assert(reserved)
+                if refuse_mark then return false end
+                built = true
+            end
             return true
         end
         assert(load(WAGON_SOURCE,'wagon','t',builder))()
@@ -151,7 +158,21 @@ def claim_order():
         wagon_first = true
         assert(not roof.step({entrance_id=4}).ok and not reserved and not built)
         wagon_first = false
+        east_support, south_support, refuse_mark = false, true, true
+        local first = roof.step({entrance_id=4})
+        assert(not first.ok and first.error == 'could not mark the flush roof' and reserved and not built)
+        local saved = reserved.roofs['9,10,9']
+        assert(saved.support.x == 10 and saved.support.y == 11)
+        roof = setmetatable({}, {__index=_G})
+        assert(load(ROOF_SOURCE,'roof','t',roof))()
+        east_support, south_support, refuse_mark = true, false, false
+        local lost = roof.step({entrance_id=4,dry_run=true})
+        assert(not lost.ok and lost.error == 'the roof lost its original support' and not built)
+        south_support = true
+        local retry = roof.step({entrance_id=4,dry_run=true})
+        assert(retry.ok and not built, retry.error)
         assert(roof.step({entrance_id=4}).ok and reserved and built)
+        assert(reserved.roofs['9,10,9'] == saved)
         assert(e.sealed and e.outs[k(8,10,9)] and roof.step({entrance_id=4}).stage == 'roofed')
         local look = builder.wagon_lookup()
         look.tile = function() return {shape='FLOOR'} end

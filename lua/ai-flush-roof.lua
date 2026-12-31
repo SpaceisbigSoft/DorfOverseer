@@ -33,15 +33,20 @@ function plan_cap(c, read, claimed, is_exit, pending, support_taken)
     elseif lower.shape ~= 'STAIR_DOWN' then return end
     if is_exit(x, y, z) then return end
     for zz = clear_z, z do if claimed(x, y, zz) then return end end
+    local saved_support = type(pending) == 'table' and pending.support or nil
+    local alternate
     for _, d in ipairs(DIRS) do
         local sx, sy = x + d[1], y + d[2]
         local floor, support = read(sx, sy, z), read(sx, sy, z - 1)
         if (not support_taken or not support_taken(sx, sy, z)) and sound(floor)
             and floor.shape == 'FLOOR' and floor.outside and not floor.building
             and sound(support) and support.shape == 'WALL' then
-            return {x = x, y = y, z = z, clear_z = clear_z, support = {x = sx, y = sy}}
+            local cap = {x = x, y = y, z = z, clear_z = clear_z, support = {x = sx, y = sy}}
+            if not saved_support or (sx == saved_support.x and sy == saved_support.y) then return cap end
+            alternate = alternate or cap
         end
     end
+    return alternate
 end
 
 function blocker()
@@ -108,7 +113,7 @@ local function find(e, prior)
         local r = gid(c.x, c.y, c.z - 2)
         if (e.porch or {})[k] or (e.porch or {})[r] then return end
         if not prior and B().tile_taken(c.x, c.y, c.z) then return end
-        local p = plan_cap(c, read, claimed, is_exit, prior ~= nil, support_taken)
+        local p = plan_cap(c, read, claimed, is_exit, prior, support_taken)
         if p and g.GATES.inside[gid(c.x, c.y, p.clear_z)] then return p end
     end
     if prior then return check(prior) end
