@@ -695,7 +695,7 @@ local function next_step(p, r)
         -- Everything still designated is dug; the rest was cancelled (by the
         -- game, e.g. damp stone, or by the player). A few rock spots are
         -- fine: furnish what's there. Too many: give up on this site.
-        return rock_left(p, r.dig) * 5 <= r.dig.total and 'furnish' or 'cancel'
+        return not p.cottage_court and rock_left(p, r.dig) * 5 <= r.dig.total and 'furnish' or 'cancel'
     elseif p.phase == 'furnish' and r.furnish and r.furnish.done == r.furnish.placed then
         return 'finish'
     elseif p.phase == 'decorate' and r.decor and (r.decor.smooth_waiting == 0 or r.decor.timed_out) then
@@ -720,7 +720,7 @@ function projects_report()
                        -- (0.105.48, A3 14) the planner's "dig first" and well rules read these
                        urgent = (p.urgent == true or (type(p.params) == 'table' and p.params.urgent == true)) or nil,
                        ruler = is_ruler(p) or nil,      -- (0.109) built in the ruler's own place
-                       dig_done = p.dig_done}
+                       dig_done = p.dig_done, cottage_court = p.cottage_court}
             if p.phase == 'dig' then r.dig = dig_progress(p) end
             -- (0.118 q-ore) its shops whose own room is dug (furnish_early), and what stands of them
             if p.phase == 'dig' and p.kind == 'workshops' and r.dig.dug > 0 and r.dig.dug < r.dig.total then

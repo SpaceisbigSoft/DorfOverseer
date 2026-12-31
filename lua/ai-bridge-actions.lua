@@ -484,6 +484,7 @@ function act_start_project(a)
             p.dormitory = true
             p.rooms = math.max(4, math.min(20, p.rooms))
         end
+        p.cottage_court = not p.dormitory and a.cottage_court == true or nil
     elseif a.kind == 'suites' then
         p.suites = int_in(a.suites, 1, 8)
         if not p.suites then return reject('suites needs suites 1-8') end

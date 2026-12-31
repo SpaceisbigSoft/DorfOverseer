@@ -904,6 +904,9 @@ local function dormitory(p)
 end
 
 local function sleeping(p)
+    if p.cottage_court == true then
+        return reqscript('ai-cottage-court').layout(new_layout('bedrooms', p), dig_rect, add, finish)
+    end
     if type(p) == 'table' and p.dormitory == true then return dormitory(p) end
     return bedrooms(p)
 end

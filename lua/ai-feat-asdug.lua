@@ -48,6 +48,7 @@ local function rooms_of(p)
 end
 
 local function may(p)
+    if p.cottage_court then return 'the cottage court is furnished after its whole cut' end
     if p.kind ~= 'bedrooms' or p.phase ~= 'dig' then return 'only a bedrooms level that is being dug is cut' end
     if p.grand or p.ruler or type(p.cells) ~= 'table' or type(p.anchor or p.stair) ~= 'table' then return 'that level is not the brain\'s own to cut' end
     if type(p.params) == 'table' and (p.params.dormitory or p.params.landmark or p.params.ruler) then return 'that level is one work' end

@@ -69,6 +69,10 @@ function start_project(params, now, dry_run)
     local L, err = layouts.make(kind, params)
     if not L then return {ok = false, rejected = true, error = err} end
     local data = load_projects()
+    local cottage = kind == 'bedrooms' and params.cottage_court and reqscript('ai-cottage-court')
+    if cottage and cottage.row(data) then
+        return {ok = false, rejected = true, error = 'this fort already has a cottage court'}
+    end
     local shrine = params.shrine_season and reqscript('ai-shrine')
     if shrine and shrine.used(data, now, landmarks_data()) then
         return {ok = false, rejected = true, error = 'a prayer room was already started this season'}
@@ -122,7 +126,8 @@ function start_project(params, now, dry_run)
     -- (floor_site, ai-builder-floors.lua), and placed as before when the floor says no. Off
     -- (the Rules switch at classic, a kind that stays classic, the floor parts absent, the
     -- settings unreadable) nothing below runs differently.
-    local floors_on = not (params.ward_zone or params.shrine_role) and type(floor_site) == 'function' and type(floor_mode) == 'function'
+    local floors_on = not (params.ward_zone or params.shrine_role or cottage)
+        and type(floor_site) == 'function' and type(floor_mode) == 'function'
         and FLOOR_KINDS and FLOOR_KINDS[kind] and params.floor ~= false and params.join ~= false
         and floor_mode() == 'hallway'
     -- (0.105.54) a workshop goes into a standing workshops level first (join_workshop_level)
@@ -138,7 +143,7 @@ function start_project(params, now, dry_run)
     end
     params.join_steps = nil
     -- (0.111 6.4) then rooms that stand empty, before new rock
-    if not (params.ward_zone or params.ward_layout or shrine) then
+    if not (params.ward_zone or params.ward_layout or shrine or cottage) then
         local oke, er = pcall(function() return reqscript('ai-feat-reuse').take(params, data, now, dry_run) end)
         if oke and er then return er end
     end
@@ -194,6 +199,19 @@ function start_project(params, now, dry_run)
     local grand_why
     local ward_location, ward_remote
     local shrine_home
+    if cottage then
+        for _, box in ipairs(stair_column(stairs[1])) do table.insert(reserved, box) end
+        if type(grand_boxes) == 'function' then
+            for _, box in ipairs(grand_boxes()) do table.insert(reserved, box) end
+        end
+        if type(floor_keep_boxes) == 'function' and type(floor_mode) == 'function' and floor_mode() == 'hallway' then
+            for _, box in ipairs(floor_keep_boxes(params, stairs)) do table.insert(reserved, box) end
+        end
+        local searching
+        site, L, why2, searching = cottage.site(reqscript('ai-builder'), layouts, L, params, data, stairs, reserved,
+                                               ceil and (ceil - OFFSET), began)
+        if not site then return {ok = false, rejected = not searching, searching = searching, error = why2} end
+    end
     if params.shrine_role or params.ward_zone then
         if type(grand_boxes) == 'function' then
             for _, box in ipairs(grand_boxes()) do table.insert(reserved, box) end
@@ -375,7 +393,7 @@ function start_project(params, now, dry_run)
     local done, result = pcall(function()
         local real = quickfort_apply('dig', dig, site.z, a.x, a.y)
         local n = stat(real, 'dig_designated')
-        if (params.ward_zone or shrine) and n ~= expected then error('the room dig was only partly designated') end
+        if (params.ward_zone or shrine or cottage) and n ~= expected then error('the room dig was only partly designated') end
         for _, c in ipairs(stairs_cells) do
             local s = quickfort_apply('dig', {{x = 0, y = 0, text = c.text}}, c.z, stair.x + (c.dx or 0), stair.y + (c.dy or 0))
             if stat(s, 'dig_designated') ~= 1 then
@@ -396,6 +414,7 @@ function start_project(params, now, dry_run)
         ward_from = params.ward_zone, ward_location = ward_location, ward_layout = params.ward_layout,
         ward_entry = site.ward_entry,
         shrine_claim = shrine and true or nil,
+        cottage_court = cottage and true or nil,
         shrine_walk = site.shrine_walk,
         params = {rooms = params.rooms, room_size = params.room_size, tables = params.tables, beds = params.beds,
                   dormitory = params.dormitory,

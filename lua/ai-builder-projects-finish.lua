@@ -609,7 +609,7 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     if stalled and prog.dug >= STALLED_SHARE * prog.total and prog.shaft_open ~= false then
         accept_rock = true
     end
-    if p.ward_from or p.ward_layout or p.shrine_claim then accept_rock = false end  -- all of the lanes must be open
+    if p.ward_from or p.ward_layout or p.shrine_claim or p.cottage_court then accept_rock = false end  -- all the lanes must be open
     if prog.dug < prog.total and not accept_rock then
         return {ok = false, rejected = true,
                 error = ('digging not finished (%d of %d tiles)'):format(prog.dug, prog.total)}
@@ -617,6 +617,12 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     if not buildingplan_on then
         return {ok = false, rejected = true,
                 error = 'buildingplan is off: furniture without materials would vanish'}
+    end
+    if p.cottage_court then
+        local ok, ready = pcall(reqscript('ai-cottage-court').ready, reqscript('ai-builder'), p, data)
+        if not (ok and ready) then
+            return {ok = false, retry = true, error = 'the whole cottage court needs a dry, open way home'}
+        end
     end
     local wait = stage_handover(p)              -- (0.120, package 1) dry, and reached, before anybody lives in it
     if wait then return wait end

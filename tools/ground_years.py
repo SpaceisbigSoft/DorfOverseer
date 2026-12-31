@@ -40,7 +40,7 @@ LAND = ("found_fort", "start_project", "farm_plots", "cavern_farm", "place_well"
         "seats_mode", "seats_mend", "water_safe_mode", "place_slabs", "entomb_dead", "fire_deck", "walled_yards", "flush_roof", "apron_canopy",
         "blueprint_sites", "build_blueprint", "landmark_step", "stages_mode", "preserve_ore_monument", "ore_monument_mode")
 PART_MARKS = ("receiving", "wagons_way", "inner_core", "seats", "work_places", "water_safe",
-              "cells", "wards", "shrines", "memorial_rows", "fire_deck", "walled_yards", "flush_roof", "landmarks", "ore_monument")
+              "cells", "wards", "shrines", "cottage_court", "memorial_rows", "fire_deck", "walled_yards", "flush_roof", "landmarks", "ore_monument")
 SECTIONS = ("water", "forestry", "founding", "deep", "waterworks", "map", "stairs", "halls_forms", "links", "siege_aftermath", "apron_canopy",
             "inner_bridges", "inner_depot", "stages", *PART_MARKS)
 WOODEN = ("bed", "barrel", "bin", "bucket", "wooden", "wood_", "training", "crutch", "splint", "charcoal")

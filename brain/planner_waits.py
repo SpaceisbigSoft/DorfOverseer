@@ -405,6 +405,7 @@ WAITS = {
     "warway_cages": ("occasion", "a thief got into the fort or enemies came by an open way, and three cages and five mechanisms lie in store; never played", "119_war_works"),
     "warway_level": ("occasion", "a siege, a victory or five quiet years, a free slot, stone in store and few pieces waiting; never played", "119_war_works"),
     "quarry_way": ("occasion", "a fort short of stone whose quarry was refused twice, or a main stair shut below by a room; made from the Garden fort of 28 Dec, never played", "119_fquarry_way"),
+    "cottage_court": ("character", "a low-Spacing Hermit hold with up to six households needing rooms", "f12_cottage_court"),
     "work_places": ("occasion", "a workshop and a stockpile standing, once in 28 days; never played", "120_work_places"),
     "dormuse_begin": ("occasion", "surplus beds held long enough and an old dormitory to reuse; never played", "120_dormuse"),
     "dormuse_mode": ("settled", "mode message only", "120_dormuse"),

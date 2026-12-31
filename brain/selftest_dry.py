@@ -313,6 +313,7 @@ ARGS: dict[str, Builder] = {
     # projects and building
     "start_project": lambda f: [
         {"kind": "bedrooms", "rooms": 4, "room_size": 3},
+        {"kind": "bedrooms", "rooms": 6, "room_size": 2, "cottage_court": True, "floor": False},
         {"kind": "workshops", "shops": ["Craftsdwarfs"], "urgent": True},
         {"kind": "storage", "piles": ["food"], "room_size": 7},
         {"kind": "dining", "tables": 10},

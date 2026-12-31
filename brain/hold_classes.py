@@ -107,7 +107,7 @@ _SURVIVAL_RULES = {
     "gather", "gather_trim", "gather_twice", "tree_quota", "vermin", "herd", "herd_cull", "herd_targets", "pasture",
     "new_pasture", "shearing", "tanning", "containers", "bags",
     # beds, rooms and homes
-    "rooms", "homes", "homes_dig", "homes_liked", "noble_rooms", "sync_offices", "furniture", "bootstrap_chair",
+    "rooms", "homes", "homes_dig", "cottage_court", "homes_liked", "noble_rooms", "sync_offices", "furniture", "bootstrap_chair",
     "pair_chairs", "comfort", "cups_home",
     # health and care
     "hospital", "hospital_beds", "hospital_burrow", "hospital_guard", "doctor_patient", "doctor_post", "staff", "staff_tantrum",

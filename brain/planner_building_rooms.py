@@ -581,7 +581,8 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
         tried = rec.get("free_tried")
         # (0.105.48, K7c) never over a held or closed cavern shaft: the bridge refuses it
         shaft_shut = bool(dig.get("held")) or dig.get("shaft_open") is False
-        if days >= cfg["dig_stall_furnish_days"] and dug >= 0.9 * total and dug < total and not shaft_shut:
+        if (not p.get("cottage_court") and days >= cfg["dig_stall_furnish_days"]
+                and dug >= 0.9 * total and dug < total and not shaft_shut):
             proposals.append(Proposal("project", {"type": "furnish_project", "project_id": p["id"], "stalled": True},
                                       f"{what}: {dug} of {total} tiles dug and none for {days} days"
                                       + (f" ({jobs})" if jobs else "") + ": furnish it without the last ones", 3))
