@@ -64,6 +64,24 @@ def _():
     """, layouts, E.mod("ai-floorunits"))
 
 
+@test("a ruler's jail uses the furnished cells only while the switch is on")
+def _():
+    from digest import normalize
+    from ruler_push import _start_hall
+
+    s = fort()
+    s["dwarves"]["total"] = 45
+    s["buildings"]["zones"].pop("Dungeon", None)
+    s["settings"]["traits"] = {"justice": 100, "mining": 0}
+    s["projects"]["open"] = []
+    s = normalize(s)
+    lease = {"id": 4, "kind": "jail", "measure": "jail_cells", "start": 0, "target": 4, "params": {"cells": 4}}
+    on = _start_hall(s, Memory(), lease, PLANNER_CONFIG, 0)[0].action
+    assert on["ruler"] and on["cells_furnished"] is True, on
+    off = _start_hall(s, Memory(), lease, {**PLANNER_CONFIG, "cells_on": False}, 0)[0].action
+    assert off["ruler"] and "cells_furnished" not in off, off
+
+
 @test("the bridge records furnished jail rooms for a normal project")
 def _():
     need_lua()

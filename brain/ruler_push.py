@@ -193,10 +193,12 @@ def _start_hall(s, memory, lease, cfg, now) -> list:
     a = _hall_action(s, lease, memory)
     if a is None:
         return []
+    from planner_cells import furnished
     from planner_core import level_refused
     if level_refused(s, a["kind"], cfg):
         return []
-    p = _proposal(dict({"type": "start_project"}, **a), f"the ruler's work, {lease.get('name') or lease.get('title')}: "
+    action = furnished(dict({"type": "start_project"}, **a), cfg)
+    p = _proposal(action, f"the ruler's work, {lease.get('name') or lease.get('title')}: "
                   f"{lease.get('why') or 'as the council chose'}")
     _dress(p, s, memory, cfg)
     p.action["ruler"] = True
