@@ -269,5 +269,86 @@ def reload_alarm():
     """)
 
 
+@test("F2 a refused completion save retries the same interior after reload")
+def completion_save():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    source = (ROOT / "lua" / "ai-walled-yards.lua").read_text(encoding="utf-8")
+    lua.execute("""
+        local source = ...
+        local function reload()
+            local env = setmetatable({}, {__index=_G})
+            assert(load(source, 'yard', 't', env))()
+            return env
+        end
+        local function copy(t)
+            if type(t) ~= 'table' then return t end
+            local out = {}
+            for k, v in pairs(t) do out[k] = copy(v) end
+            return out
+        end
+        df = {building_type={Door=1, FarmPlot=2}, civzone_type={Pen=3}, global={cur_year=250}}
+        function xyz2pos(x,y,z) return {x=x,y=y,z=z} end
+        for _, kind in ipairs({'pen', 'plot'}) do
+            local yard = reload()
+            local p = yard.layout({x=20,y=20,z=10,r=4}, 1,0,kind)
+            local saved = {yards={p},year=250}
+            local gate = {id=7,door_flags={forbidden=false}}
+            function gate:getType() return 1 end
+            function gate:getBuildStage() return 1 end
+            function gate:getMaxBuildStage() return 1 end
+            local interior, writes, saves, refuse = nil, 0, 0, true
+            dfhack = {buildings={
+                findAtTile=function(c)
+                    if c.x == p.gate.x and c.y == p.gate.y then return gate end
+                    if kind == 'plot' then return interior end
+                end,
+                findCivzonesAt=function() return kind == 'pen' and {interior} or {} end,
+            }}
+            reqscript = function(name)
+                if name == 'ai-util' then return {
+                    site_get=function() return copy(saved) end,
+                    site_put=function(_, d)
+                        saves = saves + 1
+                        if refuse then return false end
+                        saved = copy(d)
+                        return true
+                    end,
+                } end
+                if name == 'ai-builder' then return {
+                    court_data=function() return nil end,
+                    tile_info=function(x,y) return {shape=x==p.gate.x and y==p.gate.y and 'FLOOR' or 'WALL'} end,
+                    qf_try=function(mode, _, z, x, y, dry)
+                        assert(mode == (kind == 'pen' and 'zone' or 'build') and z == p.z)
+                        if not dry then
+                            writes = writes + 1
+                            assert(writes == 1)
+                            interior = {name=p.name,type=3,x1=x,y1=y,x2=p.x2-1,y2=p.y2-1}
+                            function interior:getType() return 2 end
+                        end
+                        return true
+                    end,
+                } end
+                error(name)
+            end
+            assert(yard.step({kind=kind,dry_run=true}).stage == 'use')
+            assert(saves == 0 and writes == 0)
+            local result = yard.step({kind=kind})
+            assert(not result.ok and result.error:find('could not save'), result.error or 'false success')
+            assert(saves == 1 and writes == 1 and not saved.yards[1].done)
+            yard = reload()
+            assert(yard.report().pending == kind and yard.blocker()(p.approach.x,p.approach.y,p.z))
+            if kind == 'pen' then assert(not yard.pen_ready(interior)) end
+            assert(not yard.step({kind=kind}).ok and saves == 2 and writes == 1)
+            refuse = false
+            assert(yard.step({kind=kind}).ok and saves == 3 and writes == 1)
+            assert(yard.report().done[kind] and not yard.report().pending)
+            if kind == 'pen' then assert(yard.pen_ready(interior)) end
+        end
+    """, source)
+
+
 if __name__ == "__main__":
     finish()

@@ -201,7 +201,10 @@ function step(a)
     if stage == 'use' then
         if p.lock then out.waiting = true; return out end
         if not use(p, a.dry_run) then return {ok = false, error = 'quickfort refused the yard interior'} end
-        if not a.dry_run then p.done = true; save(d) end
+        if not a.dry_run then
+            p.done = true
+            if not save(d) then return {ok = false, error = 'could not save the finished yard'} end
+        end
         return out
     end
     if #cells == 0 then out.waiting = true; return out end
