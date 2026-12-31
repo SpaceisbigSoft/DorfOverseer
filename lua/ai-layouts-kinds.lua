@@ -348,6 +348,10 @@ end
 function jail(p)
     local n = clamp(p.cells, 1, 8)
     local L = new_layout('jail', p)
+    if p.cells_furnished == true then
+        reqscript('ai-cells').furnish(L, corridor_rooms(L, n + 1, 3), corners, add)
+        return finish(L)
+    end
     local slots = rooms_for(L, n, 3)
     for _, s in ipairs(slots) do
         local far_y = corners(s)

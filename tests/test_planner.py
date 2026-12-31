@@ -7027,7 +7027,9 @@ def _():
     assert not jail(s)                                                   # nobody in the sheriff's office
     s["offices"] = {"offices": {"SHERIFF": {"held": ["Urist"], "vacant": 0}}}
     j = jail(s)
-    assert j and j[0].action["cells"] == 7, j                          # 194 dwarves: 7 cells
+    assert j and j[0].action["cells"] == 8 and j[0].action["cells_furnished"], j  # 194 dwarves: first block caps at 8.
+    legacy = [p for p in plan(s, Memory(), {**PLANNER_CONFIG, "cells_on": False})[0] if p.action.get("kind") == "jail"]
+    assert legacy and legacy[0].action["cells"] == 7 and "cells_furnished" not in legacy[0].action
     s["settings"]["levels"] = {"jail": False}
     assert not jail(s)
     # restraints waiting: rope from cloth, else a chain from bars, else a note

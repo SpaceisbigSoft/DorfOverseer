@@ -427,7 +427,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                 backend is None or season_mod.ai_gave_up(state, memory) or shadow_on()):
             try:
                 choice = season_mod.pick(state, memory, cfg)
-                said = season_mod.apply(choice, state, memory, memory.adjust)
+                said = season_mod.apply(choice, state, memory, memory.adjust, cfg)
                 chronicle.add(memory, state, "season", choice.get("line") or "; ".join(said))
                 for line in said:
                     say(f"  Season (script): {line} ({choice.get('why')})")
@@ -444,7 +444,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
             REVIEW_WAITED[key] = waited_ | ready_ if first_ else set()
         if backend is not None and not fallen_now and not state.get("urgent_pace") and not first_:
             def _review():
-                outcome = maybe_review(state, memory, bank, backend, bridge.version or {}, notes, proposals=proposals)
+                outcome = maybe_review(state, memory, bank, backend, bridge.version or {}, notes, proposals=proposals, cfg=cfg)
                 for line in outcome.say:
                     say(line)
                 if outcome.journal:

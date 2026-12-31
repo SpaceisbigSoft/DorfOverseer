@@ -19,10 +19,11 @@ BASIC_WORKSHOPS = ["Still", "Kitchen", "Carpenters", "Masons", "Craftsdwarfs", "
 
 
 def jail_plan(traits: dict, cfg: dict, citizens: int) -> dict | None:
-    """Justice (lenient - harsh): None at -100 or lower (no jail: the sheriff
-    beats or lets go); otherwise the jail comes at 15 / factor dwarves (30 at
-    -100, 8 at +100) with a cell per 25 / factor dwarves (2 to 8: the bridge's
-    limit; 0.96.0 said 12, which the bridge would have refused)."""
+    """First jail size under the current Justice policy."""
+    from planner_cells import enabled, plan
+
+    if enabled(cfg):
+        return plan(traits, citizens)
     j = traits.get("justice", 0) or 0
     if j <= -100:
         return None
@@ -442,7 +443,8 @@ def character_slot_reserved(s: dict, traits: dict, cfg: dict, memory, open_: lis
         return None
     citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))
     b = _d(s.get("buildings"))
-    if int(_d(b.get("other")).get("Bed") or 0) < citizens:
+    from planner_cells import housing_beds
+    if housing_beds(s, int(_d(b.get("other")).get("Bed") or 0)) < citizens:
         return None
     if not _d(b.get("zones")).get("DiningHall"):
         return None
@@ -484,7 +486,9 @@ def first_basics(s: dict, cfg: dict, memory, rooms_share: float | None = None, b
     if citizens < 1:                            # (not told: no fort of one)
         return False
     b = _d(s.get("buildings"))
-    zones, homes, need = _d(b.get("zones")), int(_d(b.get("other")).get("Bed") or 0), citizens
+    from planner_cells import housing_beds
+    zones = _d(b.get("zones"))
+    homes, need = housing_beds(s, int(_d(b.get("other")).get("Bed") or 0)), citizens
     if rooms_share is not None:                 # (a room has its zone from the day its level is dug, weeks before the bed)
         homes, need = max(homes, int(zones.get("Bedroom") or 0)), citizens * rooms_share
     if homes + beds_coming < need or not zones.get("DiningHall"):
@@ -682,11 +686,14 @@ def growth_candidates(s: dict, traits: dict, cfg: dict, memory, allow: dict, kin
     soldiers = int(_d(s.get("military")).get("soldiers") or 0)
     now = abs_tick(s)
     out = []
+    from planner_cells import enabled, wanted
+
     for kind, (where, per, sliders, word) in GROWTH.items():
         if not allow.get(kind, True) or kind in kinds_open:
             continue
         if not (good or (settled and sum(factor(traits, x) for x in sliders) / len(sliders) > 1)):
             continue                      # (0.104.161) the sliders don't ask for it: good times only
+        planned_cells = kind == "jail" and enabled(cfg)
         if kind in GROWTH_AT and (traits.get(GROWTH_AT[kind][0], 0) or 0) < cfg[GROWTH_AT[kind][1]]:
             continue                      # (0.104.161) only a fort whose slider asks for it
         if kind == "jail" and (not justice_held(s) or not jail_plan(traits, cfg, citizens)):
@@ -695,7 +702,7 @@ def growth_candidates(s: dict, traits: dict, cfg: dict, memory, allow: dict, kin
                                          for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)):
             continue                      # no crossbows to train
         have = int((zones if kind in GROWTH_ZONES else locations).get(where) or 0)
-        want = growth_want(kind, traits, citizens, soldiers)
+        want = wanted(traits, citizens) if planned_cells else growth_want(kind, traits, citizens, soldiers)
         if have < 1 or have >= want:
             continue                      # the first one is the ladder's own; enough already
         if growth_wait(memory, kind, now, cfg):
@@ -716,7 +723,7 @@ def growth_candidates(s: dict, traits: dict, cfg: dict, memory, allow: dict, kin
             action = {"type": "start_project", "kind": "temple",
                       "size": "grand" if (traits.get("piety", 0) or 0) >= 100 else "shrine"}
         elif kind == "jail":
-            action = {"type": "start_project", "kind": "jail", "cells": max(2, min(8, want - have))}
+            action = {"type": "start_project", "kind": "jail", "cells": max(1 if planned_cells else 2, min(8, want - have))}
         else:
             action = {"type": "start_project", "kind": "barracks", "beds": 20}
         action["growth"] = True

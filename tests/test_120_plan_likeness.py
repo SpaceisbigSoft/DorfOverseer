@@ -32,6 +32,13 @@ def _drawing(name, levels, marks=()):
     return {"name": name, "people": 7, "year": 105, "stair": [10, 20], "levels": levels, "marks": list(marks)}
 
 
+@test("a jail's beds do not choose the bedroom floor")
+def _():
+    beds = [_mark("Bed", 2)] + [dict(_mark("Bed", 1), use="jail") for _ in range(4)]
+    drawing = _drawing("a jail and a bedroom", [_level(1, ["..."]), _level(2, ["..."])], beds)
+    assert plans.level_of(drawing, "bedroom") == 2
+
+
 def _slow_likeness(a, b, shift, mirrors, quarter):
     best = 0.0
     signs = (-1, 1) if mirrors else (1,)

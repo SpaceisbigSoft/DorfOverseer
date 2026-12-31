@@ -26,6 +26,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.109) `brain/planner_built.py` `first_rule`, `spare_for_link`, `link_order`, `lua/ai-feat-built.lua` `make_first`, `spare_mechanisms`; `tests/test_109_partsfirst.py` | wells, levers and gate pieces before traps in buildingplan's queues for parts (switch `built_first_on`); a gate lever's link takes the mechanisms that waiting traps hold, and its order waits neither for claimed stone nor for an old cancel (`built_spare_on`) |
 | `lua/ai-moods.lua`, `ai-missions.lua`, `ai-mission-send.lua`, `ai-camera.lua` | a mood's missing materials; the missions report; sending the messenger by the World screen; the camera director |
 | `lua/ai-builder.lua`, `ai-layouts.lua` (hub; `ai-layouts-kinds`, `ai-layouts-rooms`), `ai-blueprints.lua` (hub; `-translate`, `-stages`) | Digging and furnishing projects; room layouts for each kind; the landmarks' blueprint format |
+| `brain/planner_cells.py`, `brain/features/f_cells.py`, `lua/ai-cells.lua`, `lua/ai-feat-cells.lua` | `cells_on` sizes ordinary jails by Justice. Each cell has a bed, a chain and a hall door. The hall serves a food and drink pantry. The `cells` report counts furnished blocks and their planned cells. |
 | `lua/ai-gates.lua` | Maps entrances, finds what closes them, the gate watcher, doors and fortified gates |
 | `lua/ai-military.lua` | Squads, routines, kill orders, gear report |
 | `lua/ai-society.lua` | Shelter burrow, pastures, population cap, sending dwarves away |

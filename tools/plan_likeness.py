@@ -74,7 +74,8 @@ def level_of(drawing, what):
     for mark in drawing["marks"]:
         counts = marks_by_level.get(mark["z"])
         if counts is not None:
-            counts[mark["kind"]] += 1
+            kind = mark["kind"]
+            counts["JailBed" if kind == "Bed" and mark.get("use") == "jail" else kind] += 1
 
     bedroom = max(
         (z for z, counts in marks_by_level.items() if counts["Bed"]),

@@ -189,7 +189,7 @@ def apply_steer(memory, steer: list, now: int) -> list[str]:
 
 
 def maybe_review(state: dict, memory: Memory, bank: TokenBank, backend, bridge_info: dict,
-                 planner_notes: list[str], today=None, proposals: list | None = None) -> ReviewOutcome:
+                 planner_notes: list[str], today=None, proposals: list | None = None, cfg=None) -> ReviewOutcome:
     """Run a strategist review if one is due and affordable."""
     out = ReviewOutcome()
     import ruler_loop
@@ -407,13 +407,16 @@ def maybe_review(state: dict, memory: Memory, bank: TokenBank, backend, bridge_i
     memory.strategist_wants = list(answer.want)
 
     actions = []
+    from planner_cells import furnished
+
     for a in answer.actions:
         # (0.97) the Rules tab's level switches, the Maintain goal and Mining
         # -100 hold for the strategist's levels as for the planner's
-        why = level_refused(s, a.get("kind")) if a["type"] == "start_project" else None
+        why = level_refused(s, a.get("kind"), cfg) if a["type"] == "start_project" else None
         if why:
             answer.rejected.append(f"start_project {a.get('kind')}: {why}")
             continue
+        a = furnished(a, cfg)
         if a["type"] == "set_style":
             # The style lives with the overseer (and is copied into the save);
             # nothing in the game changes now.
@@ -466,7 +469,7 @@ def maybe_review(state: dict, memory: Memory, bank: TokenBank, backend, bridge_i
         if answer.season is None:
             # nothing chosen: the fort keeps to its ways; asked again next season
             answer.season = {"choice": "keep", "why": "no character decision in the reply"}
-        season_said = season_mod.apply(answer.season, state, memory, memory.adjust)
+        season_said = season_mod.apply(answer.season, state, memory, memory.adjust, cfg)
         line = answer.season.get("line")
         chronicle.add(memory, state, "season", line or "; ".join(season_said))
     if reason != "design":            # (D0) the events wait for the next real review

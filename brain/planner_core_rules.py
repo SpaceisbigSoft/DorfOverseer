@@ -169,7 +169,16 @@ def level_refused(s: dict, kind: str, cfg: dict | None = None) -> str | None:
         return f"the {kind} level is off on the Rules tab"
     if rules_["fort_goal"] == "maintain" and kind in MAINTAIN_SKIPS:
         return f"the fort's goal is Maintain (no new {kind})"
-    if kind in MINING_NEED_ONLY and mining_plan(_traits(s), cfg or PLANNER_CONFIG)["need_only"]:
+    cfg = cfg or PLANNER_CONFIG
+    traits = _d(_d(s.get("settings")).get("traits"))
+    if kind == "jail":
+        from planner_cells import enabled, mining_exception, refusal
+
+        if enabled(cfg):
+            why = refusal(traits, _d(s.get("dwarves")).get("total"))
+            if why or mining_exception(traits, cfg):
+                return why
+    if kind in MINING_NEED_ONLY and mining_plan(traits, cfg)["need_only"]:
         return f"Mining is -100: only the levels the fort needs (no {kind})"
     return None
 

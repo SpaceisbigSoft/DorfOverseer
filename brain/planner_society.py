@@ -185,6 +185,12 @@ def _jail_size_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) ->
     if not jails or not justice_held(s):
         return
     cit = int(_d(s.get("dwarves")).get("total") or 0)
+    from planner_cells import enabled, wanted
+
+    planned_cells = enabled(cfg)
+    target = wanted(_d(_d(s.get("settings")).get("traits")), cit) if planned_cells else 0
+    if planned_cells and target == 0:
+        return
     have, used = int(j.get("restraints") or 0), int(j.get("restraints_used") or 0)
     want = max(2, min(cfg["jail_restraints_max"], math.ceil(cit / cfg["dwarves_per_restraint"])))
     # (0.104.141, 12k) the jail by the convicts waiting: solved cases the
@@ -205,10 +211,12 @@ def _jail_size_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) ->
     roomy = [z for z in jails if not isinstance(z.get("free"), int) or z["free"] > 0]
     if not roomy:
         open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
-        if not any(p.get("kind") == "jail" for p in open_) and player_rules(s)["levels"].get("jail", True):
-            proposals.append(Proposal("jail_more", {"type": "start_project", "kind": "jail", "cells": 8},
+        count = _d(_d(s.get("buildings")).get("zones")).get("Dungeon") or len(jails)
+        cells = min(8, target - count) if planned_cells else 8
+        if cells > 0 and not any(p.get("kind") == "jail" for p in open_) and player_rules(s)["levels"].get("jail", True):
+            proposals.append(Proposal("jail_more", {"type": "start_project", "kind": "jail", "cells": cells},
                                       f"the jails are full to the walls ({have} restraints, {used} in use, no free "
-                                      f"floor) for {cit} dwarves: dig another jail with 8 cells", 3))
+                                      f"floor) for {cit} dwarves: dig another jail with {cells} cells", 3))
         else:
             notes.append(f"the jails have no free floor for another chain ({have} restraints for {cit} dwarves)")
         return

@@ -76,7 +76,12 @@ class Fort(GY.Fort):
                 continue
             self.drawn.add(q.id)
             for name in ("place", "build"):
-                self.furniture += cell_marks(plain(q.cells[name] or {}) or [], q.anchor.x, q.anchor.y, q.z, name == "place")
+                marks = cell_marks(plain(q.cells[name] or {}) or [], q.anchor.x, q.anchor.y, q.z, name == "place")
+                if q.kind == "jail":
+                    for mark in marks:
+                        if mark["kind"] == "Bed":
+                            mark["use"] = "jail"
+                self.furniture.extend(marks)
         super()._finish()
 
     @contextmanager

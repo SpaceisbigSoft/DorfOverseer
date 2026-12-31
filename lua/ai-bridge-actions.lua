@@ -490,6 +490,7 @@ function act_start_project(a)
     elseif a.kind == 'jail' then
         p.cells = int_in(a.cells, 1, 8)
         if not p.cells then return reject('jail needs cells 1-8') end
+        p.cells_furnished = a.cells_furnished == true or nil
     elseif a.kind == 'were_cells' then       -- (0.105.115 item24) werebeast cells behind drawbridges
         p.cells = int_in(a.cells, 1, 8)
         if not p.cells then return reject('were_cells needs cells 1-8') end

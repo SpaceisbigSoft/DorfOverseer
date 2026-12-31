@@ -91,7 +91,10 @@ def hall(kind: str, s: dict, traits: dict, cfg: dict, memory) -> tuple[dict | No
         where = GROWTH[kind][0]
         have = (int(zones.get(where) or 0) if kind in GROWTH_ZONES
                 else _real_locations(_d(loc.get("count")), where, memory, _l(loc.get("list"))))
-        want = growth_want(kind, traits, citizens, soldiers)
+        from planner_cells import enabled, wanted
+
+        planned_cells = kind == "jail" and enabled(cfg)
+        want = wanted(traits, citizens) if planned_cells else growth_want(kind, traits, citizens, soldiers)
         if have >= (want if kind == "jail" and have else min(GROWTH_MAX, want + 1)):
             return None, f"{have} stand{'s' if have == 1 else ''} already, enough for {citizens} dwarves"
         if have:
@@ -119,7 +122,7 @@ def hall(kind: str, s: dict, traits: dict, cfg: dict, memory) -> tuple[dict | No
             plan = jail_plan(traits, cfg, citizens)
             if not plan or not justice_held(s):
                 return None, "nobody to fill the cells"
-            act["cells"] = max(2, min(8, want - have)) if have else plan["cells"]
+            act["cells"] = max(1 if planned_cells else 2, min(8, want - have)) if have else plan["cells"]
         return act, (f"the season's choice, the next building place: {'another' if have else 'the first'} {WORDS[kind]} "
                      f"for {citizens} dwarves")
     if memory is None:

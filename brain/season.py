@@ -127,7 +127,7 @@ def apply(choice: dict, state: dict, memory, adjust: dict | None = None, cfg: di
     if kind == "raise":
         # (0.105.26) a hall the Rules tab, Maintain or Mining -100 refuse is no choice: kept to its ways
         from planner import level_refused
-        why_not = level_refused(state, what)
+        why_not = level_refused(state, what, cfg)
         if why_not:
             kept["choice"] = "keep"
             said.append(f"the fort keeps to its ways this season (the {what} can't come first: {why_not})")

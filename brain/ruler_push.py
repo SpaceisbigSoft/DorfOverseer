@@ -194,7 +194,7 @@ def _start_hall(s, memory, lease, cfg, now) -> list:
     if a is None:
         return []
     from planner_core import level_refused
-    if level_refused(s, a["kind"]):
+    if level_refused(s, a["kind"], cfg):
         return []
     p = _proposal(dict({"type": "start_project"}, **a), f"the ruler's work, {lease.get('name') or lease.get('title')}: "
                   f"{lease.get('why') or 'as the council chose'}")

@@ -664,13 +664,17 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     citizens = max(1, s["dwarves"].get("total", 0))
     action, reason = None, ""
     allow = dict(player_rules(s)["levels"])
+    from planner_cells import early, housing_beds, mining_exception
+
     if mining_plan(traits, cfg)["need_only"]:
         # (0.96) Mining -100: only the levels the fort needs (was: none at all)
         for kind in MINING_NEED_ONLY:
+            if kind == "jail" and mining_exception(traits, cfg):
+                continue
             if allow.get(kind, True):
                 allow[kind] = False
-        notes.append("Mining -100: only the levels the fort needs (no library, archery, garden, barracks, "
-                     "temple or jail level)")
+        barred = "temple" if mining_exception(traits, cfg) else "temple or jail level"
+        notes.append(f"Mining -100: only the levels the fort needs (no library, archery, garden, barracks, {barred})")
     # kinds you've turned down wait (or are left to you); the next kind gets its turn
     held = held_levels(memory, abs_tick(s)) if memory is not None else {}
     if memory is not None:
@@ -682,7 +686,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
             notes.append(why)
 
     young = young_fort(s, cfg)
-    beds = other.get("Bed", 0)
+    beds = housing_beds(s, other.get("Bed", 0))
     # Beds of levels still being dug; once furnishing starts, the (planned) beds
     # are buildings and already in the bed count.
     planned_beds = sum((p.get("summary") or {}).get("beds", 0) for p in open_
@@ -736,16 +740,22 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     # not only once every need is met: one building slot is theirs
     need_action, need_reason = action, reason
     action, reason = None, ""
+    early_jail = None
     if True:
         from planner_jail_small import jail_small      # local: a part's names stay as they were (test_r7_d4)
-        if (allow["jail"] and (not young or jail_small(s, cfg, citizens)) and jail_plan(traits, cfg, citizens)
-              and citizens >= jail_plan(traits, cfg, citizens)["min_dwarves"] and justice_held(s)
+        jp = jail_plan(traits, cfg, citizens)
+        founding_cells = early(traits, cfg)
+        if (allow["jail"] and jp and citizens >= jp["min_dwarves"]
+              and (founding_cells or justice_held(s) and (not young or jail_small(s, cfg, citizens)))
               and zones.get("Dungeon", 0) == 0 and "jail" not in kinds_open):
-            cells = jail_plan(traits, cfg, citizens)["cells"]
+            cells = jp["cells"]
             action = {"type": "start_project", "kind": "jail", "cells": cells}
             reason = (f"the fort has a sheriff and no jail: dig {cells} cells with restraints (convicts are "
                       "chained there; without a jail, justice is beatings or nothing)"
                       + (f"; Justice {int(traits.get('justice', 0)):+d}" if traits.get("justice") else ""))
+            if founding_cells:
+                reason = f"Justice {int(traits['justice']):+d}: dig the fort's first block of {cells} cells"
+                early_jail = action, reason
             cands.append((action, reason))
             action, reason = None, ""
         if ("suites" not in kinds_open and suites_short(s) > 0 and not manager_needs_office(s)
@@ -927,6 +937,8 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
             action, reason = own
         elif first_own:
             action, reason = first_own
+        if early_jail and need_action is None and not refused_(*early_jail):
+            action, reason = early_jail
     rules_ = player_rules(s)
     if profile["memorials"] and "memorial" not in kinds_open and not memorial_due(s, memory, rules_):
         notes.append(f"memorial for {profile['memorials'][0]} waits: "

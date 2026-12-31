@@ -89,11 +89,11 @@ def _many(n, what) -> str:
     return f"{n or 'no'} {what}{'' if n == 1 else 's'}"
 
 
-def _off(s, kind) -> bool:
+def _off(s, kind, cfg=None) -> bool:
     """Switched off on the owner's Rules tab (or the switches can't be read)."""
     try:
         from planner_core import level_refused
-        return bool(level_refused(s, {"stores": "hospital", "craft": "workshops"}.get(kind, kind)))
+        return bool(level_refused(s, {"stores": "hospital", "craft": "workshops"}.get(kind, kind), cfg))
     except Exception:  # noqa: BLE001
         return True
 
@@ -314,7 +314,7 @@ def menu(s, memory, book, cfg) -> list[dict]:
         if kind in works.KINDS:
             continue
         try:
-            if _off(s, kind) or _kept_off(kind, cfg):
+            if _off(s, kind, cfg) or _kept_off(kind, cfg):
                 continue
             block = list(low)
             if kind in HALLS:
