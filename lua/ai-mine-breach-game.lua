@@ -284,7 +284,9 @@ local function check(c, d, plan, row, caution)
                                  caution = plan.released and caution or 0, empty = land.empty}, g)
     mem.wait_at, mem.stranded = s.wait_at, s.stranded
     s.wait_at, s.stranded = nil, nil
-    if row and (s.active or want ~= nil) then c.mine[row.w.id] = {active = s.active, want = want, why = why} end
+    if row and (s.active or want ~= nil) then
+        c.mine[row.w.id] = {active = s.active, want = want, why = why, close_danger = want == true and not clear}
+    end
     if want == true and safe then for _, p in ipairs(safe.tiles) do c.reserved[#c.reserved + 1] = p end end
     if s.active then c.near = true end
 end

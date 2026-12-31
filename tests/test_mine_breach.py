@@ -235,6 +235,24 @@ def _():
     assert w.up() is True and w.W.IW.LOOK_ERROR is None
 
 
+@test("mine breach watcher: a loose item holds quiet closure, but an urgent empty span can raise")
+def _():
+    w = watched_mine()
+    w.W.items = 1
+    w.W.set(64, 64, 50, 50, 100, "FLOOR", w.lt({"feature": True}))
+    w.W.changed()
+    pulls = w.W.pulls
+    w.pass_(50)
+    assert w.W.recalls and w.up() is False and w.W.pulls == pulls
+    miner = w.W.dwarf(48, 50, 100)
+    w.foe(62, 50, 100)
+    w.pass_(100)
+    assert w.up() is False and w.W.pulls == pulls
+    w.W.folk[miner].pos = w.lt({"x": 44, "y": 50, "z": 100})
+    w.pass_(100)
+    assert w.up() is True and w.W.pulls == pulls + 1, (w.up(), w.W.pulls, w.W.IW.LOOK_ERROR)
+
+
 @test("mine breach watcher: a distant enemy on owned mining ground keeps recall active")
 def _():
     w = watched_mine()

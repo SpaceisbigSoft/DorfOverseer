@@ -334,6 +334,7 @@ local function decide(c, r)
     if r.w.who == 'mine' then
         if mine and mine.active then
             r.far_danger = mine.want == true
+            r.close_danger = mine.close_danger
             return mine.want, mine.why
         end
         if r.up then return false, 'the mine test is over' end
