@@ -44,6 +44,8 @@ import scenario_archers as SAR  # (0.118) a crossbow squad's range with bolts en
 import scenario_waited as SWA   # (0.118) switches that waited for luck: a stair to a tree, a seal's door let go, one lost below
 import scenario_works as SWO     # (0.111) a water or magma work to its end, a leak forced
 import scenario_pr1 as SP1
+import scenario_p3 as SP3
+import scenario_probe_trade
 
 from util import as_dict
 
@@ -134,6 +136,7 @@ SCENARIOS: dict[str, dict] = {
     **SWO.SCENARIOS,
     **SP1.SCENARIOS,
     **SP2.SCENARIOS,
+    **SP3.SCENARIOS,
 }
 
 
@@ -268,6 +271,8 @@ class Track:
         self.max_gap = max(self.max_gap, t - self.now)
         before = self.now
         self.now, self.last = t, f
+        if scenario_probe_trade.grouped(self.sc):
+            scenario_probe_trade.sample(self, f)
         citizens = as_list(f.get("citizens"))
         for i in citizens:
             self.known.setdefault(i, {})
@@ -634,13 +639,13 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
          **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **STH.KINDS, **SAR.KINDS, **SBR.KINDS, **SFE.KINDS, **SDR.KINDS, **SSH.KINDS, **SLN.KINDS, **SST.KINDS, **SWO.KINDS,
-         **SP1.KINDS, **SP.KINDS}
+         **SP1.KINDS, **SP.KINDS, **SP3.KINDS}
 
 
 def missing_evidence(tr: Track, evidence: dict) -> list[str]:
     """What isn't there and has to be, for any verdict that the fort did well."""
     bad = []
-    if not evidence.get("cycles") and not tr.sc.get("solo"):
+    if not evidence.get("cycles") and not tr.sc.get("solo") and not scenario_probe_trade.grouped(tr.sc):
         bad.append("the overseer wrote no cycle since the staging")
     if "errors_max" in tr.rule and not isinstance(evidence.get("errors"), int):
         bad.append("the overseer's error log could not be read")

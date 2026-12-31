@@ -955,6 +955,7 @@ STAGE.open_lane = function(a, dry)
 end
 STAGE.probe_services = function(a, dry) return reqscript('ai-scenario-probe-services').stage(a, dry, TOOLS) end
 STAGE.thrower_fire = function(a, dry) return reqscript('ai-scenario-thrower').stage_fire(a, dry, TOOLS) end
+STAGE.p3 = function(a, dry) return reqscript('ai-scenario-p3').stage(a, dry, run_mark()) end
 STAGE.siege_resume = function(a)
     return reqscript('ai-scenario-siege').resume(a.siege, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark}, a.counted)
 end
@@ -992,6 +993,7 @@ function handle(q)
         if ok and q.scenes then r.scene = try(function() return reqscript('ai-scenario-scenes').facts() end) end
         if ok and q.works then r.works_told = try(function() return reqscript('ai-scenario-works').facts() end) end
         if ok and q.probe_services then r.probe_services = try(function() return reqscript('ai-scenario-probe-services').facts() end) end
+        if ok and q.p3 then r.probe = try(function() return reqscript('ai-scenario-p3').facts(q.p3, q.run) end) end
         if ok and q.how then r.how = try(function() return reqscript('ai-scenario-how').facts() end) end
         if ok and q.firsts then r.names = try(function() return reqscript('ai-scenario-firsts').names() end) end
     elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)

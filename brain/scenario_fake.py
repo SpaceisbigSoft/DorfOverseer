@@ -66,7 +66,7 @@ class FakeSlot:
                            "ruler_hang": {"hangs": 0}, "ruler_dry": {"spent": 0}, "ruler_live": {"tokens": 0},
                            "beast_bait": {"room": None}, "beast_prey": {"room": None}, "beast_ambush": {"room": None}, "siege": {}}.get(
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
-        if SCENARIOS[name].get("probe_code"):
+        if self.kind == "round3_probe":
             self.s.update(place=True, die=[])
         if scenario_scenes.grouped(name):        # (0.111)
             self.s.update(scenario_scenes.fake_script(name, play))
@@ -78,6 +78,8 @@ class FakeSlot:
             self.s.update(place=True, die=[], cut=0.1 if name == "surface_fire" and play == "fail" else None)
         if scenario_works.grouped(name):         # (0.111)
             self.s.update(place=True, die=[])
+        if self.kind in ("p3", "p4"):
+            self.s.update(place=play != "void", die=[])
         if scenario_caverns.grouped(name):       # (0.110)
             self.s.update(scenario_caverns.fake_script(name, play))
         if scenario_defence.grouped(name):       # (0.111)
@@ -214,7 +216,10 @@ class FakeSlot:
             from scenario_probe_fake import stage
             return stage(self, q["args"]["trial"], q.get("dry") is True)
         if op == "watch":
-            return self.watch()
+            report = self.watch()
+            if self.stage_at is not None and self.kind in ("p3", "p4"):
+                report["probe"] = self.probe_reading()
+            return report
         if op == "fate":
             return {"ok": True, "rows": [
                 {"id": i, "found": True, "dead": True, "name": f"dwarf {i}", "cause": self.s["cause"]}
@@ -232,6 +237,8 @@ class FakeSlot:
             self.s["refuse"] -= 1
             return {"ok": False, "rejected": True, "error": "there is already a threat on the map"}
         if not self.s["place"]:
+            if self.kind in ("p3", "p4"):
+                return {"ok": False, "never": True, "rejected": True, "error": "the trial fixture is unavailable"}
             return {"ok": False, "error": "none is on the map when read back"}
         if self.stage_at is not None:                 # the entry's "then"
             if not self.s["second"]:
@@ -239,6 +246,8 @@ class FakeSlot:
             self.second_at, self.enemies = self.abs(), [900 + i for i in range(q["args"]["count"])]
             return {"ok": True, "units": self.enemies, "name": "the second"}
         self.stage_at = self.abs()
+        if self.kind in ("p3", "p4"):
+            return {"ok": True, "what": op, "probe": self.probe_reading()}
         if scenario_orders.grouped(op) and scenario_orders.fake_stage(op):
             return scenario_orders.fake_stage(op)
         if op in ("thirst", "caravan", "goods", "siege", "surface_fire", "bodies", "reserve", "reserve_after", "works", "tree_up", "seal_door", "lost_below", "brook"):
@@ -254,6 +263,13 @@ class FakeSlot:
 
     def dead(self) -> set:
         return {i for day, i in self.s["die"] if self.stage_at is not None and self.gone_days() >= day}
+
+    def probe_reading(self) -> dict:
+        import scenario_p3
+        from scenario_probe_trade import envelope
+
+        facts = scenario_p3.fake(self.name, self.play, self.stage_at != self.abs())
+        return envelope(self.name, self.stage_at, self.abs(), facts)
 
     def watch(self) -> dict:
         if self.past("blind"):

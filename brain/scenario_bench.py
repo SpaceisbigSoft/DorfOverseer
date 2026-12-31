@@ -88,6 +88,7 @@ import scenario_firsts  # noqa: E402
 import scenario_orders  # noqa: E402
 import scenario_pace  # noqa: E402
 import scenario_probe  # noqa: E402
+import scenario_probe_trade  # noqa: E402
 import scenario_works  # noqa: E402
 import scenario_rules  # noqa: E402
 import scenario_ruler  # noqa: E402
@@ -1120,6 +1121,8 @@ class Play:
             out["probe_code"] = self.sc["probe_code"]
             if self.sc["rule"]["kind"] == "round3_probe":
                 out["probe_line"] = scenario_probe.evidence_line(out, out["probe_code"])
+            elif scenario_probe_trade.grouped(self.sc):
+                scenario_probe_trade.tell(out, self.sc, tr)
             else:
                 from scenario_probe_services import stamp
                 stamp(out, self.sc, tr.last.get("probe_services") if tr is not None else None)
@@ -1130,6 +1133,7 @@ class Play:
 
 def finish(res: dict, out: Path) -> int:
     slow = scenario_pace.tell(res, out)
+    scenario_probe_trade.tell(res, SCENARIOS[res["scenario"]])
     write_json(out, res)
     say(res.get("probe_line") or f"{res['scenario']}: {res['outcome'].upper()}: {'; '.join(res['reasons'])}")
     for t in res.get("trouble") or []:
@@ -1267,6 +1271,8 @@ def run_cmd(scenario: str, s: dict, out: Path, days, args: dict, spend: bool = F
 
 
 def batch_end(rows: list[dict], out_dir: Path, more: dict, first: str) -> int:
+    for row in rows:
+        scenario_probe_trade.tell(row, SCENARIOS.get(row.get("scenario"), {}))
     count = {k: sum(1 for r in rows if r["outcome"] == k) for k in EXIT}
     named = {f"{i + 1} {r[first]}": r for i, r in enumerate(rows)}
     slow = [f"{n}: {t}" for n, r in named.items() for t in scenario_pace.words(n, r, named)]        # (0.119) the first ones could not know
