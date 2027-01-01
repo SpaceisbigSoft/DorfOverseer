@@ -190,6 +190,21 @@ function same_screen(plan, trade)
     return plan and plan.trade == trade and plan.mer == trade.mer
 end
 
+function offer(item, idx, shape, mer, txt, weigh)
+    local ok, row = pcall(function()
+        local value = dfhack.items.getValue(item, mer)
+        local name = dfhack.items.getDescription(item, 0, true)
+        assert(type(value) == 'number' and math.tointeger(value) and value >= 0 and type(name) == 'string')
+        return {idx = idx, id = item_id(item), shape = shape, value = value, weight = weigh(item), name = (txt or tostring)(name)}
+    end)
+    return ok and row or nil
+end
+
+function meal_count(item)
+    local ok, count = pcall(function() return item:getStackSize() end)
+    if ok and math.type(count) == 'integer' and count > 0 then return count end
+end
+
 function policy(trade, opts, F, helpers)
     local reserved, unavailable = {}, {}
     local terms = F and F.TERMS or {}
@@ -244,7 +259,9 @@ function policy(trade, opts, F, helpers)
     local function allowance(it)
         local kind = F and F.sold_as(it)
         if not kind then return true end
-        local count = kind == 'meals' and helpers.stack(it) or 1
+        local count = 1
+        if kind == 'meals' then count = meal_count(it) end
+        if count == nil then return nil, 'unread meal count' end
         left[kind] = (left[kind] or terms[kind] or 0) - count
         return left[kind] >= 0
     end
@@ -272,7 +289,10 @@ function selected(trade, opts, plan, counter, policy, allowance)
                         local shape, reason = check(ctx, row.item, false)
                         if not shape then return reason end
                         if expected and shape ~= expected.shape then return 'trade contents changed' end
-                        if allowance and not allowance(row.item) then return 'trade allowance exceeded' end
+                        if allowance then
+                            local allowed, reason = allowance(row.item)
+                            if not allowed then return reason or 'trade allowance exceeded' end
+                        end
                     end
                 end
             end

@@ -977,9 +977,11 @@ local function sides(trade, txt, sale)
     local bad = F and F.objects_to(mer)
     local left = {}                          -- what the terms still let go of each kind
     for k, v in pairs(F and F.TERMS or {}) do left[k] = v end
+    local meal_count = sale and sale.lib.meal_count or stack
     for i, item in ipairs(trade.good[FORT]) do
         local shape = sale and sale.lib.check(sale.ctx, item, true)
-        if sale and not shape then goto next_offer end
+        local offer = shape and sale.lib.offer(item, i, shape, mer, txt, weight_of)
+        if sale and not offer then goto next_offer end
         local craft = true
         if not sale then
             craft = GOOD_TYPE[item:getType()] and trade_material(item) or false
@@ -988,12 +990,12 @@ local function sides(trade, txt, sale)
         end
         local kind = craft and F and F.sold_as(item) or nil
         if kind then
-            local n = kind == 'meals' and stack(item) or 1
-            if n <= (left[kind] or 0) then left[kind] = left[kind] - n else craft = false end
+            local n = 1
+            if kind == 'meals' then n = meal_count(item) end
+            if n and n <= (left[kind] or 0) then left[kind] = left[kind] - n else craft = false end
         end
         if craft then
-            table.insert(offers, {idx = i, id = sale and item.id or nil, shape = shape,
-                                  value = sale and dfhack.items.getValue(item, mer) or perceived(item, mer), weight = weight_of(item),
+            table.insert(offers, offer or {idx = i, value = perceived(item, mer), weight = weight_of(item),
                                   name = (txt or tostring)(dfhack.items.getDescription(item, 0, true))})
         end
         ::next_offer::
@@ -1140,7 +1142,7 @@ end
 
 PART_LOCALS = {U = U, translate = translate, report_units = report_units, depot = depot, caravans = caravans, GOOD_TYPE = GOOD_TYPE, is_artifact = is_artifact, goods = goods, ban_check = ban_check, trade_screen = trade_screen, perceived = perceived, sides = sides, ready = ready, clear = clear}
 PART_LOCALS.sale_helpers = {U = U, GOOD_TYPE = GOOD_TYPE, TRINKET_TYPES = TRINKET_TYPES, home_cups = home_cups,
-                           treasure = treasure, trade_material = trade_material, stack = stack}
+                           treasure = treasure, trade_material = trade_material}
 
 -- The parts share this module's environment. DFHack reloads them with the hub.
 PARTS = {'unload', 'screen', 'choose', 'depot'}

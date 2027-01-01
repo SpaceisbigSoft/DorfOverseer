@@ -304,7 +304,7 @@ local function click_trade(trade, x, y, opts, plan)
     local observe
     if plan and opts and opts.trade_mixed_bin_on then
         local ok, fn = pcall(function()
-            if opened_by_ai() then return reqscript('ai-scenario-p4').watch_ban_press(trade, depot()) end
+            if opened_by_ai() then return reqscript('ai-scenario-p4').watch_ban_press(trade) end
         end)
         if ok then observe = fn end
     end

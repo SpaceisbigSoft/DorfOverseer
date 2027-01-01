@@ -52,7 +52,7 @@ function act_trade_deal(a)
     if not a.dry_run and a.force ~= true and not T.opened_by_ai() then
         return reject('the player opened this trade screen: the AI leaves the deal to them')
     end
-    local opts = {trade_live_bans_on = a.trade_live_bans_on == true, trade_mixed_bin_on = a.trade_mixed_bin_on == true,
+    local opts = {trade_live_bans_on = a.trade_live_bans_on ~= false, trade_mixed_bin_on = a.trade_mixed_bin_on == true,
         keep_treasures = a.keep_treasures == true, keep_trinkets = a.keep_trinkets == true,
         keep_cups = math.max(0, math.floor(tonumber(a.keep_cups) or 0))}
     local r = T.deal(wants, margin, a.dry_run == true, txt, #extra > 0 and extra or nil, nil, opts)

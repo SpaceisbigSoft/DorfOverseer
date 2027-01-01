@@ -342,7 +342,7 @@ def _():
             world = {cur_savegame = {save_dir = 'marked'}, mandates = {all = {}}}}
         local items = {[80] = bin, [81] = legal, [82] = held}
         local df = {global = state, building_type = {[10] = 'TradeDepot'}, building_item_role_type = {TEMP = 0},
-            caravan_state = {T_trade_state = {[1] = 'AtDepot', AtDepot = 1}}, mandate_type = {Export = 0},
+            caravan_state = {T_trade_state = {[1] = 'AtDepot', AtDepot = 1}}, mandate_type = {Export = 0, [0] = 'Export'},
             item_type = {BIN = 5}, general_ref_type = {ENTITY_ITEMOWNER = 1},
             building = {find = function(n) if n == depot.id then return depot end end},
             item = {find = function(n) return items[n] end}}
@@ -356,19 +356,32 @@ def _():
         local args = {trial = 'p4_ban', depot = 9, bin = 80, legal = 81, banned = 82}
         assert(not e.stage(args, false, 'test').ok)
         depot.contained_items = {{item = bin, use_mode = 0}}
+        state.world.mandates.all = {{timeout_counter = 0, timeout_limit = 100,
+            item_type = 7, item_subtype = -1, mat_type = -1, mat_index = -1}}
+        local unread = e.stage(args, false, 'test')
+        assert(not unread.ok and unread.error:find('mandates'))
+        state.world.mandates.all = {}
+        legal.getSubtype = function() return nil end
+        local unread_item = e.stage(args, false, 'test')
+        assert(not unread_item.ok and unread_item.error:find('child item'))
+        legal.getSubtype = function() return -1 end
         assert(e.stage(args, false, 'test').ok)
         state.cur_year_tick = 40
         state.world.mandates.all = {{mode = 0, timeout_counter = 0, timeout_limit = 100,
             item_type = 7, item_subtype = -1, mat_type = -1, mat_index = -1}}
         local flags = setmetatable({[0] = {selected = true}, [1] = {selected = true}, [2] = {selected = false}},
             {__len = function() return 3 end})
-        local trade = {mer = visit, good = {[1] = {[0] = bin, [1] = legal, [2] = held}}, goodflag = {[1] = flags}}
-        assert(e.watch_ban_press(trade, depot) == nil)
+        local trade = {mer = visit, bld = {id = 10}, good = {[1] = {[0] = bin, [1] = legal, [2] = held}}, goodflag = {[1] = flags}}
         flags[0].selected = false
-        local complete = assert(e.watch_ban_press(trade, depot))
+        assert(e.watch_ban_press(trade, depot) == nil)
+        trade.bld = depot
+        flags[0].selected = true
+        assert(e.watch_ban_press(trade) == nil)
+        flags[0].selected = false
+        local complete = assert(e.watch_ban_press(trade))
         complete()
         assert(e.facts('p4_ban', 'test').facts.press == nil)
-        local bought = assert(e.watch_ban_press(trade, depot))
+        local bought = assert(e.watch_ban_press(trade))
         legal.flags.trader, legal.parent, bin.inside = true, nil, {held}
         legal.general_refs = {{getType = function() return 1 end, entity_id = 41}}
         complete()

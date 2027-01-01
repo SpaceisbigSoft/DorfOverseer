@@ -133,7 +133,7 @@ function sale_bans()
         for _, m in ipairs(list) do
             seen = seen + 1
             local mode = m.mode
-            assert(math.type(mode) == 'integer')
+            assert(math.type(mode) == 'integer' and type(df.mandate_type[mode]) == 'string')
             if mode == export then
                 local timed, active = pcall(function()
                     local counter, limit = m.timeout_counter, m.timeout_limit

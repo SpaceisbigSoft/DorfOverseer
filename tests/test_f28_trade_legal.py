@@ -15,7 +15,7 @@ def screen():
     trade = lua.execute('''
         local e, bans, legal = ...
         local t = e.df.global.game.main_interface.trade
-        e.df.mandate_type = {Export = 0, Make = 1}
+        e.df.mandate_type = {Export = 0, Make = 1, Guild = 2, [0] = 'Export', [1] = 'Make', [2] = 'Guild'}
         e.df.global.world.mandates = {all = {}}
         t.mer.entity = 42
         for side = 0, 1 do
@@ -72,6 +72,34 @@ def terms(lua, env, race='DWARF', enabled=False):
         if enabled then feat.set_terms({retries = 2, cap = 2}) end
         return feat
     ''', env, source, race, enabled)
+
+
+@test('F28: the bridge defaults to the live guard and honors explicit master off')
+def _():
+    source = (LUA_DIR / 'ai-bridge-actions-trade.lua').read_text(encoding='utf-8')
+    for enabled in (None, False):
+        lua, env, trade, _, clicks = screen()
+        action = lua.execute('''local e, trade, source = ...
+            local original = e.press
+            e.opened_by_ai = function() return true end
+            e.press = function(...)
+                local item = trade.good[1][1]
+                e.df.global.world.mandates.all = {{mode = 0, timeout_counter = 0, timeout_limit = 100,
+                    item_type = item:getType(), item_subtype = -1, mat_type = -1, mat_index = -1}}
+                return original(...)
+            end
+            local bridge = setmetatable({BRIDGE_VERSION = '0.110.0', int_in = math.tointeger, txt = tostring,
+                reqscript = function() return e end}, {__index = e})
+            assert(load(source, 'trade-action', 't', bridge))()
+            return bridge.act_trade_deal
+        ''', env, trade, source)
+        args = lua.eval("{wants = {{key = 'BAR:STEEL', count = 1}}, press = true, close = true}")
+        args.trade_live_bans_on = enabled
+        r = action(args)
+        if enabled is None:
+            assert r.press.legal_hold and not r.traded and r.closed and trade_clicks(clicks) == 0, dict(r)
+        else:
+            assert r.traded and trade_clicks(clicks) == 1, dict(r)
 
 
 @test('F28: a native mandate made after selection stops the Trade click')
@@ -190,6 +218,21 @@ def _():
     assert lib.sale_bans() is None
     state.all = None
     assert lib.sale_bans() is None
+
+
+@test('F28: a verified non-export mandate is skipped, while an unknown numeric mode blocks a committed offer')
+def _():
+    lua, env, trade, _, clicks = screen()
+    opts = lua.table_from({'trade_live_bans_on': True})
+    wants = lua.eval("{{key = 'BAR:STEEL', count = 1}}")
+    ban(lua, env, trade.good[1][1])
+    mandate = env.df['global'].world.mandates.all[1]
+    mandate.mode = 1
+    assert len(env.reqscript('ai-bans').sale_bans()) == 0
+    assert env.deal(wants, 1.2, False, None, None, None, opts).ok
+    mandate.mode = 99
+    p = env.press('Trade', None, opts)
+    assert p.legal_hold and p.error == 'unread export mandates' and trade_clicks(clicks) == 0, dict(p)
 
 
 @test('F28: the trial selects exactly one legal child, with the parent and held siblings unselected')
@@ -336,6 +379,72 @@ def _():
     assert not env.deal(wants, 1.2, True, None, None, None, opts).ok
     opts.keep_treasures, opts.keep_trinkets = False, True
     assert not env.deal(wants, 1.2, True, None, None, None, opts).ok
+
+
+def deal_with_unread_row(read):
+    lua, env, trade, flags, clicks = screen()
+    trade.good[1][4].value = 60
+    lua.execute('''local e, it, name = ...
+        local original = e.dfhack.items[name]
+        e.dfhack.items[name] = function(item, ...)
+            if item == it then error('unread offer') end
+            return original(item, ...)
+        end
+    ''', env, trade.good[1][1], read)
+    opts = lua.table_from({'trade_live_bans_on': True})
+    wants = lua.eval("{{key = 'BAR:STEEL', count = 1}}")
+    r = env.deal(wants, 1.2, False, None, None, None, opts)
+    assert r.ok and not flags[2].selected, dict(r)
+    assert env.press('Trade', None, opts).traded and trade_clicks(clicks) == 1
+
+
+@test('F28: an unread value leaves another funded sale available')
+def _():
+    deal_with_unread_row('getValue')
+
+
+@test('F28: an unread description leaves another funded sale available')
+def _():
+    deal_with_unread_row('getDescription')
+
+
+def meal_offer():
+    lua, env, trade, _, clicks = screen()
+    feat = terms(lua, env, enabled=True)
+    feat.TERMS.meals = 1
+    env.df.item_type.FOOD, env.df.item_type[20] = 20, 'FOOD'
+    for i in range(1, 4):
+        trade.good[1][i].mat = 420
+    meal = trade.good[1][4]
+    meal.t, meal.value, meal.n = 20, 60, 20
+    unread = lua.eval("function() error('meal stack unreadable') end")
+    opts = lua.table_from({'trade_live_bans_on': True})
+    wants = lua.eval("{{key = 'BAR:STEEL', count = 1}}")
+    return env, meal, unread, opts, wants, clicks
+
+
+@test('F28: guarded meal selection requires a positive integer count and explicit off retains the old fallback')
+def _():
+    env, meal, unread, opts, wants, clicks = meal_offer()
+    assert not env.deal(wants, 1.2, False, None, None, None, opts).ok
+    meal.n = 0
+    assert not env.deal(wants, 1.2, False, None, None, None, opts).ok
+    meal.getStackSize = unread
+    assert not env.deal(wants, 1.2, False, None, None, None, opts).ok
+    assert trade_clicks(clicks) == 0
+    opts.trade_live_bans_on = False
+    assert env.deal(wants, 1.2, False, None, None, None, opts).ok
+    assert env.press('Trade', None, opts).traded and trade_clicks(clicks) == 1
+
+
+@test('F28: meal count must still be readable at commit')
+def _():
+    env, meal, unread, opts, wants, clicks = meal_offer()
+    meal.n = 1
+    assert env.deal(wants, 1.2, False, None, None, None, opts).ok
+    meal.getStackSize = unread
+    p = env.press('Trade', None, opts)
+    assert p.legal_hold and p.error == 'unread meal count' and not p.traded and trade_clicks(clicks) == 0, dict(p)
 
 
 if __name__ == '__main__':

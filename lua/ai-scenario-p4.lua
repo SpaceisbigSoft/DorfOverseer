@@ -128,22 +128,6 @@ local function in_bin(bin, a, b)
     return one, two
 end
 
-local function mandates()
-    local bans, lib = {}, reqscript('ai-bans')
-    local export = df.mandate_type.Export
-    for _, r in ipairs(df.global.world.mandates.all) do
-        if r.mode == export then
-            local ban = {mode = r.mode, timeout_counter = r.timeout_counter, timeout_limit = r.timeout_limit,
-                item_type = r.item_type, item_subtype = r.item_subtype, mat_type = r.mat_type, mat_index = r.mat_index}
-            for _, key in ipairs({'timeout_counter', 'timeout_limit', 'item_type', 'item_subtype', 'mat_type', 'mat_index'}) do
-                if type(ban[key]) ~= 'number' then error('an export mandate could not be read') end
-            end
-            if lib.in_force(ban, export) then bans[#bans + 1] = ban end
-        end
-    end
-    return lib, bans
-end
-
 local function bin_at_depot(bin, depot)
     if not depot then return false end
     for _, entry in ipairs(depot.contained_items) do
@@ -159,8 +143,10 @@ function READ.p4_ban(a, tracked)
         return nil, 'name a bin and two distinct non-artifact children to follow'
     end
     local one, two = in_bin(bin, a.legal, a.banned)
-    local lib, bans = mandates()
-    local legal, restricted = lib.item_key(sold), lib.item_key(held)
+    local lib = reqscript('ai-bans')
+    local bans = lib.sale_bans()
+    if not bans then return nil, 'export mandates could not be read' end
+    local legal, restricted = lib.sale_key(sold), lib.sale_key(held)
     if not legal or not restricted then return nil, 'a child item type or material could not be read' end
     local own, owner = sale(sold)
     local civ = lord(a)
@@ -175,8 +161,9 @@ function READ.p4_ban(a, tracked)
 end
 
 -- Record an exact transfer in the same callback as the verified automated click.
-function watch_ban_press(trade, depot)
+function watch_ban_press(trade)
     local run = RUN
+    local depot = trade.bld
     if not (run and run.args.trial == 'p4_ban' and depot and depot.id == run.args.depot
             and run.tracked.visit == trade.mer and run.at <= tick()
             and run.save == df.global.world.cur_savegame.save_dir) then return nil end
