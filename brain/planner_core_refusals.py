@@ -158,6 +158,10 @@ def _refused_wait(memory: Memory, p: Proposal, now: int, bridge: str | None = No
     if p.rule in EMERGENCY or p.action.get("type") in OWN_PACE:
         return None
     r = _d((memory.refusals or {}).get(refusal_key(p)))
+    from planner_landmark_report import saved_opening_search
+    from planner_ready_bolts import is_readiness_wait
+    if is_readiness_wait(p.action, r.get("why")) or saved_opening_search(p.action, r.get("why"), state):
+        return None
     if bridge and r and r.get("v") != bridge:   # (refusals from before 0.81 carry no version: once more)
         return None
     until = r.get("until")
@@ -281,6 +285,12 @@ def note_refusal(memory: Memory, p: Proposal, r: dict, now: int, bridge: str | N
         return
     if r.get("ok") is not False or r.get("halted") or p.rule in EMERGENCY or p.action.get("type") in OWN_PACE:
         return                     # unknown, or stopped by the in-game halt: not the game saying no
+    from planner_landmark_report import opening_search_reply
+    if opening_search_reply(p.action, r):
+        return                     # the next slice needs the checker state before it expires
+    from planner_ready_bolts import is_readiness_wait
+    if is_readiness_wait(p.action, r.get("error")):
+        return                     # ready bolts pace their own readiness checks
     from planner_cistern_wait import cistern_never_waits
     if cistern_never_waits(p, r):  # (0.109.2) the cistern's floodgate not shut: asked again at once
         return

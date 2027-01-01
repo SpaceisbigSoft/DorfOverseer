@@ -217,11 +217,12 @@ end
 
 -- The save's site data under `key`, or `default` when there is none, it
 -- can't be read, or (a table default) it isn't a table.
-function site_get(key, default)
+local function plain_get(key, default)
     local ok, d = pcall(function() return dfhack.persistent.getSiteData(key, default) end)
-    if not ok or d == nil then return default end
-    if type(default) == 'table' and type(d) ~= 'table' then return default end
-    return d
+    if not ok then return default, false end
+    if d == nil then return default, true end
+    if type(default) == 'table' and type(d) ~= 'table' then return default, false end
+    return d, true
 end
 
 -- Saves `value` as the site data under `key`. Returns true, or false and
@@ -798,7 +799,7 @@ local function site_raw(key)
     return nil
 end
 
-local plain_get, plain_put = site_get, site_put
+local plain_put = site_put
 
 -- (0.116) A change the game holds already (a tile marked, a hatch pulled) whose record could not be written:
 -- site_put(key, value, true) keeps the record here, site_get gives it to whoever reads next, so it is in the next save by
@@ -824,17 +825,18 @@ if dfhack and dfhack.onStateChange then
     dfhack.onStateChange['ai-util-site-held'] = function(sc) if sc == SC_MAP_UNLOADED then SITE_HELD = {} end end
 end
 
-function site_get(key, default)
-    if SITE_HELD[key] ~= nil then return deep_copy(SITE_HELD[key]) end
+-- Also say whether the read succeeded. Held writes and valid missing keys count as readable.
+function site_get_status(key, default)
+    if SITE_HELD[key] ~= nil then return deep_copy(SITE_HELD[key]), true end
     local raw = site_raw(key)
     if not raw then return plain_get(key, default) end
     local c = SITE_KEPT[key]
     if c and c.raw == raw then
         SPEED_N.kept = SPEED_N.kept + 1
-        return deep_copy(c.data)
+        return deep_copy(c.data), true
     end
     SPEED_N.decoded = SPEED_N.decoded + 1
-    local d = plain_get(key, default)
+    local d, read = plain_get(key, default)
     -- a table that is the default itself (nothing there, unreadable) is never kept
     if type(d) == 'table' and d ~= default then
         local n = 0
@@ -844,7 +846,12 @@ function site_get(key, default)
     else
         SITE_KEPT[key] = nil
     end
-    return d
+    return d, read and (type(default) ~= 'table' or d ~= default)
+end
+
+function site_get(key, default)
+    local value = site_get_status(key, default)
+    return value
 end
 
 -- the same record all the way down: values, number kinds (1 and 1.0 are

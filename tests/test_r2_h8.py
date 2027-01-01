@@ -271,6 +271,7 @@ def _():
     import planner_design as PD
     s = design_fort()
     s["landmarks"] = {"list": [{"id": 4, "status": "building", "stage": "open", "project_ids": [102, 103]}]}
+    s["projects"] = {"open": [{"id": 102, "kind": "landmark", "phase": "furnish"}], "max_open": 2}
     m = lm_memory()
     p = Proposal("landmark_step", {"type": "landmark_step", "landmark_id": 4}, "x", 6)
     reply = {"ok": False, "waiting": True, "live_rock": True, "stage": "open", "error": "an aquifer"}
@@ -292,9 +293,181 @@ def _():
     PD.note_design(p, reply, s, m, next_check)
     assert "landmark_step" not in offered(next_check + TICKS_PER_DAY)[0]
     assert "landmark_step" in offered(next_check + 7 * TICKS_PER_DAY)[0]
-    PD.note_design(p, {"ok": True, "stage": "open"}, s, m, next_check + 7 * TICKS_PER_DAY)
+    for _ in range(PD.LANDMARK_STEP_FAILS):
+        next_check += PD.OPEN_WATCH_TICKS
+        assert "landmark_step" in offered(next_check)[0]
+        PD.note_design(p, reply, s, m, next_check)
+    m = type(m).from_dict(m.to_dict())
+    assert "landmark_step" in offered(next_check + 1, stages_live_rock_on=False)[0]
+    assert "landmark_step" in offered(next_check + PD.OPEN_WATCH_TICKS)[0]
+    PD.note_design(p, {"ok": True, "stage": "open"}, s, m, next_check + PD.OPEN_WATCH_TICKS)
     e = m.atlas["landmarks"]["list"][0]
     assert not e.get("rock_wait") and e["status"] == "building" and e.get("step_fails") == 0
+
+
+@test("an older live-rock pause clears only its own saved hard failure count")
+def _():
+    import planner_design as PD
+    s = design_fort()
+    s["landmarks"] = {"list": [{"id": 4, "status": "building", "stage": "open", "project_ids": [102, 103]}]}
+    now = abs_tick(s)
+    for paused in (True, False):
+        m = lm_memory(step_fails=PD.LANDMARK_STEP_FAILS)
+        e = m.atlas["landmarks"]["list"][0]
+        if paused:
+            e["rock_wait"] = {"at": now, "stage": "open", "why": "a tile could not be read", "repeat": True}
+        m = type(m).from_dict(m.to_dict())
+        props, notes = [], []
+        PD.run_landmarks(s, {"grandeur": 60}, {"stages_live_rock_on": False}, props, notes, m, "architect", now + 1)
+        assert [p.action["type"] for p in props] == (["landmark_step"] if paused else []), notes
+
+
+@test("a sliced opening check gets the next poll and returns to a weekly watch once it finishes")
+def _():
+    import planner_design as PD
+    from planner import PLANNER_CONFIG, record, refusal_key, select
+
+    s, m = design_fort(), lm_memory(step_fails=1)
+    s["landmarks"] = {"list": [{"id": 4, "status": "building", "stage": "opening", "project_ids": [102, 103]}]}
+    first_tick = s["date"]["tick"]
+    week, soon = PD.OPEN_WATCH_TICKS, TICKS_PER_DAY // 8
+
+    def poll(elapsed, **overrides):
+        s["date"]["tick"] = first_tick + elapsed
+        cfg = dict(PLANNER_CONFIG, **overrides)
+        props, notes = [], []
+        PD.run_landmarks(s, {"grandeur": 60}, cfg, props, notes, m, "architect", abs_tick(s))
+        allowed, held = select(props, s, m, cfg)
+        assert not held, held
+        return [p for p in allowed if p.action["type"] == "landmark_step"]
+
+    assert not poll(0) and not poll(week - 1)
+    first, = poll(week)
+    waiting = {"ok": False, "rejected": True, "waiting": True, "stage": "opening"}
+    record([(first, dict(waiting, searching=True))], s, m)
+    m = type(m).from_dict(m.to_dict())
+    assert PD.active_landmark(m)["step_fails"] == 1
+    assert not poll(week + soon, stages_live_rock_on=False)
+    for i in (1, 2, 3):
+        again, = poll(week + i * soon)
+        record([(again, dict(waiting, searching=True))], s, m)
+    assert refusal_key(first) not in m.refusals and refusal_key(first) not in m.refusal_streaks
+    done, = poll(week + 4 * soon)
+    record([(done, waiting)], s, m)
+    assert PD.active_landmark(m)["step_fails"] == 0
+    assert not poll(week + 5 * soon)
+    assert not poll(2 * week + 4 * soon - 1) and poll(2 * week + 4 * soon)
+
+
+@test("a ready opening finishes at the next poll and repeated expired slices eventually lend the slot")
+def _():
+    import planner_design as PD
+    from planner import PLANNER_CONFIG, record, refusal_key, select
+
+    s, m = design_fort(), lm_memory(step_fails=1)
+    s["landmarks"] = {"list": [{"id": 4, "status": "building", "stage": "open", "project_ids": [102, 103]}]}
+    start = s["date"]["tick"]
+    searching = {"ok": False, "stage": "open", "searching": True,
+                 "error": "the plan is still being checked for safe stages"}
+
+    def poll(elapsed, **overrides):
+        s["date"]["tick"] = start + elapsed
+        cfg = dict(PLANNER_CONFIG, **overrides)
+        props, notes = [], []
+        PD.run_landmarks(s, {"grandeur": 60}, cfg, props, notes, m, "architect", abs_tick(s))
+        allowed, held = select(props, s, m, cfg)
+        assert not held, held
+        return [p for p in allowed if p.action["type"] == "landmark_step"]
+
+    first, = poll(0)
+    record([(first, searching)], s, m)
+    m = type(m).from_dict(m.to_dict())
+    assert refusal_key(first) not in m.refusals and refusal_key(first) not in m.refusal_streaks
+    now = abs_tick(s)
+    m.refusals[refusal_key(first)] = {"n": 0, "t": 1, "at": now, "until": now + TICKS_PER_DAY,
+                                    "why": "search going on: " + searching["error"]}
+    m = type(m).from_dict(m.to_dict())
+    second, = poll(TICKS_PER_DAY // 8)
+    assert PD.active_landmark(m)["step_fails"] == 1
+    record([(second, {"ok": True, "stage": "open", "cut": 1})], s, m)
+    assert PD.active_landmark(m)["step_fails"] == 0
+
+    m = lm_memory(step_fails=0)
+    for i in range(PD.LANDMARK_STEP_FAILS + 1):
+        elapsed = (i + 1) * (TICKS_PER_DAY + 1)
+        proposal, = poll(elapsed)
+        record([(proposal, searching)], s, m)
+        assert PD.active_landmark(m)["step_fails"] == 0
+    assert poll(elapsed + 1)
+    assert not poll(elapsed + TICKS_PER_DAY + 1)
+
+    m = lm_memory(step_fails=1)
+    proposal, = poll(0)
+    record([(proposal, searching)], s, m)
+    m = type(m).from_dict(m.to_dict())
+    proposal, = poll(TICKS_PER_DAY + 1, stages_check_on=False)
+    record([(proposal, {"ok": True, "stage": "open", "cut": 1})], s, m)
+    assert PD.active_landmark(m)["step_fails"] == 0
+
+
+@test("the planner and bridge resume the live route search for either kind of ready wave")
+def _():
+    import planner_design as PD
+    from harness import need_lua
+    from planner import PLANNER_CONFIG, record, select
+
+    need_lua()
+    from test_120_live_rock import fort, ready_cut
+
+    for redo in (False, True):
+        fort._reset()
+        x, y, z = ready_cut()
+        if redo:
+            assert fort.B.landmark_step(1, False).cut == 1
+            fort.W.set(x, y, z, fort.lt({"designated": False}))
+            assert fort.report().stage == "open"
+        landmark = fort.design_bridge().act_landmark_step
+        old = {k: fort.LUA.globals().rawget(fort.B, k) for k in ("reqscript", "now_tick", "os")}
+        clock = fort.LUA.execute("""
+            local B, start = ...
+            local req = B.reqscript
+            local state = {tick=start, started=0}
+            local checker = {
+                cells_of=function(cells, z) return {{x=cells[1].x,y=cells[1].y,z=z,op='channel'}} end,
+                begin=function() state.started=state.started+1; return {} end,
+                step=function(search) if search.seen then return {} end; search.seen=true end,
+                verdict=function() return true end,
+            }
+            B.reqscript=function(n) if n=='ai-stages' then return checker end; return req(n) end
+            B.now_tick=function() return state.tick end
+            local n=0
+            B.os=setmetatable({clock=function() n=n+1; return n end}, {__index=os})
+            return state
+        """, fort.B, 100000 + 2400 * redo)
+        fort.B.site_put(fort.B.STAGES_KEY, fort.lt({}))
+        s, m = design_fort(), lm_memory(landmark_id=1)
+        s["landmarks"] = {"list": [{"id": 1, "status": "building", "stage": "open"}]}
+        try:
+            for elapsed in (0, TICKS_PER_DAY // 8):
+                if elapsed:
+                    m = type(m).from_dict(m.to_dict())
+                s["date"]["tick"] += elapsed
+                clock.tick += elapsed
+                props = []
+                PD.run_landmarks(s, {"grandeur": 60}, PLANNER_CONFIG, props, [], m, "architect", abs_tick(s))
+                allowed, held = select(props, s, m, PLANNER_CONFIG)
+                assert not held, held
+                proposal, = allowed
+                reply = fort.py(landmark(fort.lt(proposal.action)))
+                record([(proposal, reply)], s, m)
+                assert clock.started == 1 and fort.W.peek(x, y, z).designated is bool(elapsed), reply
+                if elapsed:
+                    assert reply.get("cut") == 1, reply
+                else:
+                    assert reply.get("searching") is True, reply
+        finally:
+            for key, value in old.items():
+                fort.B[key] = value
 
 
 if HAVE_LUPA:

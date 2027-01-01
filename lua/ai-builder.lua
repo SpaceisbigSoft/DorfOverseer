@@ -639,7 +639,11 @@ end
 -- (0.105.40 E3) ai-util itself, for the builder's parts (its REPORT_CTX, deep_copy)
 function util_module() return util() end
 
-function site_get(key) return util().site_get(key, {}) end
+function site_get(key, checked)
+    local U = util()
+    if checked and U.site_get_status then return U.site_get_status(key, {}) end
+    return U.site_get(key, {})
+end
 function site_put(key, d, keep) return util().site_put(key, d, keep) end      -- (0.116) keep: ai-util's
 
 -- (13c) An item nobody may take as it lies. Whether a job holds it is the

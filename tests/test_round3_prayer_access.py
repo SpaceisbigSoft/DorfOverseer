@@ -178,5 +178,155 @@ def _():
     assert result.ok and not env.ZONES[21].spec_sub_flag.active
 
 
+@test('an incomplete shrine scan holds temple retirements while tavern changes go ahead')
+def _():
+    need_lua()
+    from test_item9_social import lua_env
+
+    for failed in ('time', 'zone'):
+        lua, env = lua_env()
+        lua.execute('''
+            local C, source, failed = ...
+            local S = setmetatable({}, {__index = _G})
+            assert(load(source, '@ai-shrine.lua', 't', S))()
+            local projects = {shrine_home={x=20, y=20, z=40}, list={
+                {id=1, kind='temple', phase='done', summary={shrine_role='home'}},
+                {id=2, kind='temple', phase='furnish', summary={shrine_role='home'}},
+            }}
+            local B = {projects_read_only=function() return projects end}
+            local now = 0
+            S.os = {clock=function() return now end}
+            S.zone = function(p)
+                if p.id == 1 then return {id=0}, C.ZONES[21] end
+                if failed == 'zone' then error('cannot read newer location') end
+                if failed == 'time' then now = now + 1 end
+            end
+            C.reqscript = function(name)
+                if name == 'ai-shrine' then return S end
+                if name == 'ai-builder' then return B end
+                error(name)
+            end
+            C.ZONES[748].spec_sub_flag.active = false
+            C.dfhack.persistent.saveSiteData(C.SOCIAL_KEY, {zones={['748']=8}})
+            local protected = C.social_consolidate(1, 1, false, true)
+            assert(protected.ok and C.ZONES[21].spec_sub_flag.active)
+            assert(C.ZONES[409].spec_sub_flag.active and not C.ZONES[184].spec_sub_flag.active)
+            local restored = C.social_consolidate(1, 5, false, true)
+            assert(restored.ok and C.ZONES[748].spec_sub_flag.active)
+            failed = nil
+            local recovered = C.social_consolidate(1, 1, false, true)
+            assert(recovered.ok and C.ZONES[21].spec_sub_flag.active and not C.ZONES[748].spec_sub_flag.active)
+            failed = 'time'
+            local disabled = C.social_consolidate(1, 1, false, false)
+            assert(disabled.ok and not C.ZONES[21].spec_sub_flag.active)
+        ''', env, (ROOT / 'lua' / 'ai-shrine.lua').read_text(encoding='utf-8'), failed)
+
+
+@test('consolidation asks the live bridge to protect a home shrine missing from its report')
+def _():
+    need_lua()
+    from test_item9_social import fort, lua_env
+
+    civic = fort()
+    s = home(20, citizens=35)
+    s['locations']['list'] = civic['locations']['list']
+    s['society']['recreation'] = civic['society']['recreation']
+    s['needs'] = civic['needs']
+    s.pop('shrines')
+    s['_errors']['shrines'] = 'shrine report unavailable'
+    for enabled in (True, False):
+        cfg = dict(PLANNER_CONFIG, prayer_access_on=enabled)
+        action, = [p.action for p in plan(s, Memory(), cfg)[0] if p.rule == 'social_places']
+        lua, env = lua_env()
+        lua.execute('''
+            local C, source, action, enabled = ...
+            local function req(name)
+                if name == 'ai-society-burrows' then return C end
+                if name == 'ai-shrine' then return {keeps=function() return {[0]=true} end} end
+                if name == 'ai-builder' then return {} end
+                error(name)
+            end
+            C.reqscript = req
+            local B = setmetatable({BRIDGE_VERSION='test', reqscript=req,
+                int_in=function(n, low, high) if n >= low and n <= high then return n end end}, {__index=_G})
+            assert(load(source, '@ai-bridge-actions-works.lua', 't', B))()
+            local result = B.act_social_places(action)
+            assert(result.ok and not C.ZONES[184].spec_sub_flag.active)
+            assert(C.ZONES[21].spec_sub_flag.active == enabled, 'home shrine was not protected as configured')
+        ''', env, (ROOT / 'lua' / 'ai-bridge-actions-works.lua').read_text(encoding='utf-8'), lua.table_from(action), enabled)
+
+
+@test('an unread projects store holds temple retirement while a missing record permits it')
+def _():
+    need_lua()
+    from test_g1_shrine_memorial import finish_shrine, landing, start_shrine
+
+    e, *_ = landing()
+    started = start_shrine(e)
+    finish_shrine(e, started)
+    e.W.loaded['ai-builder'] = None
+    e.lua.execute('''
+        local W, B, S, C = ...
+        local site = S.dfhack.world.getCurrentSite()
+        local home = assert(site.buildings[1])
+        local home_zone = assert(df.building.find(home:getContents().building_ids[1]))
+        local function add(kind, value)
+            local zone = W.building('Civzone', 20, 20, 20, 20, 40, {text_=''})
+            zone.spec_sub_flag.active = true
+            local loc = {id=zone.id + 9000, flags={}, deity_type=0, getType=function() return kind end,
+                         getContents=function() return {building_ids={zone.id}, location_value=value} end}
+            table.insert(site.buildings, loc)
+            return zone
+        end
+        local temple = add(1, 9000)
+        local tavern = add(2, 9000)
+        local spare_tavern = add(2, 1)
+        C.df = setmetatable({abstract_building_type={[1]='TEMPLE', [2]='INN_TAVERN'},
+                             religious_practice_type={[0]='NONE'}}, {__index=C.df})
+        C.dfhack = setmetatable({world=S.dfhack.world}, {__index=C.dfhack})
+        local keep = assert(C.social_consolidate(1, 1, true, true).kept)
+        local function has_home()
+            for _, id in ipairs(keep) do if id == home.id then return true end end
+        end
+        assert(has_home() and home_zone.spec_sub_flag.active)
+        local store = dfhack.persistent
+        local get, raw, save = store.getSiteData, store.getSiteDataString, store.saveSiteData
+        local saved = B.load_projects()
+        local unread = true
+        store.getSiteData = function(k, d)
+            if unread and k == B.PROJECTS_KEY then error('projects decode failed') end
+            return get(k, d)
+        end
+        store.getSiteDataString = function(k)
+            if unread and k == B.PROJECTS_KEY then error('projects raw read failed') end
+            return raw(k)
+        end
+        assert(#B.load_projects().list == 0, 'the builder still has its fallback')
+        local U = B.util_module()
+        U.report_begin()
+        assert(#B.load_projects().list == 0)
+        local _, _, incomplete = S.keeps(B)
+        assert(incomplete, 'the report cache keeps the read result')
+        U.report_end()
+        local result = C.social_consolidate(1, 1, false, true)
+        assert(result.ok and home_zone.spec_sub_flag.active and temple.spec_sub_flag.active, 'unread projects retired a temple')
+        assert(tavern.spec_sub_flag.active and not spare_tavern.spec_sub_flag.active)
+        assert(C.social_consolidate(1, 1, true, false).retired[1] == 'temple #' .. home.id)
+        store.saveSiteData = function(k, v)
+            if unread and k == B.PROJECTS_KEY then error('projects save failed') end
+            return save(k, v)
+        end
+        assert(not U.site_put(B.PROJECTS_KEY, saved, true) and U.site_held(B.PROJECTS_KEY))
+        local kept = S.keeps(B)
+        assert(kept[home.id], 'a held save is readable even when the store fails')
+        unread = false
+        assert(U.site_put(B.PROJECTS_KEY, saved))
+        kept = S.keeps(B)
+        assert(kept[home.id], 'the restored read finds the shrine')
+        store.deleteSiteData(B.PROJECTS_KEY)
+        assert(C.social_consolidate(1, 1, false, true).ok and not home_zone.spec_sub_flag.active)
+    ''', e.W, e.mod('ai-builder'), e.mod('ai-shrine'), e.mod('ai-society-burrows'))
+
+
 if __name__ == '__main__':
     finish()

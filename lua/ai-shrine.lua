@@ -63,7 +63,8 @@ function zone(p)
     if not w then return end
     local x, y = p.anchor.x + c.x, p.anchor.y + c.y
     local site = dfhack.world.getCurrentSite()
-    for _, loc in ipairs(site and site.buildings or {}) do
+    if not site or not site.buildings then return nil, nil, true end
+    for _, loc in ipairs(site.buildings) do
         if df.abstract_building_type[loc:getType()] == 'TEMPLE' and not loc.flags.DOES_NOT_EXIST then
             for _, id in ipairs(loc:getContents().building_ids) do
                 local z = df.building.find(id)
@@ -184,7 +185,7 @@ local function live_reader(B, h)
 end
 
 local function read_routes(B, data, h)
-    local out, path, active = {state = 'missing'}, nil, {}
+    local out, path, active, incomplete = {state = 'missing'}, nil, {}, false
     if not h then return out, path, active end
     local ok_read, read = pcall(live_reader, B, h)
     local deadline = os.clock() + 0.35
@@ -194,11 +195,14 @@ local function read_routes(B, data, h)
         if p.kind == 'temple' and p.phase ~= 'cancelled' and (p.summary or {}).shrine_role == 'home' then
             if os.clock() >= deadline then
                 if not path then out.state = 'unreadable' end
+                incomplete = true
                 break
             end
-            local ok, loc, z = pcall(zone, p)
+            local ok, loc, z, missing = pcall(zone, p)
             local state = 'unreadable'
-            if ok and loc and z then
+            if not ok or missing then
+                incomplete = true
+            elseif loc and z then
                 if z.spec_sub_flag.active == true then
                     active[loc.id] = true
                     if ok_read and not path then
@@ -213,10 +217,10 @@ local function read_routes(B, data, h)
                 elseif z.spec_sub_flag.active == false then
                     state = 'blocked'
                 end
-            elseif ok and (p.phase == 'dig' or p.phase == 'furnish') then
+            elseif p.phase == 'dig' or p.phase == 'furnish' then
                 out.pending = out.pending or p.id
                 state = 'missing'
-            elseif ok then
+            else
                 state = 'blocked'
             end
             if not path and (out.state == 'missing' or state == 'dangerous' or state == 'unreadable' and out.state == 'blocked') then
@@ -224,20 +228,21 @@ local function read_routes(B, data, h)
             end
         end
     end
-    return out, path, active
+    return out, path, active, incomplete
 end
 
 function route_read(B, data, h)
-    local ok, route, path, active = pcall(read_routes, B, data, h)
-    if ok then return route, path, active end
-    return {state = 'unreadable'}, nil, {}
+    local ok, route, path, active, incomplete = pcall(read_routes, B, data, h)
+    if ok then return route, path, active, incomplete end
+    return {state = 'unreadable'}, nil, {}, true
 end
 
 function keeps(B)
-    local data = B.projects_read_only()
-    local route, path, active = route_read(B, data, home(data))
+    local data, read = B.projects_read_only(true)
+    if read == false then return {}, nil, true end
+    local route, path, active, incomplete = route_read(B, data, home(data))
     if path then return {[route.location_id] = true}, path end
-    return active
+    return active, nil, incomplete
 end
 
 function claim(B, z)

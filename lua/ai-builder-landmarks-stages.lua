@@ -300,6 +300,7 @@ end
 -- One level's openings: what they wait on, and what to do next.
 -- Returns state ('dig' | 'ready' | 'waiting' | 'done') and the action when
 -- ready ('wave' | 'redo' | 'rails' | 'rerail'), with the cells to redo.
+-- A waiting wave also returns all of its uncut cells for the route check.
 local function open_state(rec, e, data)
     if e.done then return 'done' end
     if e.stalled then return 'stalled' end
@@ -321,17 +322,18 @@ local function open_state(rec, e, data)
     local incomplete = false
     if e.wave > 0 and e.wave <= #e.waves then
         local jobs = job_tiles()
-        local left, lost = 0, {}
+        local uncut, lost = {}, {}
         for _, c in ipairs(e.waves[e.wave]) do
             local t = tile_info(c.x, c.y, e.z)
             if not cut_done(t) then
-                left = left + 1
+                table.insert(uncut, c)
                 if t and not t.designated and not jobs[c.x .. ',' .. c.y .. ',' .. e.z] then table.insert(lost, c) end
             end
         end
+        local left = #uncut
         if left > 0 and e.gave_up ~= e.wave then
             if #lost == left and (math.tointeger(e.tries) or 0) < OPEN_REDIG_MAX then return 'ready', 'redo', lost end
-            if #lost < left then return 'waiting', 'wave' end
+            if #lost < left then return 'waiting', 'wave', lost, uncut end
             -- given up on the lost ones: the rails go up, the rest stays floor
         end
         incomplete = left > 0 and rec.wall_finish and true or false
@@ -357,6 +359,58 @@ local function open_state(rec, e, data)
     return 'done'
 end
 
+local function opening_route(rec, e, wave, cells)
+    local route, jobs = {}, nil
+    for _, c in ipairs(cells) do route[#route + 1] = c end
+    local deadline = os.clock() + STAGE_SECONDS * 0.5  -- guess: leave time for the sliced route proof
+    -- Even a wave given up may still have a channel in progress.
+    for _, level in ipairs(rec.open) do
+        for i = 1, level.wave do
+            if level ~= e or i ~= wave then
+                for _, c in ipairs(level.waves[i]) do
+                    if os.clock() >= deadline then return end
+                    local t = tile_info(c.x, c.y, level.z)
+                    if not t or not t.shape then return end
+                    if not cut_done(t) then
+                        jobs = jobs or job_tiles()
+                        local job = jobs[c.x .. ',' .. c.y .. ',' .. level.z]
+                        local channel_mark = t.designated and not t.marked and (t.dig == 'Channel' or t.dig == nil)
+                        if channel_mark or job and job.job_type == df.job_type.DigChannel then
+                            route[#route + 1] = {x = c.x, y = c.y, z = level.z, text = c.text}
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return route
+end
+
+local function opening_check(rec, e, wave, cells, dry_run, uncut)
+    if stages_on('check') then
+        local checked, route = pcall(opening_route, rec, e, wave, uncut or cells)
+        if not checked or not route then return 'the other opening marks could not be checked', 'live_rock' end
+        local stage = stage_cells({}, route, e.z, 0, 0)
+        if #stage < #route then return 'the stage check could not read the opening tiles', 'live_rock' end
+        local refusal = stage_refusal('landmark opening', stage, {dry_run = dry_run, quiet = true, strict = true})
+        if refusal then return refusal.error, refusal.searching and 'searching' or 'live_rock' end
+    end
+    local why = live_rock_fault(cells, e.z, 0, 0, 'FLOOR')
+    if why then return why, 'live_rock' end
+    if not qf_try('dig', cells, e.z, 0, 0, true, #cells) then
+        return ('the game would not cut all the openings of level %d'):format(e.level), 'live_rock'
+    end
+end
+
+local function opening_mark(cells, e, dry_run, live_rock)
+    local good, failed, res = qf_try('dig', cells, e.z, 0, 0, dry_run, live_rock and #cells or nil)
+    if not good or live_rock and stat(res, 'dig_designated') ~= #cells then
+        if live_rock and not dry_run and failed ~= 'dry' then undo_dig(cells, nil, e.z, {x = 0, y = 0}) end
+        return nil, ('the game %s the openings of level %d'):format(failed == 'dry' and 'would not cut' or 'refused', e.level)
+    end
+    return stat(res, 'dig_designated')
+end
+
 -- (0.105.37 fix) The openings' wait limit: a level waiting OPEN_WAIT_DAYS on
 -- the same wave or rails has them designated again (OPEN_REDIG_MAX times);
 -- then the wave is given up (the tiles not cut stay floor; the rails go up)
@@ -365,29 +419,44 @@ end
 local function open_watch(rec, data, dry_run)
     local changed = false
     local now = now_tick()
+    local live_rock, checked_wave = stages_on('live_rock'), false
     for _, e in ipairs(rec.open or {}) do
-        local st, what = open_state(rec, e, data)
+        local st, what, lost, uncut = open_state(rec, e, data)
         local mark = st == 'waiting' and (what .. ':' .. tostring(e.wave)) or nil
         if mark ~= e.wait_on then
-            if not dry_run then e.wait_on, e.wait_since = mark, mark and now or nil end
+            if not dry_run then e.wait_on, e.wait_since, e.wait_search_at = mark, mark and now or nil, nil end
             changed = true
         elseif mark and now - (tonumber(e.wait_since) or now) > OPEN_WAIT_DAYS * 1200 then
             local n = math.tointeger(e.wait_tries) or 0
             if dry_run then
             elseif n < OPEN_REDIG_MAX then
-                local cells, mode = {}, 'dig'
-                if what == 'wave' then
-                    for _, c in ipairs(e.waves[e.wave]) do
-                        if not cut_done(tile_info(c.x, c.y, e.z)) then table.insert(cells, c) end
+                if what == 'wave' and live_rock then
+                    local started = stages_on('check') and e.wait_search_at
+                    local expired = started and (now < started or now - started > STAGE_KEEP)
+                    if #lost > 0 and not expired then
+                        if checked_wave then goto next_level end
+                        checked_wave = true
+                        local why, hold = opening_check(rec, e, e.wave, lost, false, uncut)
+                        if hold == 'searching' then
+                            e.wait_search_at = started or now
+                            return changed or not started, why
+                        end
+                        if not why then opening_mark(lost, e, false, true) end
                     end
                 else
-                    cells, mode = e.rails, 'build'
+                    local cells, mode = e.rails, 'build'
+                    if what == 'wave' then
+                        cells, mode = {}, 'dig'
+                        for _, c in ipairs(e.waves[e.wave]) do
+                            if not cut_done(tile_info(c.x, c.y, e.z)) then table.insert(cells, c) end
+                        end
+                    end
+                    if #cells > 0 then pcall(qf_try, mode, cells, e.z, 0, 0, false) end
                 end
-                if #cells > 0 then pcall(qf_try, mode, cells, e.z, 0, 0, false) end
-                e.wait_tries, e.wait_since = n + 1, now
+                e.wait_tries, e.wait_since, e.wait_search_at = n + 1, now, nil
                 changed = true
             elseif what == 'wave' then
-                e.gave_up, e.wait_tries, e.wait_on, e.wait_since = e.wave, 0, nil, nil
+                e.gave_up, e.wait_tries, e.wait_on, e.wait_since, e.wait_search_at = e.wave, 0, nil, nil, nil
                 changed = true
             else
                 e.stalled = true
@@ -395,6 +464,7 @@ local function open_watch(rec, data, dry_run)
                 changed = true
             end
         end
+        ::next_level::
     end
     return changed
 end
@@ -457,17 +527,10 @@ local function open_step(rec, data, dry_run)
         for _, e in ipairs(rec.open) do
             local st, act, lost = open_state(rec, e, data)
             if st == 'ready' and (act == 'wave' or act == 'redo') then
-                local cells = act == 'wave' and e.waves[e.wave + 1] or lost
-                local stage = stage_cells({}, cells, e.z, 0, 0)
-                if #stage > 0 then
-                    local refusal = stage_refusal('landmark opening', stage, {dry_run = dry_run, quiet = true})
-                    if refusal then return nil, refusal.error, refusal.searching and 'searching' or 'live_rock' end
-                end
-                local why = live_rock_fault(cells, e.z, 0, 0, 'FLOOR')
-                if why then return nil, why, 'live_rock' end
-                if not qf_try('dig', cells, e.z, 0, 0, true, #cells) then
-                    return nil, ('the game would not cut all the openings of level %d'):format(e.level), 'live_rock'
-                end
+                local wave = act == 'wave' and e.wave + 1 or e.wave
+                local cells = act == 'wave' and e.waves[wave] or lost
+                local why, hold = opening_check(rec, e, wave, cells, dry_run)
+                if why then return nil, why, hold end
                 break
             end
         end
@@ -478,12 +541,9 @@ local function open_step(rec, data, dry_run)
             if act == 'wave' or act == 'redo' then
                 local w = act == 'wave' and e.wave + 1 or e.wave
                 local cells = act == 'wave' and e.waves[w] or lost
-                local good, failed, res = qf_try('dig', cells, e.z, 0, 0, dry_run, live_rock and #cells or nil)
-                if not good or live_rock and stat(res, 'dig_designated') ~= #cells then
-                    if live_rock and not dry_run and failed ~= 'dry' then undo_dig(cells, nil, e.z, {x = 0, y = 0}) end
-                    return nil, ('the game %s the openings of level %d'):format(failed == 'dry' and 'would not cut' or 'refused', e.level)
-                end
-                cut = cut + stat(res, 'dig_designated')
+                local marked, why = opening_mark(cells, e, dry_run, live_rock)
+                if not marked then return nil, why end
+                cut = cut + marked
                 if not dry_run then
                     if act == 'wave' then e.wave, e.tries = w, 0 else e.tries = (math.tointeger(e.tries) or 0) + 1 end
                 end
@@ -551,9 +611,12 @@ function landmark_step(id, dry_run)
     if rec.ground ~= 'surface' then
         local data = load_projects()
         -- (0.105.37 fix) the openings' wait limit looked at first
-        if type(rec.open) == 'table' and opening_stage(rec, data) == 'opening' and rock_status(rec, data) == 'building'
-                and open_watch(rec, data, dry_run) and not dry_run then
-            save_landmarks(d)
+        if type(rec.open) == 'table' and opening_stage(rec, data) == 'opening' and rock_status(rec, data) == 'building' then
+            local changed, searching = open_watch(rec, data, dry_run)
+            if changed and not dry_run then save_landmarks(d) end
+            if searching then
+                return out({ok = false, rejected = true, waiting = true, searching = true, stage = 'opening', error = searching})
+            end
         end
         -- (E1) the openings: the next wave cut, or the rails built
         if opening_stage(rec, data) == 'open' and rock_status(rec, data) ~= 'dropped' then

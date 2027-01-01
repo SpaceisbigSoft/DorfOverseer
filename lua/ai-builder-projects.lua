@@ -51,14 +51,19 @@ local function decode_projects()
     local raw = not projects_held() and raw_projects() or nil
     local c = PROJECTS_RAW_CACHE
     if raw and type(c) == 'table' and c.raw == raw and type(c.data) == 'table' then
-        return copy_tree(c.data)
+        return copy_tree(c.data), true
     end
     -- (0.105.33, L8) through ai-util's site_get: a value that isn't a table reads as none
-    local data = site_get(PROJECTS_KEY)
+    local data, read = site_get(PROJECTS_KEY, true)
     data.next_id = math.tointeger(data.next_id) or 1
     data.list = type(data.list) == 'table' and data.list or {}
-    PROJECTS_RAW_CACHE = raw and {raw = raw, data = copy_tree(data)} or nil
-    return data
+    PROJECTS_RAW_CACHE = raw and read ~= false and {raw = raw, data = copy_tree(data)} or nil
+    return data, read
+end
+
+local function report_projects(ctx)
+    if ctx.projects == nil then ctx.projects, ctx.projects_read = decode_projects() end
+    return ctx.projects, ctx.projects_read
 end
 
 -- (0.105.40 E3) A report read the projects 10-20 times, each a JSON decode of
@@ -69,20 +74,25 @@ end
 -- report every call decodes, as before.
 function load_projects()
     local okc, ctx = pcall(function() return util_module().REPORT_CTX end)
-    if not (okc and type(ctx) == 'table') then return decode_projects() end
-    if ctx.projects == nil then ctx.projects = decode_projects() end
-    return util_module().deep_copy(ctx.projects)
+    if okc and type(ctx) == 'table' then
+        local data = report_projects(ctx)
+        return util_module().deep_copy(data)
+    end
+    local data = decode_projects()
+    return data
 end
 
 -- (0.105.98) The projects to read only: inside a report the one decoded
 -- record itself (no deep copy: the caller must not change it or save it),
 -- outside one a fresh decode. For readers asking of many openings at once
 -- (the threats report's openings: ai-threats-survey openings_report).
-function projects_read_only()
+function projects_read_only(checked)
     local okc, ctx = pcall(function() return util_module().REPORT_CTX end)
-    if not (okc and type(ctx) == 'table') then return decode_projects() end
-    if ctx.projects == nil then ctx.projects = decode_projects() end
-    return ctx.projects
+    local data, read
+    if okc and type(ctx) == 'table' then data, read = report_projects(ctx)
+    else data, read = decode_projects() end
+    if checked then return data, read end
+    return data
 end
 
 OLD_AREAS_MAX = 600       -- (0.104.19) outlines of levels dropped from the list, kept for safety

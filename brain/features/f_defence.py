@@ -7,7 +7,7 @@ import planner_defence_audit as _a
 import planner_siegecraft as _c
 import planner_store_watch as _w
 import planner_trap_moves as _t
-from planner_ready_bolts import offer as ready_bolts
+from planner_ready_bolts import offer as ready_bolts, record as _record_bolts
 
 
 def _note(s: dict, memory, cfg: dict) -> list:
@@ -20,6 +20,11 @@ def _note(s: dict, memory, cfg: dict) -> list:
 
 def _journal(s: dict, memory) -> list:
     return memory.ext.setdefault("defence", {}).pop("say", None) or []
+
+
+def _record(action, reply, memory, now):
+    _p.posted(action, reply, memory, now)
+    _record_bolts(action, reply, memory, now)
 
 
 FEATURE = {
@@ -41,6 +46,6 @@ FEATURE = {
     "emergency": ["defence_breach"],
     "off": _p.off,
     "note_cycle": _note,
-    "record": _p.posted,
+    "record": _record,
     "journal": _journal,
 }

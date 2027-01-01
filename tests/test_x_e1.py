@@ -62,14 +62,24 @@ def boot():
     lay = lua.eval("function() return reqscript('ai-layouts') end")()
     BPM = load((LUA_DIR / "ai-blueprints.lua").read_text(encoding="utf-8"), lay)
     lua.globals().BPM = BPM
-    lua.execute("""
+    lua.execute("""local stage_src = ...
+      local stage = setmetatable({}, {__index = _G})
+      assert(load(stage_src, 'ai-stages', 't', stage))()
+      -- These fixtures exercise the opening order after stage approval.
+      stage.begin = function() return {} end
+      stage.step = function() return {} end
+      stage.verdict = function() return true end
       local old = _G.reqscript
-      _G.reqscript = function(name) if name == 'ai-blueprints' then return BPM end return old(name) end
+      _G.reqscript = function(name)
+          if name == 'ai-blueprints' then return BPM end
+          if name == 'ai-stages' then return stage end
+          return old(name)
+      end
       df = df or {}
       df.global = df.global or {}
       df.global.world = df.global.world or {}
       df.global.world.buildings = {other = {TRADE_DEPOT = {}}, all = {}}
-    """)
+    """, (LUA_DIR / "ai-stages.lua").read_text(encoding="utf-8"))
     return lua, B, W, BPM, lay
 
 

@@ -173,6 +173,7 @@ function stage_refusal(kind, cells, how)
         local message = attempt(tostring, result) or 'stage checker failed'
         local cutoff = attempt(utf8.offset, message, 161)
         STAGE_ERROR = cutoff and message:sub(1, cutoff - 1) or message
+        if how.strict then return {ok = false, error = 'the stage check could not read the route'} end
         return
     end
     if not result then

@@ -295,6 +295,9 @@ def record_attempt(memory, p, r, now: int, state=None, cfg=None) -> dict | None:
         return None
     r = _d(r)
     why = "" if out == "ok" else norm_reason(r.get("error") or r.get("note") or out)
+    from planner_ready_bolts import is_readiness_wait
+    if is_readiness_wait(p.action, why):
+        return None
     return _book_outcome(memory, p, out, reply_target(r), why, now, state, cfg)
 
 
@@ -479,6 +482,9 @@ def ledger_wait(memory, p, state, now: int, cfg=None):
     if memory is None or not isinstance(now, int) or _skip(p):
         return None
     rec = _d(_d(_d(getattr(memory, "repeat_book", None)).get(LEDGER_BOOK)).get(attempt_key(p)))
+    from planner_ready_bolts import is_readiness_wait
+    if is_readiness_wait(p.action, rec.get("w")):
+        return None
     until, at = rec.get("u"), rec.get("at")
     if not isinstance(until, int) or not isinstance(at, int) or at > now or not now < until:
         return None

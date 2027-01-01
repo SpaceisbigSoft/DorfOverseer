@@ -281,7 +281,9 @@ end
 
 function step(dry)
     local ok, result = pcall(place, dry)
-    return ok and result or {ok = false, waiting = true, error = 'ready bolt pile could not be checked'}
+    if not ok then result = {ok = false, waiting = true, error = 'ready bolt pile could not be checked'} end
+    if result.waiting then result.rejected = true end
+    return result
 end
 
 function report()

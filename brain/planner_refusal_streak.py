@@ -426,6 +426,12 @@ def note(memory, p, r: dict, state: dict, now: int, cfg: dict, brief: bool = Fal
         return
     if p.rule in EMERGENCY or a.get("type") in OWN_PACE:
         return
+    from planner_landmark_report import opening_search_reply
+    if opening_search_reply(a, r):
+        return
+    from planner_ready_bolts import is_readiness_wait
+    if is_readiness_wait(a, r.get("error")):
+        return
     from planner_cistern_wait import cistern_never_waits
     if cistern_never_waits(p, r):              # (0.110 r3) as the general back-off has it
         return
@@ -486,9 +492,14 @@ def wait(memory, p, state: dict, now: int, cfg: dict):
         return None
     best = None
     if _on(cfg):
+        from planner_landmark_report import saved_opening_search
+        from planner_ready_bolts import is_readiness_wait
         book = _d(getattr(memory, "refusal_streaks", None))
         for k in (refusal_key(p),) + ((family_key(p.rule),) if p.rule in FAMILIES else ()):
             rec = _d(book.get(k))
+            why = rec.get("why")
+            if is_readiness_wait(p.action, why) or saved_opening_search(p.action, why, state):
+                continue
             if ex == "defence_build" and not room_refusal(rec.get("why")):
                 continue
             got = _wait_one(rec, p, state, now, cfg)

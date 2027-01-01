@@ -253,35 +253,45 @@ def _():
     """)
 
 
-@test("bolt requests stop after three daily attempts and restart only when the situation changes")
+@test("bolt refusals back off and a reconfigured source can recover without a new stockpile")
 def _():
+    import features
     import planner_ready_bolts as bolts
+    from planner import Memory, PLANNER_CONFIG
 
     pile = {"piles": 2}
     deck = {"enabled": True, "stage": "ready", "entrance_id": 4}
     defence = {"switches": {"ready_bolts": True}, "ready_bolts": pile}
     s = {"defence": defence, "fire_deck": deck}
-    ctx = SimpleNamespace(memory=SimpleNamespace(ext={}), traits={}, cfg={}, now=0)
+    ctx = SimpleNamespace(memory=Memory(), traits={}, cfg=PLANNER_CONFIG, now=0)
     day = bolts.TICKS_PER_DAY
     one = [{"type": "defence_work", "kind": "ready_bolts"}]
 
-    def ask(now):
+    def ask(now, reply=None):
         ctx.now = now
         proposals = []
         bolts.offer(s, ctx, proposals, [])
+        if reply is not None:
+            for p in proposals:
+                features.record(p.action, reply, ctx.memory, now, ctx.cfg, p.rule)
         return [p.action for p in proposals]
 
+    waiting = {"ok": False, "waiting": True, "error": "no covered ammunition source"}
     with patch.object(bolts, "wanted", return_value=True), patch.object(bolts, "lane_quiet", return_value=True):
-        assert ask(0) == one
+        assert ask(0, waiting) == one
         assert ask(day - 1) == []
-        assert ask(day) == one and ask(2 * day) == one
-        assert ask(3 * day) == [] and ask(30 * day) == []
+        assert ask(day, waiting) == one and ask(2 * day, waiting) == one
+        ctx.memory = Memory.from_dict(ctx.memory.to_dict())
+        assert ask(3 * day) == []
+        assert ask(4 * day, {"ok": True, "dry_run": True}) == one
+        assert ask(4 * day, {"ok": True}) == one
+        assert ask(5 * day) == []
         pile["piles"] = 3
-        assert ask(30 * day) == one
+        assert ask(5 * day, waiting) == one
         pile["id"] = 72
-        assert ask(30 * day) == one
+        assert ask(5 * day, waiting) == one
         deck["entrance_id"] = 5
-        assert ask(30 * day) == one
+        assert ask(5 * day, waiting) == one
         pile["source"] = 0
         assert ask(31 * day) == [] and "ready_bolts" not in ctx.memory.ext
         del pile["source"]
@@ -290,6 +300,90 @@ def _():
         assert ask(31 * day) == [] and "ready_bolts" not in ctx.memory.ext
         defence["switches"]["ready_bolts"] = True
         assert ask(31 * day) == one
+
+
+@test("ready bolts spend no retry budget before the selector leaves room for them")
+def _():
+    from features import context
+    from planner import Memory, PLANNER_CONFIG, select
+    from planner_core import TICKS_PER_DAY, abs_tick
+    from planner_ready_bolts import offer
+    from test_r2_h8 import design_fort
+
+    s, memory = design_fort(), Memory()
+    s.update(civ_alert=False, others_on_map={"threats": []},
+             defence={"switches": {"ready_bolts": True}, "ready_bolts": {"piles": 2}},
+             fire_deck={"enabled": True, "stage": "ready", "entrance_id": 4})
+    traits = {"fortification": 130, "surface": 60}
+    for day in range(4):
+        s["date"]["tick"] = day * TICKS_PER_DAY
+        cfg = dict(PLANNER_CONFIG, max_actions_per_cycle=int(day == 3))
+        proposals = []
+        offer(s, context(s, memory, cfg, traits, 30, {}), proposals, [])
+        allowed, held = select(proposals, s, memory, cfg)
+        assert [p.rule for p in allowed] == (["ready_bolts"] if day == 3 else []), (abs_tick(s), held)
+        if day < 3:
+            assert held == ["ready_bolts: action limit for this cycle reached"]
+
+
+@test("the selector uses the bolt retry schedule for current and saved readiness waits")
+def _():
+    from features import context
+    from planner import Memory, PLANNER_CONFIG, record, select
+    from planner_core import TICKS_PER_DAY
+    from planner_ready_bolts import RETRY_DAYS, offer
+    from test_r2_h8 import design_fort
+
+    s = design_fort()
+    s.update(civ_alert=False, others_on_map={"threats": []},
+             defence={"switches": {"ready_bolts": True}, "ready_bolts": {"piles": 2, "id": 72}},
+             fire_deck={"enabled": True, "stage": "ready", "entrance_id": 4})
+    traits = {"fortification": 130, "surface": 60}
+    start = s["date"]["tick"]
+    cfg = PLANNER_CONFIG
+
+    def offers(days, **overrides):
+        s["date"]["tick"] = start + days * TICKS_PER_DAY
+        options = dict(cfg, **overrides)
+        proposals = []
+        offer(s, context(s, memory, options, traits, 30, {}), proposals, [])
+        return proposals
+
+    readiness = {"ok": False, "error": "no covered ammunition source"}
+    memory = Memory()
+    first, = offers(0)
+    record([(first, dict(readiness, waiting=True))], s, memory, cfg)
+    memory = Memory.from_dict(memory.to_dict())
+    assert not offers(0)
+    ready = offers(1)
+    assert ready and select(ready, s, memory, cfg) == (ready, [])
+
+    # Write the old reply to each generic book as the old planner did.
+    memory = Memory()
+    elapsed = 0
+    with patch("planner_ready_bolts.is_readiness_wait", return_value=False):
+        for delay in RETRY_DAYS[1:]:
+            proposal, = offers(elapsed)
+            record([(proposal, readiness)], s, memory, cfg)
+            elapsed += delay
+    assert memory.refusals and memory.refusal_streaks
+    memory = Memory.from_dict(memory.to_dict())
+    assert not offers(elapsed - 1)
+    ready = offers(elapsed)
+    assert ready and select(ready, s, memory, cfg) == (ready, [])
+    assert not offers(elapsed, ready_bolts_on=False)
+    assert "ready_bolts" not in memory.ext
+
+    memory = Memory()
+    elapsed = 0
+    for delay in RETRY_DAYS[1:]:
+        proposal, = offers(elapsed)
+        record([(proposal, {"ok": False, "error": "the game refused the ready bolt pile"})], s, memory, cfg)
+        elapsed += delay
+    memory = Memory.from_dict(memory.to_dict())
+    ready = offers(elapsed)
+    allowed, held = select(ready, s, memory, cfg)
+    assert ready and not allowed and held
 
 
 if __name__ == "__main__":

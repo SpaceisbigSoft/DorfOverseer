@@ -40,6 +40,8 @@ from planner_core import (PLANNER_CONFIG, TICKS_PER_DAY, TICKS_PER_YEAR, Proposa
                           food_per_dwarf, idle_line, young_fort)
 from planner_design_review import (_fact_names, design_brief, design_ctx, due,  # noqa: F401
                                    note_ai_blueprint, note_ai_language)
+from planner_landmark_report import (_report_entry, _rock_wait, copy_state, note_ready_search, opening_search_reply,
+                                     stale_ready_search, step_words)
 
 try:                      # (G1) the language
     import design
@@ -75,7 +77,6 @@ OPEN_WATCH_TICKS = 7 * TICKS_PER_DAY        # a guess: a landmark whose openings
 ROCK_RECHECK_TICKS = TICKS_PER_DAY          # a guess: try changed ground again the next day, then weekly if it still waits
 LEVELS_WAIT_TICKS = 7 * TICKS_PER_DAY       # (r2 h8) a rock landmark's step answered "through its levels": not asked again this soon
 BUILT_KEYS_MAX = 64                         # (r2 h8) the (kind, for) pairs of landmarks built, kept past the list's own cut
-STANDING_PHASES = ("furnish", "decorate", "done")   # (r2 h8) a level in one of these stands (dug out)
 
 # kind -> (w, h, levels, ground): the envelope asked for when the AI draws
 LANDMARK_ENV = {
@@ -631,41 +632,6 @@ def mark_built(memory, e: dict, now: int, partial: bool = False) -> None:
     lm["built_keys"] = keys[-BUILT_KEYS_MAX:]
 
 
-def _project_phases(s: dict) -> dict:
-    """The report's open and decorating projects: id -> phase."""
-    pr = _d(s.get("projects"))
-    out = {}
-    for p in _l(pr.get("open")) + _l(pr.get("decorating")):
-        if isinstance(p, dict) and p.get("id") is not None:
-            out[p["id"]] = str(p.get("phase") or "")
-    return out
-
-
-def copy_state(s: dict, lid) -> str | None:
-    """(r2 h8) A landmark copy the bridge started (its id): 'stands' once
-    one of its levels is dug out (furnished, decorating or done), 'digging'
-    while a level of it is still being dug, else None (nothing of it is
-    left under way: cancelled, or no longer reported)."""
-    if lid is None:
-        return None
-    rep = None
-    for x in _l(_d(s.get("landmarks")).get("list")):
-        if isinstance(x, dict) and x.get("id") == lid:
-            rep = x
-            break
-    if rep is None:
-        return None
-    if rep.get("status") in ("built", "done") or rep.get("done") or rep.get("standing") is True:
-        return "stands"
-    phases = _project_phases(s)
-    seen = [phases.get(pid) for pid in _l(rep.get("project_ids")) if pid in phases]
-    if any(ph in STANDING_PHASES for ph in seen):
-        return "stands"
-    if any(ph == "dig" for ph in seen):
-        return "digging"
-    return None
-
-
 def _free_slot(s, e, memory, traits, now, proposals, notes, why: str) -> None:
     """(0.105.37 fix) A started landmark that can't go on (a level cancelled,
     its openings stalled, its steps failing): taken off the active slot. The
@@ -712,36 +678,6 @@ def _propose_level(e: dict, proposals: list) -> None:
     a = dict(e["level"])
     proposals.append(Proposal("landmark_level", a, f"design: {game_text(e.get('name'), 40)} as a library level "
                                              f"({a.get('kind')}), one step down", 6))
-
-
-def _report_entry(s: dict, e: dict) -> dict | None:
-    lid = e.get("landmark_id")
-    if lid is None:
-        return None
-    for x in _l(_d(s.get("landmarks")).get("list")):
-        if isinstance(x, dict) and x.get("id") == lid:
-            return x
-    return None
-
-
-def step_words(rep: dict) -> str:
-    """(E2) What a surface landmark's next step is, in words: the scaffolding
-    going up or (its part built) coming down, else the next stage."""
-    sc = rep.get("scaffold")
-    stage = game_text(rep.get("stage"), 20)
-    if stage == "tall_dig":
-        return "dig the next level"
-    if stage == "tall_finish":
-        return "finish the upper walls"
-    if isinstance(sc, dict):
-        up = sc.get("up") if isinstance(sc.get("up"), int) else 0
-        if sc.get("ready") and sc.get("next") == "remove":
-            return f"take down the scaffolding ({up} tile(s) up, its part built)"
-        if rep.get("stage") == "remove":
-            return f"the scaffolding coming down ({up} tile(s) left)"
-        if sc.get("ready") and sc.get("next") == "scaffold":
-            return "put up a scaffold stair to reach the next tiles"
-    return f"the next step ({stage})"
 
 
 def nature_kinds(memory) -> list[str]:
@@ -853,6 +789,7 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
             st = e.get("status")
     if st == "building":
         rep = _report_entry(s, e)
+        rock_wait = _rock_wait(e)
         if rep is not None and (rep.get("status") in ("built", "done") or rep.get("done")):
             mark_built(memory, e, now)
             notes.append(f"design: the landmark {game_text(e.get('name'), 40)} is built")
@@ -873,19 +810,23 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
                 stuck = f"its openings or rails waited too long ({game_text(rep.get('why') or 'no progress', 60)})"
         elif int(e.get("step_fails") or 0) >= LANDMARK_STEP_FAILS:
             stuck = f"its next step failed {e['step_fails']} times in a row"
+        elif (cfg.get("stages_live_rock_on", True) and cfg.get("stages_check_on", True)
+              and rep and rep.get("stage") == "open" and stale_ready_search(e, now, LANDMARK_STEP_FAILS)):
+            stuck = "its opening route check expired too many times"
         elif rep is None and e.get("landmark_id") is not None and isinstance(_d(s.get("landmarks")).get("list"), list):
             since = e.setdefault("missing_since", now)
             if isinstance(since, int) and now - since >= MISSING_REPORT_TICKS:
                 stuck = "the bridge no longer reports it"
         if rep is not None:
             e.pop("missing_since", None)
+            if rep.get("stage") != "open" or not (cfg.get("stages_live_rock_on", True) and cfg.get("stages_check_on", True)):
+                e.pop("ready_search", None)
         if stuck:
             _free_slot(s, e, memory, traits, now, proposals, notes, stuck)
             return
-        rock_wait = _d(e.get("rock_wait"))
         since = rock_wait.get("at")
         if (cfg.get("stages_live_rock_on", True) and isinstance(since, int) and rep and rep.get("stage") == rock_wait.get("stage")
-                and 0 <= now - since < (OPEN_WATCH_TICKS if rock_wait.get("repeat") else ROCK_RECHECK_TICKS)):
+                and 0 <= now - since < (OPEN_WATCH_TICKS if rock_wait.get("checks", 0) >= 2 else ROCK_RECHECK_TICKS)):
             why = rock_wait.get("why") or "ground could not be checked"
             notes.append(f"design: {game_text(e.get('name'), 40)} waits for clear ground ({why})")
             return
@@ -899,8 +840,11 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         surface = e.get("env", [0, 0, 0, "rock"])[3] == "surface"
         look = False
         if rep is not None and not surface and rep.get("stage") == "opening":
+            pending = e.get("opening_search_at")
+            look = (cfg.get("stages_live_rock_on", True) and cfg.get("stages_check_on", True)
+                    and isinstance(pending, int) and pending <= now)
             seen = e.get("watch_at")          # its wait limit runs only in a step: one look a week, the first a week on
-            look = isinstance(seen, int) and now - seen >= OPEN_WATCH_TICKS
+            look = look or isinstance(seen, int) and now - seen >= OPEN_WATCH_TICKS
             if look or not isinstance(seen, int) or now < seen:
                 e["watch_at"] = now
         if rep is not None and (look or (surface and rep.get("stage") not in (None, "done"))
@@ -1106,7 +1050,17 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
     if r.get("searching") is True:
         if t == "blueprint_sites" and e is not None and e.get("by") == "library" and e.get("status") == "due":
             e["sites_searching"] = True     # keep the envelope while the bridge is looking
-        return []                         # (0.119) sites looked for over several calls: no try used up, asked again soon
+        elif t == "landmark_step" and e is not None and a.get("landmark_id") == e.get("landmark_id"):
+            opening = r.get("stage") if opening_search_reply(a, r) else None
+            if opening == "opening":
+                e["opening_search_at"] = now    # the watchdog's route check resumes before its slice gets old
+            else:
+                e.pop("opening_search_at", None)
+            if opening == "open":
+                note_ready_search(e, now)
+            else:
+                e.pop("ready_search", None)
+        return []                         # a sliced search does not spend a try
     out: list[str] = []
     if t == "start_project":
         lid = a.get("landmark")
@@ -1216,17 +1170,17 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
     if t == "landmark_step":
         if a.get("landmark_id") != e.get("landmark_id"):
             return out
+        e.pop("opening_search_at", None)
+        e.pop("ready_search", None)
+        prev = _rock_wait(e)
         if r.get("waiting") and r.get("live_rock") is True:
             why, stage = game_text(r.get("error") or "ground could not be checked", 96), r.get("stage")
-            prev = _d(e.get("rock_wait"))
-            repeat = prev.get("stage") == stage and prev.get("why") == why
-            since = prev.get("at")
-            repeat = repeat and isinstance(since, int) and since < now
-            e["rock_wait"] = {"at": now, "stage": stage, "why": why, "repeat": repeat}
-            if prev.get("stage") != stage:
-                e["step_fails"] = 0
-            if not isinstance(since, int) or since != now or prev.get("stage") != stage:
-                e["step_fails"] = int(e.get("step_fails") or 0) + 1
+            same = prev.get("stage") == stage and prev.get("why") == why
+            at = prev.get("at")
+            checks = 1
+            if same and isinstance(at, int) and at <= now:
+                checks = min(2, prev.get("checks", 1) + (at < now))
+            e["rock_wait"] = {"at": now, "stage": stage, "why": why, "checks": checks}
             return out
         else:
             e.pop("rock_wait", None)

@@ -99,7 +99,9 @@ function act_landmark_step(a)
     if a.careful == true and a.dry_run ~= true then          -- (0.110 9.1) nobody gathers under an opening being cut
         pcall(function() reqscript('ai-feat-showpieces').care(id) end)
     end
-    return reqscript('ai-builder').landmark_step(id, a.dry_run == true)
+    local r = reqscript('ai-builder').landmark_step(id, a.dry_run == true)
+    if r.waiting or r.searching then r.rejected = true end
+    return r
 end
 
 -- The report's `landmarks` section.
