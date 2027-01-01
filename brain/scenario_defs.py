@@ -33,6 +33,9 @@ import scenario_lane as SLN     # (0.119) an open gate ending at a raised bridge
 import scenario_fetch as SFE    # (0.118y) one lost in the caverns fetched through the lock
 import scenario_firsts as SF     # (0.109) built features never seen working in a game
 import scenario_orders as SO    # (0.109.1) what DF does with orders and do-now; birds, the leash
+import scenario_pr2 as SP2
+import scenario_pr7 as SP7
+import scenario_probe as SP
 import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rules and what they follow
 import scenario_ruler as SRU     # (0.109) the ruler's
 import scenario_scenes as SSC   # (0.111) what no game has shown yet: shut out, breach, refuge, second line
@@ -41,6 +44,12 @@ import scenario_thrower as STH   # (0.118) what keeps a bolt thrower empty
 import scenario_archers as SAR  # (0.118) a crossbow squad's range with bolts enough
 import scenario_waited as SWA   # (0.118) switches that waited for luck: a stair to a tree, a seal's door let go, one lost below
 import scenario_works as SWO     # (0.111) a water or magma work to its end, a leak forced
+import scenario_pr1 as SP1
+import scenario_p3 as SP3
+import scenario_p4 as SP4
+import scenario_probe_trade
+import scenario_pr6 as SP6
+import scenario_probe_ground as SPG
 
 from util import as_dict
 
@@ -129,6 +138,13 @@ SCENARIOS: dict[str, dict] = {
     **SLN.SCENARIOS,
     **SST.SCENARIOS,
     **SWO.SCENARIOS,
+    **SP1.SCENARIOS,
+    **SP2.SCENARIOS,
+    **SP3.SCENARIOS,
+    **SP4.SCENARIOS,
+    **SP6.SCENARIOS,
+    **SP7.SCENARIOS,
+    **SPG.SCENARIOS,
 }
 
 
@@ -263,6 +279,8 @@ class Track:
         self.max_gap = max(self.max_gap, t - self.now)
         before = self.now
         self.now, self.last = t, f
+        if scenario_probe_trade.grouped(self.sc):
+            scenario_probe_trade.sample(self, f)
         citizens = as_list(f.get("citizens"))
         for i in citizens:
             self.known.setdefault(i, {})
@@ -628,13 +646,14 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **STH.KINDS, **SAR.KINDS, **SBR.KINDS, **SFE.KINDS, **SDR.KINDS, **SSH.KINDS, **SLN.KINDS, **SST.KINDS, **SWO.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **STH.KINDS, **SAR.KINDS, **SBR.KINDS, **SFE.KINDS, **SDR.KINDS, **SSH.KINDS, **SLN.KINDS, **SST.KINDS, **SWO.KINDS,
+         **SP1.KINDS, **SP.KINDS, **SP3.KINDS, **SP4.KINDS, **SPG.KINDS}
 
 
 def missing_evidence(tr: Track, evidence: dict) -> list[str]:
     """What isn't there and has to be, for any verdict that the fort did well."""
     bad = []
-    if not evidence.get("cycles") and not tr.sc.get("solo"):
+    if not evidence.get("cycles") and not tr.sc.get("solo") and not scenario_probe_trade.grouped(tr.sc):
         bad.append("the overseer wrote no cycle since the staging")
     if "errors_max" in tr.rule and not isinstance(evidence.get("errors"), int):
         bad.append("the overseer's error log could not be read")
@@ -698,8 +717,12 @@ def judge(tr: Track, evidence: dict, final: bool = False):
     if got and got[0] == "pass" and rule.get("waves"):
         got = SBE.waved(tr) or got               # (0.118)
     if got and got[0] == "pass":
+        if tr.sc.get("probe_code") and not evidence.get("cycles") and not final:
+            return None  # the native read can arrive before the first full cycle on the marked copy
         # never a pass on evidence that isn't there
         bad = missing_evidence(tr, evidence)
         if bad:
+            if rule["kind"] == "probe_services" and not final:
+                return None
             return "void", bad
     return got

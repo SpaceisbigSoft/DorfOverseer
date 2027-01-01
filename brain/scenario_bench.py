@@ -87,6 +87,9 @@ import scenario_dangers  # noqa: E402
 import scenario_firsts  # noqa: E402
 import scenario_orders  # noqa: E402
 import scenario_pace  # noqa: E402
+import scenario_probe  # noqa: E402
+import scenario_probe_trade  # noqa: E402
+import scenario_probe_ground  # noqa: E402
 import scenario_works  # noqa: E402
 import scenario_rules  # noqa: E402
 import scenario_ruler  # noqa: E402
@@ -698,6 +701,8 @@ class Play:
             self.sc = scenario_firsts.FO.for_days(self.sc, days)
         self.days = days or self.sc["days"]
         self.args = {**(self.sc["stage"][1] if self.sc["stage"] else {}), **(args or {})}
+        if self.sc.get("probe_code"):
+            self.args["trial"] = self.sc["stage"][1]["trial"]
         self.clock, self.sleep, self.log = clock, sleep, log
         self.track: Track | None = None
         self.second: Track | None = None          # (0.107.1) the entry's "then", once staged
@@ -900,7 +905,7 @@ class Play:
                 start = now
                 self.working()
             elif not again or (now - start) / DAY > most:
-                raise Void(f"the danger was not placed: {why}")
+                raise Void(f"the probe could not be staged: {why}" if self.sc.get("probe_code") else f"the danger was not placed: {why}")
             else:
                 self.log(f"Not staged yet: {why}")
             self.sleep(5)                        # (about half a game day)
@@ -950,6 +955,17 @@ class Play:
         # from before the staging: a death in its first second counts
         base_ai = {"cycles": self.slot.cycles(), "errors": 0}
         staged, f = self.stage(f)
+        transition = getattr(self, "probe_transition", None)
+        if transition is not None and isinstance(staged, dict):
+            staged["checkpoint_transition"] = transition(f)
+        if self.sc.get("reload_probe"):
+            saved = self.slot.save_now("p5-pending-cut")
+            if not saved:
+                raise Void(f"no pending-cut checkpoint: {self.slot.info.get('not_saved') or 'save unavailable'}")
+            self.slot.info["pending_checkpoint"] = str(saved)
+            self.slot.reload(saved)
+            self.tick = self.moved_at = self.good_at = None
+            f = self.first_cycle()
         base_ai["cycles"] = base_ai["cycles"] if self.cycles_then is None else self.cycles_then
         tr = self.track = Track(self.sc, staged, f)
         # (0.119) a were's bite may ask for a moon more
@@ -1112,15 +1128,30 @@ class Play:
         except OSError:
             pass
         out.update(s.info, ended=datetime.now().isoformat(timespec="seconds"))
+        if self.sc.get("probe_code"):
+            out["probe_code"] = self.sc["probe_code"]
+            if self.sc["rule"]["kind"] == "round3_probe":
+                out["probe_line"] = scenario_probe.evidence_line(out, out["probe_code"])
+            elif scenario_probe_trade.grouped(self.sc):
+                scenario_probe_trade.tell(out, self.sc, tr)
+            elif self.name in scenario_probe_ground.SCENARIOS:
+                out["checkpoint"] = out.get("checkpoint") or out.get("copy")
+                scenario_probe_ground.stamp(out, self.sc, tr.last.get("probe_ground") if tr is not None else None)
+            else:
+                from scenario_probe_services import stamp
+                stamp(out, self.sc, tr.last.get("probe_services") if tr is not None else None)
         return out
 
 
 # --- the commands ---------------------------------------------------------------------
 
 def finish(res: dict, out: Path) -> int:
+    if not res.get("probe_line"):
+        scenario_probe_ground.stamp(res, SCENARIOS.get(res["scenario"], {}))
     slow = scenario_pace.tell(res, out)
+    scenario_probe_trade.tell(res, SCENARIOS[res["scenario"]])
     write_json(out, res)
-    say(f"{res['scenario']}: {res['outcome'].upper()}: {'; '.join(res['reasons'])}")
+    say(res.get("probe_line") or f"{res['scenario']}: {res['outcome'].upper()}: {'; '.join(res['reasons'])}")
     for t in res.get("trouble") or []:
         say(f"Trouble: {t}")
     for t in slow:
@@ -1169,8 +1200,15 @@ def cmd_run(a) -> int:
         # (subprocess.run would kill it a quarter second after Ctrl+C, its game left running)
         with Stop("Stopping: the overseer is stopped and the game closed first.") as stop:
             return stop.wait(subprocess.Popen(cmd, cwd=str(slot), env=env))
-    p = Play(Slot(slot, a.game_dir, a.save, a.scenario, spend=a.spend_tokens, on=scenario_switches.names(a.switches_on),
-                  off=scenario_switches.names(a.switches_off)), a.scenario, a.days, parse_args(a.args))
+    slot_type = Slot
+    if SCENARIOS[a.scenario].get("reload_probe"):
+        import scenario_long
+        slot_type = scenario_long.slot_class(sys.modules[__name__])
+    game = slot_type(slot, a.game_dir, a.save, a.scenario, spend=a.spend_tokens, on=scenario_switches.names(a.switches_on),
+                     off=scenario_switches.names(a.switches_off))
+    if SCENARIOS[a.scenario].get("reload_probe"):
+        game.parts_config = SCENARIOS[a.scenario]
+    p = Play(game, a.scenario, a.days, parse_args(a.args))
     if a.how:
         p.more_facts = {"how": True}
     p.checks, p.check_for = True, tuple(n for n in (getattr(a, "check_for", None) or "").split(",") if n in SCENARIOS)
@@ -1256,6 +1294,13 @@ def run_cmd(scenario: str, s: dict, out: Path, days, args: dict, spend: bool = F
 
 
 def batch_end(rows: list[dict], out_dir: Path, more: dict, first: str) -> int:
+    for row in rows:
+        scenario_probe_trade.tell(row, SCENARIOS.get(row.get("scenario"), {}))
+        sc = SCENARIOS.get(row.get("scenario"), {})
+        if sc.get("probe_code") and not row.get("probe_line"):
+            from scenario_probe_services import stamp
+            stamp(row, sc)
+            say(row["probe_line"])
     count = {k: sum(1 for r in rows if r["outcome"] == k) for k in EXIT}
     named = {f"{i + 1} {r[first]}": r for i, r in enumerate(rows)}
     slow = [f"{n}: {t}" for n, r in named.items() for t in scenario_pace.words(n, r, named)]        # (0.119) the first ones could not know
@@ -1281,13 +1326,15 @@ def _says(said: dict, name: str):
     return (said.get(name) or {}).get("says")
 
 
-def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
+def one_slot(a, names: list[str], popen, clock=time.monotonic, *, batch_dir: Path | None = None) -> int:
     """The scenarios one after another in one slot; a void or a fail stops nothing."""
     s = {"slot_dir": str(Path(a.slot_dir).resolve()), "game_dir": a.game_dir, "save": a.save}
-    out_dir = Path(a.out_dir).resolve() / f"{datetime.now():%Y%m%d-%H%M%S}-batch"
-    n = 2
-    while out_dir.exists():                    # (0.109) two batches in one second
-        out_dir, n = out_dir.with_name(f"{out_dir.name.split('-batch')[0]}-batch-{n}"), n + 1
+    out_dir = batch_dir
+    if out_dir is None:
+        out_dir = Path(a.out_dir).resolve() / f"{datetime.now():%Y%m%d-%H%M%S}-batch"
+        n = 2
+        while out_dir.exists():                # (0.109) two batches in one second
+            out_dir, n = out_dir.with_name(f"{out_dir.name.split('-batch')[0]}-batch-{n}"), n + 1
     saves_of = getattr(a, "saves_of", None) or {}                # (0.109) a scenario's own save
     why = next((w for x in {a.save, *saves_of.values()} if (w := bad_out(out_dir / "batch.json", a.game_dir, x))), None)
     if why:
@@ -1306,10 +1353,14 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
             if saves_of and name not in saves_of:            # (told, so the batch never reads as a whole one)
                 rows.append({"scenario": name, "outcome": "not run", "reasons": ["no late fort's save"], "deaths": None})
                 continue
-            if _says(said, name) == "never":
+            if not SCENARIOS[name].get("probe_code") and _says(said, name) == "never":
                 why = f"cannot be staged on this save: {said[name].get('why')}"
                 say(f"--- {i + 1} of {len(names)}: {name}: void, not played: {why}")
                 rows.append({"scenario": name, "outcome": "void", "reasons": [why], "deaths": None, "unstageable": True})
+                if SCENARIOS[name].get("probe_code"):
+                    from scenario_probe_services import stamp
+                    stamp(rows[-1], SCENARIOS[name])
+                    say(rows[-1]["probe_line"])
                 continue
             if cap:
                 left = cap - (clock() - began) / 60
@@ -1323,15 +1374,23 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
             say(f"--- {i + 1} of {len(names)}: {name}")
             s = {**s, "save": saves_of.get(name, a.save)}
             try:
-                rest = [] if saves_of or args else [n for n in dict.fromkeys(todo) if n not in said and n != name]
+                rest = [] if saves_of or args or SCENARIOS[name].get("probe_code") else [
+                    n for n in dict.fromkeys(todo) if n not in said and n != name and not SCENARIOS[n].get("probe_code")]
                 stop.wait(popen(run_cmd(name, s, out, a.days, args, getattr(a, "spend_tokens", False))
                                 + (["--check-for", ",".join(rest)] if rest else []) + switch_args(a)))
             except OSError as e:
                 say(f"{name} could not be started: {e}")
-            rows.append(result_row(name, s, out))
+            row = result_row(name, s, out)
+            if SCENARIOS[name].get("probe_code") and not row.get("probe_line"):
+                from scenario_probe_services import stamp
+                if row["outcome"] != "void":
+                    row.update(outcome="void", reasons=["no numbered trial verdict"])
+                stamp(row, SCENARIOS[name])
+                say(row["probe_line"])
+            rows.append(row)
             for n, r in _staging(out).items():
                 said.setdefault(n, r)
-            todo.sort(key=lambda n: _says(said, n) == "refused")           # (stable: those that can be judged first)
+            todo.sort(key=lambda n: not SCENARIOS[n].get("probe_code") and _says(said, n) == "refused")
             write_json(out_dir / "batch.json", {**more, "runs": rows})      # (kept, whatever comes)
         code = batch_end(rows, out_dir, more, "scenario")
     if any(r.get("copy") for r in rows):
@@ -1347,7 +1406,8 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
     names = [n for part in getattr(a, "scenarios", None) or [] for n in re.split(r"[,;\s]+", part) if n]
     if names:
         if names == ["all"]:
-            names = [n for n in SCENARIOS if (not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False))
+            names = [n for n in SCENARIOS if not SCENARIOS[n].get("probe_code")
+                     and (not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False))
                      and not any(m.grouped(n) for m in (scenario_firsts, scenario_orders, scenario_thrower, scenario_lane, scenario_archers, scenario_waited, scenario_brook, scenario_dry, scenario_short, scenario_stair, scenario_fetch, scenario_hatch, scenario_dangers, scenario_scenes, scenario_works))]      # (they need saves of their own)
         bad = [n for n in names if n not in SCENARIOS]
         if bad:
@@ -1405,7 +1465,11 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
         for s, out, proc, log in runs:
             stop.wait(proc)
             log.close()
-            rows.append(result_row(a.scenario, s, out))
+            row = result_row(a.scenario, s, out)
+            if SCENARIOS[a.scenario].get("probe_code"):
+                scenario_probe.tell(row, SCENARIOS[a.scenario])
+                say(row["probe_line"])
+            rows.append(row)
         rows += [{"scenario": a.scenario, "slot_dir": s["slot_dir"], "outcome": "not run", "deaths": None,
                   "reasons": ["stopped by hand"]} for s in slots[len(runs):]]
         return batch_end(rows, out_dir, {"scenario": a.scenario}, "slot_dir")

@@ -23,6 +23,7 @@ import scenario_waited
 import scenario_archers
 import scenario_works
 from scenario_defs import DAY, SCENARIOS, YEAR
+import scenario_probe_ground
 
 TICKS_PER_S = 100            # DF's usual cap
 MOON_TICKS = 30600 / 28      # a phase
@@ -66,6 +67,8 @@ class FakeSlot:
                            "ruler_hang": {"hangs": 0}, "ruler_dry": {"spent": 0}, "ruler_live": {"tokens": 0},
                            "beast_bait": {"room": None}, "beast_prey": {"room": None}, "beast_ambush": {"room": None}, "siege": {}}.get(
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
+        if self.kind == "round3_probe":
+            self.s.update(place=True, die=[])
         if scenario_scenes.grouped(name):        # (0.111)
             self.s.update(scenario_scenes.fake_script(name, play))
         if scenario_hatch.grouped(name) or scenario_waited.grouped(name) or scenario_thrower.grouped(name) or scenario_lane.grouped(name) or scenario_archers.grouped(name) or scenario_brook.grouped(name) or scenario_dry.grouped(name) or scenario_short.grouped(name) or scenario_stair.grouped(name) or scenario_fetch.grouped(name):         # (0.113)
@@ -76,6 +79,8 @@ class FakeSlot:
             self.s.update(place=True, die=[], cut=0.1 if name == "surface_fire" and play == "fail" else None)
         if scenario_works.grouped(name):         # (0.111)
             self.s.update(place=True, die=[])
+        if self.kind in ("p3", "p4"):
+            self.s.update(place=play != "void", die=[])
         if scenario_caverns.grouped(name):       # (0.110)
             self.s.update(scenario_caverns.fake_script(name, play))
         if scenario_defence.grouped(name):       # (0.111)
@@ -85,6 +90,8 @@ class FakeSlot:
         if scenario_orders.grouped(name):        # (0.109.1)
             self.s.update(scenario_orders.fake_script(name, play))
         self.s.update(script or {})
+        if name in scenario_probe_ground.SCENARIOS:
+            self.s.update(place=True, die=[])
         self.t = 0.0                      # real seconds
         self.zero = 250 * YEAR + 1000     # the game's date at t = 0
         self.stage_at = None
@@ -92,6 +99,8 @@ class FakeSlot:
         self.second_at, self.enemies = None, []       # (0.107.1) a second staging, beside the first
         self.start_report = self._report(0)
         self.info = {"run_id": "fake", "copy": "(none: a dry run)"}
+        if SCENARIOS[name].get("probe_code"):
+            self.info["dry_run"] = True
         self.calls: list[str] = []
 
     # time
@@ -125,6 +134,16 @@ class FakeSlot:
     def saves_after(self): self._do("saves_after")
     def release(self): self._do("release")
     def ours(self): pass
+
+    def save_now(self, label):
+        self._do(f"save {label}")
+        return "fake pending-cut checkpoint"
+
+    def reload(self, folder, step=None):
+        self._do(f"reload {folder}")
+        self.info["reloads"] = 1
+        if step:
+            step()
 
     def ai_alive(self) -> bool:
         return self.s["ai_dies"] is None or not self.past("ai_dies")
@@ -200,8 +219,22 @@ class FakeSlot:
 
     # the game's side
     def ask(self, op: str, **q) -> dict:
+        if self.kind == "probe_services":
+            from scenario_probe_services import fake_facts, fake_stage
+            if op == "probe_services":
+                return fake_stage(self, q)
+            if op == "watch":
+                return dict(self.watch(), probe_services=fake_facts(self, SCENARIOS[self.name]["rule"]))
+        if op == "round3_probe":
+            from scenario_probe_fake import stage
+            return stage(self, q["args"]["trial"], q.get("dry") is True)
         if op == "watch":
-            return self.watch()
+            report = self.watch()
+            if self.stage_at is not None and self.kind in ("p3", "p4"):
+                report["probe"] = self.probe_reading()
+            return report
+        if op == "probe_ground":
+            return scenario_probe_ground.fake_stage(self, q.get("dry"))
         if op == "fate":
             return {"ok": True, "rows": [
                 {"id": i, "found": True, "dead": True, "name": f"dwarf {i}", "cause": self.s["cause"]}
@@ -219,6 +252,8 @@ class FakeSlot:
             self.s["refuse"] -= 1
             return {"ok": False, "rejected": True, "error": "there is already a threat on the map"}
         if not self.s["place"]:
+            if self.kind in ("p3", "p4"):
+                return {"ok": False, "never": True, "rejected": True, "error": "the trial fixture is unavailable"}
             return {"ok": False, "error": "none is on the map when read back"}
         if self.stage_at is not None:                 # the entry's "then"
             if not self.s["second"]:
@@ -226,6 +261,8 @@ class FakeSlot:
             self.second_at, self.enemies = self.abs(), [900 + i for i in range(q["args"]["count"])]
             return {"ok": True, "units": self.enemies, "name": "the second"}
         self.stage_at = self.abs()
+        if self.kind in ("p3", "p4"):
+            return {"ok": True, "what": op, "probe": self.probe_reading()}
         if scenario_orders.grouped(op) and scenario_orders.fake_stage(op):
             return scenario_orders.fake_stage(op)
         if op in ("thirst", "caravan", "goods", "siege", "surface_fire", "bodies", "reserve", "reserve_after", "works", "tree_up", "seal_door", "lost_below", "brook"):
@@ -241,6 +278,16 @@ class FakeSlot:
 
     def dead(self) -> set:
         return {i for day, i in self.s["die"] if self.stage_at is not None and self.gone_days() >= day}
+
+    def probe_reading(self) -> dict:
+        import scenario_p3
+        import scenario_p4
+        from scenario_probe_trade import envelope
+
+        at = self.abs()
+        age = at - self.stage_at
+        facts = scenario_p3.fake(self.name, self.play, age > 0) if self.kind == "p3" else scenario_p4.fake(self.name, self.play, age)
+        return envelope(self.name, self.stage_at, at, facts)
 
     def watch(self) -> dict:
         if self.past("blind"):
@@ -295,6 +342,13 @@ class FakeSlot:
         own = self.s["own_danger"] is not None and self.past_start(self.s["own_danger"])
         curse = self.staged if self.kind == "were" else []
         named = self.kind == "first" and self.s["first_days"] is not None and self.past_start(self.s["first_days"])
+        if self.kind == "round3_probe":
+            from scenario_probe_fake import facts
+            scene = facts(self, SCENARIOS[self.name], t)
+        else:
+            readers = (scenario_hatch, scenario_thrower, scenario_lane, scenario_archers, scenario_waited, scenario_brook,
+                       scenario_dry, scenario_short, scenario_stair, scenario_fetch, scenario_scenes)
+            scene = next(m for m in readers if m is scenario_scenes or m.grouped(self.name)).fake(self.name, self.play, self.stage_at, t)
         return {"names": {"zones": {"30": "Copperwake"}, "squads": {"7": "Ash and Iron"}} if named else {"zones": [], "squads": []},
                 "ok": True, "year": t // YEAR, "tick": t % YEAR, "halted": False, "phase": phase, "alarm": alarm,
                 "artifacts": 4 + int(mood_over and not self.s.get("mood_mad")), "citizens": living,
@@ -320,12 +374,13 @@ class FakeSlot:
                 "siege": scenario_siegerun.fake(self.play, self.stage_at, t)[0] if self.kind == "siege" and self.stage_at else None,
                 "dangers_told": scenario_dangers.fake(self.name, self.play, self.stage_at, t) if scenario_dangers.grouped(self.name) else
                 scenario_dangers.fake({"thief_night": "thief", "wounded_out": "patient"}.get(self.name, ""), self.play, self.stage_at, t),
-                "scene": next(m for m in (scenario_hatch, scenario_thrower, scenario_lane, scenario_archers, scenario_waited, scenario_brook, scenario_dry, scenario_short, scenario_stair, scenario_fetch, scenario_scenes) if m.grouped(self.name) or m is scenario_scenes).fake(self.name, self.play, self.stage_at, t),
+                "scene": scene,
                 "stair": {"state": "ready", "x": 133, "y": 127, "z": 165} if self.past_start(9) else {"state": "waiting", "why": "the old stair is not closed yet"},
                 "works_told": scenario_works.fake(self.name, self.play, self.stage_at, t) if scenario_works.grouped(self.name) else None,
                 **({k: {"state": "ready" if self.s.get("room") is not None and self.past_start(self.s["room"]) else "building"}
                     for k in ("refuge", "line", "reserve") if self.name.startswith(k) or k == "line" and self.name == "siege_way"}),
                 "orders": scenario_orders.fake(self.name, self.s.get("orders_play"), self.gone_days(), self.staged),
+                **({"probe_ground": scenario_probe_ground.fake_facts(self)} if self.name in scenario_probe_ground.SCENARIOS else {}),
                 "ordered": self.staged if self.past("ordered") or self.name == "beast_inside" and self.past("alarm") else [], "cut_off": [7] if self.past("cut") else []}
 
     def past_start(self, days: float) -> bool:
@@ -338,6 +393,7 @@ def play(name: str, how: str = "pass", days: float | None = None, args: dict | N
     slot = FakeSlot(name, how, script)
     res = scenario_bench.Play(slot, name, days, args, clock=slot.clock, sleep=slot.sleep, log=log).run()
     res["dry_run"] = True
+    scenario_probe_ground.stamp(res, SCENARIOS[name], res.get("probe_facts"))
     return res
 
 

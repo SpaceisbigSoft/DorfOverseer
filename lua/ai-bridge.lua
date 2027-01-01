@@ -254,7 +254,12 @@ BRIDGE_MODULES = {
     'ai-thrower', 'ai-thrower-feed', 'ai-thrower-fire', 'ai-thrower-hand', 'ai-bolt-store', 'ai-gate-first', 'ai-gate-were', 'ai-scenario-thrower', 'ai-scenario-lane',
     'ai-scenario-waited', 'ai-scenario-brook', 'ai-scenario-prey',   -- (0.118)
     'ai-scenario-fetch',
+    'ai-scenario-probe', 'ai-scenario-pr2',
+    'ai-scenario-p3',
+    'ai-scenario-p4',
+    'ai-scenario-pr7', 'ai-scenario-pr7-read', 'ai-scenario-pr7-ground', 'ai-scenario-pr7-views',
     'ai-scenario-dry', 'ai-scenario-stair', 'ai-scenario-short',   -- (0.119)
+    'ai-scenario-probe-services', 'ai-scenario-pr1', 'ai-scenario-pr6',
     'ai-dig-stale', 'ai-minds-moves', 'ai-store-watch',   -- (0.114)
     'ai-refuge-alarm',   -- (0.116)
     'ai-children',   -- (0.115)
@@ -304,7 +309,7 @@ BRIDGE_MODULES = {
     'ai-cavern-junctions',   -- (0.105.138 G3)
     'ai-cavern-recall',   -- (fb-round)
     'ai-way-guard',   -- (fix2way)
-    'ai-cavern-plug',   -- (G1)
+    'ai-cavern-plug', 'ai-scenario-pr5', 'ai-scenario-pr5-ground', 'ai-scenario-pr5-defence',   -- (G1)
     'ai-choke', 'ai-apron-canopy', 'ai-trade-siege-lane', 'ai-dry-front', 'ai-dry-front-game',   -- (0.110)
     'ai-drop',   -- (0.106)
     'ai-cavern-dig',   -- (item16)
