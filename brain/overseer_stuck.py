@@ -6,7 +6,7 @@ Here the clock is the date alone. One step at a time, a look after each (the jou
   1  look, and take the popups off
   2  leave whatever screen lies over the map, as Esc does
   3  a meeting still waits behind DF's light: open it again, so that it is answered by another way of pressing
-  4  take the waiting meeting off the light (a guess: the last thing that could hold the game; the meeting is lost)
+  4  take the first waiting meeting off the light (a guess: the last thing that could hold the game; that meeting is lost)
 Then it begins again every ten minutes. Off (`stuck_steps_on`): nothing of this runs.
 """
 
@@ -49,7 +49,7 @@ class StuckWatch:
         r = bridge.act({"type": "unpause", "unstick": True, "stuck_step": step})
         if step == 3 and waits:
             m = bridge.act({"type": "open_meeting"})
-            opened = bool(m.get("clicking"))
+            opened = bool(m.get("ok") and (m.get("clicking") or m.get("open")))
             r = {**r, "meeting": m.get("error") or ("opened" if opened else "not opened")}
         journal({"kind": "stuck", "step": step, "held_s": int(held_s), "ok": bool(r.get("ok")),
                  **{k: r[k] for k in ("seen", "did", "popups_cleared", "meeting", "error") if r.get(k) is not None}})

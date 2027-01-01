@@ -264,10 +264,14 @@ def _run(args) -> int:
             # (0.105.0 review) only when the run is unattended (--unattended, or the
             # keeper's DFAI_PIN): a player at the screen answers it; and after a press
             # that changed nothing, no more presses for that meeting
-            meeting_seen = None if not st.get("meeting") else nowt if meeting_seen is None else meeting_seen
+            if not st.get("meeting"):
+                meeting_seen = None
+            elif meeting_seen is None:      # (1 Jan 2027) each opening has its own time to be answered in, also on a date that stood before
+                meeting_seen, answer_tried, answer_wait = nowt, float("-inf"), 30.0
+                answer_dead = answer_cant = answer_again = None
             if (args.autopilot and meeting_unattended(args) and st.get("in_fort") and st.get("meeting")
                     and not controls["halted"] and not held_pin and answer_dead != held_since
-                    and not _ov.STOP_FILE.exists() and nowt - held_since < MEETING_CLOSE_S
+                    and not _ov.STOP_FILE.exists() and nowt - meeting_seen < MEETING_CLOSE_S
                     and meeting_answer_due(nowt - held_since, nowt - meeting_seen, nowt - answer_tried, answer_wait,
                                            MEETING_ANSWER_S)):
                 answer_tried, answer_wait = nowt, 30.0
@@ -306,8 +310,9 @@ def _run(args) -> int:
                 except DFHackError:
                     pass
             if (args.unattended and args.autopilot and st.get("in_fort") and not controls["halted"] and not held_pin
-                    and not _ov.STOP_FILE.exists() and nowt - held_since >= meeting_leave_after(answer_cant == held_since)
-                    and nowt - meeting_tried >= MEETING_CLOSE_S):
+                    and not _ov.STOP_FILE.exists() and meeting_seen is not None
+                    and min(nowt - held_since, nowt - meeting_seen) >= meeting_leave_after(answer_cant == held_since)
+                    and nowt - meeting_tried >= MEETING_GIVEUP_S):
                 meeting_tried = nowt
                 try:
                     r = bridge.act({"type": "close_meeting"})
@@ -384,7 +389,8 @@ def _run(args) -> int:
             controls["save_seasons"] = args.save_seasons
             free = bool(args.unattended and args.autopilot and not controls["halted"] and not held_pin
                         and not _ov.STOP_FILE.exists() and not fallen_idle)
-            step = stuck.due(held_since, nowt - held_since, nowt) if stuck_allowed(st, free) else 0
+            step = (stuck.due(held_since, nowt - held_since, nowt)
+                    if open_meeting_tried != nowt and stuck_allowed(st, free) else 0)      # (opened in this very look: `st` is old)
             if step:       # (1 Jan 2027) unpaused again and again and no tick: brain/overseer_stuck.py
                 try:
                     if stuck.act(step, st, bridge, say, _ov.journal, nowt - held_since):

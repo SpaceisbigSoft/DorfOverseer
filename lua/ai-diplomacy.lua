@@ -864,6 +864,10 @@ function answer_meeting(a, txt)
     local R = new_reader()
     local st = meeting_state(R, txt)
     if not st then return {ok = false, rejected = true, error = 'no meeting screen is open'} end
+    local front = focus():lower()                -- (1 Jan 2027) open behind another screen: no click meant for it goes there
+    if front ~= '' and not front:find('diplomacy', 1, true) and not front:find('meeting', 1, true) then
+        return {ok = false, rejected = true, behind = true, error = 'another screen is in front of the meeting: ' .. front}
+    end
     local sample = probe(txt)
     save_probe(sample)
     local policy = a.tribute

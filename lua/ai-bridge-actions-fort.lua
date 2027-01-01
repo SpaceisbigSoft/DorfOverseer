@@ -138,24 +138,25 @@ function stuck_look()
 end
 
 -- One step against such a stall (brain/overseer_stuck.py). 1 and 3 only look; 2 leaves a screen that lies over the
--- map; 4 takes the waiting meetings off DF's light (their records stay in the game: nothing is freed).
+-- map; 4 takes the first waiting meeting off DF's light (its record stays in the game: nothing is freed).
 local function stuck_step(n, seen)
     if n == 2 then
         local f = seen.focus and seen.focus[1]
         if f == nil or f:find('^dwarfmode/Default') then return 'no screen over the map' end
+        local low = f:lower()
+        for _, own in ipairs({'trade', 'world', 'squad', 'diplomacy', 'meeting', 'save'}) do      -- (each has a rule of its own)
+            if low:find(own, 1, true) then return 'left alone: ' .. f end
+        end
         pcall(function() require('gui').simulateInput(dfhack.gui.getDFViewscreen(true), 'LEAVESCREEN') end)
         return 'left ' .. f
     elseif n == 4 then
         local gone = 0
         pcall(function()
+            if df.global.game.main_interface.diplomacy.open then return end          -- being shown: never under DF's hands
             local list = df.global.plotinfo.dipscript_popups
-            for i = #list - 1, 0, -1 do list:erase(i); gone = gone + 1 end
+            if #list > 0 then list:erase(0); gone = 1 end
         end)
-        pcall(function()
-            local d = df.global.game.main_interface.diplomacy
-            if d.open then d.open, d.taking_requests = false, false; gone = gone + 1 end
-        end)
-        return gone > 0 and (gone .. ' waiting meeting(s) given up') or 'no meeting waits'
+        return gone > 0 and 'the first waiting meeting given up' or 'no meeting given up'
     end
     return nil
 end

@@ -168,8 +168,12 @@ def _():
     assert not r.ok and "still open" in r.error and H.key == "LEAVESCREEN", dict(r)      # not "left" by its name alone
     H.action = t({"type": "unpause", "stuck_step": 4})
     r = H.run("act", "{}")
-    assert r.ok and r.seen.diplomacy is True and "given up" in r.did, dict(r)
-    assert getattr(H.df, "global").game.main_interface.diplomacy.open is False
+    assert r.ok and r.seen.diplomacy is True and "no meeting given up" in r.did, dict(r)        # shown now: never touched
+    assert getattr(H.df, "global").game.main_interface.diplomacy.open is True
+    for focus, left in (("dwarfmode/Squads", False), ("dwarfmode/Trade/Default", False), ("dwarfmode/Help", True)):
+        H.focus, H.key = focus, None
+        H.action = t({"type": "unpause", "stuck_step": 2})
+        assert (H.run("act", "{}").ok and H.key == "LEAVESCREEN") == left, focus
     H.action = t({"type": "unpause"})
     r = H.run("act", "{}")
     assert r.ok and r.seen is None and r.did is None, dict(r)

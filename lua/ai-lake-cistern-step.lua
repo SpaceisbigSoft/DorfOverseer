@@ -134,6 +134,10 @@ function step(opts)
                 if not dry then d.link = l; save_state(d) end
             end
             local okw, worker = pcall(function() return dfhack.job.getWorker(job) end)
+            if not (okw and worker == nil) then        -- somebody at it, or unread: the two weeks begin anew
+                l.at = now()
+                if not dry then d.link = l; save_state(d) end
+            end
             if okw and worker == nil and now() - l.at >= 14 * 1200 and not dry then
                 local okr, gone = pcall(function() return dfhack.job.removeJob(job) end)
                 if okr and gone ~= false then
