@@ -25,6 +25,9 @@ def judge(tr, rule, final):
     missing = [name for name in rule["needs"] if name not in values]
     if missing:
         return ("void", ["unread native facts: " + ", ".join(missing)]) if final else None
+    unproved = [name for name in rule.get("void_unless", ()) if not values.get(name)]
+    if unproved:
+        return ("void", ["no exact native provenance: " + ", ".join(unproved)]) if final else None
     below = [f"{name}={values[name]} needs {minimum}" for name, minimum in rule["needs"].items() if values[name] < minimum]
     if not below:
         return "pass", ["all required observations were read"]

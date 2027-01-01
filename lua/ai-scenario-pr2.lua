@@ -3,8 +3,9 @@ PART_VERSION = '0.110.0'
 
 local UNSAFE = {ShearCreature = true, SlaughterAnimal = true, ButcherAnimal = true, Hunt = true,
                 Fish = true, CatchLiveFish = true, PrepareRawFish = true}
-local GARMENTS = {'ARMOR', 'PANTS', 'SHOES', 'GLOVES', 'HELM'}
-local FOOD = {'PLANT', 'PLANT_GROWTH', 'EGG'}
+local GARMENTS = {ARMOR = true, PANTS = true, SHOES = true, GLOVES = true, HELM = true}
+local MEAL_PARTS = {PLANT = true, PLANT_GROWTH = true, EGG = true}
+local HISTORY_BATCH = 60  -- a guess for limiting each live history read
 local MAX_CANCEL = 8  -- a guess for the size of the one copied-queue test
 local HAUL_TILES = 15  -- a guess matching the near-end of other outside scenes
 
@@ -120,43 +121,74 @@ function haunted_jobs.read(a, seen, T)
             unsafe_now = unsafe_now, queue_clear = unsafe_now == 0 and 1 or 0}
 end
 
-local function inventory(lists, fn)
-    for _, kind in ipairs(lists) do for _, it in ipairs(df.global.world.items.other[kind]) do fn(it, kind) end end
+local function safe_meal(it)
+    if #it.ingredients == 0 then return nil end
+    for _, ingredient in ipairs(it.ingredients) do
+        if not MEAL_PARTS[df.item_type[ingredient.item_type]] then return false end
+        local m = dfhack.matinfo.decode(ingredient.mat_type, ingredient.mat_index)
+        if not m or not m.material then return nil end
+    end
+    return true
 end
 
 plant_supply = {}
 function plant_supply.anchor()
     local live, why = haunted()
     if not live then return nil, why end
-    local clothes, food = {}, {}
-    inventory(GARMENTS, function(it) clothes[it.id] = true end)
-    inventory(FOOD, function(it) food[it.id] = true end)
-    local race = df.global.plotinfo.race_id
-    if type(race) ~= 'number' or race < 0 then return nil, 'the fort’s maker race is unreadable' end
-    return {clothes = clothes, food = food, made = {}, gathered = {}, race = race}
+    local site, makers, events = dfhack.world.getCurrentSite(), {}, df.global.world.history.events
+    if not site or not events then return nil, 'the native site or production history is unreadable' end
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if u.hist_figure_id >= 0 then makers[u.hist_figure_id] = true end
+    end
+    if not next(makers) then return nil, 'no native citizen maker identity is readable' end
+    local cursor = #events
+    return {site = site.id, makers = makers, cursor = cursor, previous = cursor > 0 and events[cursor-1].id or nil,
+            made = {}, cooked = {}, unknown = 0, witness = {site = site.id, history_start = cursor}}
 end
 
 function plant_supply.read(a)
-    local U = reqscript('ai-util')
-    inventory(GARMENTS, function(it)
-        if not (a.clothes[it.id] or a.made[it.id]) and free(it) and it.maker_race == a.race
-                and reqscript('ai-moods').cloth_kind(it) == 'plant' then
-            local x, y, z = U.item_pos(it)
-            local b = x and dfhack.buildings.findAtTile(xyz2pos(x, y, z))
-            if b and b:getType() == df.building_type.Workshop and b:getBuildStage() == b:getMaxBuildStage() then a.made[it.id] = true end
+    local events = df.global.world.history.events
+    if not events or #events < a.cursor or a.previous and events[a.cursor-1].id ~= a.previous then
+        return nil, 'the native production history changed behind the probe cursor'
+    end
+    local upto = math.min(#events, a.cursor + HISTORY_BATCH)
+    for i = a.cursor, upto - 1 do
+        local ev = events[i]
+        local kind = df.history_event_type[ev:getType()]
+        local item = kind == 'MASTERPIECE_CREATED_ITEM' and GARMENTS[df.item_type[ev.item_type]]
+        local food = kind == 'MASTERPIECE_CREATED_FOOD'
+        if (item or food) and ev.site == a.site and a.makers[ev.maker] then
+            local it = df.item.find(ev.item_id)
+            local value, read
+            if it and free(it) and it.maker == ev.maker and it.masterpiece_event == ev.id then
+                if item and it:getType() == ev.item_type then
+                    local cloth = reqscript('ai-moods').cloth_kind(it)
+                    read, value = cloth ~= nil, cloth == 'plant'
+                elseif food and it:getType() == df.item_type.FOOD then
+                    value = safe_meal(it)
+                    read = value ~= nil
+                end
+            end
+            if read then
+                if item then a.made[it.id] = value else a.cooked[it.id] = value end
+            else
+                a.unknown = a.unknown + 1
+            end
         end
-    end)
-    inventory(FOOD, function(it, kind)
-        if not (a.food[it.id] or a.gathered[it.id]) and free(it) then
-            local material = dfhack.matinfo.decode(it)
-            local flags = material and material.material.flags
-            if flags and (flags.EDIBLE_RAW or flags.EDIBLE_COOKED) then a.gathered[it.id] = kind end
+    end
+    a.cursor, a.previous = upto, upto > 0 and events[upto-1].id or nil
+    local function tally(items)
+        local yes, all = 0, 0
+        for _, good in pairs(items) do
+            if good then yes = yes + 1 end
+            all = all + 1
         end
-    end)
-    local clothes, eggs, crop = 0, 0, 0
-    for _ in pairs(a.made) do clothes = clothes + 1 end
-    for _, kind in pairs(a.gathered) do if kind == 'EGG' then eggs = eggs + 1 else crop = crop + 1 end end
-    return {plant_clothes = clothes, eggs = eggs, crops = crop, safe_food = crop + eggs}
+        return yes, all
+    end
+    local clothes, garment_witness = tally(a.made)
+    local food, meal_witness = tally(a.cooked)
+    return {plant_clothes = clothes, safe_food = food, garment_witness = garment_witness,
+            meal_witness = meal_witness, unverified_products = a.unknown, history_waiting = #events - upto}
 end
 
 moon_recall = {try_later = true}
@@ -190,6 +222,20 @@ function moon_recall.anchor(T)
     return nil, 'no known exposed citizen was working a native outdoor hauling job before the danger window'
 end
 
+function moon_recall.start(a)
+    local W = reqscript('ai-feat-weres')
+    local watch = W.watch()
+    if watch.probe_haul then return nil, 'a vault hauling probe is already watching this copy' end
+    a.probe = {unit = a.unit, job = a.job}
+    watch.probe_haul = a.probe
+    return true
+end
+
+function moon_recall.stop(a)
+    local watch = reqscript('ai-feat-weres').watch()
+    if watch.probe_haul == a.probe then watch.probe_haul = nil end
+end
+
 function moon_recall.read(a, seen, T)
     local W = reqscript('ai-feat-weres')
     local u, phase = df.unit.find(a.unit), W.phase_now()
@@ -198,12 +244,13 @@ function moon_recall.read(a, seen, T)
     local entry = d.inside[tostring(u.id)]
     local v = entry and d.vaults[entry.key]
     local inside, sealed = 0, seen.sealed or 0
-    local released, early, before = seen.job_released or 0, seen.early or 0, seen.before_seal or 0
-    local outside = T.outside(u.pos)
-    if outside == nil then return nil, 'the marked hauler’s present ground is unreadable' end
-    if not j or j.id ~= a.job then released = 1 end
-    if released == 1 and outside == false and not W.danger(phase) and phase >= a.phase and seen.moon_seen ~= 1 then early = 1 end
-    if v and u.pos.x == v.x and u.pos.y == v.y and u.pos.z == v.z then
+    local before = seen.before_seal or 0
+    local receipt = a.probe and a.probe.receipt
+    if not receipt and (not j or j.id ~= a.job) then return nil, 'the original haul ended without a native recall or cancellation witness' end
+    if receipt and (receipt.unit ~= a.unit or receipt.job ~= a.job) then return nil, 'the native recall receipt has a different worker or job' end
+    local at = receipt and receipt.arrived
+    if receipt and (receipt.unread or at and receipt.phase == nil) then return nil, 'the moon phase of the verified vault recall is unreadable' end
+    if at and v and at.x == v.x and at.y == v.y and at.z == v.z and u.pos.x == v.x and u.pos.y == v.y and u.pos.z == v.z then
         if a.vault and a.vault ~= entry.key then return nil, 'the marked hauler changed vault assignments during the observations' end
         a.vault = entry.key
         inside = 1
@@ -212,6 +259,10 @@ function moon_recall.read(a, seen, T)
         if shut then sealed = 1 elseif sealed == 0 then before = 1 end
     end
     return {unit = a.unit, hauling_job = a.job, moon = phase, stage_moon = a.phase,
-            moon_seen = (W.danger(phase) or seen.moon_seen == 1) and 1 or 0, job_released = released,
-            inside = math.max(inside, seen.inside or 0), early = early, before_seal = before, sealed = sealed}
+            recall_moon = at and receipt.phase or nil, recall_tick = at and receipt.tick or nil,
+            moon_seen = (W.danger(phase) or seen.moon_seen == 1) and 1 or 0,
+            job_released = receipt and receipt.release == 'released' and 1 or 0,
+            job_cancelled = receipt and receipt.release == 'cancelled' and 1 or 0, native_recall = at and 1 or 0,
+            inside = math.max(inside, seen.inside or 0), early = at and not W.danger(receipt.phase) and 1 or 0,
+            before_seal = before, sealed = sealed}
 end
