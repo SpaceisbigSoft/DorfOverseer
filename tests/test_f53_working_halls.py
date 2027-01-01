@@ -190,7 +190,7 @@ def _():
 
 @test('The cap-held ordinary proposal carries F53 only in eligible forts with the switch on')
 def _():
-    from planner_core import Proposal
+    from planner_core import PLANNER_CONFIG, Proposal
     from planner_slots import cap_full_pass
 
     def ask(cfg, traits, **opts):
@@ -203,6 +203,7 @@ def _():
         return p.action
 
     legacy = {'type': 'shop_in_hall', 'shops': ['Kitchen']}
+    assert PLANNER_CONFIG['working_halls_on'] is True
     assert ask({}, {'industriousness': 80})['working_hall']['civic']
     assert ask({}, {'verticality': 80})['working_hall']['stack']
     assert ask({'working_halls_on': False}, {'industriousness': 80}) == legacy

@@ -17,7 +17,6 @@ import planner_working_halls
 
 CONFIG = {
     "decor_on": True,           # off: such a workshop waits for a building slot, as before 0.109.2
-    **planner_working_halls.CONFIG,
 }
 # those of 3x3 the bridge can place so (SHOP_KEYS there)
 SHOPS = frozenset(("Kiln", "Tanners", "Ashery", "SoapMaker", "Smelter", "WoodFurnace", "GlassFurnace", "MetalsmithsForge",

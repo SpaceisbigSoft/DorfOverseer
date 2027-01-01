@@ -4,8 +4,6 @@ from __future__ import annotations
 from design_rules import mix_of, nearest_preset
 from digest import _d
 
-CONFIG = {"working_halls_on": True}
-
 CLEAN = frozenset({"Kitchen", "Craftsdwarfs"})
 INDUSTRIAL = frozenset({"Smelter", "MetalsmithsForge"})
 HIGH = 50  # Guess where the slider should begin to favor this kind of room.
