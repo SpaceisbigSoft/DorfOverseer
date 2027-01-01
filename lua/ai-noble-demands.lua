@@ -267,7 +267,7 @@ local HOLDS = {Box = true, Cabinet = true, Weaponrack = true, Armorstand = true}
 function zone_worth(z, engraved)
     local value, statues, pending = 0, 0, 0
     pcall(function()
-        for _, b in ipairs(z.contained_buildings) do
+        for _, b in ipairs(z.contained_buildings or {}) do
             pcall(function()
                 if b:getType() == df.building_type.Statue then
                     statues = statues + 1

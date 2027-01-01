@@ -126,6 +126,26 @@ def unit(lua, env, uid, positions, owned=()):
 
 # --- the Lua: pure -------------------------------------------------------------
 
+@test("a room without a contained-building list still reports its engravings without a Lua fault")
+def _():
+    lua, env = game()
+    z = zone(lua, env, 4, "Bedroom", 10, 10, 12, 12)
+    z.contained_buildings = None
+    fault_count = lua.execute(r"""
+        local E, Z = ...
+        local faults = 0
+        E.pcall = function(fn, ...)
+            local reply = table.pack(pcall(fn, ...))
+            if not reply[1] then faults = faults + 1 end
+            return table.unpack(reply, 1, reply.n)
+        end
+        local value, statues = E.zone_worth(Z, {['11,11,10'] = {q = 0, floor = true}})
+        assert(value > 0 and statues == 0)
+        return faults
+    """, env, z)
+    assert fault_count == 0
+
+
 @test("demands: the most of each kind over a noble's offices; storage too")
 def _():
     lua, env = game()

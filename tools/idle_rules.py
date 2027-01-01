@@ -22,7 +22,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BOOK = ROOT / "tests" / "fixtures" / "f118" / "acted-rules.json"
-DYNAMIC = {"defence_line", "defence_refuge", "defence_room", "defence_bolts", "crafts_dyes", "crafts_toys", "crafts_porcelain"}
+DYNAMIC = {"defence_line", "defence_refuge", "defence_room", "defence_bolts", "crafts_dyes", "crafts_toys", "crafts_porcelain",
+           "bees_tend", "sheltered_hives_recall"}
 NO_RULE = {"strategist"}              # the old AI's reviews, no rule of the planner (docs/clear-out-plan.md, part A)
 WORDS = {"occasion": "Its danger or lack did not come", "settled": "All is as it wants already", "gated": "Another step must come first",
          "character": "Another fort type's", "map": "These maps can't have it", "off": "Its switch is off", "shadowed": "Another rule gets there first",
