@@ -182,7 +182,8 @@ function grand_compose(ask, now, dry_run)
     local d = load_grand()
     if d.plan then return {ok = false, rejected = true, error = 'the fort has its plan'} end
     local tick = now_tick()
-    if d.none and tick - (tonumber(d.none.at) or 0) < GRAND_AGAIN and tick >= (tonumber(d.none.at) or 0) then
+    local ease = type(ask) == 'table' and math.tointeger(ask.ease) or 0      -- (1 Jan) a spec that asks less firmly than the one refused: at once
+    if d.none and ease <= (tonumber(d.none.ease) or 0) and tick - (tonumber(d.none.at) or 0) < GRAND_AGAIN and tick >= (tonumber(d.none.at) or 0) then
         return {ok = false, rejected = true, waiting = true, error = 'no place for a plan: ' .. tostring(d.none.why)}
     end
     OFFSET = elevation_offset()
@@ -238,7 +239,7 @@ function grand_compose(ask, now, dry_run)
         return {ok = true, step = 'composed', levels = #plan.levels, rooms = plan.count.room, genes = plan.genes,
                 likeness = plan.like, z = place, elevation = ez(place)}
     end
-    d.none = {at = tick, why = tostring(place):sub(1, 200)}
+    d.none = {at = tick, ease = ease > 0 and ease or nil, why = tostring(place):sub(1, 200)}
     save_grand(d)
     return {ok = false, rejected = true, error = 'no place for a plan: ' .. tostring(place)}
 end

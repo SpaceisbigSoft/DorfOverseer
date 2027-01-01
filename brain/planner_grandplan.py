@@ -28,6 +28,8 @@ __all__ = ["CONFIG", "GENES", "KINDS", "lean", "size", "plan_rule", "offer", "re
 CONFIG = {
     "grandplan_on": False,
     "grandplan_min_citizens": 30,
+    "grandplan_spec_on": False,              # (1 Jan) on trial: the plan drawn by the sliders' building spec (brain/building_spec.py)...
+    "grandplan_spec_citizens": 10,           # ...from the first migrants on: what stands before it is the camp of the first seven
     "grandplan_seed": 0,                    # 0: the fort's own seed
     "grand_plan_cooldown_ticks": 300,
 }
@@ -114,6 +116,7 @@ def _section(s: dict) -> dict | None:
 
 
 def plan_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    import building_spec
     import ruler_charter
     from planner_building_rooms import room_size
     from planner_siege_lane import lane_quiet
@@ -123,20 +126,27 @@ def plan_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     b = book(ctx.memory, d["step"] in ("build", "void"), ctx.now)
     if b:
         s["_grand"] = {k: b[k] for k in ("drawn", "asked", "in", "held")} | {"why": dict(b["why"])}
-    if d["step"] == "none":
+    m = ctx.memory.ext.setdefault("grandplan", {})
+    spec = cfg.get("grandplan_spec_on") is True
+    again = spec and d["step"] == "none" and _n(m.get("refusals")) > _n(m.get("eased"))      # (asks less firmly than the one refused)
+    if d["step"] == "none" and not again:
         notes.append(f"a plan of the whole fort: {game_text(d.get('why'), 160)}; its levels go where each fits best")
         return
-    if d["step"] not in ("compose", "void") or not lane_quiet(s, ctx.memory, ctx.traits, cfg):
+    if d["step"] not in ("compose", "void") and not again or not lane_quiet(s, ctx.memory, ctx.traits, cfg):
         return
     if d["step"] == "void":
         proposals.append(Proposal("grand_plan", {"type": "grand_plan", "step": "void"},
                                   "the great void of the fort's plan: the next ring of its floor cut, from the middle out", 6))
         return
-    if (ctx.citizens or 0) < int(cfg.get("grandplan_min_citizens", 30)) or young_fort(s, cfg):
+    if (ctx.citizens or 0) < int(cfg.get("grandplan_spec_citizens" if spec else "grandplan_min_citizens", 30)) or not spec and young_fort(s, cfg):
         return
-    act = {"type": "grand_plan", "step": "compose", "n": size(ctx.citizens, _d(s.get("society")).get("pop_cap"), bool(ctx.memory.ext.setdefault("grandplan", {}).get("refused"))),
+    act = {"type": "grand_plan", "step": "compose", "n": size(ctx.citizens, _d(s.get("society")).get("pop_cap"), _n(m.get("refusals")) >= 3 if spec else bool(m.get("refused"))),
            "room": room_size(ctx.traits),
-           "lean": lean(ctx.traits, ruler_charter.current(ctx.memory, cfg))}
+           "lean": building_spec.lean(ctx.traits, GENES, m.get("picks"), _n(m.get("refusals"))) if spec
+           else lean(ctx.traits, ruler_charter.current(ctx.memory, cfg))}
+    if spec:
+        act["ease"] = int(_n(m.get("refusals")))
+        m["spec"] = building_spec.words(ctx.traits, m.get("picks"))[:12]
     own = _d(getattr(ctx.memory, "culture", None)).get("seed")
     if cfg.get("grandplan_seed"):
         act["seed"] = int(cfg["grandplan_seed"])
@@ -163,6 +173,9 @@ def record(action: dict, reply: dict, memory, now) -> None:
     m = _d(_d(getattr(memory, "ext", None)).get("grandplan"))
     if action.get("type") == "grand_plan" and action.get("step") == "compose" and not action.get("dry_run"):
         if reply.get("ok") is not True and str(reply.get("error")).startswith("no place for a plan"):
+            if reply.get("waiting") is not True:
+                m["eased"] = int(_n(action.get("ease")))
+                m["refusals"] = min(3, int(_n(m.get("refusals"))) + 1)      # (the spec asks less firmly the next time)
             m["refused"] = True
         return
     b = m.get("book")
@@ -231,4 +244,4 @@ def _drawn(s: dict, m: dict) -> list[dict]:
     m["told"] = "done" if was == "done" and is_ == "drawn" else is_
     if m["told"] == was:
         return []
-    return [{"kind": "grand_plan", **{k: d[k] for k in ("step", "why", "genes", "void", "likeness", "elevation_top") if d.get(k) is not None}}]
+    return [{"kind": "grand_plan", **({"spec": m["spec"]} if m.get("spec") else {}), **{k: d[k] for k in ("step", "why", "genes", "void", "likeness", "elevation_top") if d.get(k) is not None}}]
