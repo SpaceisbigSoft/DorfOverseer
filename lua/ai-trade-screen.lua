@@ -269,7 +269,7 @@ function legal_context(trade, opts)
     if not (opts and opts.trade_live_bans_on == true) then return nil end
     local ok, lib, ctx, why = pcall(function()
         local L = reqscript('ai-trade-legal')
-        local policy = L.policy(trade, opts, trade_terms(), PART_LOCALS.sale_helpers)
+        local policy = L.policy(trade, opts, trade_terms(), SALE_HELPERS)
         local context, reason = L.context(trade, opts, policy)
         return L, context, reason
     end)
@@ -285,7 +285,7 @@ local function legal_press(trade, opts, plan, counter)
         local L = reqscript('ai-trade-legal')
         if not opts.manual and not L.same_screen(plan, trade) then return 'trade selection is stale' end
         local policy, allowance
-        if not opts.manual then policy, allowance = L.policy(trade, opts, trade_terms(), PART_LOCALS.sale_helpers) end
+        if not opts.manual then policy, allowance = L.policy(trade, opts, trade_terms(), SALE_HELPERS) end
         return L.selected(trade, opts, plan, counter, policy, allowance)
     end)
     if not ok then return 'unread trade eligibility' end

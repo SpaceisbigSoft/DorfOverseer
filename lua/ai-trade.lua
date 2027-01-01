@@ -1140,11 +1140,26 @@ function deal(wants, margin, dry_run, txt, extra, max_weight, opts)
     return r
 end
 
-PART_LOCALS = {U = U, translate = translate, report_units = report_units, depot = depot, caravans = caravans, GOOD_TYPE = GOOD_TYPE, is_artifact = is_artifact, goods = goods, ban_check = ban_check, trade_screen = trade_screen, perceived = perceived, sides = sides, ready = ready, clear = clear}
-PART_LOCALS.sale_helpers = {U = U, GOOD_TYPE = GOOD_TYPE, TRINKET_TYPES = TRINKET_TYPES, home_cups = home_cups,
-                           treasure = treasure, trade_material = trade_material}
+SALE_HELPERS = {U = U, GOOD_TYPE = GOOD_TYPE, TRINKET_TYPES = TRINKET_TYPES, home_cups = home_cups,
+                treasure = treasure, trade_material = trade_material}      -- for ai-trade-legal
 
--- The parts share this module's environment. DFHack reloads them with the hub.
+-- (r9) this file's locals the later parts use (each takes back the ones it
+-- uses as locals of its own): all functions and fixed values, set once here
+PART_LOCALS = {U = U, translate = translate, report_units = report_units, depot = depot, caravans = caravans, GOOD_TYPE = GOOD_TYPE, is_artifact = is_artifact, goods = goods, ban_check = ban_check, trade_screen = trade_screen, perceived = perceived, sides = sides, ready = ready, clear = clear}
+
+---------------------------------------------------------------------------
+-- (r9) The rest of the trade lives in parts beside this file
+-- (ai-trade-<part>.lua): unload (0.105.119: the fort's goods out of the
+-- depot, a done caravan's goods cleared; first, where they stood), screen (pressing the trade screen's buttons, the
+-- caravans done, opening the trade screen), choose (two caravans: one picked by its line) and depot (someone called to
+-- the depot to trade, the probe of the screen). Each runs in this module's
+-- own environment, so its names stay reqscript('ai-trade').name for the
+-- bridge and the other modules, and a test's swap (T.press = ...) reaches
+-- every part. They load in this order. DFHack reloads a module when its own
+-- file changes: a change to a part alone is picked up once ai-trade.lua is
+-- touched too, or the game restarts.
+---------------------------------------------------------------------------
+
 PARTS = {'unload', 'screen', 'choose', 'depot'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked

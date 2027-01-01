@@ -162,8 +162,8 @@ function sale_risk()
     local ok, common = pcall(reqscript, 'internal/caravan/common')
     if not ok or not common then return nil end
     local read, risky = pcall(function() return common.get_risky_items(common.get_banned_items()) end)
+    if not read or risky == nil then return nil end
     return function(item)
-        if not read or risky == nil then return nil end
         local scanned, banned, risk = pcall(common.scan_banned, item, risky)
         if not scanned then return nil end
         return not not (banned or risk)

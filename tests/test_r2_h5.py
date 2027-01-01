@@ -338,7 +338,7 @@ def _():
     r = env.deal(wants, 1.2, False, None, t([t({"key": "CLOTH", "count": 1})]))
     assert r.ok and r.fallback and r.buy_value == 8 and mf[4].selected, dict(r)
     act = bridge_part_src("ai-bridge-actions")
-    assert code_has(act, "T.deal(wants, margin, a.dry_run == true, txt, #extra > 0 and extra or nil)")
+    assert code_has(act, "T.deal(wants, margin, a.dry_run == true, txt, #extra > 0 and extra or nil, nil, opts)")
 
 
 # --- step 2: who goes to the depot ---------------------------------------------------------

@@ -177,8 +177,11 @@ end
 function equipment_lists()
     local ok, eq = pcall(function() return df.global.plotinfo.equipment end)
     if not ok or not eq then return nil end
-    local okv = pcall(function() return #eq.items_assigned.WEAPON + #eq.items_unassigned.WEAPON end)
-    if not okv then return nil end
+    local okv, n = pcall(function()
+        local a, u = eq.items_assigned, eq.items_unassigned
+        return a and u and #a.WEAPON + #u.WEAPON
+    end)
+    if not okv or not n then return nil end
     return eq
 end
 

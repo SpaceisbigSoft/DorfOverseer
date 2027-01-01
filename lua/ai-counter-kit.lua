@@ -679,11 +679,11 @@ local function existing_kits(M, G, eq, claims, deadline)
     local out, fort = {}, U.fort_entity()
     for _, sid in ipairs(fort and fort.squads or {}) do
         local sq = M.fort_squad(sid)
-        if os.clock() > deadline then return out end
+        if os.clock() > deadline then error('counter-kit assignment scan incomplete') end
         if sq and #sq.orders == 0 and routine(M, sq) ~= 'ready' then
             local counts = {}
             for _, m in ipairs(members(sq) or {}) do
-                if os.clock() > deadline then return out end
+                if os.clock() > deadline then error('counter-kit assignment scan incomplete') end
                 local p, u, seen = m.pos, m.unit, {}
                 local inv = inventory(u)
                 for _, k in ipairs({'weapon', 'body'}) do

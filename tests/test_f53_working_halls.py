@@ -228,6 +228,34 @@ def _():
     ''')
 
 
+@test('A way in that stays unread holds the work a day at most; an alarm holds it as long as it lasts')
+def _():
+    scene('''
+        local ask={shops={'Craftsdwarfs'},working_hall={civic=true}}
+        assert(D.shop_in_hall(ask).placed[1].x == 20)
+        state.tick, state.unreachable = 1000, true
+        D.FEATURE.ensure()
+        assert(job.flags.suspend)
+        state.tick=2100
+        D.FEATURE.on_load(); D.FEATURE.ensure()
+        assert(job.flags.suspend, 'a day is not over')
+        state.tick=2200
+        D.FEATURE.ensure()
+        assert(not job.flags.suspend, 'held for good')
+        state.tick=2300
+        D.FEATURE.ensure()
+        assert(not job.flags.suspend, 'held again by the same unread way')
+        state.alarm=true
+        D.FEATURE.ensure()
+        state.tick=9000
+        D.FEATURE.ensure()
+        assert(job.flags.suspend, 'an alarm holds it')
+        state.alarm=false
+        D.FEATURE.ensure()
+        assert(not job.flags.suspend)
+    ''')
+
+
 @test('A gate scan stale by age blocks new placement and suspends pending work through reload')
 def _():
     scene('''

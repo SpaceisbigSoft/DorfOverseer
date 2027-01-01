@@ -105,11 +105,17 @@ function watch()
         else
             local checked, clear
             if read and alert == false then checked, clear = pcall(GAME.reachable, row, cache, late) end
-            if not checked or clear ~= true then
-                if not j.flags.suspend then j.flags.suspend, row.paused, DIRTY = true, true, true end
+            -- (1 Jan 2027) an unread or stale way in stops the work for a day at most: a real alarm alone may hold it longer
+            -- (kept so for good, no other shop of the kind was ever placed either)
+            local since = type(row.paused) == 'number' and row.paused or nil
+            local over = since and (GAME.tick() - since >= 1200 or GAME.tick() < since)
+            local danger = read and alert == true
+            if danger or (checked ~= true or clear ~= true) and not row.trusted and not over then
+                if not j.flags.suspend or not since then j.flags.suspend, row.paused, DIRTY = true, since or GAME.tick(), true end
                 pcall(GAME.release, j)
             elseif row.paused then
                 j.flags.suspend, row.paused, DIRTY = false, nil, true
+                row.trusted = row.trusted or (checked ~= true or clear ~= true) or nil
             end
         end
     end
@@ -559,7 +565,9 @@ function choose(kind, hint, ctx, gates, first, candidates, dry, deadline)
     local function late() return GAME.clock() >= deadline end
     local id = key(first.x, first.y, first.z)
     local scan = SCANS[kind]
-    if not scan or scan.start ~= id or scan.inside ~= gates.GATES.inside then scan = {start = id, inside = gates.GATES.inside} end
+    if not scan or scan.start ~= id or scan.inside ~= gates.GATES.inside then
+        scan = {start = id, inside = gates.GATES.inside, waited = scan and scan.waited or 0}
+    end
     local function rest(i)
         if dry then return end
         -- Resume only twice. An unusually large or changing map still gets its normal shop.
@@ -737,7 +745,12 @@ function live_dance(zone, venue)
     end
     for _, b in pairs(reqscript('ai-util').site_get(DANCE_KEY, {})) do consider(b) end
     for _, p in ipairs(B.projects_read_only().list) do
-        if p.phase ~= 'cancelled' and p.dance_floor then consider(p.dance_floor) end
+        if p.phase ~= 'cancelled' and p.dance_floor then
+            if not p.dance_floor.zone and overlaps(p.dance_floor, zone) then
+                pcall(bind_dance, p)
+            end
+            consider(p.dance_floor)
+        end
     end
     if planned or conflict then
         if planned and not conflict and venue_owns(venue, zone) and dance_mask(planned, zone, free) then return planned end
