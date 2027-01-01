@@ -66,14 +66,14 @@ NAMES = ("upkeep", "squadown", "alarm", "beastgate", "beastbelow", "weres", "gat
          "peoples", "agreements", "trademore", "tradefeel", "heirs", "homeland", "lurkers", "dryland", "barren", "friends", "freetime", "repairs", "lone_builder", "ownworks", "warway", "quarryway", "stages", "water_safe", "stairs", "links",
          "quiet_beds", "cottage_court", "sheltered_hives", "ore_budget", "bays", "giveway", "work_places", "nofarm", "dig_budget", "habits", "wonder", "inner_bridge", "receiving", "wagon_way", "guest_way", "inner_core", "alarm_test", "halls_forms", "dorm_reuse", "seats", "library", "cells",
          "wards", "ruler", "shrine", "prayer_access", "charter", "memorial_row", "fire_deck", "walled_yards", "flush_roof",
-         "apron_canopy", "ore_monument", "dry_front", "slow_years")
+         "apron_canopy", "ore_monument", "dry_front", "slow_years", "counter_kit")
 STAGES = ("safety", "needs", "works", "late", "filter")
 KEYS = {"name": str, "config": dict, "rules": (list, tuple), "classes": dict, "sections": dict, "words": dict,
         "themes": dict, "emergency": (list, tuple, set, frozenset), "no_cooldown": (list, tuple, set, frozenset),
         "limit_exempt": (list, tuple, set, frozenset), "note_cycle": None, "record": None, "journal": None,
         "off": None}
 EXT_WARN = 4096                  # the contract: a feature's memory stays under this (said when over)
-EXT_BYTES = 32768                # the cap, for a runaway only: past it an update is refused (_settle, "counter_kit")
+EXT_BYTES = 32768                # the cap, for a runaway only: past it an update is refused (_settle)
 
 FEATURES: dict[str, dict] = {}   # name -> FEATURE, as loaded
 ERRORS: dict[str, str] = {}      # name -> why it was left out
