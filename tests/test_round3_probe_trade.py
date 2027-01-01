@@ -3,6 +3,7 @@ import sys
 import json
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from harness import ROOT, finish, test
@@ -68,7 +69,6 @@ def _():
 
         return Done()
 
-    from types import SimpleNamespace
     with tempfile.TemporaryDirectory() as d:
         args = SimpleNamespace(slot_dir=d, game_dir=str(Path(d) / 'game'), save='region-b', out_dir=d, args=None, days=None)
         with patch.object(bench, 'say'):
@@ -80,6 +80,56 @@ def _():
     assert res[2]['probe_line'].startswith('P4.5 VOID: ') and res[3]['probe_line'].startswith('P4.1 SHOWN: ')
     assert all(r['dry_run'] for r in res)
     assert events == [(n, step) for n in names for step in ('prepare', 'launch', 'load', 'ready', 'start_ai')]
+
+
+@test('numbered multi-slot batches finish and retain trade and ground verdicts')
+def _():
+    import scenario_bench as bench
+    from scenario_fake import play
+
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        slots = [{'slot_dir': str(root / name), 'game_dir': str(root / 'game'), 'save': 'region-b'}
+                 for name in ('numbered', 'missing', 'unnumbered')]
+        spec = root / 'slots.json'
+        spec.write_text(json.dumps(slots), encoding='utf-8')
+        for name, code in (('p4_wagon', 'P4.1'), ('p5_bearing', 'P5.1')):
+            logs, waited = [], []
+            shown = play(name, 'pass', log=lambda _: None)
+            assert shown['outcome'] == 'pass' and shown['probe_line'].startswith(f'{code} SHOWN: ')
+
+            def popen(cmd, **kw):
+                i = len(logs)
+                logs.append(kw['stdout'])
+                path = Path(cmd[cmd.index('--out') + 1])
+                if i != 1:
+                    bench.write_json(path, shown if i == 0 else {'outcome': 'pass', 'reasons': ['no proof']})
+
+                class Done:
+                    def wait(self, timeout):
+                        waited.append(i)
+                        return 0
+
+                return Done()
+
+            args = SimpleNamespace(scenarios=None, slots=str(spec), out_dir=str(root / name),
+                                   scenario=name, days=None, args=None, stagger=0)
+            try:
+                with patch.object(bench, 'say') as say:
+                    assert bench.cmd_batch(args, popen=popen, sleep=lambda _: None) == 2
+                assert waited == [0, 1, 2] and all(log.closed for log in logs)
+            finally:
+                for log in logs:
+                    log.close()
+            batch = json.loads(next((root / name).glob('*/batch.json')).read_text(encoding='utf-8'))
+            first, missing, unnumbered = batch['runs']
+            assert batch['counts'] == {'pass': 1, 'fail': 0, 'void': 2}
+            assert first['probe_line'] == shown['probe_line'] and first['dry_run'] is True
+            assert missing['probe_line'].startswith(f'{code} VOID: ') and 'no result was written' in missing['probe_line']
+            assert unnumbered['probe_line'].startswith(f'{code} VOID: ')
+            assert unnumbered['reasons'] == ['no numbered trial verdict']
+            for row in batch['runs']:
+                say.assert_any_call(row['probe_line'])
 
 
 @test('P3 native feed and mist stages read real target flags before setting up a trial')

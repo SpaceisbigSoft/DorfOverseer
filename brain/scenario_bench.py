@@ -1450,6 +1450,7 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
             say(f"--out-dir {a.out_dir}: refused: {why}")
             return 3
     out_dir.mkdir(parents=True)
+    sc = SCENARIOS[a.scenario]
     runs, rows = [], []
     with Stop("Stopping: each run was asked too, and closes its own game first.") as stop:
         for i, s in enumerate(slots):
@@ -1466,9 +1467,12 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
             stop.wait(proc)
             log.close()
             row = result_row(a.scenario, s, out)
-            if SCENARIOS[a.scenario].get("probe_code"):
-                scenario_probe.tell(row, SCENARIOS[a.scenario])
-                say(row["probe_line"])
+            if sc.get("probe_code"):
+                if not row.get("probe_line") and row["outcome"] != "void":
+                    row.update(outcome="void", reasons=["no numbered trial verdict"])
+                scenario_probe_trade.tell(row, sc)
+                if row.get("probe_line"):
+                    say(row["probe_line"])
             rows.append(row)
         rows += [{"scenario": a.scenario, "slot_dir": s["slot_dir"], "outcome": "not run", "deaths": None,
                   "reasons": ["stopped by hand"]} for s in slots[len(runs):]]
