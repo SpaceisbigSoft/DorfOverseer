@@ -162,7 +162,7 @@ def _():
 
 @test('synchronous searches have a deadline while sliced searches can yield')
 def _():
-    lua, builder, ground, way = world()
+    lua, builder, ground, way = world()[:4]
     lua.execute('''local B, A = ...
       local t = 0
       A.os = {clock = function() t = t + 1; return t end}
@@ -235,7 +235,7 @@ def _():
 
 @test('an unreadable winter origin remains inconclusive and can be searched after recovery')
 def _():
-    lua, builder, ground, way = world()
+    lua, builder, ground, way = world()[:4]
     origin = lua.table(x=1, y=50, z=80, why='depot')
     lua.execute('''local B, W = ...
       B.wagon_fits_with = function(_, x, y, z)
