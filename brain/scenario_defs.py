@@ -49,6 +49,7 @@ import scenario_p3 as SP3
 import scenario_p4 as SP4
 import scenario_probe_trade
 import scenario_pr6 as SP6
+import scenario_probe_ground as SPG
 
 from util import as_dict
 
@@ -143,6 +144,7 @@ SCENARIOS: dict[str, dict] = {
     **SP4.SCENARIOS,
     **SP6.SCENARIOS,
     **SP7.SCENARIOS,
+    **SPG.SCENARIOS,
 }
 
 
@@ -645,7 +647,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
          **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **STH.KINDS, **SAR.KINDS, **SBR.KINDS, **SFE.KINDS, **SDR.KINDS, **SSH.KINDS, **SLN.KINDS, **SST.KINDS, **SWO.KINDS,
-         **SP1.KINDS, **SP.KINDS, **SP3.KINDS, **SP4.KINDS}
+         **SP1.KINDS, **SP.KINDS, **SP3.KINDS, **SP4.KINDS, **SPG.KINDS}
 
 
 def missing_evidence(tr: Track, evidence: dict) -> list[str]:

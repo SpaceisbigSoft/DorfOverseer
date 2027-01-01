@@ -23,6 +23,7 @@ import scenario_waited
 import scenario_archers
 import scenario_works
 from scenario_defs import DAY, SCENARIOS, YEAR
+import scenario_probe_ground
 
 TICKS_PER_S = 100            # DF's usual cap
 MOON_TICKS = 30600 / 28      # a phase
@@ -89,6 +90,8 @@ class FakeSlot:
         if scenario_orders.grouped(name):        # (0.109.1)
             self.s.update(scenario_orders.fake_script(name, play))
         self.s.update(script or {})
+        if name in scenario_probe_ground.SCENARIOS:
+            self.s.update(place=True, die=[])
         self.t = 0.0                      # real seconds
         self.zero = 250 * YEAR + 1000     # the game's date at t = 0
         self.stage_at = None
@@ -131,6 +134,16 @@ class FakeSlot:
     def saves_after(self): self._do("saves_after")
     def release(self): self._do("release")
     def ours(self): pass
+
+    def save_now(self, label):
+        self._do(f"save {label}")
+        return "fake pending-cut checkpoint"
+
+    def reload(self, folder, step=None):
+        self._do(f"reload {folder}")
+        self.info["reloads"] = 1
+        if step:
+            step()
 
     def ai_alive(self) -> bool:
         return self.s["ai_dies"] is None or not self.past("ai_dies")
@@ -220,6 +233,8 @@ class FakeSlot:
             if self.stage_at is not None and self.kind in ("p3", "p4"):
                 report["probe"] = self.probe_reading()
             return report
+        if op == "probe_ground":
+            return scenario_probe_ground.fake_stage(self, q.get("dry"))
         if op == "fate":
             return {"ok": True, "rows": [
                 {"id": i, "found": True, "dead": True, "name": f"dwarf {i}", "cause": self.s["cause"]}
@@ -365,6 +380,7 @@ class FakeSlot:
                 **({k: {"state": "ready" if self.s.get("room") is not None and self.past_start(self.s["room"]) else "building"}
                     for k in ("refuge", "line", "reserve") if self.name.startswith(k) or k == "line" and self.name == "siege_way"}),
                 "orders": scenario_orders.fake(self.name, self.s.get("orders_play"), self.gone_days(), self.staged),
+                **({"probe_ground": scenario_probe_ground.fake_facts(self)} if self.name in scenario_probe_ground.SCENARIOS else {}),
                 "ordered": self.staged if self.past("ordered") or self.name == "beast_inside" and self.past("alarm") else [], "cut_off": [7] if self.past("cut") else []}
 
     def past_start(self, days: float) -> bool:
@@ -377,6 +393,7 @@ def play(name: str, how: str = "pass", days: float | None = None, args: dict | N
     slot = FakeSlot(name, how, script)
     res = scenario_bench.Play(slot, name, days, args, clock=slot.clock, sleep=slot.sleep, log=log).run()
     res["dry_run"] = True
+    scenario_probe_ground.stamp(res, SCENARIOS[name], res.get("probe_facts"))
     return res
 
 

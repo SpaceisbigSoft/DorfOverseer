@@ -988,6 +988,7 @@ function handle(q)
     local ok, r
     if q.op == 'watch' then
         ok, r = pcall(watch, q.units)
+        if ok and q.probe_ground then r.probe_ground = try(function() return reqscript('ai-scenario-pr5').facts(q.run) end) end
         if ok and q.orders then r.orders = try(function() return reqscript('ai-scenario-orders').facts() end) end      -- (0.109.1)
         if ok and q.siege then r.siege = try(function() return reqscript('ai-scenario-siege').facts() end) end
         if ok and q.dangers then r.dangers_told = try(function() return reqscript('ai-scenario-dangers').facts() end) end
@@ -1000,6 +1001,8 @@ function handle(q)
         if ok and q.firsts then r.names = try(function() return reqscript('ai-scenario-firsts').names() end) end
     elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)
     elseif q.op == 'guard' then ok, r = pcall(guard, a, dry)
+    elseif q.op == 'probe_ground' and not halted() then
+        ok, r = pcall(function() return reqscript('ai-scenario-pr5').stage(a, dry, q.run) end)
     elseif not fn then return reject('unknown op ' .. q.op)
     elseif halted() then return reject('the AI is halted (or its switch can\'t be read): nothing is staged')
     else

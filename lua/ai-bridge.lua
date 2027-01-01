@@ -309,7 +309,7 @@ BRIDGE_MODULES = {
     'ai-cavern-junctions',   -- (0.105.138 G3)
     'ai-cavern-recall',   -- (fb-round)
     'ai-way-guard',   -- (fix2way)
-    'ai-cavern-plug',   -- (G1)
+    'ai-cavern-plug', 'ai-scenario-pr5', 'ai-scenario-pr5-ground', 'ai-scenario-pr5-defence',   -- (G1)
     'ai-choke', 'ai-apron-canopy', 'ai-trade-siege-lane', 'ai-dry-front', 'ai-dry-front-game',   -- (0.110)
     'ai-drop',   -- (0.106)
     'ai-cavern-dig',   -- (item16)

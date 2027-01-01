@@ -51,3 +51,15 @@ The forts have 0.109.3 installed and keep it. The probes call no module of the A
 If the summary says **LOOK AT THE FORT'S SAVES**, start no keeper: the copies made before are under the run's `work\<fort>\logs\scenario-runs\<run>\keep`.
 
 If the PC goes down in the middle: no fort save has been moved. What may be left is a copy named "AI Run probes ..." in the game's `save` folder. `python brain\scenario_bench.py clean --game-dir <game>` lists it, `--delete` deletes it.
+
+## P5 ground and defence bench trials
+
+The `p5_*` scenarios use the ordinary bench launcher. Each trial starts from its own marked copy. The live stage records the native witness present at the start. Supply the surveyed coordinates and IDs for the selected trial. A missing witness gives a numbered `VOID` with the reason. List the wanted names explicitly in a batch. To supply different survey arguments, give each scene its own `run` command.
+
+```powershell
+python brain\scenario_bench.py dry-run --scenario p5_bearing --play pass
+```
+
+A bearing run takes `--args 'tile=90.80.125,face=89.80.125'` with coordinates from the tested save. The face must have an assigned miner and another bearing must already stand. For keyed coordinates a JSON object can also use `x:y:z` strings. `home` optionally selects a surveyed point inside the gate map. `p5_cut_reload` needs a game directory owned by the bench, where it can save and reload a marked pending-cut checkpoint.
+
+The JSON result contains `probe_code`, `probe_line`, `checkpoint` and `probe_facts`. Offline runs also carry `dry_run` and label the line as a fixture. Enemy work provenance, same-bolt recovery, and watchdog attribution currently yield `VOID` even when related native facts can be read.

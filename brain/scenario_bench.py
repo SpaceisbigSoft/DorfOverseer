@@ -89,6 +89,7 @@ import scenario_orders  # noqa: E402
 import scenario_pace  # noqa: E402
 import scenario_probe  # noqa: E402
 import scenario_probe_trade  # noqa: E402
+import scenario_probe_ground  # noqa: E402
 import scenario_works  # noqa: E402
 import scenario_rules  # noqa: E402
 import scenario_ruler  # noqa: E402
@@ -701,7 +702,7 @@ class Play:
         self.days = days or self.sc["days"]
         self.args = {**(self.sc["stage"][1] if self.sc["stage"] else {}), **(args or {})}
         if self.sc.get("probe_code"):
-            self.args["trial"] = name
+            self.args["trial"] = self.sc["stage"][1]["trial"]
         self.clock, self.sleep, self.log = clock, sleep, log
         self.track: Track | None = None
         self.second: Track | None = None          # (0.107.1) the entry's "then", once staged
@@ -957,6 +958,14 @@ class Play:
         transition = getattr(self, "probe_transition", None)
         if transition is not None and isinstance(staged, dict):
             staged["checkpoint_transition"] = transition(f)
+        if self.sc.get("reload_probe"):
+            saved = self.slot.save_now("p5-pending-cut")
+            if not saved:
+                raise Void(f"no pending-cut checkpoint: {self.slot.info.get('not_saved') or 'save unavailable'}")
+            self.slot.info["pending_checkpoint"] = str(saved)
+            self.slot.reload(saved)
+            self.tick = self.moved_at = self.good_at = None
+            f = self.first_cycle()
         base_ai["cycles"] = base_ai["cycles"] if self.cycles_then is None else self.cycles_then
         tr = self.track = Track(self.sc, staged, f)
         # (0.119) a were's bite may ask for a moon more
@@ -1125,6 +1134,9 @@ class Play:
                 out["probe_line"] = scenario_probe.evidence_line(out, out["probe_code"])
             elif scenario_probe_trade.grouped(self.sc):
                 scenario_probe_trade.tell(out, self.sc, tr)
+            elif self.name in scenario_probe_ground.SCENARIOS:
+                out["checkpoint"] = out.get("checkpoint") or out.get("copy")
+                scenario_probe_ground.stamp(out, self.sc, tr.last.get("probe_ground") if tr is not None else None)
             else:
                 from scenario_probe_services import stamp
                 stamp(out, self.sc, tr.last.get("probe_services") if tr is not None else None)
@@ -1134,6 +1146,8 @@ class Play:
 # --- the commands ---------------------------------------------------------------------
 
 def finish(res: dict, out: Path) -> int:
+    if not res.get("probe_line"):
+        scenario_probe_ground.stamp(res, SCENARIOS.get(res["scenario"], {}))
     slow = scenario_pace.tell(res, out)
     scenario_probe_trade.tell(res, SCENARIOS[res["scenario"]])
     write_json(out, res)
@@ -1186,8 +1200,15 @@ def cmd_run(a) -> int:
         # (subprocess.run would kill it a quarter second after Ctrl+C, its game left running)
         with Stop("Stopping: the overseer is stopped and the game closed first.") as stop:
             return stop.wait(subprocess.Popen(cmd, cwd=str(slot), env=env))
-    p = Play(Slot(slot, a.game_dir, a.save, a.scenario, spend=a.spend_tokens, on=scenario_switches.names(a.switches_on),
-                  off=scenario_switches.names(a.switches_off)), a.scenario, a.days, parse_args(a.args))
+    slot_type = Slot
+    if SCENARIOS[a.scenario].get("reload_probe"):
+        import scenario_long
+        slot_type = scenario_long.slot_class(sys.modules[__name__])
+    game = slot_type(slot, a.game_dir, a.save, a.scenario, spend=a.spend_tokens, on=scenario_switches.names(a.switches_on),
+                     off=scenario_switches.names(a.switches_off))
+    if SCENARIOS[a.scenario].get("reload_probe"):
+        game.parts_config = SCENARIOS[a.scenario]
+    p = Play(game, a.scenario, a.days, parse_args(a.args))
     if a.how:
         p.more_facts = {"how": True}
     p.checks, p.check_for = True, tuple(n for n in (getattr(a, "check_for", None) or "").split(",") if n in SCENARIOS)
@@ -1353,8 +1374,8 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic, *, batch_dir: Pat
             say(f"--- {i + 1} of {len(names)}: {name}")
             s = {**s, "save": saves_of.get(name, a.save)}
             try:
-                rest = [] if saves_of or args else [n for n in dict.fromkeys(todo)
-                                                    if n not in said and n != name and not SCENARIOS[n].get("probe_code")]
+                rest = [] if saves_of or args or SCENARIOS[name].get("probe_code") else [
+                    n for n in dict.fromkeys(todo) if n not in said and n != name and not SCENARIOS[n].get("probe_code")]
                 stop.wait(popen(run_cmd(name, s, out, a.days, args, getattr(a, "spend_tokens", False))
                                 + (["--check-for", ",".join(rest)] if rest else []) + switch_args(a)))
             except OSError as e:

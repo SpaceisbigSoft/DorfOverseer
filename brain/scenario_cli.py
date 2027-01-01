@@ -119,6 +119,7 @@ def result_row(scenario: str, s: dict, out: Path) -> dict:
             "deaths_by_cause": r.get("deaths_by_cause"), "copy": r.get("copy"),
             **({"probe_code": probe_line.split()[0], "probe_line": probe_line} if isinstance(probe_line, str) and probe_line.strip() else {}),
             **({"dry_run": True} if r.get("dry_run") is True else {}),
+            **({"checkpoint": r["checkpoint"]} if r.get("checkpoint") else {}),
             **({"processes": r["processes"]} if r.get("processes") else {})}
 
 
