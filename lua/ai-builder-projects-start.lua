@@ -209,7 +209,7 @@ function start_project(params, now, dry_run)
         end
         local searching
         site, L, why2, searching = cottage.site(reqscript('ai-builder'), layouts, L, params, data, stairs, reserved,
-                                               ceil and (ceil - OFFSET), began)
+                                               ceil and (ceil - OFFSET), began, dry_run)
         if not site then return {ok = false, rejected = not searching, searching = searching, error = why2} end
     end
     if params.shrine_role or params.ward_zone then

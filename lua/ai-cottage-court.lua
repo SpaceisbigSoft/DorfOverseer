@@ -66,7 +66,7 @@ local function home(B, stair, z, groups)
 end
 
 -- One fresh rock check per candidate, plus the ordinary Quickfort and stage checks at commit.
-function site(B, layouts, L, params, data, stairs, reserved, ceil_z, began)
+function site(B, layouts, L, params, data, stairs, reserved, ceil_z, began, dry_run)
     if not calm() then return nil, nil, 'the cottage court waits for the alarm to lift' end
     local quiet = {}
     for k, v in pairs(type(params.quiet) == 'table' and params.quiet or {}) do quiet[k] = v end
@@ -93,12 +93,15 @@ function site(B, layouts, L, params, data, stairs, reserved, ceil_z, began)
     end
     if #candidates == 0 then return nil, nil, 'no dry and reachable staircase for the cottage court' end
     local key = table.concat(keys, ';') .. ':' .. tostring(L.style.orient)
-    if not cursor or cursor.key ~= key then cursor = {key = key, index = 1} end
-    -- A short slice is a guess. Keep the next candidate across bridge calls.
+    local search = not dry_run and cursor and cursor.key == key and cursor or {key = key, index = 1}
+    -- Only live searches keep the next candidate across bridge calls.
     local deadline = began + 0.6
-    while cursor.index <= #candidates * 4 do
-        if os.clock() >= deadline then return nil, nil, 'looking for a dry cottage court', true end
-        local i = cursor.index - 1
+    while search.index <= #candidates * 4 do
+        if os.clock() >= deadline then
+            if not dry_run then cursor = search end
+            return nil, nil, 'looking for a dry cottage court', true
+        end
+        local i = search.index - 1
         local c = candidates[i // 4 + 1]
         local layout = i % 4 == 0 and L or layouts.make('bedrooms', {
             cottage_court = true, style = {orient = (L.orient + i) % 4}})
@@ -109,14 +112,14 @@ function site(B, layouts, L, params, data, stairs, reserved, ceil_z, began)
             if ok and B.check_extension(st.x, st.y, z + 1, z, true, B.foot_steps(st)) then return box end
         end)
         B.CACHE = nil
-        cursor.index = cursor.index + 1
+        search.index = search.index + 1
         if called and area and Q.bed_count(ctx.beds, {area}) == 0 and Q.stirred(cuts, {area}) == 0 then
-            forget()
+            if not dry_run then forget() end
             return {stair = st, z = z, anchor = {x = st.x, y = st.y}, extra = {}, area = area,
                     extend = true, corridor = 0, new_corridor = 0, doors = 'open'}, layout
         end
     end
-    forget()
+    if not dry_run then forget() end
     return nil, nil, 'no dry, quiet ground clear of claims for the whole cottage court'
 end
 

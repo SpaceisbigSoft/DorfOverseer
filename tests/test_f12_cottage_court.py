@@ -34,6 +34,48 @@ def offer(E, **options):
     return start(E, "bedrooms", rooms=6, room_size=2, cottage_court=True, floor=False, **options)
 
 
+@test("cottage previews begin independently and leave a sliced live search at its next candidate")
+def _():
+    E, _ = fort()
+    E.work()
+    E.inside(4)
+    E.lua.execute(r"""
+        local cottage, builder = ...
+        local site = cottage.site
+        local now, sliced, looked
+        cottage.os = {clock = function() return now end}
+        cottage.site = function(B, layouts, L, params, data, stairs, reserved, ceiling, began, ...)
+            now = began
+            return site(B, layouts, L, params, data, stairs, reserved, ceiling, began, ...)
+        end
+        builder.check_site = function(L)
+            looked[#looked+1] = L.orient
+            if sliced then now = now + 1 end
+            return false, 'test site rejection'
+        end
+        function cottage.test_check(one)
+            sliced, looked = one, {}
+            return looked
+        end
+    """, E.mod("ai-cottage-court"), E.mod("ai-builder"))
+    cottage = E.mod("ai-cottage-court")
+
+    def ask(*, dry=False, sliced=True):
+        checked = cottage.test_check(sliced)
+        answer = plain(E.act("start_project", kind="bedrooms", rooms=6, room_size=2, cottage_court=True,
+                             floor=False, dry_run=dry))
+        expected = "searching" if sliced else "rejected"
+        assert answer.get(expected) is True, answer
+        return list(checked.values())
+
+    assert ask(dry=True) == [0]
+    assert ask() == [0], "a preview must not skip the first live candidate"
+    assert ask(dry=True, sliced=False)[0] == 0
+    assert ask() == [1], "an exhausted preview must not reset a live search"
+    assert ask(dry=True) == [0]
+    assert ask() == [2], "a sliced preview must not advance a live search"
+
+
 @test("a wet or claimed flank leaves the court untouched")
 def _():
     for fault in ("wet", "claim"):
