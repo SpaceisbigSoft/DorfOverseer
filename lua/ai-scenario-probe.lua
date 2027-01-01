@@ -26,7 +26,8 @@ function stage(a, dry, T)
         if not result then return refuse(fault or 'native stage did not take') end
     end
     local state = {trial = a.trial, values = {samples = 0}}
-    local run = reqscript('ai-scenario-scenes').begin_scene(a.trial, state, trial.beat or BEAT, function(watch, scene)
+    local scenes = reqscript('ai-scenario-scenes')
+    local run = scenes.begin_scene(a.trial, state, trial.beat or BEAT, function(watch, scene)
         local read, values, fault, done = pcall(trial.read, anchor, scene.values, T)
         if not read or not values then
             scene.unread = tostring(read and fault or values or 'native observations could not be read'):sub(1, 200)
@@ -44,6 +45,14 @@ function stage(a, dry, T)
         end
     end, T)
     if trial.stop then run.unmake = function() trial.stop(anchor) end end
+    if a.trial == 'map_markers' and dfhack.onStateChange then
+        local key = 'ai-scenario-probe'
+        dfhack.onStateChange[key] = function(sc)
+            if sc ~= SC_MAP_UNLOADED then return end
+            dfhack.onStateChange[key] = nil
+            if scenes.S == run then scenes.end_run() else pcall(run.unmake) end
+        end
+    end
     return {ok = true, what = a.trial, witness = anchor.witness}
 end
 

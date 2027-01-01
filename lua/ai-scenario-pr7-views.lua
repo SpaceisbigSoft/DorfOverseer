@@ -129,12 +129,15 @@ function map_markers.start(a)
 end
 
 function map_markers.stop(a)
-    if a.screen then
-        if a.zoom_sent and size(a.guidm.Viewport.get()) ~= a.normal then pcall(a.gui.simulateInput, a.parent, 'ZOOM_IN') end
-        a.original:set()
-        a.screen:dismiss()
-        a.screen = nil
+    local screen = a.screen
+    if not screen then return end
+    if a.zoom_sent then
+        pcall(function()
+            if size(a.guidm.Viewport.get()) ~= a.normal then a.gui.simulateInput(a.parent, 'ZOOM_IN') end
+        end)
     end
+    pcall(function() a.original:set() end)
+    if pcall(function() screen:dismiss() end) then a.screen = nil end
 end
 
 function map_markers.read(a)

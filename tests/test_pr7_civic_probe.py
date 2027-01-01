@@ -212,10 +212,53 @@ def _():
     """)
 
 
+MAP_UI = r"""
+    local width, level, cell = 90, 3, nil
+    local dismissed, restores = 0, 0
+    local fail_read, fail_restore = false, false
+    local parent={}
+    local function viewport()
+        if fail_read then error('viewport is gone') end
+        return {width=width,height=35,z=level,isVisibleXY=function() return true end,
+            isVisible=function(self,p) return p.z==self.z end,
+            tileToScreen=function(self,p) return xyz2pos(p.x-10,p.y-10,p.z-self.z) end,
+            centerOn=function(self,p) return {set=function() level=p.z end} end,
+            set=function(self)
+                restores=restores+1
+                if fail_restore then error('cannot restore lost viewport') end
+                level=self.z
+            end}
+    end
+    local gui={ZScreen={},simulateInput=function(_,k) width=k=='ZOOM_OUT' and 100 or 90 end}
+    local guide={Viewport={get=viewport},renderMapOverlay=function(pen,rect)
+        local got=pen(xyz2pos(rect.x1,rect.y1,level))
+        if got then cell={ch=88,fg=got.fg} end
+    end}
+    function defclass()
+        local c={ATTRS=function() end}
+        c.__index=c
+        c.show=function(self) self.parent=parent; UI=self end
+        c.isActive=function(self) return not self.closed end
+        c.dismiss=function(self) assert(not self.closed); self.closed=true; dismissed=dismissed+1 end
+        return setmetatable(c,{__call=function(cls) return setmetatable({},cls) end})
+    end
+    local old=reqscript
+    reqscript=function(n) if n=='ai-gates' then return {fort_interior=function() return {x=14,y=15,z=3,group=1} end} end return old(n) end
+    function require(n) if n=='gui' then return gui elseif n=='gui.dwarfmode' then return guide end error(n) end
+    df.viewscreen_dwarfmodest={is_instance=function(_,p) return p==parent end}
+    dfhack.gui={getCurViewscreen=function() return parent end}
+    dfhack.maps.isValidTilePos=function() return true end
+    dfhack.screen={getWindowSize=function() return 120,50 end,findGraphicsTile=function() return nil end,inGraphicsMode=function() return false end,
+                    readTile=function() return cell or {ch=46,fg=7} end}
+    local dc={seek=function(self) return self end,string=function() end}
+    local function render() cell=nil; UI:onRenderFrame(dc) end
+"""
+
+
 @test("palette compare keeps the actual room mask and map readback changes across zoom and z")
 def _():
     lua = lua_readers()
-    lua.execute(r"""
+    lua.execute(MAP_UI + r"""
     local z=zone('ZONE_DINING_HALL',5,14,15,3,4,4)
     df.global.world.items.other.BOULDER={{mat_type=0,mat_index=1,flags={}},{mat_type=0,mat_index=2,flags={}}}
     dfhack.constructions={findAtTile=function(p)
@@ -229,42 +272,77 @@ def _():
     WATCH.tick(WATCH,WATCH.scene)
     assert(WATCH.scene.unread:find('fixed native room'))
 
-    local width, level, cell, active=90,3,nil,true
-    local parent={}
-    local function viewport()
-        return {width=width,height=35,z=level,isVisibleXY=function() return true end,
-            isVisible=function(self,p) return p.z==self.z end,
-            tileToScreen=function(self,p) return xyz2pos(p.x-10,p.y-10,p.z-self.z) end,
-            centerOn=function(self,p) return {set=function() level=p.z end} end,
-            set=function(self) level=self.z end}
-    end
-    local gui={ZScreen={},simulateInput=function(_,k) width=k=='ZOOM_OUT' and 100 or 90 end}
-    local guide={Viewport={get=viewport},renderMapOverlay=function(pen,rect)
-        local got=pen(xyz2pos(rect.x1,rect.y1,level))
-        if got then cell={ch=88,fg=got.fg} end
-    end}
-    function defclass()
-        local c={ATTRS=function() end}
-        c.__index=c
-        c.show=function(self) self.parent=parent; UI=self end
-        c.isActive=function() return active end
-        c.dismiss=function() active=false end
-        return setmetatable(c,{__call=function(cls) return setmetatable({},cls) end})
-    end
-    local old=reqscript
-    reqscript=function(n) if n=='ai-gates' then return {fort_interior=function() return {x=14,y=15,z=3,group=1} end} end return old(n) end
-    function require(n) if n=='gui' then return gui elseif n=='gui.dwarfmode' then return guide end error(n) end
-    df.viewscreen_dwarfmodest={is_instance=function(_,p) return p==parent end}
-    dfhack.gui={getCurViewscreen=function() return parent end}
-    dfhack.maps.isValidTilePos=function() return true end
-    dfhack.screen={getWindowSize=function() return 120,50 end,findGraphicsTile=function() return nil end,inGraphicsMode=function() return false end,
-                    readTile=function() return cell or {ch=46,fg=7} end}
-    local dc={seek=function(self) return self end,string=function() end}
     stage('map_markers')
-    for _=1,3 do cell=nil; UI:onRenderFrame(dc); sample() end
+    for _=1,3 do render() sample() end
     assert(WATCH.scene.values.aligned_zooms==2 and WATCH.scene.values.hidden_wrong_z==1 and WATCH.done)
-    assert(not active and width==90 and level==3)
+    assert(dismissed==1 and width==90 and level==3)
     """)
+
+
+@test("marker cleanup dismisses its screen when the viewport read or camera restore fails")
+def _():
+    lua = lua_readers()
+    lua.execute(MAP_UI + r"""
+    local trial=VIEWS.map_markers
+    for _, failure in ipairs({'read', 'restore', 'both'}) do
+        local a=assert(trial.anchor())
+        assert(trial.start(a))
+        render()
+        trial.read(a)
+        assert(a.zoom_sent and a.screen==UI and UI:isActive())
+        fail_read, fail_restore = failure~='restore', failure~='read'
+        local before_restore, before_dismiss=restores,dismissed
+        local ok=pcall(trial.stop,a)
+        local clean=ok and a.screen==nil and not UI:isActive() and dismissed==before_dismiss+1
+        assert(clean, 'screen survived '..failure..' failure')
+        assert(restores==before_restore+1, 'camera restore was not attempted')
+        trial.stop(a)
+        assert(dismissed==before_dismiss+1)
+        fail_read, fail_restore, width = false, false, 90
+    end
+    """)
+
+
+@test("unloading a map ends the marker scene before the old timer can sample the next map")
+def _():
+    lua = lua_readers()
+    scenes = (ROOT / "lua/ai-scenario-scenes.lua").read_text(encoding="utf-8")
+    lua.execute(MAP_UI + r"""
+    SC_MAP_LOADED, SC_MAP_UNLOADED = 3, 4
+    local loaded, due = true, {}
+    dfhack.isMapLoaded=function() return loaded end
+    dfhack.timeout=function(_, _, fn) due[#due+1]=fn end
+    dfhack.onStateChange={}
+    local scenes=setmetatable({}, {__index=_G})
+    assert(load(...,'scenes','t',scenes))()
+    local old=reqscript
+    reqscript=function(n) if n=='ai-scenario-scenes' then return scenes end return old(n) end
+    local function change(sc)
+        for _, fn in pairs(dfhack.onStateChange) do fn(sc) end
+    end
+    assert(PROBE.stage({trial='map_markers'},true,T).ok and not UI and not scenes.facts() and not next(dfhack.onStateChange))
+    stage('map_markers')
+    render()
+    due[1]()
+    assert(width==100 and scenes.facts().scene.values.samples==1 and UI:isActive())
+    change(SC_MAP_LOADED)
+    assert(UI:isActive())
+    loaded, fail_read, fail_restore = false, true, true
+    change(SC_MAP_UNLOADED)
+    assert(dismissed==1 and not UI:isActive() and not scenes.facts(), 'map unload left the overlay or its scene alive')
+    assert(not next(dfhack.onStateChange))
+    loaded = true
+    change(SC_MAP_LOADED)
+    due[2]()
+    assert(#due==2 and dismissed==1 and not scenes.facts())
+
+    fail_read, fail_restore, width = false, false, 90
+    stage('map_markers')
+    local other=scenes.begin_scene('other', {}, 25, function() end, T)
+    loaded = false
+    change(SC_MAP_UNLOADED)
+    assert(dismissed==2 and not UI:isActive() and scenes.S==other)
+    """, scenes)
 
 
 @test("native delivery movement and covered crop harvest use the exact worker and item readback")
