@@ -9,8 +9,8 @@ local function item_pos(it)
     if x ~= nil then return {x = x, y = y, z = z} end
 end
 
-local function own(it)
-    return it and not (it.flags.trader or it.flags.garbage_collect or it.flags.removed or it.flags.foreign)
+local function own(it, allow_imported)
+    return it and not (it.flags.trader or it.flags.garbage_collect or it.flags.removed or it.flags.foreign and not allow_imported)
 end
 
 local function named_hf(id)
@@ -21,11 +21,10 @@ local function founder(args, site)
     local hf = named_hf(args.founder_id)
     if not hf or type(args.founding_event_id) ~= 'number' then return nil, 'give the founder and founding event IDs from this B checkpoint' end
     local e = df.history_event.find(args.founding_event_id)
-    if not e or df.history_event_type[e:getType()] ~= 'CREATE_SITE' or e.site ~= site then
+    if not e or df.history_event_type[e:getType()] ~= 'CREATED_SITE' or e.site ~= site then
         return nil, 'the named history event does not record creation of this site'
     end
-    local who = P.try(function() return e.histfig end) or P.try(function() return e.hfid end)
-    if who ~= hf.id then return nil, 'the creation record does not name that historical figure as founder' end
+    if e.builder_hf ~= hf.id then return nil, 'the creation record does not name that historical figure as founder' end
     return hf
 end
 
@@ -40,11 +39,37 @@ local function subject(args)
     return nil, 'no adult citizen with a matching historical figure record'
 end
 
-local function figure_type(enum)
-    -- Read the enum on this build. An unknown name must never be written as another kind of art.
-    for _, key in ipairs({'HistFig', 'HistoricalFigure', 'HISTORICAL_FIGURE', 'HISTFIG'}) do
-        local n = P.try(function() return enum[key] end)
-        if type(n) == 'number' and n >= 0 then return n, key end
+local COMPLETION = 'ai-scenario-pr6/commission'
+local COMMISSION_TICKS = 56 * 1200
+
+local function watch_commission(eventful, run, identity, kind)
+    function run.stop() eventful.onJobCompleted[COMPLETION] = nil end
+    eventful.onJobCompleted[COMPLETION] = function(job)
+        local now = P.now()
+        if P.RUN ~= run or not dfhack.isMapLoaded() or df.global.plotinfo.site_id ~= identity.site
+                or df.global.world.cur_savegame.save_dir ~= identity.load or now < identity.start
+                or now - identity.start > COMMISSION_TICKS then
+            run.stop()
+            return
+        end
+        local ok = pcall(function()
+            if df.job_type[job.job_type] ~= 'ConstructStatue' then return end
+            if job.order_id ~= run.numbers.order_id then
+                if not run.work or now <= run.work.at then run.void = 'another statue job completed during the commission' end
+                return
+            end
+            local shop, worker = dfhack.job.getHolder(job), dfhack.job.getWorker(job)
+            local after = df.global.item_next_id
+            if not (shop and worker and worker.hist_figure_id >= 0 and job.art_spec.type == kind
+                    and job.art_spec.id == run.numbers.subject_id and type(after) == 'number') then
+                run.void = 'the completed statue job did not verify its workshop, worker and commissioned subject'
+                return
+            end
+            run.work = {job = job.id, shop = shop.id, position = P.building_pos(shop), maker = worker.hist_figure_id,
+                        at = now, after = after}
+        end)
+        if not ok then run.void = 'the native statue job completion could not be read' end
+        if run.void then run.stop() end
     end
 end
 
@@ -52,8 +77,9 @@ local function commission(args, dry, _, identity)
     local hf, why
     if args.trial == 'founder' then hf, why = founder(args, identity.site) else hf, why = subject(args) end
     if not hf then return nil, why end
-    local kind, token = figure_type(df.job_art_specifier_type)
-    if not token then return nil, 'this DFHack did not expose a historical figure art order type' end
+    local token = 'HistoricalFigure'
+    local kind = df.job_art_specifier_type[token]
+    if type(kind) ~= 'number' or kind < 0 then return nil, 'this DFHack did not expose a historical figure art order type' end
     local order_store = df.global.world.manager_orders
     for _, o in ipairs(order_store.all) do
         if df.job_type[o.job_type] == 'ConstructStatue' then return nil, 'another statue order already stands on this checkpoint' end
@@ -61,64 +87,84 @@ local function commission(args, dry, _, identity)
     local first = df.global.item_next_id
     if type(first) ~= 'number' or not items('STATUE') then return nil, 'new statue item IDs cannot be read here' end
     local wo = reqscript('workorder')
+    local eventful = P.try(require, 'plugins.eventful')
+    if not eventful or not eventful.onJobCompleted or not eventful.eventType.JOB_COMPLETED then
+        return nil, 'the native job completion event is unavailable'
+    end
     local specs = wo.preprocess_orders({{job = 'ConstructStatue', material = 'INORGANIC', amount_total = 1,
                                         art = {type = token, id = hf.id}}})
     wo.fillin_defaults(specs)
     if dry then return {numbers = {subject_id = hf.id}} end
+    if not pcall(eventful.enableEvent, eventful.eventType.JOB_COMPLETED, 0) then
+        return nil, 'the native job completion event could not be enabled'
+    end
     local id = order_store.manager_order_next_id
     wo.create_orders(specs, true)
     for _, o in ipairs(order_store.all) do
         if o.id == id and df.job_type[o.job_type] == 'ConstructStatue' and o.amount_total == 1
                 and o.art_spec.type == kind and o.art_spec.id == hf.id then
-            return {first = first, numbers = {subject_id = hf.id, order_id = id}, ids = {founding_event = args.founding_event_id}}
+            local run = {first = first, numbers = {subject_id = hf.id, order_id = id}, ids = {founding_event = args.founding_event_id}}
+            watch_commission(eventful, run, identity, kind)
+            return run
         end
     end
     return nil, 'the one-time statue order did not read back with the exact historical figure'
 end
 
 function image_subjects(it)
-    local kind = figure_type(df.art_image_element_type)
+    local kind = df.art_image_element_type.CREATURE
     local chunk = df.art_image_chunk.find(it.image.id)
-    local image = chunk and chunk.images[it.image.subid].art_image
+    local member = chunk and P.try(function() return chunk.images[it.image.subid] end)
+    local image = member and member.art_image
     if not kind or not image then return nil end
     local ids = {}
     for _, el in ipairs(image.elements) do
         if el:getType() == kind then
-            local id = P.try(function() return el.histfig end) or P.try(function() return el.hist_figure_id end)
+            local id = el.histfig
             if type(id) ~= 'number' then return nil end
-            ids[#ids + 1] = id
+            if id >= 0 then ids[#ids + 1] = id end
         end
     end
     return ids
 end
 
 local function read_commission(run, _, tick, deadline)
-    local jobs = P.jobs({ConstructStatue = true}, deadline)
-    if not jobs then return end
-    local n = run.numbers
-    for _, r in ipairs(jobs) do
-        if r.job.order_id == n.order_id then
-            local shop = dfhack.job.getHolder(r.job)
-            if shop then
-                run.work = {id = shop.id, seen = tick, position = P.building_pos(shop)}
-                n.order_job_id = r.id
+    if run.void then return false, run.void end
+    local n, work = run.numbers, run.work
+    if n.statue_id then return true end
+    if not work and tick - run.identity.start > COMMISSION_TICKS then
+        run.stop()
+        return false, 'the commission did not complete within the trial'
+    end
+    if not work or tick <= work.at then return true end
+    local stock = items('STATUE')
+    if not stock then return false, 'new statue items could not be read' end
+    local statue
+    for _, it in ipairs(stock) do
+        if os.clock() > deadline then return false, 'new statue items could not all be checked in this slice' end
+        if it.id >= run.first and it.id < work.after and it.maker == work.maker and own(it) then
+            local pos = item_pos(it)
+            if not pos then return false, 'a statue from the commissioned maker has an unreadable position' end
+            if P.near(pos, work.position, 1) then
+                if statue then
+                    run.stop()
+                    run.void = 'more than one statue matches the maker and workshop of the completed job'
+                    return false, run.void
+                end
+                statue = it
             end
         end
     end
-    if not run.work or tick <= run.work.seen then return end
-    for _, it in ipairs(items('STATUE')) do
-        if os.clock() > deadline then return end
-        if it.id >= run.first and own(it) and P.near(item_pos(it), run.work.position, 1) then
-            local ids = image_subjects(it)
-            if ids then
-                local exact = false
-                for _, id in ipairs(ids) do if id == n.subject_id then exact = true; break end end
-                n.statue_id, n.exact_subject = it.id, exact and 1 or 0
-                run.ids.shop, run.ids.image, run.ids.subjects = run.work.id, it.image.id, ids
-                if exact then return end
-            end
-        end
-    end
+    if not statue then return false, 'the completed statue job has no attributable output at its workshop' end
+    local ids = image_subjects(statue)
+    if not ids then return false, 'the commissioned statue image could not be read' end
+    local exact = false
+    for _, id in ipairs(ids) do if id == n.subject_id then exact = true; break end end
+    n.order_job_id, n.completion_tick = work.job, work.at
+    n.statue_id, n.exact_subject = statue.id, exact and 1 or 0
+    run.ids.shop, run.ids.maker, run.ids.image, run.ids.subjects = work.shop, work.maker, statue.image.id, ids
+    run.stop()
+    return true
 end
 
 local function corpse(_, dry, T)
@@ -144,37 +190,43 @@ local function read_corpse(run, T, tick, deadline)
     local n = run.numbers
     if not n.death_tick then
         local u = df.unit.find(n.unit_id)
-        if not u or not dfhack.units.isDead(u) then return end
+        if not u then return false, 'the staged unit could not be read' end
+        if not dfhack.units.isDead(u) then return true end
         local event = df.incident.find(u.counters.death_id)
-        if not event or event.victim ~= u.id or not dfhack.maps.isValidTilePos(u.pos.x, u.pos.y, u.pos.z) then return end
+        if not event or event.victim ~= u.id or not dfhack.maps.isValidTilePos(u.pos.x, u.pos.y, u.pos.z) then
+            return false, 'the death incident or its victim position could not be verified'
+        end
         local at = event.event_year * 403200 + event.event_time
-        if at < run.identity.start or at > tick then return end
+        if at < run.identity.start or at > tick then return false, 'the death time is outside this probe' end
         n.death_id, n.death_tick = u.counters.death_id, at
         run.ids = {death = P.pos(u.pos)}
     end
-    for _, it in ipairs(items('CORPSE') or {}) do
-        if os.clock() > deadline then return end
+    local corpses = items('CORPSE')
+    if not corpses then return false, 'the corpse list could not be read' end
+    for _, it in ipairs(corpses) do
+        if os.clock() > deadline then return false, 'the corpse search exceeded this slice' end
         if it.unit_id == n.unit_id and own(it) and (not n.corpse_id or n.corpse_id == it.id) then
             local pos = item_pos(it)
-            if not pos then return end
+            if not pos then return false, 'the identified corpse has no readable position' end
             if not run.ids.before then
                 n.corpse_id, run.ids.before = it.id, pos
             elseif run.moved and tick > run.moved then
                 local a = run.ids.before
                 n.moved_tiles = math.abs(a.x - pos.x) + math.abs(a.y - pos.y) + math.abs(a.z - pos.z)
                 run.ids.after = pos
-                return
+                return true
             elseif not run.moved and not it.flags.in_job and not it.flags.in_inventory and not it.flags.in_building then
                 local to = move_spot(it, T)
-                if not to then run.void = 'no separate safe floor near the identified corpse'; return end
+                if not to then run.void = 'no separate safe floor near the identified corpse'; return false, run.void end
                 if not P.try(dfhack.items.moveToGround, it, xyz2pos(to.x, to.y, to.z)) then
-                    run.void = 'the game refused to move the identified corpse'; return
+                    run.void = 'the game refused to move the identified corpse'; return false, run.void
                 end
                 run.moved = tick
             end
             break
         end
     end
+    return true
 end
 
 local function instrument_subtype(name)
@@ -223,7 +275,7 @@ end
 
 local function read_instrument(run, _, tick, deadline)
     local jobs = P.jobs({CustomReaction = true}, deadline)
-    if not jobs then return end
+    if not jobs then return false, 'the assembly jobs did not fit in this read slice' end
     local n = run.numbers
     for _, r in ipairs(jobs) do
         local code = r.job.reaction_name
@@ -248,27 +300,35 @@ local function read_instrument(run, _, tick, deadline)
             end
         end
     end
-    if not run.work or tick <= run.work.seen then return end
-    for _, it in ipairs(items('INSTRUMENT')) do
-        if os.clock() > deadline then return end
+    if not run.work or tick <= run.work.seen then return true end
+    local stock = items('INSTRUMENT')
+    if not stock then return false, 'the native instrument list could not be read' end
+    for _, it in ipairs(stock) do
+        if os.clock() > deadline then return false, 'the instrument list did not fit in this slice' end
         if own(it) and it.id >= run.first and it.subtype.id == run.raw and P.near(item_pos(it), run.work.position, 1) then
             n.instrument_id = it.id
             break
         end
     end
+    return true
 end
 
-function writing(it)
+function writing(it, deadline)
     local refs, out, seen = df.general_ref_type.INTERACTION, {ids = {}, interactions = 0}, {}
     if refs == nil then return nil, 'the interaction ref type could not be read' end
     for _, imp in ipairs(it.improvements) do
+        if deadline and os.clock() > deadline then return nil, 'written references exceeded this read slice' end
         local kind = imp:getType()
         if kind == df.improvement_type.WRITING or kind == df.improvement_type.PAGES then
             for _, id in ipairs(imp.contents) do
+                if deadline and os.clock() > deadline then return nil, 'written references exceeded this read slice' end
                 if not seen[id] then
                     local wc = df.written_content.find(id)
                     if not wc or not wc.refs then return nil, 'written content ' .. id .. ' could not be read' end
-                    for _, ref in ipairs(wc.refs) do if ref:getType() == refs then out.interactions = out.interactions + 1 end end
+                    for _, ref in ipairs(wc.refs) do
+                        if deadline and os.clock() > deadline then return nil, 'written references exceeded this read slice' end
+                        if ref:getType() == refs then out.interactions = out.interactions + 1 end
+                    end
                     out.ids[#out.ids + 1], seen[id] = id, true
                 end
             end
@@ -280,10 +340,19 @@ function writing(it)
     return out
 end
 
-local function readable(it)
-    if not own(it) then return nil end
+local function readable(it, allow_imported)
+    if not own(it, allow_imported) then return nil end
     local ok, r = pcall(writing, it)
     return ok and r and r.interactions == 0 and r or nil
+end
+
+local function is_library(loc)
+    return df.abstract_building_type[loc:getType()] == 'LIBRARY' and not loc.flags.DOES_NOT_EXIST
+end
+
+local function active_zone(id)
+    local z = df.building.find(id)
+    return z and z.spec_sub_flag.active and z or nil
 end
 
 local function library_of(it)
@@ -292,22 +361,21 @@ local function library_of(it)
     local bt = df.building_type[b:getType()]
     if bt ~= 'Bookcase' and bt ~= 'Box' then return end
     for _, l in ipairs(dfhack.world.getCurrentSite().buildings) do
-        if df.abstract_building_type[l:getType()] == 'LIBRARY' and not l.flags.DOES_NOT_EXIST then
+        if is_library(l) then
             for _, id in ipairs(l:getContents().building_ids) do
-                local z = df.building.find(id)
-                if z and z.spec_sub_flag.active and P.inside(z, P.building_pos(b)) then return l end
+                if P.inside(active_zone(id), P.building_pos(b)) then return l end
             end
         end
     end
 end
 
-local function written_items(fn)
+local function written_items(fn, allow_imported)
     local deadline = os.clock() + 0.18  -- a guess for the stock scan
     for _, kind in ipairs({'BOOK', 'TOOL'}) do
         for _, it in ipairs(items(kind) or {}) do
             if os.clock() > deadline then return nil, 'the written stock could not be read in one slice' end
             if kind == 'BOOK' or it.subtype and (it.subtype.id == 'ITEM_TOOL_QUIRE' or it.subtype.id == 'ITEM_TOOL_SCROLL') then
-                local r = readable(it)
+                local r = readable(it, allow_imported)
                 if r then local out = fn(it, r); if out then return out end end
             end
         end
@@ -323,30 +391,70 @@ local function safe_text(args)
                         ids = {written = r.ids}}
             end
         end
-    end)
+    end, true)
     return out, why or 'no readable interaction-free item shelved in an active library'
 end
 
-local function read_text(run)
+local function live_copy(job, loc, site, deadline)
+    local worker = df.unit.find(job.unit_id)
+    if not worker or dfhack.units.isDead(worker) then return end
+    local activity = df.activity_entry.find(job.activity_entry_id)
+    for _, event in ipairs(activity and activity.events or {}) do
+        if os.clock() > deadline then return nil, 'the copy activity exceeded this read slice' end
+        if event.event_id == job.activity_event_id and df.activity_event_type[event:getType()] == 'CopyWrittenContent'
+                and not event.flags.dismissed and event.site_id == site and event.location_id == loc.id
+                and event.ab_order_id == job.id and event.unit_id == worker.id then return event.event_id end
+    end
+end
+
+local function read_text(run, _, tick, deadline)
     local n = run.numbers
+    n.copy_job_id, run.ids.copy_worker, run.ids.copy_activity = nil, nil, nil
+    n.interactions = run.unsafe_interactions
+    if n.interactions then return true end
     local it = df.item.find(n.item_id)
-    local r = it and writing(it)
-    if not r or r.key ~= run.content then run.void = 'the same written content could not be read again'; return end
+    if not own(it, true) then return false, 'the original written item could not be read in fort custody' end
+    local r, why = writing(it, deadline)
+    if not r then return false, why end
     n.interactions = r.interactions
-    if r.interactions > 0 then return end
-    for _, loc in ipairs(dfhack.world.getCurrentSite().buildings) do
-        if loc.id == n.library_id and loc.scribeinfo then
+    if r.interactions > 0 then
+        run.unsafe_interactions, run.ids.unsafe_at = r.interactions, tick
+        return true
+    end
+    if r.key ~= run.content then
+        run.void = 'the original written item now contains a different work'
+        return false, run.void
+    end
+    if it.flags.forbid or not it.flags.in_job then return true end
+    local site = dfhack.world.getCurrentSite()
+    if not site then return false, 'the library site could not be read' end
+    for _, loc in ipairs(site.buildings) do
+        if os.clock() > deadline then return false, 'the library search exceeded this slice' end
+        if loc.id == n.library_id and is_library(loc) and loc.scribeinfo then
+            local open = false
+            for _, id in ipairs(loc:getContents().building_ids) do if active_zone(id) then open = true; break end end
+            if not open then return true end
             for _, job in ipairs(loc.scribeinfo.scribejobs) do
-                local id = P.try(function() return job.id end)
+                if os.clock() > deadline then return false, 'the copy orders did not fit in this read slice' end
                 if df.abstract_building_order_type[job.type] == 'COPY_ITEM' and job.target_id == n.item_id and job.unit_id >= 0
-                        and type(id) == 'number' and id >= 0 and it.flags.in_job then
+                        and job.id >= 0 then
                     for _, work in ipairs(r.ids) do
-                        if job.relevant_id == work then n.copy_job_id = id; run.ids.copy_worker = job.unit_id; return end
+                        if job.relevant_id == work then
+                            local event, unread = live_copy(job, loc, run.identity.site, deadline)
+                            if unread then return false, unread end
+                            if event then
+                                n.copy_job_id, n.written_content = job.id, work
+                                run.ids.copy_worker = job.unit_id
+                                run.ids.copy_activity = {entry = job.activity_entry_id, event = event}
+                                return true
+                            end
+                        end
                     end
                 end
             end
         end
     end
+    return true
 end
 
 local function duplicate()
@@ -372,14 +480,12 @@ local function read_duplicate(run)
     local a, b = df.item.find(n.retained_item), df.item.find(n.spare_item)
     local old, spare = readable(a), readable(b)
     if not old or not spare or old.key ~= run.content or spare.key ~= run.content then
-        run.void = 'the retained and spare copies could not both be read again'; return
+        run.void = 'the retained and spare copies could not both be read again'; return false, run.void
     end
     n.retained_ready = library_of(a) and not a.flags.forbid and 1 or 0
-    if b.flags.artifact then run.void = 'the spare reading is for an artifact'; return end
-    local goods = reqscript('ai-trade').GOODS or {}
-    local kind = df.item_type[b:getType()]
-    for _, k in ipairs(goods) do if k == kind then run.ids.catalogue_kind = kind; return end end
-    run.void = 'the native trade catalogue has no sale eligibility check for this written item type'
+    run.void = b.flags.artifact and 'the spare reading is for an artifact'
+        or 'item-level native sale eligibility for this written item and caravan is unproved'
+    return false, run.void
 end
 
 local function vault(zid, did)
@@ -411,9 +517,10 @@ end
 
 local function read_slab(run, T)
     local n = run.numbers
+    n.custody = nil
     local z, it = vault(n.vault_zone, n.vault_door), df.item.find(n.slab_id)
     if not z or not it or it.engraving_type ~= df.slab_engraving_type.Secrets then
-        run.void = 'the private vault or the original Secrets slab could no longer be read'; return
+        run.void = 'the private vault or the original Secrets slab could no longer be read'; return false, run.void
     end
     local b = dfhack.items.getHolderBuilding(it)
     local p = b and P.building_pos(b)
@@ -423,6 +530,7 @@ local function read_slab(run, T)
             and df.building_type[b:getType()] == 'Box' and not it.flags.in_job and not it.flags.in_inventory then
         n.custody = 1
     end
+    return true
 end
 
 CASES = {

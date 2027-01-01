@@ -7,7 +7,7 @@ def trial(n, key, about, days, needs):
     return scene(f"P6.{n}", "p6", key, about, days, needs)
 
 
-ART = {"subject_id": 0, "order_id": 0, "order_job_id": 0, "statue_id": 0, "exact_subject": 1}
+ART = {"subject_id": 0, "order_id": 0, "order_job_id": 0, "completion_tick": 1, "statue_id": 0, "exact_subject": 1}
 SCENARIOS = {
     "p6_founder": trial(1, "founder", "commission a founder proven by the checkpoint's own founding record", 56, ART),
     "p6_subject": trial(2, "subject", "commission a recorded historical figure and read the finished statue subject", 56, ART),
@@ -22,3 +22,4 @@ SCENARIOS = {
     "p6_duplicate": trial(7, "duplicate", "prove a retained and a sale-eligible spare copy of the same written content", 14,
                             {"retained_item": 0, "spare_item": 0, "written_content": 0, "retained_ready": 1, "sale_eligible": 1}),
 }
+SCENARIOS["p6_safe_text"]["rule"]["reject_nonzero"] = ("interactions",)
