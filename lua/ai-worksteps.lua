@@ -140,6 +140,7 @@ function flood(starts, env, opts)
     local max_cost = clamp(integer(rawget(opts, 'max')) or MAX, 0, MAX)
     local tile_cap = clamp(integer(rawget(opts, 'tiles')) or TILES, 1, TILES)
     local pass, climb, late = rawget(env, 'pass'), rawget(env, 'climb'), rawget(opts, 'late')
+    local straight = rawget(opts, 'orthogonal') == true
     if type(pass) ~= 'function' then pass = nil end
     if type(climb) ~= 'function' then climb = nil end
     if type(late) ~= 'function' then late = nil end
@@ -242,7 +243,7 @@ function flood(starts, env, opts)
                             for nx = math.max(0, x - 1), math.min(EDGE, x + 1) do
                                 local column = key + nx - x
                                 for ny = math.max(0, y - 1), math.min(EDGE, y + 1) do
-                                    if nx ~= x or ny ~= y then
+                                    if (nx ~= x or ny ~= y) and (not straight or nx == x or ny == y) then
                                         offer(column + (ny - y) * SIDE, nx, ny, z, value)
                                     end
                                 end

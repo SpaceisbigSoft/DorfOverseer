@@ -117,6 +117,7 @@ GAME.unbuilt = function(kind)
 end
 
 NO_ROOM = NO_ROOM or {}       -- {at}: the last look that found none
+WORKING_REST = WORKING_REST or {}
 
 local function no_room()
     return NO_ROOM.at ~= nil and U.abs_tick() >= NO_ROOM.at and U.abs_tick() - NO_ROOM.at < NO_ROOM_DAYS * 1200
@@ -124,7 +125,7 @@ end
 
 -- (0.109.2) A 3x3 workshop of `key` on free floor in one of the AI's workshop halls, never elsewhere; not where a
 -- level still being dug is to have its own. `none`: no hall has room.
-function place_hall_shop(kind, key, dry_run)
+function place_hall_shop(kind, key, dry_run, working)
     local S = reqscript('ai-siege')
     local G = S.gates()
     local inside = (G.GATES or {}).inside
@@ -144,18 +145,44 @@ function place_hall_shop(kind, key, dry_run)
     end)
     local fits = S.SHOP_PARTS.fits({}, inside, T, S.shop_purpose_test(ctx), 1)
     local from = (ctx.starts or {})[1] or {x = 0, y = 0, z = 0}
+    local candidates = type(working) == 'table' and {} or nil
     local best, best_d
     for _, r in ipairs(ctx.rooms) do
         for y = r.y1 + 1, r.y2 - 1 do
             for x = r.x1 + 1, r.x2 - 1 do
                 if inside[(r.z * 4096 + y) * 4096 + x] == true and fits(x, y, r.z) then
                     local d = math.abs(x - from.x) + math.abs(y - from.y) + 3 * math.abs(r.z - from.z)
-                    if not best_d or d < best_d then best, best_d = {x = x, y = y, z = r.z}, d end
+                    local p = {x = x, y = y, z = r.z}
+                    if not best_d or d < best_d then best, best_d = p, d end
+                    if candidates and #candidates < 32 then candidates[#candidates + 1] = p end
                 end
             end
         end
     end
     if not best then return {ok = false, rejected = true, none = true, error = ('no workshop hall has a free 3x3 for a %s'):format(kind)} end
+    if candidates then
+        local ok, preferred, searching = pcall(function()
+            return reqscript('ai-working-halls').choose(kind, working, ctx, G, best, candidates, dry_run)
+        end)
+        if ok and searching then return {ok = false, searching = true, error = 'still checking nearby workshop supply paths'} end
+        if ok and preferred and fits(preferred.x, preferred.y, preferred.z) then
+            local place = S.SHOP_PARTS.place
+            local dry = place({}, G, key, kind, false, true, 1, preferred)
+            if dry.ok then
+                if dry_run then dry.working_hall = true; return dry end
+                local result = place({}, G, key, kind, false, false, 1, preferred)
+                if result.ok then
+                    pcall(function() reqscript('ai-working-halls').remember(kind, preferred) end)
+                    result.working_hall = true
+                else
+                    WORKING_REST[kind] = U.abs_tick()
+                end
+                return result
+            elseif not dry_run then
+                WORKING_REST[kind] = U.abs_tick()
+            end
+        end
+    end
     return S.SHOP_PARTS.place({}, G, key, kind, false, dry_run, 1, best)
 end
 
@@ -169,14 +196,19 @@ function shop_in_hall(a)
     if no_room() then return reject('no workshop hall has a free 3x3 (looked lately)') end
     local out = {ok = true, placed = {}, dry_run = a.dry_run == true or nil}
     for _, k in ipairs(shops) do
-        local r = place_hall_shop(k, SHOP_KEYS[k], a.dry_run == true)
+        local working, rested = #shops == 1 and a.working_hall or nil, WORKING_REST[k]
+        if rested then
+            local ago = U.abs_tick() - rested
+            if ago >= 0 and ago < NO_ROOM_DAYS * 1200 then working = nil end
+        end
+        local r = place_hall_shop(k, SHOP_KEYS[k], a.dry_run == true, working)
         if not r.ok then
             if r.none and not a.dry_run then NO_ROOM = {at = U.abs_tick()} end
             if #out.placed == 0 then return r end
             out.left, out.error = k, r.error
             break
         end
-        table.insert(out.placed, {kind = k, x = r.at.x, y = r.at.y, z = r.at.z})
+        table.insert(out.placed, {kind = k, x = r.at.x, y = r.at.y, z = r.at.z, working_hall = r.working_hall})
     end
     return out
 end
@@ -188,8 +220,9 @@ function section()
 end
 
 local function forget()
-    MAP, NO_ROOM = {}, {}
+    MAP, NO_ROOM, WORKING_REST = {}, {}, {}
     pcall(function() B().HALLS = {} end)
+    pcall(function() reqscript('ai-working-halls').reset() end)
 end
 
 FEATURE = {
@@ -197,6 +230,7 @@ FEATURE = {
     actions = {shop_in_hall = shop_in_hall},
     dry_ok = {'shop_in_hall'},
     sections = {halls = section},
+    ensure = function() reqscript('ai-working-halls').watch() end,
     on_load = forget,
     on_unload = forget,
 }

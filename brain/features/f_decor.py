@@ -13,9 +13,11 @@
 from __future__ import annotations
 
 from digest import _d, _l
+import planner_working_halls
 
 CONFIG = {
     "decor_on": True,           # off: such a workshop waits for a building slot, as before 0.109.2
+    **planner_working_halls.CONFIG,
 }
 # those of 3x3 the bridge can place so (SHOP_KEYS there)
 SHOPS = frozenset(("Kiln", "Tanners", "Ashery", "SoapMaker", "Smelter", "WoodFurnace", "GlassFurnace", "MetalsmithsForge",
@@ -33,7 +35,11 @@ def in_hall(s: dict, cfg: dict, action: dict) -> dict | None:
             or action.get("kind") != "workshops" or action.get("join") is False
             or not isinstance(shops, (list, tuple)) or not 1 <= len(shops) <= SHOPS_MOST or not SHOPS.issuperset(shops)):
         return None
-    return {"type": "shop_in_hall", "shops": list(shops)}
+    out = {"type": "shop_in_hall", "shops": list(shops)}
+    hint = planner_working_halls.hint(s, cfg, action, out["shops"])
+    if hint:
+        out["working_hall"] = hint
+    return out
 
 
 def instead(s: dict, cfg: dict, p) -> bool:
