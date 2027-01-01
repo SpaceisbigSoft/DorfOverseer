@@ -5,12 +5,14 @@ VERSION_MARK = '0.110.0'
 local CARDINAL = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
 local UP = {STAIR_UP = true, STAIR_UPDOWN = true}
 local DOWN = {STAIR_DOWN = true, STAIR_UPDOWN = true}
+local OPEN_ABOVE = {EMPTY = true, NONE = true, RAMP_TOP = true}
 local FOOD = {FOOD = true, MEAT = true, FISH = true, CHEESE = true, EGG = true, PLANT = true, PLANT_GROWTH = true}
 local DRY_FLOOR = {FLOOR = true, BOULDER = true, PEBBLES = true, SAPLING = true, SHRUB = true,
                    STAIR_UP = true, STAIR_DOWN = true, STAIR_UPDOWN = true, RAMP = true, RAMP_TOP = true}
 local MASK_LIMIT, ROUTE_LIMIT = 16384, 4096 -- guesses: large wards and long routes can be reported as unread
 local SLICE, STEPS, VERIFY_STEPS = 0.075, 450, 12000 -- guesses for a short report slice and its final checks
 local READ_LIMIT, ROW_LIMIT = 24000, 512
+local SPAN_LIMIT = 16384 -- a guess for a bounded ward furniture index
 local SOURCE_LIMIT, APPROACH_LIMIT = 128, 1024 -- guesses: beyond these, missing alternatives stay unread
 local SHAFT_LIMIT = 30
 local BUDGET = {}
@@ -90,11 +92,51 @@ local function in_rectangle(zone, x, y, z)
     return zone.z == z and x >= zone.x1 and x <= zone.x2 and y >= zone.y1 and y <= zone.y2
 end
 
+-- Keep rectangles for unread masks too. The mask readings decide ownership.
+local function furniture_bounds(zones)
+    local floors, count = {}, 0
+    for _, zone in ipairs(zones) do
+        local rows = floors[zone.z] or {}
+        floors[zone.z] = rows
+        for y = zone.y1, zone.y2 do
+            step()
+            count = count + 1
+            if count > SPAN_LIMIT then return nil end
+            local row = rows[y] or {}
+            row[#row + 1], rows[y] = zone, row
+        end
+    end
+    for _, rows in pairs(floors) do
+        for y, row in pairs(rows) do
+            step()
+            table.sort(row, function(a, b) return a.x1 < b.x1 end)
+            local merged = {}
+            for _, zone in ipairs(row) do
+                step()
+                local last = merged[#merged]
+                if last and zone.x1 <= last.x2 + 1 then
+                    last.x2 = math.max(last.x2, zone.x2)
+                else
+                    merged[#merged + 1] = {x1 = zone.x1, x2 = zone.x2}
+                end
+            end
+            rows[y] = merged
+        end
+    end
+    return floors
+end
+
 local function inside_ward_bounds(bounds, x, y, z)
-    if not bounds[z] then return false end
-    for _, zone in ipairs(bounds[z]) do
+    local row = bounds[z] and bounds[z][y]
+    if not row or x < row[1].x1 or x > row[#row].x2 then return false end
+    local lo, hi = 1, #row
+    while lo <= hi do
         step()
-        if in_rectangle(zone, x, y, z) then return true end
+        local mid = (lo + hi) // 2
+        local span = row[mid]
+        if x < span.x1 then hi = mid - 1
+        elseif x > span.x2 then lo = mid + 1
+        else return true end
     end
     return false
 end
@@ -352,6 +394,34 @@ function GAME.walk(a, b)
     return dfhack.maps.canWalkBetween(pos(a), pos(b)) and dfhack.maps.canWalkBetween(pos(b), pos(a))
 end
 
+local function floor_inside(p, d, shape)
+    if shape == 'RAMP_TOP' then return nil end
+    if not DRY_FLOOR[shape] then return false end
+    if d.subterranean == true then return shape end
+    if d.subterranean ~= false then return nil end
+
+    local gates = reqscript('ai-gates')
+    local canopy = gates.under_tree(p.x, p.y, p.z)
+    if canopy == true then return false end
+    if canopy ~= false then return nil end
+
+    -- The gate helper also returns false when it cannot read an upper tile.
+    -- Confirm the column it needed to look through, up to a roof or the map edge.
+    for dz = 1, 6 do
+        step()
+        local z = p.z + dz
+        local valid = dfhack.maps.isValidTilePos(p.x, p.y, z)
+        if valid == false then return shape end
+        if valid ~= true then return nil end
+        local tt = dfhack.maps.getTileType(p.x, p.y, z)
+        local attrs = tt and df.tiletype.attrs[tt]
+        local above = attrs and df.tiletype_shape[attrs.shape]
+        if not above or not df.tiletype_material[attrs.material] then return nil end
+        if not OPEN_ABOVE[above] then return shape end
+    end
+    return shape
+end
+
 function GAME.tile(p, shelter)
     if not dfhack.maps.isValidTilePos(p.x, p.y, p.z) then return false end
     local at = pos(p)
@@ -380,7 +450,7 @@ function GAME.tile(p, shelter)
         local f = building.gate_flags
         if f.raised == nil or f.raising == nil or f.lowering == nil or f.collapsing ~= false or f.raising or f.lowering then return nil end
         if f.raised then return false end
-        if building:getBuildStage() == building:getMaxBuildStage() then return 'FLOOR' end
+        if building:getBuildStage() == building:getMaxBuildStage() then return floor_inside(p, d, 'FLOOR') end
     end
     local shape = df.tiletype_shape[df.tiletype.attrs[tt].shape]
     local occupies = df.tile_building_occ[occ.building]
@@ -403,8 +473,7 @@ function GAME.tile(p, shelter)
     elseif occupies == 'Obstacle' or occupies == 'Impassable' then
         return false, kind == 'Bed' and 'bed' or nil
     end
-    if shape == 'RAMP_TOP' then return nil end
-    return DRY_FLOOR[shape] and shape or false
+    return floor_inside(p, d, shape)
 end
 
 local function category(fn, kind)
@@ -723,7 +792,7 @@ local function survey(alarm, shelter, tick)
     local out = {state = 'ready', zones = {}, reachable_beds = 0, shelter = alarm, started_at = tick,
                  ambiguous = {beds = {}, chests = {}}}
     if #zones == 0 then return out end
-    local rows, mask, bounds, bay_count = {}, {}, {}, 0
+    local rows, mask, bay_count = {}, {}, 0
     for _, z in ipairs(zones) do
         local bays, at = read_mask(z)
         bay_count = bay_count + #(bays or {})
@@ -732,10 +801,10 @@ local function survey(alarm, shelter, tick)
         zone.ownership = bays and 'ready' or 'unread'
         out.zones[#out.zones + 1] = zone
         rows[#rows + 1] = {zone = zone, at = at, bounds = z, beds = {}, chests = {}}
-        bounds[z.z] = bounds[z.z] or {}
-        bounds[z.z][#bounds[z.z] + 1] = z
         for k in pairs(at or {}) do step(); mask[k] = true end
     end
+    local bounds = furniture_bounds(zones)
+    if not bounds then return {state = 'unread', reason = 'ward rectangle index exceeded its bound'} end
     assign(rows, 'beds', read(GAME.list, 'BED', bounds), out.ambiguous.beds)
     assign(rows, 'chests', read(GAME.list, 'BOX', bounds), out.ambiguous.chests)
     local rest, walking, mobility = read(GAME.patients, mask)

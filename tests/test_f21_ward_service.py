@@ -15,7 +15,7 @@ def ward_world():
 
     lua = LuaRuntime(unpack_returned_tuples=True)
     return lua.execute(r'''
-    local path = ...
+    local path, gates_path = ...
     local world = {alarm = true, rev = 1, stock_reads = 0, paths_read = 0}
     local function p(x, y) return {x=x,y=y,z=1} end
     local function building(id, x, y)
@@ -35,9 +35,17 @@ def ward_world():
         local native = mod.GAME
         mod.GAME = {
             context=function() return tostring(world.rev), world.alarm end,
-            zones=function() return {{id=41, location_id=7, x1=0,y1=0,x2=world.overlap and 9 or 8,y2=1,z=1},
-                {id=42, location_id=7, x1=9,y1=0,x2=9,y2=1,z=1}} end,
+            zones=function()
+                local rows = {{id=41, location_id=7, x1=0,y1=0,x2=world.overlap and 9 or 8,y2=1,z=1},
+                              {id=42, location_id=7, x1=9,y1=0,x2=9,y2=1,z=1}}
+                for i = 1, world.extra_zones or 0 do
+                    local x = 20 + 3 * i
+                    rows[#rows+1] = {id=50+i, location_id=7, x1=x,y1=1,x2=x+1,y2=2,z=1}
+                end
+                return rows
+            end,
             contains=function(id,x,y)
+                if id > 50 then return true end
                 if world.unread and id == 42 then return nil end
                 if world.overlap and id == 42 and x == 9 then return true end
                 if world.mask_changed and x == 2 and y == 0 then return false end
@@ -76,17 +84,30 @@ def ward_world():
         }
         if world.native_tiles then
             mod.xyz2pos = function(x,y,z) return {x=x,y=y,z=z} end
-            mod.df = {building_type={'Door'}, tiletype={attrs={{shape=1},{shape=2}}},
-                      tiletype_shape={'FLOOR','WALL'}, tile_building_occ={'None','Dynamic'}}
+            mod.df = {building_type={'Door'}, tiletype={attrs={{shape=1,material=1},{shape=2,material=1},
+                        {shape=3,material=2},{shape=4,material=3}}},
+                      tiletype_shape={'FLOOR','WALL','EMPTY','BRANCH',attrs={{walkable=true},{},{},{}}},
+                      tiletype_material={'STONE','AIR','TREE'}, tile_building_occ={'None','Dynamic',None=1}}
+            local function coords(p,y,z) if type(p) == 'table' then return p end; return mod.xyz2pos(p,y,z) end
             mod.dfhack.maps = {
-                isValidTilePos=function(x,y,z) return z == 1 and x >= 0 and x <= 10 and y >= 0 and y <= 3 end,
-                getTileType=function(p)
+                isValidTilePos=function(x,y,z) return z >= 1 and z <= 7 and x >= 0 and x <= 10 and y >= 0 and y <= 3 end,
+                getTileType=function(p,y,z)
+                    p = coords(p,y,z)
+                    if p.z > 1 then
+                        if p.x ~= 4 or p.y ~= 3 or not world.canopy then return 3 end
+                        if p.z > 2 then return 4 end
+                        if world.canopy == 'tree' then return 4 end
+                        if world.canopy == 'roof' then return 1 end
+                        return nil
+                    end
                     if p.x == 4 and (world.door and p.y ~= 1 or not world.door and p.y ~= 3) then return 2 end
                     return 1
                 end,
-                getTileFlags=function(p)
-                    local outside = p.x == 4 and p.y == 3 and not world.door
-                    local flags = {outside=outside,hidden=false,flow_size=0}
+                getTileFlags=function(p,y,z)
+                    p = coords(p,y,z)
+                    local gap = p.x == 4 and p.y == 3 and not world.door
+                    local outside = gap and not world.canopy
+                    local flags = {outside=outside,subterranean=not (gap and world.canopy ~= nil),hidden=false,flow_size=0}
                     if outside and world.outside_unread then flags.outside = nil end
                     return flags, {building=world.door and p.x == 4 and p.y == 1 and 2 or 1}
                 end,
@@ -98,6 +119,13 @@ def ward_world():
                     end
                 end,
             }
+            local file = assert(io.open(gates_path, 'r'))
+            local gates_src = assert(file:read('*a'):match('^(.-)\nPARTS ='))
+            file:close()
+            local gates = setmetatable({reqscript=function() return {} end}, {__index=mod})
+            assert(load(gates_src, '@' .. gates_path, 't', gates))()
+            mod.reqscript = function(name) if name == 'ai-gates' then return gates end; error(name) end
+            world.gates = gates
             mod.GAME.tile = native.tile
         end
         if world.extra_furniture then
@@ -112,13 +140,14 @@ def ward_world():
             end
             for i = 1, world.extra_furniture do add('BED',building(100+i,20+i,5)) end
             world.distant_bed = others.BED[#others.BED]
-            local zone_by_id = {}
+            local zone_by_id, zone_ids = {}, {}
             for _, z in ipairs(mod.GAME.zones()) do
                 z.spec_sub_flag, z.getType = {active=true}, function() return 1 end
                 zone_by_id[z.id] = z
+                zone_ids[#zone_ids+1] = z.id
             end
             local hospital = {id=7, flags={}, getType=function() return 1 end,
-                              getContents=function() return {building_ids={41,42}} end}
+                              getContents=function() return {building_ids=zone_ids} end}
             mod.dfhack.world = {getCurrentSite=function() return {buildings={hospital}} end}
             mod.df = {global={world={buildings={other=others}}}, abstract_building_type={'HOSPITAL'},
                       building_type={Civzone=1}, building={find=function(id) return zone_by_id[id] end}}
@@ -132,7 +161,7 @@ def ward_world():
         return mod
     end
     return world
-    ''', (ROOT / "lua" / "ai-ward-service.lua").as_posix())
+    ''', (ROOT / "lua" / "ai-ward-service.lua").as_posix(), (ROOT / "lua" / "ai-gates.lua").as_posix())
 
 
 def completed(mod, steps=200):
@@ -221,6 +250,21 @@ def _():
     assert out.zones[1].bays[2].beds[1].routes.well == "unread" and out.reachable_beds == 1
 
 
+@test("tree canopy is outside for ward routes even when the native outside bit is false")
+def _():
+    world = ward_world()
+    world.alarm, world.native_tiles, world.canopy = False, True, "tree"
+    mod = world.module()
+    assert world.gates.tile(4, 3, 1).canopy is True
+    out = completed(mod)
+    assert out.zones[1].bays[2].beds[1].routes.well == "blocked" and out.reachable_beds == 1
+    world.canopy = "unread"
+    out = completed(mod)
+    assert out.zones[1].bays[2].beds[1].routes.well == "unread" and out.reachable_beds == 1
+    world.canopy = "roof"
+    assert world.gates.tile(4, 3, 1).canopy is False and completed(mod).reachable_beds == 3
+
+
 @test("physical approach reads cannot count beds with unread chest or patient evidence")
 def _():
     for field, value in (("chest_unread", 11), ("patients_unread", True)):
@@ -294,6 +338,16 @@ def _():
         for bay in out.zones[i].bays.values():
             assert all(b.id != 3 for b in bay.beds.values())
             assert all(c.id != 13 for c in bay.chests.values())
+
+
+@test("an unread overlapping rectangle remains a candidate for furniture ownership")
+def _():
+    world = ward_world()
+    world.extra_furniture, world.overlap, world.unread = 8, True, True
+    out = completed(world.module())
+    assert out.state == "ready" and out.zones[2].state == "unread"
+    assert out.zones[1].ownership == "unread" and out.ambiguous.beds[1] == 3
+    assert out.ambiguous.chests[1] == 13 and out.reachable_beds == 0
 
 
 def native_lua(code):
@@ -472,7 +526,7 @@ def _():
                    tiletype_shape={'FLOOR'}, tile_building_occ={'Passable'}}
     local hook = {buildings={findAtTile=function() return gate end}, maps={
         isValidTilePos=function() return true end, getTileType=function() return 1 end,
-        getTileFlags=function() return {hidden=false,outside=false,flow_size=0}, {building=1} end,
+        getTileFlags=function() return {hidden=false,outside=false,subterranean=true,flow_size=0}, {building=1} end,
         canWalkBetween=function() return true end}}
     local mod = make_module({df=field,dfhack=hook, xyz2pos=function(x,y,z) return {x=x,y=y,z=z} end})
     local p = {x=1,y=1,z=1}
@@ -511,9 +565,10 @@ def site_discovery_timing():
     raise AssertionError("large site discovery did not finish")
 
 
-def ward_furniture_timing():
+def ward_furniture_timing(extra_zones=0):
     world = ward_world()
     world.extra_furniture = 706
+    world.extra_zones = extra_zones
     mod = world.module()
     worst, total, calls = 0, 0, 0
 
@@ -530,11 +585,19 @@ def ward_furniture_timing():
 
     for _ in range(2):
         out = survey()
-        assert out.state == "ready" and out.zones[1].id == 41 and out.reachable_beds == 1
+        assert out.state == "ready" and len(out.zones) == 2 + extra_zones and out.reachable_beds == 1
+    # Let the census finish, then change the furniture while the scan is still pending.
+    stock_reads = world.stock_reads
+    for _ in range(1000):
+        assert mod.report(30).state == "scanning"
+        if world.stock_reads > stock_reads:
+            break
+    assert world.stock_reads > stock_reads
     # A previously distant bed is a fresh candidate when it moves into the ward.
     world.distant_bed.centerx, world.distant_bed.centery = 1, 1
     world.distant_bed.x1, world.distant_bed.x2 = 1, 1
     world.distant_bed.y1, world.distant_bed.y2 = 1, 1
+    assert survey().state == "unread"
     out = survey()
     assert out.reachable_beds == 2 and out.zones[1].bays[1].beds[2].id == 806
     return calls, total, worst
@@ -543,6 +606,12 @@ def ward_furniture_timing():
 @test("unrelated finished furniture stays outside the verification budget for a real ward layout")
 def _():
     _, _, worst = ward_furniture_timing()
+    assert worst < 1.2, worst
+
+
+@test("repeated censuses of seventeen same-floor wards fit the verification budget")
+def _():
+    _, _, worst = ward_furniture_timing(15)
     assert worst < 1.2, worst
 
 
