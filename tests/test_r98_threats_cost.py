@@ -46,8 +46,6 @@ WATCH = (LUA / "ai-builder-wells-watch.lua").read_text(encoding="utf-8")
 SAFETY = ((LUA / "ai-well-safety.lua").read_text(encoding="utf-8") + "\n"
             + (LUA / "ai-well-safety-rescue.lua").read_text(encoding="utf-8") + "\n"
             + (LUA / "ai-well-safety-seal.lua").read_text(encoding="utf-8"))
-PROJECTS = ((LUA / "ai-builder-projects.lua").read_text(encoding="utf-8") + "\n"
-            + (LUA / "ai-builder-projects-start.lua").read_text(encoding="utf-8"))
 GSCAN = (LUA / "ai-gates-scan.lua").read_text(encoding="utf-8")
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 
@@ -80,7 +78,7 @@ def _():
         assert heavy not in h, heavy
 
 
-@test("the projects read once a report (no copy) and handed to every door's test; the citizens once")
+@test("the openings report shares one projects read and one citizens read across the door tests")
 def _():
     r = body(SURVEY, "openings_report")
     assert "projects_read_only" in r and "gather_openings(d, t, ctx.data)" in r
@@ -92,8 +90,48 @@ def _():
     for f, sig in (("fort_doors", "data"), ("door_blocked", "o, cits, data"), ("door_seal_skip", "o, data")):
         assert re.search(r"\nfunction " + f + r"\(" + re.escape(sig) + r"\)", SAFETY), f
         assert "data = data or builder().load_projects()" in body(SAFETY, f), f
-    p = body(PROJECTS, "projects_read_only")
-    assert "deep_copy" not in p and "return ctx.projects" in p
+
+
+@test("Lua: plain and checked project reads reuse the primed report table without more reads or copies")
+def _():
+    if LuaRuntime is None:
+        skip("needs the lupa package (pip install lupa)")
+    from embark_world import Embark
+
+    embark = Embark("flat")
+    embark.lua.execute(r'''
+        local W, B = ...
+        local U = B.util_module()
+        local store, key = B.dfhack.persistent, B.PROJECTS_KEY
+        local raw_reads, decodes, traversals = 0, 0, 0
+        local raw, get = store.getSiteDataString, store.getSiteData
+        store.getSiteDataString = function(k)
+            if k == key then raw_reads = raw_reads + 1 end
+            return raw(k)
+        end
+        store.getSiteData = function(k, default)
+            if k == key then decodes = decodes + 1 end
+            return get(k, default)
+        end
+        W.persist[key] = setmetatable({next_id = 14, list = {{id = 13, kind = 'well'}}}, {
+            -- Both project cache copy helpers iterate the record with pairs.
+            __pairs = function(record)
+                traversals = traversals + 1
+                return next, record, nil
+            end,
+        })
+
+        local ctx = U.report_begin()
+        local primed = B.projects_read_only()
+        assert(primed == ctx.projects and primed.list[1].id == 13 and decodes == 1)
+        local raw_before, decodes_before, traversals_before = raw_reads, decodes, traversals
+        local plain = B.projects_read_only()
+        local checked, readable = B.projects_read_only(true)
+        assert(raw_reads == raw_before and decodes == decodes_before, 'extra project persistence read')
+        assert(traversals == traversals_before, 'extra project record traversal or copy')
+        assert(plain == primed and checked == primed and readable == true, 'report project cache was not shared')
+        U.report_end()
+    ''', embark.W, embark.mod("ai-builder"))
 
 
 @test("seal_cavern reads afresh at each call: (0.118 speed) once for all its openings, nothing kept from one seal to the next")
