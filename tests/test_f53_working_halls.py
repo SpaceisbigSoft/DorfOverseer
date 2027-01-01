@@ -277,6 +277,24 @@ def _():
     ''')
 
 
+@test('Kitchen compares the full serving costs before crediting a shorter placement')
+def _():
+    scene('''
+        state.supplies={food={{x=10,y=8,z=5}},farms={{x=10,y=8,z=5}}}
+        state.civic={{x=6,y=8,z=5,inside_steps=30},{x=20,y=8,z=5,inside_steps=1}}
+        local a={shops={'Kitchen'},working_hall={civic=true},dry_run=true}
+        local r=D.shop_in_hall(a)
+        assert(r.ok and r.placed[1].x==6 and not r.placed[1].working_hall,
+            'a nearby costly mouth hid the cheaper mouth and inflated a two-step gain')
+        state.supplies.food[1].x=20
+        r=D.shop_in_hall(a)
+        assert(r.ok and r.placed[1].x==20 and r.placed[1].working_hall, 'a real serving and pickup improvement was discarded')
+        state.civic={{x=20,y=8,z=5,inside_steps=100},{x=80,y=8,z=5,inside_steps=1}}
+        r=D.shop_in_hall(a)
+        assert(r.ok and r.placed[1].x==6, 'an unseen mouth could still beat the measured full route')
+    ''')
+
+
 @test('A verified preferred write refusal uses the legacy slot in the same dispatch')
 def _():
     scene('''
@@ -532,8 +550,37 @@ def _():
     ''')
 
 
-@test('A replacement dance floor retires only a definitively lost overlapping native owner')
+@test('A reachable finished guildhall statue is a civic fitting for craft shops')
 def _():
+    native_scene('''
+        for x=23,25 do put(x,8,5) end
+        local zone, door, fitting=box('Civzone',23,8),box('Door',24,8),box('Statue',25,8)
+        zone.type,zone.id,zone.x2='MeetingHall',815,25
+        door.door_flags={forbidden=false,closed=true,operated_by_mechanisms=false}
+        W.df.abstract_building_type={GUILDHALL='GUILDHALL'}
+        W.dfhack.world.getCurrentSite=function() return {buildings={{flags={},getType=function() return 'GUILDHALL' end,
+            getContents=function() return {building_ids={815}} end}}} end
+        table.insert(W.df.global.world.buildings.all,zone)
+        table.insert(W.df.global.world.buildings.all,fitting)
+        W.dfhack.buildings.containsTile=function(b,x,y) return x>=b.x1 and x<=b.x2 and y==b.y1 end
+        W.dfhack.buildings.findAtTile=function(p)
+            if p.y~=8 then return end
+            if p.x==24 then return door end
+            if p.x==25 then return fitting end
+        end
+        local goals=map('Craftsdwarfs').civic
+        assert(#goals==1 and goals[1].x==22 and goals[1].inside_steps==2, 'the ordinary statue-furnished guildhall supplied no civic goal')
+        assert(#map('Kitchen').civic==0, 'the guild statue stood in for a dining table')
+        door.door_flags.forbidden=true
+        assert(#map('Craftsdwarfs').civic==0, 'the statue behind a locked door still counted')
+        door.door_flags.forbidden=false
+        zone.type,zone.assigned_unit_id='DiningHall',-1
+        W.dfhack.world.getCurrentSite=function() return {buildings={}} end
+        assert(#map('Craftsdwarfs').civic==0, 'an ordinary dining room counted a statue in place of its fittings')
+    ''')
+
+
+def replacement_scene(check: str):
     scene('''
         local function zone(id,venue)
             return {id=id,location_id=venue,x1=2,y1=2,x2=8,y2=8,z=5}
@@ -561,6 +608,12 @@ def _():
         W.reset()
         local floor, uncertain=W.live_dance(b,42)
         assert(not floor and uncertain, 'a live competing owner must keep the overlap blocked')
+    ''' + check)
+
+
+@test('A replacement dance floor retires only a definitively lost overlapping native owner')
+def _():
+    replacement_scene('''
         zones[13],site.buildings=nil,{vb}
         unread=true
         floor,uncertain=W.live_dance(b,42)
@@ -572,6 +625,28 @@ def _():
         q=project(100)
         assert(W.bind_dance(q,14,15))
         assert(not saved.book['99'] and saved.book['100'].zone==14, 'the next bind retained the definitively lost overlapping entry')
+    ''')
+
+
+@test('Reassigning a live native zone retires its former exact pairing after both sides agree')
+def _():
+    replacement_scene('''
+        local vc=venue(43,13)
+        site.buildings={va,vb,vc}
+        zones[15]=zone(15,41)
+        a.location_id,a.x1,a.x2=43,30,36
+        floor,uncertain=W.live_dance(b,42)
+        assert(not floor and uncertain, 'an inconsistent old venue list must retain the overlap guard')
+        va.getContents=function() error('unread old venue membership') end
+        floor,uncertain=W.live_dance(b,42)
+        assert(not floor and uncertain, 'an unread membership must retain the overlap guard')
+        va.getContents=function() return {building_ids={15}} end
+        W.reset()
+        floor,uncertain=W.live_dance(b,42)
+        assert(floor and floor.project==100 and floor.zone==14 and not uncertain, 'the reassigned native pair blocked its replacement')
+        q=project(100)
+        assert(W.bind_dance(q,14,15))
+        assert(not saved.book['99'] and saved.book['100'].venue==42, 'the next bind retained the reassigned pair')
     ''')
 
 
