@@ -38,7 +38,7 @@ LAND = ("found_fort", "start_project", "farm_plots", "cavern_farm", "place_well"
         "stair_sides", "second_stair", "widen_hall", "hall_link", "inner_bridge", "inner_bridge_switch",
         "inner_core", "inner_core_switch", "inner_depot", "wagon_way", "receiving", "receiving_switch", "work_steps",
         "seats_mode", "seats_mend", "water_safe_mode", "place_slabs", "entomb_dead", "fire_deck", "walled_yards", "flush_roof", "apron_canopy", "dry_front",
-        "bees_place", "bees_tend", "blueprint_sites", "build_blueprint", "landmark_step", "stages_mode", "hall_work",
+        "bees_place", "bees_tend", "blueprint_sites", "build_blueprint", "landmark_step", "stages_mode", "hall_work", "hall_crew",
         "preserve_ore_monument", "ore_monument_mode")
 PART_MARKS = ("receiving", "wagons_way", "inner_core", "seats", "work_places", "water_safe",
               "cells", "wards", "shrines", "cottage_court", "sheltered_hives", "memorial_rows", "fire_deck", "walled_yards", "flush_roof", "landmarks",
@@ -127,6 +127,8 @@ class Fort(FY.Fort):
         if self.E.mod("ai-bridge").ACTIONS[kind] is None:
             self.unsupported_actions.add(kind)
             return None
+        if kind == "hall_crew":
+            self.E.W.prepare_hall_crew()
         args = {k: v for k, v in a.items() if k != "type"}
         if isinstance(args.get("site"), dict):
             args["site"] = {**args["site"], "seed": SEED}    # (the same place each time)
@@ -145,7 +147,10 @@ class Fort(FY.Fort):
         if kind == "inner_depot" and r.get("ok") and step in ("passage", "open") and not (a.get("dry_run") or r.get("dry_run")):
             depot = self.E.mod("ai-builder").deep_depot_data()
             passage = depot.passage if depot else None
-        if passage is None:
+        if kind == "hall_crew":
+            if r.get("ok"):
+                r["_embark_hall_crew"] = True
+        elif passage is None:
             self.E.work()
         else:
             self.E.work(passage=passage, open_passage=step == "open")
@@ -183,6 +188,9 @@ class Fort(FY.Fort):
 
     def did(self, a: dict, r: dict) -> None:
         super().did(a, r)
+        if r.pop("_embark_hall_crew", False):
+            # Replace the replay writer's crew with the report from the same Lua state as hall_work.
+            self.sections(("show_halls",))
         if a.get("type") == "place_traps":
             # Trap placement still uses the report-only bench's stock debit.
             self.E.W.spend_mechanisms(_n(a.get("count")) or 1)

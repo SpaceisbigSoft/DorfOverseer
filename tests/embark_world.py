@@ -728,6 +728,25 @@ dfhack.units = strictly({getCitizens = function() return units end, getPosition 
   getStressCategory = function() return 3 end, getProfessionName = function() return 'Peasant' end, getProfession = function() return 0 end, getNominalSkill = function() return 0 end, getEffectiveSkill = function() return 0 end, getAge = function() return 40 end, getNoblePositions = function() end, computeMovementSpeed = function() return 900 end,
   getSpecificRef = function() end, getGeneralRef = function() end, getSquadName = function() return '' end, getUnitByNobleRole = function() end, getUnitsByNobleRole = function() return {} end, getContainer = function() end, getOuterContainerRef = function() return {} end, isJobAvailable = yes}, 'dfhack.units')
 
+function W.prepare_hall_crew()
+  if W.hall_labors_ready then return end
+  -- The drawing bench has three miners. Give the other citizens a finite labour list the crew can save and restore.
+  for i, u in real_ipairs(units) do
+    local labors = {}
+    for _, name in real_ipairs(NAMES.unit_labor) do
+      if name ~= 'NONE' then
+        labors[#labors + 1] = (name ~= 'MINE' or i <= 3) and u.status.labors[df.unit_labor[name]] == true
+      end
+    end
+    u.status.labors = vec(labors)
+  end
+  -- The fixture has no labour details. The crew must restore the labours it saved.
+  dfhack.units.setAutomaticProfessions = function(u)
+    for l in ipairs(u.status.labors) do u.status.labors[l] = false end
+  end
+  W.hall_labors_ready = true
+end
+
 local PLANTS = {}
 W.plants_at = {}
 for y = 1, Y - 2 do for x = 1, X - 2 do if col(x, y).top == 'tree' then
