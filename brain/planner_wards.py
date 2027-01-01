@@ -3,7 +3,7 @@
 from digest import _d, _l
 from planner_core_base import TICKS_PER_DAY, stamp_tick
 
-CONFIG = {"wards_on": True}
+CONFIG = {"wards_on": True, "wards_zone_reads_on": True}
 WINDOW = 28
 BUSY_DAYS = 3
 HOLD_DAYS = 1  # A guess: wait a day before clearing a newly raised need.

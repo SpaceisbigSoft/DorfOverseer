@@ -599,6 +599,10 @@ local function cmd_state(args)
         extra.prayer_access = not flags['--no-prayer-access']
         extra.splendid_room = not flags['--no-splendid-room']
     end
+    if flags['--no-ward-zone-reads'] then
+        extra = extra or {}
+        extra.ward_zone_reads = false
+    end
     local start = os.clock()
     local state = build_state(include_units, tier, extra)
     local built = os.clock()

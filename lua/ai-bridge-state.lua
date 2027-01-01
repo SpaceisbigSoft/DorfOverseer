@@ -96,6 +96,7 @@ build_state_body = function(include_units, tier, extra)
     end
     local ctx = {tier = tier}       -- a section may budget its walk by the tier
     if type(extra) == 'table' then ctx.prayer_access, ctx.splendid_room = extra.prayer_access, extra.splendid_room end
+    if type(extra) == 'table' then ctx.ward_zone_reads = extra.ward_zone_reads end
     if tier == 'more' or added and #added >= 10 then ctx.tier = 'day' end
     local clock = os.clock
     local t0 = clock()
