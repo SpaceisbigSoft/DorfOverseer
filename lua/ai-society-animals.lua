@@ -346,7 +346,9 @@ local function before_gates(x, y, z)
     local out, here, ring = {}, nil, {}
     local ok = pcall(function()
         local G = reqscript('ai-gates')
-        for _, e in ipairs(G.GATES.entrances or {}) do
+        local layout = G.GATES
+        assert(layout.scanned == true and type(layout.entrances) == 'table', 'the gate layout has not been scanned')
+        for _, e in ipairs(layout.entrances) do
             if e.x == x and e.y == y and e.z == z then here = e end
             for k in pairs(e.porch or {}) do
                 local a, b, c = G.unkey(k)

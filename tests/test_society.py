@@ -381,7 +381,7 @@ end
 env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
 env.require = function(name) if name == 'utils' then return {insert_sorted = function(v, x) v:insert('#', x) end} end return require(name) end
 env.reqscript = function(name)
-    if name == 'ai-gates' then return {GATES = {entrances = {}}} end
+    if name == 'ai-gates' then return {GATES = {scanned = true, entrances = {}}} end
     if name == 'ai-siege-way' then return {fronts = function() return {} end} end
     if name == 'ai-military' then
         return {gate_guard_check = function(ids)

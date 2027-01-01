@@ -575,7 +575,7 @@ def man_the_hole(s: dict, ctx, proposals: list, o: dict, why: str) -> None:
     waits = _d(_d(ctx.memory.ext.get("defence")).get("blocked_guards"))
     blocked = _d(waits.get(key))
     if blocked:
-        blocker = rows.get(blocked.get("blocker"), {"gate_guard_used": False})
+        blocker = _d(rows.get(blocked.get("blocker")))
         used = blocker.get("gate_guard_used")
         if used is True or (used is None and 0 <= ctx.now - (blocked.get("t") or 0) < TICKS_PER_DAY):
             return

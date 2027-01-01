@@ -138,8 +138,9 @@ end
 -- (item5) the archer post behind an entrance's fortifications (lua/ai-siege.lua):
 -- a defend order on it is the AI's too, held like the gate guard's
 ARCHER_POST_NAME = 'AI archer post'
-local function archer_post_id()
-    for _, b in ipairs(df.global.plotinfo.burrows.list) do
+function archer_post_id()
+    local burrows = df.global.plotinfo.burrows
+    for _, b in ipairs(burrows and burrows.list or {}) do
         if b.name == ARCHER_POST_NAME then return b.id end
     end
     return nil
@@ -302,7 +303,7 @@ local function clear_position_orders(sq, removed, sigs)
                     local o = po[j]
                     local mine = false
                     for _, r in ipairs(removed) do if same_order_object(o, r) then mine = 'same' end end
-                    if not mine then
+                    if not mine and sigs then
                         local s = order_sig(o)
                         if s and sigs[s] then mine = 'copy' end
                     end
@@ -322,15 +323,18 @@ end
 
 -- Takes the squad's orders that `pick(o)` says off it, off its soldiers'
 -- own lists too, then deletes them. Returns removed, members' orders cleared.
-function drop_orders(sq, pick)
-    local removed, sigs = {}, {}
+-- Exact position cleanup leaves separate orders with the same targets alone.
+function drop_orders(sq, pick, exact_positions)
+    local removed, sigs = {}, not exact_positions and {} or nil
     for i = #sq.orders - 1, 0, -1 do
         local o = sq.orders[i]
         if pick(o) then
             sq.orders:erase(i)
             table.insert(removed, o)
-            local s = order_sig(o)
-            if s then sigs[s] = true end
+            if sigs then
+                local s = order_sig(o)
+                if s then sigs[s] = true end
+            end
         end
     end
     local member = #removed > 0 and clear_position_orders(sq, removed, sigs) or 0
@@ -647,7 +651,7 @@ function report(txt)
     PART_MS = ms
     pcall(prune_shelter_marks)          -- (0.105.0 review) the shelter orders gone: unmarked
     local fort = U.fort_entity()
-    local gate_read, gate_burrow = pcall(guard_burrow_id)
+    local posts_read, gate_burrow, archer_burrow = pcall(function() return guard_burrow_id(), archer_post_id() end)
     local ai_names = ai_uniform_names(txt)      -- (13c) read once, not once a squad
     -- (0.105.47) the training squad's (lua/ai-training-squad.lua): never the fort's soldiers
     local okt, TS = pcall(reqscript, 'ai-training-squad')
@@ -703,11 +707,11 @@ function report(txt)
                 local ok, idx = pcall(function() return sq.cur_routine_idx end)
                 -- (0.105.24) soldiers thirsty or hungry (a sheltered squad is let out)
                 local okm, ms = pcall(members_state, sq)
+                local read, at_gate, at_archer
+                if posts_read then read, at_gate, at_archer = pcall(guard_post_use, sq, gate_burrow, archer_burrow) end
+                guarding = guarding or not read or at_gate or at_archer
                 local guard_used
-                if gate_read and gate_burrow ~= nil then
-                    local oku, used = pcall(gate_guard_used, sq, gate_burrow)
-                    if oku then guard_used = used end
-                end
+                if read and gate_burrow ~= nil then guard_used = at_gate end
                 local ammo_ok, ammo
                 table.insert(out.squads, {
                     parched = okm and ms and ms.parched or nil,

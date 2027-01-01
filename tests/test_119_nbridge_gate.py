@@ -37,7 +37,7 @@ GUARD = r"""
 local src = ...
 local got, ent = {}, {id = 1, kind = 'surface', x = 137, y = 123, z = 165, deep_road = true, porch = {}, outer = {},
     equipment = {{id = 1154, kind = 'bridge'}}}
-local GTS = {entrances = {ent}, closed = {}}
+local GTS = {scanned = true, entrances = {ent}, closed = {}}
 -- the road: mouth 137 at z165, a ramp a tile, the bridge at 142 and the way on from there at z163
 for y = 123, 125 do
     for x = 137, 141 do ent.porch[('%d,%d,%d'):format(x, y, x < 138 and 165 or x < 140 and 164 or 163)] = true end

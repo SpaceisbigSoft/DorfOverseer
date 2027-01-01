@@ -44,7 +44,7 @@ for x = 137, long do for y = 123, 125 do
 end end
 local ent = {id = 1, kind = 'surface', x = 137, y = 123, z = 165, outer = {}, equipment = {{id = 1154, kind = 'bridge'}}, porch = porch}
 if bare then ent.equipment, ent.porch, ent.inside = {}, nil, {[key(137, 123, 165)] = true} end
-G.GATES = {entrances = {ent}, closed = {}, inside = inside}
+G.GATES = {scanned = true, entrances = {ent}, closed = {}, inside = inside}
 G.fort_interior = function() return {group = cut and 9 or 7} end
 if cut then      -- another way in, with a hatch, that the fort can walk to
     local two = {id = 3, kind = 'surface', x = 108, y = 149, z = 170, outer = {}, equipment = {{id = 6, kind = 'hatch'}}}

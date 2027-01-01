@@ -90,7 +90,7 @@ def guard(w, x, y, z):
                              setAssignedTile = function(_, p) table.insert(got, key(p)) end,
                              isAssignedTile = function(_, p) return key(p) == got[#got] end}},
         reqscript = function(n)
-          if n == 'ai-gates' then return {GATES = {entrances = {}}} end
+          if n == 'ai-gates' then return {GATES = {scanned = true, entrances = {}}} end
           if n == 'ai-siege-way' then return SW end
           if n == 'ai-military' then return {gate_guard_check = function(ids) return ids, {} end,
                                              defend = function() return {ok = true} end} end

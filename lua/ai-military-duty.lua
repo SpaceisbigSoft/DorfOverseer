@@ -220,27 +220,34 @@ end
 
 local function defend_refusal(sq)
     if not sq then return 'no such squad in this fort' end
+    local read, at_gate, at_archer = pcall(function() return guard_post_use(sq, guard_burrow_id(), archer_post_id()) end)
+    if not read then return 'the squad guard and archer orders could not be read' end
+    if at_gate or at_archer then return 'the squad already holds the gate or archer post' end
     for _, o in ipairs(sq.orders) do
         if is_guard_order(o) then return 'the squad already holds the gate or archer post' end
         if not is_ai_order(o, sq.id) then return 'the squad is on your orders' end
     end
 end
 
-function gate_guard_used(sq, id)
-    if id == nil then return false end
-    for _, o in ipairs(sq.orders) do if defend_uses_burrow(o, id) then return true end end
+function guard_post_use(sq, gate_id, archer_id)
+    if gate_id == nil and archer_id == nil then return false, false end
+    local at_gate, at_archer = false, false
+    local function check(o)
+        assert(o, 'a guard order could not be read')
+        at_gate = at_gate or defend_uses_burrow(o, gate_id)
+        at_archer = at_archer or defend_uses_burrow(o, archer_id)
+    end
+    for _, o in ipairs(sq.orders) do check(o) end
     for _, pos in ipairs(sq.positions) do
-        for _, o in ipairs(pos.orders or {}) do if defend_uses_burrow(o, id) then return true end end
+        for _, o in ipairs(pos.orders or {}) do check(o) end
     end
     for _, routine in ipairs(sq.schedule and sq.schedule.routine or {}) do
         for m = 0, 11 do
             local month = routine.month[m]
-            for _, row in ipairs(month and month.orders or {}) do
-                if defend_uses_burrow(row.order, id) then return true end
-            end
+            for _, row in ipairs(month and month.orders or {}) do check(row.order) end
         end
     end
-    return false
+    return at_gate, at_archer
 end
 
 function gate_guard_check(ids, id, moving)
@@ -255,7 +262,7 @@ function gate_guard_check(ids, id, moving)
     if #able > 0 and id and moving then
         for _, sid in ipairs(U.fort_entity().squads) do
             local sq = assert(df.squad.find(sid), 'a squad could not be read')
-            if gate_guard_used(sq, id) then return able, refused, sid end
+            if guard_post_use(sq, id) then return able, refused, sid end
         end
     end
     return able, refused
@@ -279,7 +286,7 @@ function defend(squad_id, burrow_id)
     end
     local cleaned, removed = pcall(drop_orders, sq, function(old)
         return not same_order_object(old, o) and is_ai_order(old, squad_id)
-    end)
+    end, true)
     return {ok = true, burrow_id = burrow_id, replaced = cleaned and removed or nil,
             cleanup_error = not cleaned and tostring(removed) or nil}
 end
