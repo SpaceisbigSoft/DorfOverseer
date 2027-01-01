@@ -140,7 +140,7 @@ function look()
     end
     local n, here, changed = 0, {}, false
     for id in pairs(out) do if df.unit.find(tonumber(id)) then n = n + 1 end end
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+    for _, u in ipairs(dfhack.units.getCitizens(false)) do
         pcall(function()
             local id = tostring(u.id)
             local r = out[id]

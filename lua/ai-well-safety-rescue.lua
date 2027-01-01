@@ -68,6 +68,15 @@ function everybody()
     return out
 end
 
+-- (1 Jan) this resident lives in the caverns: on their tiles GUEST_DAYS on end, and not parched there
+GUEST_PARCHED = 25000
+function lives_there(u)
+    local x, y, z = dfhack.units.getPosition(u)
+    if not x then return false end
+    local long = lived_below({id = u.id, x = x, y = y, z = z}, now_tick()) >= GUEST_DAYS * DAY
+    return long and (tonumber(u.counters2 and u.counters2.thirst_timer) or 0) < GUEST_PARCHED
+end
+
 function keepers()
     local out = {}
     for _, c in ipairs(everybody() or citizens()) do if not c.yields then table.insert(out, c) end end

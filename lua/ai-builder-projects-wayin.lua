@@ -47,7 +47,7 @@ WAY_IN_THIRST_APART = WAY_IN_GATE_CLEAR
 -- it can't be read: fails open, the gate's 6 tiles kept).
 function way_in_thirst(g)
     local worst = 0
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+    for _, u in ipairs(dfhack.units.getCitizens(false)) do
         local x, y, z = dfhack.units.getPosition(u)
         if x and walk_group(x, y, z) == g then
             local t = tonumber(u.counters2 and u.counters2.thirst_timer) or 0

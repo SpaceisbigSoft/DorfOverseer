@@ -255,7 +255,7 @@ end
 function citizen_spots()
     local out = {}
     local ok = pcall(function()
-        for _, u in ipairs(U.citizens(true)) do
+        for _, u in ipairs((U.ours or U.citizens)(true)) do
             if not (u.flags1.inactive or u.flags2.killed) then
                 table.insert(out, {id = u.id, x = u.pos.x, y = u.pos.y, z = u.pos.z})
             end

@@ -301,10 +301,10 @@ local function on_cavern(p)
     return ok and cave or false
 end
 
-local function citizens()
+local function citizens(residents)     -- residents: everybody who lives here (1 Jan: nobody is shut into the pocket)
     local ok, l = pcall(function()
-        if U.REPORT_CTX and U.citizens then return U.citizens(true) end
-        return dfhack.units.getCitizens(true)
+        if U.REPORT_CTX and U.citizens then return U.citizens(not residents) end
+        return dfhack.units.getCitizens(not residents)
     end)
     return ok and l or {}
 end
@@ -336,7 +336,7 @@ end
 function citizens_near(rec)
     local n, first = 0, nil
     local tiles = lure_tiles(rec)
-    for _, u in ipairs(citizens()) do
+    for _, u in ipairs(citizens(true)) do
         local p = u.pos
         for _, t in ipairs(tiles) do
             if math.abs(p.z - t.z) <= 1 and math.abs(p.x - t.x) <= 1 and math.abs(p.y - t.y) <= 1 then

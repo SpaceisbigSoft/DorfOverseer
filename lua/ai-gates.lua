@@ -15,6 +15,8 @@
 --@module = true
 
 local U = reqscript('ai-util')      -- (13c) helpers shared by the modules
+-- (1 Jan) who of the fort's own is outside: its residents too (ai-util ours)
+function ours() return U.ours and U.ours() or dfhack.units.getCitizens(true) end
 
 IMMINENT = 12         -- tiles: closer than this to an entrance, close it now
 WIDE = 60             -- tiles: danger this close counts as "coming"

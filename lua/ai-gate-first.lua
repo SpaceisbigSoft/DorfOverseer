@@ -16,7 +16,7 @@ local function race() return reqscript('ai-gate-race') end
 
 GAME = GAME or {
     tick = function() return reqscript('ai-util').abs_tick() end,
-    citizens = function() return dfhack.units.getCitizens(true) end,
+    citizens = function() return dfhack.units.getCitizens(false) end,
     kept = function() return reqscript('ai-feat-weres').kept_ids() end,
     position = function(u) return u.id, {x = u.pos.x + 0, y = u.pos.y + 0, z = u.pos.z + 0} end,
     path = function(u)

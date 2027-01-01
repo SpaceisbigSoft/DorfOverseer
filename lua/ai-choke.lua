@@ -175,13 +175,13 @@ function GAME.pull(way) return reqscript('ai-gates').pull_instant(way.lever_id) 
 -- how many of the fort's stand on these tiles ({["x,y,z"] = true}); an error: not read
 function GAME.folk(at)
     local n = 0
-    for _, u in ipairs(U().citizens(true)) do if at[key(u.pos.x, u.pos.y, u.pos.z)] then n = n + 1 end end
+    for _, u in ipairs(U().citizens(false)) do if at[key(u.pos.x, u.pos.y, u.pos.z)] then n = n + 1 end end
     return n
 end
 -- (0.117) soldiers who shoot, on the gallery's own tiles
 function GAME.gunners(at)
     local n, M = 0, reqscript('ai-feat-muster')
-    for _, u in ipairs(U().citizens(true)) do
+    for _, u in ipairs(U().citizens(false)) do
         if u.military.squad_id ~= -1 and at[key(u.pos.x, u.pos.y, u.pos.z)] and M.soldier_state(u).ranged == true then n = n + 1 end
     end
     return n

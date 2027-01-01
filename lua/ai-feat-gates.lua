@@ -388,7 +388,7 @@ function waiting_at(G, e)
         for _, b in ipairs(fronts(e)) do
             for x = b.x1, b.x2 do for y = b.y1, b.y2 do table.insert(near, {x, y, b.z}) end end
         end
-        for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        for _, u in ipairs(dfhack.units.getCitizens(false)) do
             if outside_now(G, u) then
                 for _, t in ipairs(near) do
                     if math.abs(u.pos.z - t[3]) <= 1 and math.max(math.abs(u.pos.x - t[1]), math.abs(u.pos.y - t[2])) <= PULSE_STEPS then
@@ -862,7 +862,7 @@ local function still_outside(G, ids)
     local want, out = {}, {}
     for _, id in ipairs(ids) do want[id] = true end
     local ok = pcall(function()
-        for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        for _, u in ipairs(dfhack.units.getCitizens(false)) do
             if want[u.id] and outside_now(G, u) then table.insert(out, u.id) end
         end
     end)

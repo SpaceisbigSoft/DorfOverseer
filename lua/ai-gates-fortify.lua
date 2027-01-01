@@ -708,7 +708,7 @@ function citizens_beyond(e)
     end)
     if not okf then fort = nil end
     local n = 0
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+    for _, u in ipairs(ours()) do
         local p = u.pos
         local k = key(p.x, p.y, p.z)
         if on[k] then

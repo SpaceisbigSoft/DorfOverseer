@@ -330,7 +330,7 @@ function beyond(d, shut)
     if shut and (g == 0 or g == main_group()) then return {n = 0, joined = g ~= 0 or nil} end
     local door = plan.door
     pcall(function()
-        for _, u in ipairs(U.citizens(true)) do
+        for _, u in ipairs((U.ours or U.citizens)(true)) do
             local q = u.pos
             local out
             if shut then

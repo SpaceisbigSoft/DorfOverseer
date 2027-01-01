@@ -618,7 +618,7 @@ function stranded_citizens()
     -- (0.106.3) the cursed walled in over the full moon are not stranded
     local okk, kept = pcall(function() return reqscript('ai-feat-weres').kept_ids() end)
     kept = okk and type(kept) == 'table' and kept or {}
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+    for _, u in ipairs(ours()) do
         seen[u.id] = true
         local p = u.pos
         local k = key(p.x, p.y, p.z)
@@ -753,7 +753,7 @@ end
 local function odd_outside()
     local okk, kept = pcall(function() return reqscript('ai-feat-weres').kept_ids() end)
     kept = okk and type(kept) == 'table' and kept or {}
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+    for _, u in ipairs(ours()) do
         local k = key(u.pos.x, u.pos.y, u.pos.z)
         local out = not GATES.inside[k]
         for _, e in ipairs(GATES.entrances or {}) do if e.porch and e.porch[k] then out = true end end      -- (0.118: as stranded_citizens)

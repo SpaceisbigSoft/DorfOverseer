@@ -91,7 +91,7 @@ function shut_in(d, home)
     end
     if bs then at[('%d,%d,%d'):format(bs.x, bs.y, bs.z)] = nil end
     local far = dfhack.maps.getWalkableGroup(xyz2pos(p.out.x, p.out.y, p.out.z))
-    for _, u in ipairs(U().citizens(true)) do
+    for _, u in ipairs(U().citizens(false)) do
         local part = at[('%d,%d,%d'):format(u.pos.x, u.pos.y, u.pos.z)]
         local g = part and dfhack.maps.getWalkableGroup(xyz2pos(u.pos.x, u.pos.y, u.pos.z))
         if part and g ~= home and (part == 'stair' or g ~= far) then

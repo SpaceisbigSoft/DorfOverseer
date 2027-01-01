@@ -47,7 +47,7 @@ local function default_env(read)
     function env.citizens()
         local out = {}
         pcall(function()
-            for _, u in ipairs(dfhack.units.getCitizens(true)) do
+            for _, u in ipairs(dfhack.units.getCitizens(false)) do
                 local okn, name = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end)
                 out[#out + 1] = {id = u.id, name = okn and name or ('unit ' .. tostring(u.id)),
                                  x = u.pos.x, y = u.pos.y, z = u.pos.z}

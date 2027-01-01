@@ -108,7 +108,7 @@ local function ahead(G, e, vis, who, t)
     local lag = slow(e)
     if not foe or foe <= NEVER + lag then return {}, foe end
     local out = {}
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+    for _, u in ipairs(dfhack.units.getCitizens(false)) do
         if is_out(G, u.pos.x, u.pos.y, u.pos.z) then
             local d = steps_in(G, F, e, u)
             local r = who and who[u.id]
@@ -161,7 +161,7 @@ local function sent(G, e, vis)
         end
     end
     local out, memo = {}, {}
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+    for _, u in ipairs(dfhack.units.getCitizens(false)) do
         local ok, yes = pcall(function()
             local sid = u.military.squad_id
             if sid == nil or sid < 0 then return false end
@@ -205,7 +205,7 @@ local function finish(G, e, R, vis, t, first)
     local sent_out = 0
     for _ in pairs(R.sent or {}) do sent_out = sent_out + 1 end
     local came, left = 0, 0
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+    for _, u in ipairs(dfhack.units.getCitizens(false)) do
         if R.names[u.id] then
             if is_out(G, u.pos.x, u.pos.y, u.pos.z) then left = left + 1 else came = came + 1 end
         end

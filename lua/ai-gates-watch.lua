@@ -27,7 +27,7 @@ function citizens_outside(strict)
         if e.porch then table.insert(porches, e.porch) end
     end
     local n, kept = 0, strict and {} or nil
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+    for _, u in ipairs(ours()) do
         local k = key(u.pos.x, u.pos.y, u.pos.z)
         local out = not GATES.inside[k]
         for _, p in ipairs(porches) do if p[k] then out = true end end

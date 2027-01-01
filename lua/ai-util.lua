@@ -142,6 +142,24 @@ function citizens(...)
     return copy_list(l)
 end
 
+-- (1 Jan) The fort's own: citizens(true) leaves DF's residents out (soldiers and bards who moved in): a human swordsman died of
+-- thirst on the cavern way's stair, shut in there, and no count saw him (night 8). Whoever asks `who is out there, whom does
+-- this shut in` asks here. A guest who lives in the caverns (a monster slayer) keeps nothing open: ai-well-safety lives_there.
+function ours()
+    local out, own, rest = citizens(true), {}, nil
+    pcall(function()
+        for _, u in ipairs(out) do own[u.id] = true end
+        for _, u in ipairs(citizens(false)) do
+            if not own[u.id] then
+                rest = rest or reqscript('ai-well-safety').lives_there
+                local ok, away = pcall(rest, u)
+                if ok and not away then out[#out + 1] = u end
+            end
+        end
+    end)
+    return out
+end
+
 -- (0.110 r3) Does this work detail give its labours to that dwarf? (its mode unread: it may)
 function detail_gives(d, id)
     local ok, yes = pcall(function()

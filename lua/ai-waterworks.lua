@@ -118,7 +118,7 @@ function occupants(box)
     end)
     -- (0.111) the citizens last: one on the work's own gate or bridge was written over by it, and that taken out again
     pcall(function()
-        for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        for _, u in ipairs(dfhack.units.getCitizens(false)) do
             local x, y, z = dfhack.units.getPosition(u)
             if x and inside(x, y, z) then out[key(x, y, z)] = 'a citizen' end
         end

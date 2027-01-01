@@ -250,7 +250,7 @@ function send_home(squads)
     local G = reqscript('ai-gates')
     local want = {}
     for _, id in ipairs(squads) do want[id] = true end
-    for _, u in ipairs(on() and dfhack.units.getCitizens(true) or {}) do
+    for _, u in ipairs(on() and dfhack.units.getCitizens(false) or {}) do
         pcall(function() if want[u.military.squad_id] and not U.fetching_gear(u) and drop_out(G, u) then n = n + 1 end end)
     end
     pcall(function() reqscript('ai-past-beast').start() end)      -- (0.109 canfight) no unarmed one past a beast

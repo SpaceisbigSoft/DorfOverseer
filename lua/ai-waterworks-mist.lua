@@ -70,7 +70,7 @@ end
 -- {{id, x, y, z}} of the citizens
 function folk()
     local out = {}
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+    for _, u in ipairs(dfhack.units.getCitizens(false)) do
         local x, y, z = dfhack.units.getPosition(u)
         if x then table.insert(out, {id = u.id, x = x, y = y, z = z}) end
     end
