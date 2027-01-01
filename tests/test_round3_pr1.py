@@ -120,10 +120,15 @@ def _():
     ask, w, env, _, mods = native_world()
     env.load('''return function(W, mods)
         mods['ai-scenario-pr1'].CASES.fixture = {
-            prepare = function() return {ids = {job = {id = 11}}} end,
+            prepare = function()
+                local run = {ids = {job = {id = 11}}}
+                W.complete_job = function() run.job_completed = 42 end
+                return run
+            end,
             read = function(run, _, tick, deadline)
                 run.numbers.counter = tick
                 run.ids.job.id = tick
+                run.numbers.job_completed = run.job_completed
                 if W.mode == 'error' then error('failed after the last field') end
                 if W.mode == 'deadline' then while os.clock() <= deadline do end end
                 if W.mode == 'unread' then return false, 'required native read unavailable' end
@@ -136,6 +141,8 @@ def _():
     rule = {'trial': 'fixture', 'needs': {'counter': 1}}
     for mode, reads in (('error', 0), ('complete', 1), ('error', 1), ('deadline', 1), ('unread', 1), ('early', 1), ('complete', 2)):
         w.mode = mode
+        if reads == 2:
+            w.complete_job()
         w.advance()
         facts = ask('watch', probe_services=True)['probe_services']
         tr = SimpleNamespace(staged_reply=staged, last={'probe_services': facts})
@@ -149,6 +156,7 @@ def _():
             assert facts['numbers'].get('counter') == (committed if reads else None), facts
             assert facts['ids']['job']['id'] == (committed if reads else 11), facts
 
+    assert facts['numbers']['job_completed'] == 42, facts
     facts['reads'] = 0
     assert judge(tr, rule, True)[0] == 'void'
     callback = env.dfhack.onStateChange['ai-scenario-probe-services']

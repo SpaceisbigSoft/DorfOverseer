@@ -11,6 +11,7 @@ if dfhack.onStateChange then
     dfhack.onStateChange['ai-scenario-probe-services'] = function(state)
         if RUN and (state == SC_MAP_UNLOADED or state == SC_MAP_LOADED) then
             RUN.void = 'the staged checkpoint was unloaded or reloaded'
+            if RUN.stop then pcall(RUN.stop) end
         end
     end
 end
@@ -95,22 +96,27 @@ function stage(args, dry, T)
         end
         if here.start > (run.now or id.start) then
             local deadline = os.clock() + SLICE
-            local good, draft, why = pcall(function()
+            local good, draft, why, terminal = pcall(function()
                 local next_state = copy_state(run, deadline)
                 local complete, reason = case.read(next_state, T, here.start, deadline)
                 if os.clock() > deadline then return nil, 'native sample exceeded its time slice' end
-                if complete == false or (complete ~= true and not next_state.void) then
+                if next_state.void then return nil, nil, next_state.void end
+                if complete ~= true then
                     return nil, reason or 'native reader did not finish the sample'
                 end
                 return next_state
             end)
             if not good then
                 run.read_error = 'native read failed: ' .. tostring(draft):sub(1, 180)
+            elseif terminal then
+                run.void = terminal
             elseif not draft then
                 run.read_error = why
             else
+                -- Event observers retain the staged table while a sample reads a copy.
                 draft.reads, draft.read_error, draft.sample_at = run.reads + 1, nil, here.start
-                run, RUN = draft, draft
+                for key in pairs(run) do if draft[key] == nil then run[key] = nil end end
+                for key, value in pairs(draft) do run[key] = value end
             end
             run.now = here.start
             run.fps = try(function() return df.global.enabler.calculated_fps end)
