@@ -330,9 +330,11 @@ end
 GUARD_NAME = 'AI gate guard'
 
 local function inside_tile(x, y, z)
-    local okd, d = pcall(dfhack.maps.getTileFlags, xyz2pos(x, y, z))
-    if not okd or not d or d.outside or d.flow_size > 0 then return false end
-    return dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) ~= 0
+    local p = xyz2pos(x, y, z)
+    local okd, d = pcall(dfhack.maps.getTileFlags, p)
+    if not okd or not d or d.outside ~= false or d.flow_size ~= 0 then return false end
+    local okg, group = pcall(dfhack.maps.getWalkableGroup, p)
+    return okg and type(group) == 'number' and group > 0
 end
 
 -- (0.119) What lies before a gate, and its bridges: no post. 28 Dec, armies, 15 Sandstone 258: the wagon road's mouth is
@@ -342,7 +344,7 @@ end
 -- (ai-gates-watch bridge_hold `near`), and a guard stands: those shut out would wait on him
 local function before_gates(x, y, z)
     local out, here, ring = {}, nil, {}
-    pcall(function()
+    local ok = pcall(function()
         local G = reqscript('ai-gates')
         for _, e in ipairs(G.GATES.entrances or {}) do
             if e.x == x and e.y == y and e.z == z then here = e end
@@ -352,7 +354,7 @@ local function before_gates(x, y, z)
             end
             for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
                 for _, g in ipairs(list) do
-                    local b = g.kind == 'bridge' and df.building.find(g.id)
+                    local b = g.kind == 'bridge' and assert(df.building.find(g.id), 'a bridge could not be read')
                     for xx = b and b.x1 or 0, b and b.x2 or -1 do
                         for yy = b.y1, b.y2 do out[('%d,%d,%d'):format(xx, yy, b.z)] = true end
                     end
@@ -365,7 +367,7 @@ local function before_gates(x, y, z)
             end
         end
     end)
-    return out, here, ring
+    if ok then return out, here, ring end
 end
 
 -- (0.119 n5) A gate's bridge rises 105 ticks after its signal, and nothing calls it back. 29 Dec, armies, 24 Granite 258: the
@@ -418,18 +420,83 @@ local function other_way(here, tiles)
     return ok and e or nil
 end
 
+local function guard_delta(b, tiles)
+    local function key(p) return ('%d,%d,%d'):format(p.x, p.y, p.z) end
+    local old, prior, new, changes = {}, {}, {}, {}
+    if b then
+        local api = dfhack.burrows
+        for _, block in ipairs(api.listBlocks(b)) do
+            local base = block.map_pos
+            for y = 0, 15 do for x = 0, 15 do
+                local assigned = api.isAssignedBlockTile(b, block, x, y)
+                assert(type(assigned) == 'boolean', 'a guard tile could not be read')
+                if assigned then
+                    local p = xyz2pos(base.x + x, base.y + y, base.z)
+                    old[key(p)] = true
+                    table.insert(prior, p)
+                end
+            end end
+        end
+    end
+    for _, p in ipairs(tiles) do
+        local k = key(p)
+        if not old[k] and not new[k] then table.insert(changes, {pos = p, on = true}) end
+        new[k] = true
+    end
+    for _, p in ipairs(prior) do
+        if not new[key(p)] then table.insert(changes, {pos = p, on = false}) end
+    end
+    return changes
+end
+
+local function set_guard_tile(b, p, on)
+    local api = dfhack.burrows
+    assert(api.setAssignedTile(b, p, on) ~= false, 'a guard tile change was refused')
+    assert(api.isAssignedTile(b, p) == on, 'a guard tile change could not be verified')
+end
+
+local function restore_guard(b, changes, attempted)
+    local api = dfhack.burrows
+    local function restore(c)
+        local wanted = not c.on
+        local ok, assigned = pcall(api.isAssignedTile, b, c.pos)
+        if ok and assigned == wanted then return true end
+        pcall(api.setAssignedTile, b, c.pos, wanted)
+        ok, assigned = pcall(api.isAssignedTile, b, c.pos)
+        return ok and assigned == wanted
+    end
+    local function restore_tiles(added)
+        local retry = {}
+        for i = attempted, 1, -1 do
+            local c = changes[i]
+            if c.on == added and not restore(c) then table.insert(retry, c) end
+        end
+        local restored = true
+        for _, c in ipairs(retry) do if not restore(c) then restored = false end end
+        return restored
+    end
+    -- Keep the verified new floor until all affected old tiles are back.
+    return restore_tiles(false) and restore_tiles(true)
+end
+
+local function guard_refused(why, blocker)
+    return {ok = false, rejected = true, error = why, guard_blocker = blocker}
+end
+
 function guard_gate(squad_ids, x, y, z, radius, dry_run)
     radius = radius or 5
     local tiles = {}
     local before, here, ring = before_gates(x, y, z)
     local steps, least
     local okw, front = pcall(function() return reqscript('ai-siege-way').fronts() end)      -- (0.114) never before a second line
+    if not before or not okw or type(front) ~= 'table' then return guard_refused('the gate geometry could not be read') end
     local function box(x, y, z)
         for zz = z, z - 2, -1 do
             for xx = x - radius, x + radius do
                 for yy = y - radius, y + radius do
                     local k = ('%d,%d,%d'):format(xx, yy, zz)
-                    if not before[k] and not ring[k] and (not steps or (steps[k] or 0) >= least) and inside_tile(xx, yy, zz) and not (okw and front[k]) then table.insert(tiles, xyz2pos(xx, yy, zz)) end
+                    if not before[k] and not ring[k] and not front[k] and (not steps or (steps[k] or 0) >= least)
+                            and inside_tile(xx, yy, zz) then table.insert(tiles, xyz2pos(xx, yy, zz)) end
                 end
             end
         end
@@ -442,7 +509,7 @@ function guard_gate(squad_ids, x, y, z, radius, dry_run)
         least = n
         far, steps = far_post(here, n, function(xx, yy, zz)
             local k = ('%d,%d,%d'):format(xx, yy, zz)
-            return not before[k] and not ring[k] and inside_tile(xx, yy, zz) and not (okw and front[k])
+            return not before[k] and not ring[k] and not front[k] and inside_tile(xx, yy, zz)
         end)
         if far then box(far.x, far.y, far.z) end
         if #tiles >= GUARD_ROOM then break end
@@ -455,7 +522,7 @@ function guard_gate(squad_ids, x, y, z, radius, dry_run)
         if okp and p then box(p.x, p.y, p.z) end
         if #tiles == 0 then box(x, y, z) end
     end
-    if #tiles == 0 and okw and next(front) ~= nil then      -- all of it lies before that line: behind its bridge then
+    if #tiles == 0 and next(front) ~= nil then      -- all of it lies before that line: behind its bridge then
         local okb, p = pcall(function() return reqscript('ai-siege-way').behind_near(x, y, z, radius) end)
         if okb and p then box(p.x, p.y, p.z) end
     end
@@ -467,17 +534,38 @@ function guard_gate(squad_ids, x, y, z, radius, dry_run)
     end
     if #tiles == 0 then return {ok = false, rejected = true, error = 'no inside floor near the gate to hold'} end
     if dry_run then return {ok = true, dry_run = true, tiles = #tiles} end
-    local b = find_burrow(GUARD_NAME) or new_burrow(GUARD_NAME)
-    pcall(dfhack.burrows.clearTiles, b)
-    for _, p in ipairs(tiles) do dfhack.burrows.setAssignedTile(b, p, true) end
+    local b = find_burrow(GUARD_NAME)
+    local read, changes = pcall(guard_delta, b, tiles)
+    if not read then return guard_refused('the shared guard burrow could not be read') end
     local M = reqscript('ai-military')
-    local sent, refused = {}, {}
-    for _, sid in ipairs(squad_ids) do
-        local r = M.defend(sid, b.id)
-        if r.ok then table.insert(sent, sid) else table.insert(refused, sid .. ': ' .. tostring(r.error)) end
+    local checked, able, refused, blocker = pcall(M.gate_guard_check, squad_ids, b and b.id, #changes > 0)
+    if not checked then return guard_refused('the guard orders could not be read: ' .. tostring(able):sub(1, 100)) end
+    if blocker then return guard_refused('squad ' .. blocker .. ' uses the shared guard burrow at its current post', blocker) end
+    if #able == 0 then return guard_refused('no squad took the order (' .. table.concat(refused, '; ') .. ')') end
+    b = b or new_burrow(GUARD_NAME)
+    for i, c in ipairs(changes) do
+        local clean, why = pcall(set_guard_tile, b, c.pos, c.on)
+        if not clean then
+            local restored = restore_guard(b, changes, i)
+            return guard_refused('the guard post could not be redrawn: ' .. tostring(why):sub(1, 100)
+                                 .. (restored and '' or '; the previous mask could not be restored'))
+        end
+    end
+    local sent, unknown = {}, false
+    for _, sid in ipairs(able) do
+        local placed, r = pcall(M.defend, sid, b.id)
+        if placed and r and r.ok then
+            table.insert(sent, sid)
+        else
+            if placed and r and r.guard_order_unverified then unknown = true end
+            table.insert(refused, sid .. ': ' .. tostring(placed and r and r.error or r))
+        end
     end
     if #sent == 0 then
-        return {ok = false, rejected = true, error = 'no squad took the order (' .. table.concat(refused, '; ') .. ')'}
+        if unknown then return guard_refused('a guard order could not be verified; the new mask was kept') end
+        local restored = restore_guard(b, changes, #changes)
+        return guard_refused('no squad took the order (' .. table.concat(refused, '; ') .. ')'
+                             .. (restored and '' or '; the previous mask could not be restored'))
     end
     local okh, home = pcall(function() return reqscript('ai-gate-call').send_home(sent) end)      -- (0.109)
     return {ok = true, burrow_id = b.id, tiles = #tiles, back = far and least or nil, squads = sent, sent_home = okh and home > 0 and home or nil, refused = #refused > 0 and refused or nil}

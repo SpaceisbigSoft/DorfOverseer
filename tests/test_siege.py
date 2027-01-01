@@ -507,6 +507,11 @@ MIL = r"""
 local src = ...
 local env = setmetatable({}, {__index = _G})
 local burrows = {{id = 3, name = 'AI gate guard'}, {id = 4, name = 'AI archer post'}, {id = 5, name = 'yours'}}
+env.ipairs = function(values)
+    if rawget(values, 0) == nil then return ipairs(values) end
+    local i = -1
+    return function() i = i + 1; if values[i] ~= nil then return i, values[i] end end
+end
 local DEF = {}
 env.df = {global = {plotinfo = {burrows = {list = burrows}}}, squad_order_defend_burrowsst = DEF,
           mood_type = {Berserk = 99}}
@@ -523,20 +528,23 @@ return env
 """
 
 if LuaRuntime is not None:
-    @test("ai-military: a defend order on the archer post is the AI's (guarding), the gate guard's still is, "
-          "another burrow's isn't; a hostile wild animal may be a kill target, a tame or calm one not")
+    @test("ai-military: archers keep their post and a gate defend order has unknown ownership; "
+          "a hostile wild animal may be a kill target, a tame or calm one not")
     def _():
         lua = LuaRuntime(unpack_returned_tuples=True)
         env = lua.execute(MIL, module_src("ai-military.lua"))
         defend = lua.eval("""function(env, b)
             local o = {defend = true, burrows = setmetatable({[0] = b}, {__len = function() return 1 end})}
-            local sq = {orders = {o}, positions = {}}
+            local sq = {id = 1, orders = {o}, positions = {}}
             env.fort_squad = function() return sq end
-            return env.defend(1, 9)
+            return env.defend(1, 9), env.ai_order(o, sq.id)
         end""")
-        assert "already holds" in py(defend(env, 4))["error"]          # the archer post: the AI's own
-        assert "already holds" in py(defend(env, 3))["error"]          # the gate guard: still
-        assert "your orders" in py(defend(env, 5))["error"]            # another burrow: the player's
+        archer, archer_is_ai = defend(env, 4)
+        gate, gate_is_ai = defend(env, 3)
+        player, player_is_ai = defend(env, 5)
+        assert "already holds" in archer.error and archer_is_ai
+        assert "already holds" in gate.error and not gate_is_ai
+        assert "your orders" in player.error and not player_is_ai
         kt = env.kill_target_ok
         assert kt(T(lua, {"wild": True})) is True
         assert kt(T(lua, {"wild": True, "tame": True})) is False

@@ -381,8 +381,17 @@ end
 env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
 env.require = function(name) if name == 'utils' then return {insert_sorted = function(v, x) v:insert('#', x) end} end return require(name) end
 env.reqscript = function(name)
+    if name == 'ai-gates' then return {GATES = {entrances = {}}} end
+    if name == 'ai-siege-way' then return {fronts = function() return {} end} end
     if name == 'ai-military' then
-        return {defend = function(sid, bid)
+        return {gate_guard_check = function(ids)
+            local able, refused = {}, {}
+            for _, sid in ipairs(ids) do
+                if sid == 99 then table.insert(refused, sid .. ': the squad is on your orders')
+                else table.insert(able, sid) end
+            end
+            return able, refused
+        end, defend = function(sid, bid)
             if sid == 99 then return {ok = false, rejected = true, error = 'the squad is on your orders'} end
             defended[sid] = bid; return {ok = true} end}
     end
@@ -399,8 +408,13 @@ env.df = {global = {plotinfo = {burrows = {list = burrows, next_id = 3}}, world 
 env.dfhack = {persistent = {getSiteData = function(k, d) return d end, saveSiteData = function() end},
     maps = {getTileFlags = function(p) return {outside = p.z == 50 and p.y < 10, flow_size = 0} end,
             getWalkableGroup = function(p) if p.x >= 8 and p.x <= 12 and p.y >= 8 and p.y <= 12 then return 1 end return 0 end},
-    burrows = {clearTiles = function() tiles = {} end,
-               setAssignedTile = function(b, p, on) tiles[p.x .. ',' .. p.y .. ',' .. p.z] = on end},
+    burrows = {listBlocks = function()
+                   return {{map_pos = {x = 0, y = 0, z = 48}}, {map_pos = {x = 0, y = 0, z = 49}},
+                           {map_pos = {x = 0, y = 0, z = 50}}}
+               end,
+               isAssignedBlockTile = function(_, b, x, y) return tiles[x .. ',' .. y .. ',' .. b.map_pos.z] == true end,
+               isAssignedTile = function(_, p) return tiles[p.x .. ',' .. p.y .. ',' .. p.z] == true end,
+               setAssignedTile = function(b, p, on) tiles[p.x .. ',' .. p.y .. ',' .. p.z] = on or nil end},
     units = {isAlive = function() return true end, isOwnCiv = function() return true end,
              getGeneralRef = function(u) return u.ref or u.general_refs[0] end}}
 assert(load(src, 'ai-society', 't', env))()

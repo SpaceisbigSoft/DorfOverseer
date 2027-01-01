@@ -466,7 +466,7 @@ def _():
     assert env.assign_weapons(False, 10).colours_fixed is None   # (refused now: nothing left to do)
 
 
-@test("hold the gate (0.104.83): a defend order on the gate guard burrow replaces the AI's orders, counts as the AI's")
+@test("a new gate order replaces prior AI orders and its native post is protected from routine recall")
 def _():
     lua = LuaRuntime(unpack_returned_tuples=True)
     env, eq, sq7, sq8 = lua.execute(ARMS_FAKE, module_src("ai-military.lua"))
@@ -492,7 +492,7 @@ def _():
     assert env.defend(7, 3).rejected                                       # already holding
     assert env.defend(8, 3).rejected and n(sq8.orders) == 1                # the player's order kept
     r = env.orders(7, None, True)
-    assert r.ok and r.cleared == 1 and n(sq7.orders) == 0                  # the recall clears it: it is the AI's
+    assert r.ok and r.cleared == 0 and n(sq7.orders) == 1
 
 
 @test("adopt: a copied crossbow uniform becomes the AI's by its template; back to melee drops the bolts")
@@ -1420,7 +1420,8 @@ def _():
     lua.execute("""local env = ...
         env.df.unit.find = function(id) return {id = id, counters2 = {thirst_timer = id == 101 and 30000 or 0,
                                                                      hunger_timer = 0}} end""", env)
-    env.orders(7, None, True)
+    assert env.orders(7, None, True).cleared == 0
+    lua.execute("local sq = ...; sq.orders:erase(0)", sq7)               # the player cancels the fixed guard
     r = env.shelter(7, False)
     assert not r.ok and r.rejected and r.parched == 1 and "thirsty" in r.error, dict(r)
     assert env.members_state(sq7).parched == 1

@@ -58,7 +58,8 @@ local maps = {getTileFlags = function(p, y, z) if type(p) == 'table' then return
                   return is(p, y, z) and {outside = false, flow_size = 0} or nil end,
               getTileType = function() return 1 end, isValidTilePos = function() return true end,
               getWalkableGroup = function(p) return is(p.x, p.y, p.z) and (p.z == 170 and 9 or 7) or 0 end}
-local dfh = {maps = maps, burrows = {clearTiles = function() got = {} end, setAssignedTile = function(_, p) table.insert(got, p) end}}
+local dfh = {maps = maps, burrows = {listBlocks = function() return {} end,
+    setAssignedTile = function(_, p) table.insert(got, p) end, isAssignedTile = function(_, p) return p == got[#got] end}}
 local function pos(x, y, z) return {x = x, y = y, z = z} end
 local C = setmetatable({df = dfx, dfhack = dfh, xyz2pos = pos, reqscript = function() return {} end}, {__index = _G})
 assert(load(call, 'call', 't', C))()
@@ -68,7 +69,8 @@ env = setmetatable({df = dfx, dfhack = dfh, xyz2pos = pos, find_burrow = functio
         if n == 'ai-muster-call' then return C end
         if n == 'ai-feat-gates' then return {SWITCH = {guard_back = not off}} end
         if n == 'ai-siege-way' then return {fronts = function() local f = {} for x = front or 999, front and 160 or 0 do for y = 123, 125 do f[('%d,%d,163'):format(x, y)] = true end end return f end} end
-        if n == 'ai-military' then return {defend = function() return {ok = true} end} end
+        if n == 'ai-military' then return {gate_guard_check = function(ids) return ids, {} end,
+                                           defend = function() return {ok = true} end} end
         return {send_home = function() return 0 end}
     end}, {__index = _G})
 assert(load(src, 'guard', 't', env))()

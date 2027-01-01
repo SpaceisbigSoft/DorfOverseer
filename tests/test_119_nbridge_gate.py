@@ -53,12 +53,14 @@ local env = setmetatable({
     df = {building = {find = function(id) return id == 1154 and {x1 = 142, x2 = 142, y1 = 123, y2 = 125, z = 163} or nil end}},
     dfhack = {maps = {getTileFlags = function(p) return {outside = false, flow_size = 0} end,
                       getWalkableGroup = function(p) return road(p) and 7 or 0 end},
-              burrows = {clearTiles = function() got = {} end, setAssignedTile = function(_, p) table.insert(got, p) end}},
+              burrows = {listBlocks = function() return {} end, setAssignedTile = function(_, p) table.insert(got, p) end,
+                         isAssignedTile = function(_, p) return p == got[#got] end}},
     reqscript = function(n)
         if n == 'ai-gates' then return G end
         if n == 'ai-muster-call' then return {post = function(_, e) return e == ent and {x = 146, y = 120, z = 163} or nil end} end
         if n == 'ai-siege-way' then return {fronts = function() return {} end} end
-        if n == 'ai-military' then return {defend = function() return {ok = true} end} end
+        if n == 'ai-military' then return {gate_guard_check = function(ids) return ids, {} end,
+                                           defend = function() return {ok = true} end} end
         return {send_home = function() return 0 end}
     end}, {__index = _G})
 assert(load(src, 'guard', 't', env))()
