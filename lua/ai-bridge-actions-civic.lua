@@ -202,6 +202,13 @@ end
 -- (lua/ai-homes.lua). {house = 0-30, upgrade = 0-20}
 -- (E4) place = true: rooms chosen by their place too (the citizens' taste)
 function act_house_dwarves(a)
+    if a.recovery_preview ~= nil and type(a.recovery_preview) ~= 'boolean' then
+        return reject('recovery_preview must be a switch')
+    end
+    if a.recovery_preview == true then
+        if a.dry_run ~= true then return reject('the recovery bedroom preview needs dry_run') end
+        return reqscript('ai-homes').recovery_preview()
+    end
     local h, u = int_in(a.house or 0, 0, 30), int_in(a.upgrade or 0, 0, 20)
     if not h or not u or h + u == 0 then return reject('house_dwarves needs house 0-30 and upgrade 0-20, not both 0') end
     return reqscript('ai-homes').house(h, u, a.dry_run == true, txt, nil, a.place == true or nil)

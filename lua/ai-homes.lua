@@ -893,6 +893,14 @@ local function set_owner(z, u)
     return ok and r ~= false
 end
 
+function recovery_preview()
+    local ok, row = pcall(function()
+        return reqscript('ai-recovery-rooms').preview(bedroom_zones(), held_rooms(), location_zone_ids())
+    end)
+    if ok then return row end
+    return {ok = false, rejected = true, error = 'recovery rooms could not be read'}
+end
+
 -- (E4) `place` (true): each room given or moved to is chosen by its worth to
 -- the household AND by its place (placement by dream and personality:
 -- room_score), and no one is moved out of a room they like (likes_room).
