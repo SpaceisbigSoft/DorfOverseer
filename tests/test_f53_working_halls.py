@@ -37,6 +37,8 @@ def scene(base_check: str):
         local W = script('ai-working-halls')
         local D = script('ai-feat-decor')
         local native = W.GAME and W.GAME.scene
+        local native_ground = W.GAME and W.GAME.ground
+        local native_reachable = W.GAME and W.GAME.reachable
         local inside, shapes, rooms, placed = {}, {}, {}, {}
         local key = function(x,y,z) return (z*4096+y)*4096+x end
         local function put(x,y,z, shape)
@@ -70,13 +72,16 @@ def scene(base_check: str):
         end
         D.GAME.unbuilt = function() return state.pending end
         if W.GAME then
-            W.GAME.scene = function(_, _, _, _, _)
+            local function walk_scene()
                 if state.slow then state.clock = state.clock + 1; return end
                 return not state.alarm and {sources=state.supplies,civic=state.civic,
+                    starts={{x=6,y=7,z=5}},
                     pass=function(x,y,z) return inside[key(x,y,z)] and not state.blocked[key(x,y,z)] end,
                     shape=function(x,y,z) return shapes[key(x,y,z)] or 'WALL' end,
                     allowed=function(x,y,z) return not state.blocked_fit[key(x,y,z)] end} or nil
             end
+            W.GAME.scene = walk_scene
+            W.GAME.ground = walk_scene
             W.GAME.at = function(p) if state.pending and p.x == placed[#placed].x then return building end end
             W.GAME.find = function(id) if state.pending and id == building.id then return building end end
             W.GAME.kind_of = function(b) return b.kind end
@@ -86,7 +91,8 @@ def scene(base_check: str):
             W.GAME.reachable = function() return not state.unreachable end
         end
         local E = setmetatable({D=D,W=W,S=S,rooms=rooms,modules=modules,native=native,state=state,
-            placed=placed,put=put,room=room,key=key,job=job,saved=saved}, {__index=_G})
+            placed=placed,put=put,room=room,key=key,job=job,saved=saved,land=land,native_reachable=native_reachable,
+            native_ground=native_ground}, {__index=_G})
         assert(load(check, 'check', 't', E))()
     ''', lua.table_from(scripts), base_check)
 
@@ -188,6 +194,91 @@ def _():
     ''')
 
 
+@test('Pending work releases its worker when the gate scan is invalid and waits through a rescan')
+def _():
+    scene('''
+        local a={shops={'Craftsdwarfs'},working_hall={civic=true}}
+        assert(D.shop_in_hall(a).placed[1].x==20)
+        modules['ai-gates']=S.gates()
+        W.GAME.reachable=native_reachable
+        land.scanned=false
+        D.FEATURE.ensure()
+        assert(job.flags.suspend and not job.worker, 'unread shelter left a worker assigned')
+        land.scanned,land.rescan=true,true
+        D.FEATURE.on_load()
+        D.FEATURE.ensure()
+        assert(job.flags.suspend, 'a stale shelter map reopened construction')
+        land.rescan=false
+        state.blocked[key(19,8,5)]=true
+        D.FEATURE.ensure()
+        assert(job.flags.suspend, 'a disconnected service side reopened construction')
+        state.blocked={}
+        D.FEATURE.ensure()
+        assert(not job.flags.suspend, 'the restored connection did not reopen construction')
+    ''')
+
+
+@test('A disconnected same-level alcove is rejected despite its own pickup and civic goals')
+def _():
+    scene('''
+        state.blocked[key(19,8,5)]=true
+        local r=D.shop_in_hall{shops={'Craftsdwarfs'},working_hall={civic=true}}
+        assert(r.ok and r.placed[1].x==6 and not r.placed[1].working_hall, 'the isolated alcove won')
+    ''')
+
+
+@test('Stack eligibility cannot replace a live Kitchen meal destination or a same-level civic hint')
+def _():
+    scene('''
+        state.supplies={food={{x=20,y=8,z=5}},farms={{x=21,y=8,z=5}}}
+        state.civic={}
+        local r=D.shop_in_hall{shops={'Kitchen'},working_hall={stack=true}}
+        assert(r.ok and r.placed[1].x==6 and not r.placed[1].working_hall, 'the Kitchen won without a meal destination')
+    ''')
+
+
+@test('A verified preferred write refusal uses the legacy slot in the same dispatch')
+def _():
+    scene('''
+        local place=S.SHOP_PARTS.place
+        S.SHOP_PARTS.place=function(e,g,k,name,near,dry,half,p)
+            if p.x==20 and not dry then return {ok=false,error='native live refusal'} end
+            return place(e,g,k,name,near,dry,half,p)
+        end
+        local r=D.shop_in_hall{shops={'Craftsdwarfs'},working_hall={civic=true}}
+        assert(r.ok and #placed==1 and placed[1].x==6, 'a live refusal consumed the request')
+    ''')
+
+
+@test('A partial preferred write keeps the pending guard and avoids a second placement')
+def _():
+    scene('''
+        local place=S.SHOP_PARTS.place
+        S.SHOP_PARTS.place=function(e,g,k,name,near,dry,half,p)
+            local r=place(e,g,k,name,near,dry,half,p)
+            if p.x==20 and not dry then return {ok=false,error='native partial write'} end
+            return r
+        end
+        local a={shops={'Craftsdwarfs'},working_hall={civic=true}}
+        assert(not D.shop_in_hall(a).ok and #placed==1 and placed[1].x==20)
+        assert(saved.book.Craftsdwarfs.route.home.x==6)
+        assert(D.shop_in_hall(a).waiting and #placed==1)
+    ''')
+
+
+@test('Dispatch reconfirms the preferred path after native dry placement')
+def _():
+    scene('''
+        local place=S.SHOP_PARTS.place
+        S.SHOP_PARTS.place=function(e,g,k,name,near,dry,half,p)
+            if p.x==20 and dry then state.blocked[key(19,8,5)]=true end
+            return place(e,g,k,name,near,dry,half,p)
+        end
+        local r=D.shop_in_hall{shops={'Craftsdwarfs'},working_hall={civic=true}}
+        assert(r.ok and #placed==1 and placed[1].x==6)
+    ''')
+
+
 @test('The cap-held ordinary proposal carries F53 only in eligible forts with the switch on')
 def _():
     from planner_core import PLANNER_CONFIG, Proposal
@@ -243,13 +334,48 @@ def _():
         end
         local legacy=L.make('tavern',{tables=4,style={seats=true}})
         assert(not legacy.dance_floor)
+        local W=modules['ai-working-halls']
+        local plan=L.make('tavern',{tables=5,style={dance_floor=true,seats=true,orient=1}})
+        local b=plan.dance_floor
+        local c=plan.zone[1]
+        local w,h=c.text:match('%((%d+)x(%d+)%)$')
+        local z={id=13,location_id=41,x1=c.x,y1=c.y,x2=c.x+w-1,y2=c.y+h-1,z=5}
+        local pieces={}
+        for _, cell in ipairs(plan.build) do pieces[cell.x..':'..cell.y]=true end
+        local function mask(_,x,y) return plan.tiles[x] and plan.tiles[x][y] == true end
+        local F={id=41,flags={},getType=function() return 'INN_TAVERN' end,
+            getContents=function() return {building_ids={13}} end}
+        W.df={abstract_building_type={INN_TAVERN='INN_TAVERN'}}
+        W.dfhack={buildings={containsTile=mask,findCivzonesAt=function() return {z} end},
+            maps={getTileFlags=function() return {} end},world={getCurrentSite=function() return {buildings={F}} end}}
+        local p={id=99,kind='tavern',z=5}
+        modules['ai-builder']={tile_info=function(x,y)
+            return {shape=mask(z,x,y) and 'FLOOR' or 'WALL',building=pieces[x..':'..y]}
+        end,projects_read_only=function() return {list={p}} end}
+        local saved={}
+        modules['ai-util']={site_get=function(k,d) return saved[k] or d end,
+            site_put=function(k,v) saved[k]=v; return true end}
+        if W.project_dance then
+            p.dance_floor=W.project_dance(plan,{x=0,y=0},5)
+            assert(W.bind_dance(p,13,14))
+        end
+        W.reset()
+        local actual=W.live_dance(z,41)
+        assert(actual and actual.x1==b.x1 and actual.y1==b.y1, 'native reselection moved the planned rectangle')
+        pieces[b.x1..':'..b.y1]=true
+        local patch, uncertain=W.live_dance(z,41)
+        assert(not patch and uncertain)
+        pieces[b.x1..':'..b.y1]=nil
+        z.id=14
+        patch,uncertain=W.live_dance(z,41)
+        assert(not patch and uncertain)
     ''', module_src('ai-layouts.lua'), (ROOT / 'lua' / 'ai-working-halls.lua').read_text(encoding='utf-8'),
         (ROOT / 'lua' / 'ai-seats.lua').read_text(encoding='utf-8'))
 
 
-@test('The live reader distinguishes farm-grown cookable inputs, ore, bars, fuel and protected stock')
-def _():
+def native_scene(check: str):
     scene('''
+        W.GAME.ground=native_ground
         local function box(kind,x,y)
             return {x1=x,x2=x,y1=y,y2=y,centerx=x,centery=y,z=5,
                 getType=function() return kind end,getBuildStage=function() return 1 end,getMaxBuildStage=function() return 1 end}
@@ -270,7 +396,7 @@ def _():
             item('BAR',21,{material={flags={IS_METAL=true}},getToken=function() return 'INORGANIC:IRON' end}),
             item('BAR',21,{material={flags={}},getToken=function() return 'COAL:CHARCOAL' end})}
         local enum=setmetatable({}, {__index=function(_,k) return k end})
-        W.df={item_type=enum,building_type=enum,global={world={buildings={all={plot,food,metal}}}}}
+        W.df={item_type=enum,building_type=enum,civzone_type=enum,global={world={buildings={all={plot,food,metal}}}}}
         W.dfhack={buildings={findAtTile=function() end,containsTile=function(b,x,y) return b.x1==x and b.y1==y end,
                 getStockpileContents=function(b) return b.items end},
             items={getContainedItems=function() return {} end}, matinfo={decode=function(it) return it.raw end},
@@ -282,8 +408,17 @@ def _():
         for _, name in ipairs({'ai-wagon-way','ai-feat-taverns','ai-receiving'}) do
             modules[name]={boxes=function() return {} end}
         end
-        modules['ai-builder']={add_work_boxes=function() end,projects_read_only=function() return {list={}} end}
-        local read=function(k) return native(k,{},nil,S.gates(),function() return false end).sources end
+        modules['ai-builder']={add_work_boxes=function() end,projects_read_only=function() return {list={}} end,
+            deep_depot_data=function() return state.deep end,project_areas=function(p) return {p.area} end,
+            anchor_of=function() return {x=0,y=0} end,cells_of=function() return {} end}
+        local map=function(k) return native(k,{},S.shop_context(),S.gates(),function() return false end) end
+        local read=function(k) return map(k).sources end
+    ''' + check)
+
+
+@test('The live reader distinguishes farm-grown cookable inputs, ore, bars, fuel and protected stock')
+def _():
+    native_scene('''
         local kitchen=read('Kitchen')
         assert(kitchen.food[1].x==20 and kitchen.farms[1].x==10)
         state.ban=true
@@ -296,6 +431,31 @@ def _():
         assert(forge.bars[1].x==21 and forge.fuel[1].x==21)
         metal.name='refuge'
         assert(#read('MetalsmithsForge').bars==0)
+    ''')
+
+
+@test('A joined deep depot passage remains outside the F53 footprint and freight graph')
+def _():
+    native_scene('''
+        modules['ai-builder'].projects_read_only=function() return {list={{kind='workshops',phase='done',area=rooms[2]}}} end
+        state.deep={passage=true,tiles={},passage_boxes={{x1=20,y1=5,x2=20,y2=8,z=5}}}
+        local M=map('Craftsdwarfs')
+        assert(not M.allowed(20,5,5) and not M.pass(20,8,5), 'the joined passage counted as free hall and freight ground')
+    ''')
+
+
+@test('An exterior tile cannot credit a civic goal through its locked door')
+def _():
+    native_scene('''
+        put(23,8,5)
+        local zone, door=box('Civzone',23,8),box('Door',23,8)
+        zone.type,zone.assigned_unit_id,zone.id='DiningHall',-1,815
+        door.door_flags={forbidden=true,closed=true}
+        table.insert(W.df.global.world.buildings.all,zone)
+        W.dfhack.buildings.findAtTile=function(p) if p.x==23 and p.y==8 then return door end end
+        assert(#map('Kitchen').civic==0, 'the outside of a forbidden door counted as a destination')
+        door.door_flags.forbidden,door.door_flags.operated_by_mechanisms=false,false
+        assert(#map('Kitchen').civic>0, 'an openable civic entrance did not count')
     ''')
 
 

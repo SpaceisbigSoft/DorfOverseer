@@ -8,6 +8,7 @@ local INPUT = {Kitchen = 'food', Craftsdwarfs = 'stone', Smelter = 'ore', Metals
 local PILE_FLAG = {food = 'food', stone = 'stone', ore = 'stone', bars = 'bars_blocks', fuel = 'bars_blocks'}
 local SIDE = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
 local PENDING_KEY = 'ai-overseer/working-halls'
+local DANCE_KEY = 'ai-overseer/working-halls-dance'
 local BOOK, DIRTY, SCANS
 
 GAME = {}
@@ -45,9 +46,9 @@ GAME.kind_of, GAME.construction = kind_of, construction
 
 function GAME.alarm() return reqscript('ai-core').GAME.alarm() end
 
-function GAME.reachable(row)
-    local gates = reqscript('ai-gates').GATES
-    return gates.scanned == true and gates.inside and gates.inside[key(row.x, row.y, row.z)] == true
+local function fresh(gates)
+    local map = gates.GATES
+    return map and map.scanned == true and not map.rescan and type(map.inside) == 'table'
 end
 
 function GAME.release(j)
@@ -72,11 +73,11 @@ end
 
 reset()
 
-function remember(kind, at)
+function remember(kind, at, route)
     local b = GAME.at(at)
     local j = b and GAME.kind_of(b) == kind and GAME.construction(b)
     if not j then return end
-    book()[kind] = {id = b.id, job = j.id, x = at.x, y = at.y, z = at.z}
+    book()[kind] = {id = b.id, job = j.id, x = at.x, y = at.y, z = at.z, route = route}
     DIRTY = true
     save()
 end
@@ -84,20 +85,24 @@ end
 function watch()
     local pending = book()
     if not next(pending) then save(); return end
-    local alert = GAME.alarm()
+    local read, alert = pcall(GAME.alarm)
+    local cache, deadline = {}, GAME.clock() + LIMIT
+    local function late() return GAME.clock() >= deadline end
     for kind, row in pairs(pending) do
         local b = type(row) == 'table' and type(row.id) == 'number' and GAME.find(row.id)
         local at = b and GAME.at(row)
         local j = at and at.id == row.id and GAME.kind_of(b) == kind and GAME.construction(b)
         if not j or j.id ~= row.job then
             pending[kind], DIRTY = nil, true
-        elseif alert == true then
-            if not j.flags.suspend then
-                j.flags.suspend, row.paused, DIRTY = true, true, true
+        else
+            local checked, clear
+            if read and alert == false then checked, clear = pcall(GAME.reachable, row, cache, late) end
+            if not checked or clear ~= true then
+                if not j.flags.suspend then j.flags.suspend, row.paused, DIRTY = true, true, true end
+                pcall(GAME.release, j)
+            elseif row.paused then
+                j.flags.suspend, row.paused, DIRTY = false, nil, true
             end
-            if row.paused then GAME.release(j) end
-        elseif alert == false and row.paused and GAME.reachable(row) then
-            j.flags.suspend, row.paused, DIRTY = false, nil, true
         end
     end
     save()
@@ -213,7 +218,7 @@ local function building_pass(b, occupied)
     return not occupied or t == 'Trap'
 end
 
-local function civic_goals(zones, pass, late)
+local function civic_goals(zones, pass, walk, late)
     local out, seen = {}, {}
     for _, b in ipairs(zones) do for _, d in ipairs(SIDE) do
         -- Walk the outside edge of the mask. End the haul estimate at the civic door.
@@ -222,7 +227,7 @@ local function civic_goals(zones, pass, late)
         for i = fixed and b.y1 or b.x1, fixed and b.y2 or b.x2 do
             if late() then return end
             local x, y = fixed and edge or i, fixed and i or edge
-            if dfhack.buildings.containsTile(b, x, y) then
+            if dfhack.buildings.containsTile(b, x, y) and walk(x, y, b.z, b) then
                 local xx, yy = x + d[1], y + d[2]
                 local id = key(xx, yy, b.z)
                 if not seen[id] and pass(xx, yy, b.z) then
@@ -236,14 +241,24 @@ local function civic_goals(zones, pass, late)
     return out
 end
 
-function GAME.scene(kind, _, _, gates, late)
-    local B, core = reqscript('ai-builder'), reqscript('ai-core')
-    if GAME.alarm() ~= false or gates.GATES.scanned ~= true then return end
-    local protected, civic, zones, claims, standing, plots, piles, loc_kind = {}, {}, {}, {}, {}, {}, {}, {}
+function GAME.ground(gates, late)
+    if not fresh(gates) or late() then return end
+    local B = reqscript('ai-builder')
+    local protected, civic, zones, claims, standing, plots, piles, loc_kind, meeting = {}, {}, {}, {}, {}, {}, {}, {}, {}
+    local deep_tiles = {}
     local ground = {}
     B.add_work_boxes(ground)
     for _, owner in ipairs({'ai-receiving', 'ai-wagon-way', 'ai-feat-taverns'}) do
         for _, b in ipairs(reqscript(owner).boxes()) do protected[#protected + 1] = b end
+    end
+    local deep = B.deep_depot_data()
+    if deep then
+        if deep.hall then protected[#protected + 1] = deep.hall end
+        for _, b in ipairs(deep.passage_boxes or {}) do protected[#protected + 1] = b end
+        for _, p in ipairs(deep.tiles or {}) do
+            if late() then return end
+            deep_tiles[key(p.x, p.y, p.z)] = true
+        end
     end
     for _, loc in ipairs(dfhack.world.getCurrentSite().buildings) do
         if late() then return end
@@ -257,6 +272,7 @@ function GAME.scene(kind, _, _, gates, late)
         local t = df.building_type[b:getType()]
         if t == 'Civzone' then
             zones[#zones + 1] = b
+            if df.civzone_type[b.type] == 'MeetingHall' and not loc_kind[b.id] then meeting[#meeting + 1] = b end
             if loc_kind[b.id] == 'GUILDHALL' or df.civzone_type[b.type] == 'DiningHall'
                     and b.assigned_unit_id == -1 and not loc_kind[b.id] then civic[#civic + 1] = b end
         elseif t == 'FarmPlot' then
@@ -292,20 +308,21 @@ function GAME.scene(kind, _, _, gates, late)
         end
     end
     local T, inside = reqscript('ai-siege').SHOP_PARTS.reader(), gates.GATES.inside
+    local function walk(x, y, z, civic_zone)
+        local at = key(x, y, z)
+        if inside[at] ~= true or deep_tiles[at] or in_boxes(protected, x, y, z) then return false end
+        for _, b in ipairs(zones) do
+            if b ~= civic_zone and in_box(b, x, y, z) and dfhack.buildings.containsTile(b, x, y) then return false end
+        end
+        local tile = T(x, y, z)
+        if not tile or not tile.walk or tile.outside or tile.hidden or tile.liquid then return false end
+        return building_pass(dfhack.buildings.findAtTile(xyz2pos(x, y, z)), tile.occupied)
+    end
     local walked = {}
     local function pass(x, y, z)
         local id = key(x, y, z)
         if walked[id] ~= nil then return walked[id] end
-        local function check()
-            if inside[id] ~= true or in_boxes(protected, x, y, z) then return false end
-            for _, b in ipairs(zones) do
-                if in_box(b, x, y, z) and dfhack.buildings.containsTile(b, x, y) then return false end
-            end
-            local tile = T(x, y, z)
-            if not tile or not tile.walk or tile.outside or tile.hidden or tile.liquid then return false end
-            return building_pass(dfhack.buildings.findAtTile(xyz2pos(x, y, z)), tile.occupied)
-        end
-        walked[id] = check()
+        walked[id] = walk(x, y, z)
         return walked[id]
     end
     local function shape(x, y, z)
@@ -315,10 +332,24 @@ function GAME.scene(kind, _, _, gates, late)
     local function allowed(x, y, z)
         return in_boxes(standing, x, y, z) and not in_boxes(ground, x, y, z) and not claims[key(x, y, z)] and pass(x, y, z)
     end
-    local sources = sources_of(INPUT[kind], piles, plots, protected, pass, late, core)
-    local goals = civic_goals(civic, pass, late)
-    if not sources or not goals or late() then return end
-    return {pass = pass, shape = shape, allowed = allowed, sources = sources, civic = goals}
+    return {pass = pass, walk = walk, shape = shape, allowed = allowed, protected = protected,
+            civic = civic, piles = piles, plots = plots, meeting = meeting}
+end
+
+function GAME.scene(kind, _, ctx, gates, late)
+    if GAME.alarm() ~= false then return end
+    local scene = GAME.ground(gates, late)
+    if not scene then return end
+    local core = reqscript('ai-core')
+    local sources = sources_of(INPUT[kind], scene.piles, scene.plots, scene.protected, scene.pass, late, core)
+    local goals = civic_goals(scene.civic, scene.pass, scene.walk, late)
+    local exits = civic_goals(scene.meeting, scene.pass, scene.walk, late)
+    if not sources or not goals or not exits or late() then return end
+    local starts = {}
+    for _, p in ipairs(ctx.starts or {}) do starts[#starts + 1] = p end
+    for _, p in ipairs(exits) do starts[#starts + 1] = p end
+    scene.sources, scene.civic, scene.starts = sources, goals, starts
+    return scene
 end
 
 -- The footprint is a cul-de-sac. Its contacts with the rest of the hall are one
@@ -356,8 +387,7 @@ local function goal(tiles, pick)
     return out
 end
 
-local function score(kind, p, seed, home, scene, ask, want_civic, late)
-    if not seed then return end
+local function route_walk(p, seed, scene, level, goals, late)
     local W = reqscript('ai-worksteps')
     local function pass(x, y, z)
         return (z ~= p.z or math.abs(x - p.x) > 1 or math.abs(y - p.y) > 1) and scene.pass(x, y, z)
@@ -367,48 +397,96 @@ local function score(kind, p, seed, home, scene, ask, want_civic, late)
         return (below == 'STAIR_UP' or below == 'STAIR_UPDOWN') and (above == 'STAIR_DOWN' or above == 'STAIR_UPDOWN')
             and pass(x, y, z) and pass(x, y, z + 1)
     end
+    local starts = {}
+    for _, q in ipairs(seed or {}) do
+        if pass(q.x, q.y, q.z) then starts[#starts + 1] = q end
+    end
+    if #starts == 0 then return end
+    local at, _, complete = W.flood(starts, {pass = pass, climb = climb},
+        {goals = goals, orthogonal = true, level = level, max = MAX_WALK, tiles = MAX_TILES, late = late})
+    if complete then return at end
+end
+
+local function fort_start(p, side, starts, scene, level, late)
+    local valid = {}
+    for _, q in ipairs(starts or {}) do
+        if scene.pass(q.x, q.y, q.z) then valid[#valid + 1] = q end
+    end
+    if #valid == 0 then return end
+    local at = route_walk(p, side, scene, level, {goal(valid)}, late)
+    if not at then return end
+    local best, distance
+    for _, q in ipairs(valid) do
+        local d = at(q.x, q.y, q.z)
+        if d and (not distance or d < distance) then best, distance = q, d end
+    end
+    return best
+end
+
+function GAME.reachable(row, cache, late)
+    local route = row.route
+    local gates = reqscript('ai-gates')
+    if late() or not fresh(gates) then return false end
+    if cache.ground == nil then cache.ground = GAME.ground(gates, late) or false end
+    local scene = cache.ground
+    if scene and not route then
+        -- Older pending records can be checked against a current fort start and the live shop edge.
+        local side = {}
+        for _, d in ipairs(SIDE) do for along = -1, 1 do
+            side[#side + 1] = pos(row.x + 2 * d[1] + along * d[2], row.y + 2 * d[2] + along * d[1], row.z)
+        end end
+        return fort_start(row, side, gates.fort_anchor_starts(), scene, reqscript('ai-worksteps').LEVEL, late) ~= nil and not late()
+    end
+    if type(route) ~= 'table' or type(route.home) ~= 'table' or type(route.side) ~= 'table' then return false end
+    local home = route.home
+    if not scene or not scene.pass(home.x, home.y, home.z) then return false end
+    local at = route_walk(row, route.side, scene, route.level, {goal({home})}, late)
+    return at ~= nil and at(home.x, home.y, home.z) ~= nil and not late()
+end
+
+local function score(kind, p, seed, home, scene, ask, want_civic, late)
+    if not seed or not home then return end
     local input = scene.sources[INPUT[kind]]
     local fuelled = not CIVIC[kind]
-    if not input or #input == 0 or fuelled and #scene.sources.fuel == 0 then return math.huge end
+    if not input or #input == 0 or fuelled and #scene.sources.fuel == 0 then return end
     local nearby = function(q)
         return q.z == p.z and math.abs(q.x - p.x) + math.abs(q.y - p.y) <= CIVIC_REACH + 3
     end
     local halls = goal(scene.civic, nearby)
-    local goals = {goal(input)}
+    local served_halls = kind == 'Kitchen' and goal(scene.civic) or halls
+    local goals = {goal(input), goal({home})}
     if fuelled then goals[#goals + 1] = goal(scene.sources.fuel) end
-    if not fuelled and #halls > 0 and (want_civic or kind == 'Kitchen') then goals[#goals + 1] = halls end
+    if not fuelled and #served_halls > 0 and (want_civic or kind == 'Kitchen') then goals[#goals + 1] = served_halls end
     if kind == 'Kitchen' then goals[#goals + 1] = goal(scene.sources.farms) end
-    if home then goals[#goals + 1] = goal(home) end
-    local at, _, complete = W.flood(seed, {pass = pass, climb = climb},
-        {goals = goals, orthogonal = true, level = ask.level, max = MAX_WALK, tiles = MAX_TILES, late = late})
-    if not complete then return end
-    local function nearest(tiles)
+    local at = route_walk(p, seed, scene, ask.level, goals, late)
+    if not at or at(home.x, home.y, home.z) == nil then return end
+    local function nearest(tiles, check)
         local best
         for _, q in ipairs(tiles or {}) do
             local d = at(q.x, q.y, q.z)
-            if d and (not best or d < best) then best = d end
+            if d and (not check or check(q)) and (not best or d < best) then best = d end
         end
         return best
     end
     local material = nearest(input)
     if not material then return math.huge end
-    if home and not nearest(home) then return end
     if kind == 'Kitchen' and not nearest(scene.sources.farms) then return math.huge end
     local fuel = 0
     if fuelled then
         fuel = nearest(scene.sources.fuel)
         if not fuel then return math.huge end
     end
-    local civic = fuelled and #halls > 0 and 0 or nearest(scene.civic)
-    local serving = kind == 'Kitchen' and (civic or MAX_WALK) or 0
+    local civic = fuelled and #halls > 0 and 0 or nearest(scene.civic, nearby)
+    local serving = kind == 'Kitchen' and nearest(scene.civic) or nil
+    if kind == 'Kitchen' and not serving then return math.huge end
     -- Loaded and empty visits use the same reversible route from the shop. Fuel
     -- and kitchen serving are a guess of one trip each per two primary inputs.
-    return 2 * material + fuel + serving, civic
+    return 2 * material + fuel + (serving or 0), civic
 end
 
-function choose(kind, hint, ctx, gates, first, candidates, dry)
-    if not INPUT[kind] or not (hint.stack == true or CIVIC[kind] and hint.civic == true) then return end
-    local deadline = GAME.clock() + LIMIT
+function choose(kind, hint, ctx, gates, first, candidates, dry, deadline)
+    if not fresh(gates) or not INPUT[kind] or not (hint.stack == true or CIVIC[kind] and hint.civic == true) then return end
+    deadline = deadline or GAME.clock() + LIMIT
     local function late() return GAME.clock() >= deadline end
     local id = key(first.x, first.y, first.z)
     local scan = SCANS[kind]
@@ -428,27 +506,31 @@ function choose(kind, hint, ctx, gates, first, candidates, dry)
         return
     end
     local ask = reqscript('ai-worksteps').ask{on = true, level = hint.level}
-    local home = approach(first, scene)
-    local baseline = score(kind, first, home, nil, scene, ask, hint.civic == true, late)
+    local side = approach(first, scene)
+    local home = side and fort_start(first, side, scene.starts, scene, ask.level, late)
+    local baseline = score(kind, first, side, home, scene, ask, hint.civic == true, late)
     if late() then return rest(scan.i or 1) end
     if not baseline then return end
-    local best, cost = nil, baseline
+    local best, proof, cost = nil, nil, baseline
     local start = not dry and scan.i or 1
     for i = start, #candidates do
         local p = candidates[i]
         local dz = math.abs(p.z - first.z)
-        if p ~= first and (dz == 0 or dz == 1 and hint.stack == true) then
+        if p ~= first and (dz == 0 and CIVIC[kind] and hint.civic == true or dz == 1 and hint.stack == true) then
             local seed = approach(p, scene)
-            local s, civic = score(kind, p, seed, dz == 1 and home or nil, scene, ask, hint.civic == true, late)
+            local s, civic = score(kind, p, seed, home, scene, ask, hint.civic == true, late)
             if late() and not best then return rest(i) end
             if late() then break end
-            local suitable = CIVIC[kind] and (hint.stack == true or civic and civic <= CIVIC_REACH)
-                or not CIVIC[kind] and (not civic or civic > CIVIC_REACH)
-            if suitable and s and s < baseline - GAIN and s < cost then best, cost = p, s end
+            local suitable = dz == 0 and civic and civic <= CIVIC_REACH
+                or dz == 1 and (CIVIC[kind] or not civic or civic > CIVIC_REACH)
+            if suitable and s and s < baseline - GAIN and s < cost then
+                best, cost = p, s
+                proof = {home = home, side = seed, level = ask.level}
+            end
         end
     end
     if not dry then SCANS[kind] = nil end
-    return best
+    return best, nil, proof, deadline
 end
 
 -- Use the same inner, centered floor for layouts and live furniture checks.
@@ -478,12 +560,93 @@ function in_dance(b, x, y, z)
     return b ~= nil and in_box(b, x, y, z)
 end
 
-function live_dance(zone)
+function project_dance(L, a, z)
+    local b = L.dance_floor
+    if not b then
+        -- Composed floors and grand halls can move the template's furniture and zone.
+        local used = {}
+        for _, c in ipairs(L.build) do used[c.x .. ':' .. c.y] = true end
+        for _, c in ipairs(L.zone) do
+            local w, h = c.text:match('%((%d+)x(%d+)%)$')
+            if w and c.text:find('location=tavern', 1, true) then
+                b = dance_floor({x1 = c.x, y1 = c.y, x2 = c.x + tonumber(w) - 1, y2 = c.y + tonumber(h) - 1},
+                    function(x, y) return L.tiles[x] and L.tiles[x][y] == true and not used[x .. ':' .. y] end)
+                if b then break end
+            end
+        end
+    end
+    if b then return {x1 = a.x + b.x1, y1 = a.y + b.y1, x2 = a.x + b.x2, y2 = a.y + b.y2, z = z} end
+end
+
+local function dance_mask(b, zone, free)
+    if b.z ~= zone.z or b.x2 - b.x1 ~= 4 or b.y2 - b.y1 ~= 4 then return false end
+    for x = b.x1, b.x2 do for y = b.y1, b.y2 do
+        if not dfhack.buildings.containsTile(zone, x, y) or free and not free(x, y) then return false end
+    end end
+    return true
+end
+
+local function venue_owns(venue, zone)
+    if zone.location_id ~= venue then return false end
+    for _, loc in ipairs(dfhack.world.getCurrentSite().buildings) do
+        if loc.id == venue and not loc.flags.DOES_NOT_EXIST and df.abstract_building_type[loc:getType()] == 'INN_TAVERN' then
+            for _, id in ipairs(loc:getContents().building_ids) do if id == zone.id then return true end end
+        end
+    end
+    return false
+end
+
+function bind_dance(p, first, after)
+    local b = p.dance_floor
+    if not b or b.zone then return false end
+    if first and after and after > first and not b.id_first then b.id_first, b.id_after = first, after end
+    first, after = b.id_first, b.id_after
+    if not first or not after then return false end
+    local middle = pos(b.x1 + 2, b.y1 + 2, b.z)
+    local winner
+    for _, zone in ipairs(dfhack.buildings.findCivzonesAt(middle)) do
+        if zone.id >= first and zone.id < after and venue_owns(zone.location_id, zone) and dance_mask(b, zone) then
+            if winner then return false end
+            winner = zone
+        end
+    end
+    if not winner then return false end
+    b.project, b.venue, b.zone = p.id, winner.location_id, winner.id
+    local U = reqscript('ai-util')
+    local d = U.site_get(DANCE_KEY, {})
+    d[tostring(p.id)] = b
+    return U.site_put(DANCE_KEY, d, true)
+end
+
+local function overlaps(a, b)
+    return a.z == b.z and a.x1 <= b.x2 and b.x1 <= a.x2 and a.y1 <= b.y2 and b.y1 <= a.y2
+end
+
+function live_dance(zone, venue)
     local B = reqscript('ai-builder')
-    return dance_floor(zone, function(x, y)
-        if not dfhack.buildings.containsTile(zone, x, y) then return false end
+    local function free(x, y)
         local t = B.tile_info(x, y, zone.z)
         return t ~= nil and t.shape == 'FLOOR' and not t.hidden and not t.outside and not t.liquid
             and not t.building and not t.designated and not dfhack.maps.getTileFlags(x, y, zone.z).pile
-    end)
+    end
+    local planned, conflict
+    local function consider(b)
+        if b.zone == zone.id and b.venue == venue then
+            if planned and (planned.project ~= b.project or planned.x1 ~= b.x1 or planned.y1 ~= b.y1 or planned.z ~= b.z) then
+                conflict = true
+            end
+            planned = b
+        elseif b.zone == zone.id or overlaps(b, zone) then
+            conflict = true
+        end
+    end
+    for _, b in pairs(reqscript('ai-util').site_get(DANCE_KEY, {})) do consider(b) end
+    for _, p in ipairs(B.projects_read_only().list) do
+        if p.phase ~= 'cancelled' and p.dance_floor then consider(p.dance_floor) end
+    end
+    if planned or conflict then
+        if planned and not conflict and venue_owns(venue, zone) and dance_mask(planned, zone, free) then return planned end
+        return nil, true
+    end
+    return dance_floor(zone, function(x, y) return dfhack.buildings.containsTile(zone, x, y) and free(x, y) end)
 end

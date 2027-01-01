@@ -276,11 +276,12 @@ local function seats_mend(a)
         if fits(zone) and zone.id == a.zone then
             local chair_floor
             if a.dance_floor == true then
-                local read, floors = pcall(function() return reqscript('ai-feat-taverns').dance_floors(zone.z) end)
+                local read, floors, unknown = pcall(function() return reqscript('ai-feat-taverns').dance_floors(zone.z) end)
                 if not read then return reject('the tavern floor could not be read') end
                 local W = reqscript('ai-working-halls')
                 chair_floor = function(x, y)
                     for _, floor in ipairs(floors) do if W.in_dance(floor, x, y, zone.z) then return false end end
+                    for _, area in ipairs(unknown or {}) do if W.in_dance(area, x, y, zone.z) then return false end end
                     return true
                 end
             end

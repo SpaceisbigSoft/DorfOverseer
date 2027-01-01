@@ -53,14 +53,15 @@ local function taverns()
 end
 
 function dance_floors(z)
-    local out, W = {}, reqscript('ai-working-halls')
+    local out, unknown, W = {}, {}, reqscript('ai-working-halls')
     for _, t in ipairs(taverns()) do for _, zone in ipairs(t.zones) do
         if zone.z == z then
-            local floor = W.live_dance(zone)
+            local floor, uncertain = W.live_dance(zone, t.id)
             if floor then out[#out + 1] = floor end
+            if uncertain then unknown[#unknown + 1] = zone end
         end
     end end
-    return out
+    return out, unknown
 end
 
 local function within(box, z)
@@ -323,11 +324,12 @@ function tavern_drink(a)
     if not sp then
         local reserve
         if a.dance_floor == true then
-            local ok, W, floor = pcall(function()
+            local ok, W, floor, uncertain = pcall(function()
                 local halls = reqscript('ai-working-halls')
-                return halls, halls.live_dance(lv.zone)
+                local patch, bad = halls.live_dance(lv.zone, lv.id)
+                return halls, patch, bad
             end)
-            if not ok then return no('the tavern floor could not be read') end
+            if not ok or uncertain then return no('the tavern floor could not be verified') end
             if floor then reserve = function(x, y)
                 return dfhack.buildings.containsTile(lv.zone, x, y) and not W.in_dance(floor, x, y, lv.zone.z)
             end end

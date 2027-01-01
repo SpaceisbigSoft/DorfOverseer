@@ -161,23 +161,45 @@ function place_hall_shop(kind, key, dry_run, working)
     end
     if not best then return {ok = false, rejected = true, none = true, error = ('no workshop hall has a free 3x3 for a %s'):format(kind)} end
     if candidates then
-        local ok, preferred, searching = pcall(function()
-            return reqscript('ai-working-halls').choose(kind, working, ctx, G, best, candidates, dry_run)
+        local W
+        local ok, preferred, searching, _, deadline = pcall(function()
+            W = reqscript('ai-working-halls')
+            return W.choose(kind, working, ctx, G, best, candidates, dry_run)
         end)
         if ok and searching then return {ok = false, searching = true, error = 'still checking nearby workshop supply paths'} end
         if ok and preferred and fits(preferred.x, preferred.y, preferred.z) then
             local place = S.SHOP_PARTS.place
-            local dry = place({}, G, key, kind, false, true, 1, preferred)
-            if dry.ok then
+            local ran, dry = pcall(place, {}, G, key, kind, false, true, 1, preferred)
+            if ran and type(dry) == 'table' and dry.ok then
                 if dry_run then dry.working_hall = true; return dry end
-                local result = place({}, G, key, kind, false, false, 1, preferred)
-                if result.ok then
-                    pcall(function() reqscript('ai-working-halls').remember(kind, preferred) end)
-                    result.working_hall = true
-                else
+                local checked, current, route, gates = pcall(function()
+                    local live = S.gates()
+                    local choice, _, proof = W.choose(kind, working, ctx, live, best, {preferred}, true, deadline)
+                    return choice, proof, live
+                end)
+                if checked and current then
+                    local called, result = pcall(place, {}, gates, key, kind, false, false, 1, current)
+                    if called and type(result) == 'table' and result.ok then
+                        pcall(W.remember, kind, current, route)
+                        result.working_hall = true
+                        return result
+                    end
                     WORKING_REST[kind] = U.abs_tick()
+                    -- A native failure can still leave a building. Only try the old slot after a fresh empty read.
+                    local known, empty = pcall(function()
+                        if GAME.unbuilt(kind) ~= false then return false end
+                        local live = S.SHOP_PARTS.reader()
+                        for x = current.x - 1, current.x + 1 do for y = current.y - 1, current.y + 1 do
+                            local t = live(x, y, current.z)
+                            if not t or t.occupied then return false end
+                        end end
+                        return true
+                    end)
+                    if not (known and empty) then
+                        pcall(W.remember, kind, current, route)
+                        return called and type(result) == 'table' and result or reject('the workshop write could not be verified')
+                    end
                 end
-                return result
             elseif not dry_run then
                 WORKING_REST[kind] = U.abs_tick()
             end

@@ -440,6 +440,10 @@ function start_project(params, now, dry_run)
         -- join_workshop_level skips floor levels, so save_projects must not keep it as a "free level"
         free_left = (kind == 'workshops' and not site.floor and (params.spare or 0) > 0) and params.spare or nil,
     }
+    if kind == 'tavern' and params.style and params.style.dance_floor then
+        local ok, floor = pcall(function() return reqscript('ai-working-halls').project_dance(L, a, site.z) end)
+        if ok then p.dance_floor = floor end
+    end
     -- (layout B) a floor's level: its new hall tiles are its links (links = site.links or extra_list(site.extra))
     if site.links then p.links = site.links end
     if site.grand then p.grand = {level = site.grand.level, family = site.grand.family}; p.cells.dig = site.grand.all end   -- (0.109 u1)

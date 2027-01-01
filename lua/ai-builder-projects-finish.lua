@@ -748,8 +748,12 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
             elseif mode == 'zone' and ((wards and wards.placed_zone(p)) or (shrine and shrine.zone(p))) then
                 ok, results.zone = true, 1
             else
+                local dance_first = mode == 'zone' and p.dance_floor and tonumber(df.global.building_next_id)
                 ok, s = pcall(quickfort_apply, mode, cells, p.z, anchor_of(p).x, anchor_of(p).y)
                 results[mode] = ok and stat(s, mode .. '_designated') or ('failed: ' .. tostring(s))
+                if dance_first then pcall(function()
+                    reqscript('ai-working-halls').bind_dance(p, dance_first, tonumber(df.global.building_next_id))
+                end) end
             end
             -- (0.105.24) quickfort's own counts for a well (which of its tests said no)
             if mode == 'build' and p.kind == 'well' and ok and type(s) == 'table' then
@@ -994,6 +998,9 @@ function finish_project(id, decor_only, stalled, give_up, drop, leave_planned)
     end
     -- Engraving still to come: the project frees its slot but stays on the
     -- list until the walls are smooth enough to engrave.
+    if p.dance_floor and not p.dance_floor.zone then
+        pcall(function() reqscript('ai-working-halls').bind_dance(p) end)
+    end
     p.phase = #cells_of(p, 'engrave') > 0 and 'decorate' or 'done'
     if p.phase == 'decorate' then p.decorate_started = {year = now_tick() // 403200, tick = now_tick() % 403200} end
     save_projects(data, true)
