@@ -34,25 +34,39 @@ local function load_(src, name)
     mods[name] = e
     return e
 end
-load_(sources['ai-scenario-scenes'], 'ai-scenario-scenes')
+local scenes = load_(sources['ai-scenario-scenes'], 'ai-scenario-scenes')
+W.scene_facts = scenes.facts
 local L = load_(sources['ai-scenario-lane'], 'ai-scenario-lane')
 local G = L.GAME
 load_(sources['ai-scenario-prey'], 'ai-scenario-prey')
 local works = load_(sources['ai-defence-works'], 'ai-defence-works')
+local military = env.reqscript('ai-military')
+local function idle() return {} end
+local way = {step = idle}
+mods['ai-siege-way'] = way
+W.G.lure_holds, military.orders = idle, idle
+W.hold_restored = function() return W.G.lure_holds == idle and military.orders == idle and way.step == idle end
 local function p(x) return {x = x, y = 100, z = 10} end
-W.foes, W.asked, W.closed, W.released, W.looks = {}, 0, 0, 0, 0
-W.status, W.open, W.up, W.copy = 'waiting', false, true, 'copy'
-G.copy = function() return W.copy end
+W.foes, W.asked, W.closed, W.released, W.looks, W.pulls = {}, 0, 0, 0, 0, 0
+W.status, W.open, W.up = 'waiting', false, true
 G.now = function() return env.df.global.cur_year * 403200 + env.df.global.cur_year_tick end
 G.plan = function()
-    return {G = W.G, mode = 'siegeway', at = '49,100,10', front = p(49), outer = {id = 1}}
+    return {G = W.G, mode = W.mode or 'siegeway', at = '49,100,10', front = p(49), outer = {id = 1}}
 end
 local real_people = G.people
 G.people = function() if not W.exposed then return {p(56)}, 1 end end
 local real_line = G.line
 G.line = function() return {id = 2, work = 'line', at = p(52)}, {['50,100,10'] = p(50), ['51,100,10'] = p(51)} end
 G.close = function() W.closed = W.closed + 1 end
-G.hold = function() return function() W.released = W.released + 1 end end
+G.open = function() W.open, W.pulls = true, W.pulls + 1 end
+local real_hold = G.hold
+G.hold = function(run)
+    local unmake = real_hold(run)
+    return function()
+        unmake()
+        W.released = W.released + 1
+    end
+end
 G.other_gates = function()
     if W.alternate then return nil, 'entrance 2 reads open' end
     return W.cheap and {{id = 2, at = p(49), layers = 1}} or {}
@@ -91,10 +105,14 @@ W.read_people = function()
         if k == W.unread_site then error('site read failed') end
         if W.site[k] ~= nil then return 'fixture:' .. k end
     end
+    persistent.saveSiteData = function(k, data)
+        if k == W.failed_write then error('site write failed') end
+        W.site[k] = U.deep_copy(data)
+    end
     env.require = function(n)
         if n ~= 'json' then return base_require(n) end
         local decode = base_require(n).decode
-        return {decode = function(raw)
+        return {encode = function(data) assert(type(data) == 'table') return '{}' end, decode = function(raw)
             local k = raw:match('^fixture:(.+)$')
             if k == W.corrupt_site and k ~= nil then error('invalid JSON') end
             if k then return U.deep_copy(W.site[k]) end
@@ -106,14 +124,33 @@ W.read_people = function()
             vaults = {room = {phase = 'ready', x = 40, y = 5, z = 10}}}
     end
     W.record_killer = function(id, pending)
-        local ledger = pending and U.SITE_HELD or W.site
-        ledger[killers.SITE_KEY] = {cells = {[tostring(id)] = {locked = true}}}
+        local data = {cells = id and {[tostring(id)] = {locked = true}} or {}}
+        if pending then
+            W.failed_write = killers.SITE_KEY
+            assert(U.site_put(killers.SITE_KEY, data, true) == false)
+            assert(U.site_held(killers.SITE_KEY))
+        else
+            assert(U.site_put(killers.SITE_KEY, data, true) == true)
+        end
+    end
+    W.unknown_overlay = function()
+        local site_held = U.site_held
+        U.site_held = function(k) return k == killers.SITE_KEY or site_held(k) end
     end
     W.record_cell = function(id)
         W.site['ai-overseer/threats'] = {cells = {[tostring(id)] = {locked = true, zone = 99, tick = G.now()}}}
     end
     local units, base_citizens = env.dfhack.units, env.dfhack.units.getCitizens
     units.getCitizens = function(own)
+        local unread = W.unread_residents
+        if own == false then
+            if unread == 'exception' then error('resident read failed') end
+            if unread == 'nil' then return nil end
+            if unread == 'empty' then return {} end
+            if unread == 'scalar' then return 42 end
+            if unread == 'bad row' then return {base_citizens()[1], 'unknown'} end
+            if unread == 'sparse' then return {[1] = base_citizens()[1], [3] = base_citizens()[3]} end
+        end
         local residents = base_citizens()
         if own == false and W.resident then residents[#residents + 1] = W.resident end
         return residents
@@ -157,7 +194,6 @@ W.edit_line = function()
     end
     mods['ai-scenario-hurry'] = {stage = function() return {ok = true} end}
 end
-mods['ai-siege-way'] = {}
 G.siege = function() return {first_id = 1, state = W.status, meets = W.meets, cuts = W.cuts} end
 G.invaders = function()
     W.looks = W.looks + 1
@@ -227,6 +263,40 @@ def _():
     assert (f.w.march_min, f.w.march_max) == (30, 40)
 
 
+@test("revoking the native mark in the same copy prevents setup writes on the next timer beat")
+def _():
+    for edit_line in (True, False):
+        f = Fort()
+        f.w.read_people()
+        f.w.units[3].pos.x = 60
+        f.w.set_job(3, True, False)
+        if edit_line:
+            f.w.edit_line()
+        assert f.ask("open_lane", args={})["ok"]
+        f.w.site["ai-overseer/run"] = None
+        f.w.run(25)
+        s = f.w.scene_facts().scene
+        assert f.w.units[3].pos.x == 60 and f.w.units[3].job.current_job is not None
+        assert len(f.w.teleported) == f.w.closed == f.w.asked == (f.w.line_writes or 0) == 0
+        assert s.done is True and "copy mark changed" in s.invalid
+
+
+@test("revoking the mark during a live trial releases its hold without opening the gate")
+def _():
+    f = Fort()
+    f.w.mode = "held line"
+    f.stage()
+    assert not f.w.hold_restored()
+    f.w.band(35)
+    f.w.site["ai-overseer/run"] = None
+    f.w.run(25)
+    s = f.w.scene_facts().scene
+    assert f.w.pulls == 0 and f.w.released == 1 and f.w.hold_restored()
+    assert s.done is True and "copy mark changed" in s.invalid
+    f.w.run(100)
+    assert f.w.released == 1
+
+
 @test("lane voids promptly with IDs for a confined citizen and a cut-off noncitizen")
 def _():
     f = Fort()
@@ -281,6 +351,37 @@ def _():
         assert f.w.units[3].job.current_job is not None
         assert "unit 3 at 40,5,10 (confined)" in f.scene["invalid"]
         assert len(f.w.teleported) == f.w.closed == f.w.asked == 0
+
+
+@test("a verified held killer release supersedes the old saved cell for that citizen")
+def _():
+    f = Fort()
+    f.w.read_people()
+    f.w.units[3].pos.x = 40
+    f.w.record_killer(3, False)
+    f.w.record_killer(None, True)
+    assert f.w.site["ai-overseer/killers"].cells["3"].locked is True
+    assert f.w.held_by_killers()[3] is None
+    assert f.ask("open_lane", args={})["ok"]
+    f.w.run(50)
+    assert list(f.w.teleported.values()) == [3]
+    assert f.w.closed == f.w.asked == f.scene["fetched"] == 1
+
+
+@test("a reported held ledger without its snapshot leaves the resident pending")
+def _():
+    f = Fort()
+    f.w.read_people()
+    f.w.units[3].pos.x = 40
+    f.w.set_job(3, True, False)
+    f.w.record_killer(3, False)
+    f.w.unknown_overlay()
+    assert f.ask("open_lane", args={})["ok"]
+    f.w.run(25)
+    s = f.scene
+    assert not s.get("done") and "Confinement could not be read" in s.get("why", ""), s
+    assert f.w.units[3].pos.x == 40 and f.w.units[3].job.current_job is not None
+    assert len(f.w.teleported) == f.w.closed == f.w.asked == 0
 
 
 @test("lane leaves occupants in place while persisted confinement cannot be read")
@@ -399,6 +500,26 @@ def _():
         assert f.w.closed == f.w.asked == 0
         f.w.run(4 * DAY - 50)
         assert f.scene["done"] and "unit 101" in f.scene["invalid"]
+
+
+@test("throwing, missing or malformed resident reads stay pending after a line edit")
+def _():
+    for unread in ("exception", "nil", "empty", "scalar", "bad row", "sparse"):
+        f = Fort()
+        f.w.read_people()
+        f.w.edit_line()
+        assert f.ask("open_lane", args={})["ok"]
+        f.w.run(25)
+        assert f.w.line_writes == 1
+        f.w.unread_residents = unread
+        f.w.run(25)
+        s = f.scene
+        assert not s.get("done") and "the resident list could not be read" in s.get("why", ""), (unread, s)
+        f.w.run(4 * DAY - 51)
+        assert not f.scene.get("done")
+        assert len(f.w.teleported) == f.w.closed == f.w.asked == 0 and f.w.line_writes == 1
+        f.w.run(1)
+        assert f.scene["done"] and "the resident list could not be read" in f.scene["invalid"]
 
 
 @test("25-tick samples separate the three places and record a death and a full day's lull")

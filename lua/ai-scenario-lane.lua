@@ -152,16 +152,17 @@ end
 
 -- Read the ledgers without the live features' empty defaults for failed reads.
 local function read_ledger(U, k, read)
+    if U.site_held(k) then
+        -- A held write replaces the saved record. Read that exact entry without falling back to disk.
+        local held = type(U.SITE_HELD) == 'table' and U.SITE_HELD[k]
+        assert(type(held) == 'table')
+        return read(held)
+    end
     local raw = dfhack.persistent.getSiteDataString(k)
     if raw ~= nil then
         local d = require('json').decode(raw)
         assert(type(d) == 'table')
         read(d)
-    end
-    if U.site_held(k) then
-        local held = U.site_get(k)
-        assert(type(held) == 'table')
-        read(held)
     end
 end
 
@@ -245,14 +246,28 @@ local function unplaced_reason(unplaced, home, kept)
     return table.concat(shown, ', '), cannot_fetch
 end
 
+local function resident_list()
+    -- The same roster as ai-defence-works.everyone, with IDs kept for the stage report.
+    local residents = reqscript('ai-util').citizens(false)
+    if type(residents) ~= 'table' or #residents == 0 then return nil end
+    local size, count = #residents, 0
+    for i, u in pairs(residents) do
+        if math.type(i) ~= 'integer' or i < 1 or i > size then return nil end
+        local q, flags = u.pos, u.flags1
+        if math.type(u.id) ~= 'integer' or not q or (type(flags) ~= 'table' and type(flags) ~= 'userdata') then return nil end
+        if math.type(q.x) ~= 'integer' or math.type(q.y) ~= 'integer' or math.type(q.z) ~= 'integer' then return nil end
+        count = count + 1
+    end
+    if count == size then return residents end
+end
+
 function GAME.people(T, p)
     local G = p.G
     if not G.GATES.scanned or type(G.GATES.inside) ~= 'table' then return nil, nil, 'the gate map could not be read' end
     local home = T.interior_group()
     if not home or home <= 0 then return nil, nil, 'the fort\'s own walk area could not be read' end
-    -- The same roster as ai-defence-works.everyone, with IDs kept for the stage report.
-    local residents = assert(reqscript('ai-util').citizens(false), 'the resident list could not be read')
-    if #residents == 0 then return nil, nil, 'no residents could be read' end
+    local residents = try(resident_list)
+    if not residents then return nil, nil, 'the resident list could not be read' end
     local people, unplaced = {}, {}
     for _, u in ipairs(residents) do
         local g, outside = T.group(u.pos), gate_outside(G, u.pos)
@@ -642,8 +657,9 @@ end
 
 local function look(run, s)
     local t = GAME.now()
-    run.clock = t
     if GAME.copy() ~= run.copy then return finish(run, s, 'the copy changed') end
+    if try(run.mark) ~= run.mark_id then return finish(run, s, 'the copy mark changed') end
+    run.clock = t
     if not run.first_id then return prepare(run, s, t) end
     local siege = GAME.siege()
     if not siege or siege.first_id ~= run.first_id then return finish(run, s, 'the siege record changed') end
