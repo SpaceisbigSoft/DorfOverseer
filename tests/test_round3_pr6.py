@@ -30,7 +30,7 @@ def _():
     stage = {'site': 51, 'load': 'AI Run B', 'start': 100}
     facts = {'trial': 'duplicate', **stage, 'now': 145, 'sample_at': 145, 'reads': 1,
              'numbers': {'retained_item': 10, 'spare_item': 11, 'written_content': 22, 'retained_ready': 1}}
-    tr = SimpleNamespace(staged_reply={'identity': stage}, last={'probe_services': facts})
+    tr = SimpleNamespace(staged_reply={'identity': stage}, last={'probe_services': facts}, now=facts['now'])
     rule = SCENARIOS['p6_duplicate']['rule']
     assert judge(tr, rule, True)[0] == 'void'
     facts['numbers']['sale_eligible'] = 0

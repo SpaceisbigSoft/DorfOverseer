@@ -167,12 +167,54 @@ local function read_commission(run, _, tick, deadline)
     return true
 end
 
-local function corpse(_, dry, T)
+local function same_pos(a, b)
+    return a and b and a.x == b.x and a.y == b.y and a.z == b.z
+end
+
+local function death_record(u, identity, now)
+    local event = df.incident.find(u.counters.death_id)
+    if not event or event.type ~= df.incident_type.Death or event.victim ~= u.id or event.site ~= identity.site then return end
+    local at = event.event_year * 403200 + event.event_time
+    if at < identity.start or at > now then return end
+    local x, y, z = event.world_x, event.world_y, event.world_z
+    local world = type(x) == 'number' and x >= 0 and type(y) == 'number' and y >= 0
+        and type(z) == 'number' and z ~= -1 and {x = x, y = y, z = z} or nil
+    return {id = u.counters.death_id, at = at, world = world}
+end
+
+local function own_corpse_move(run, identity)
+    -- Sampler drafts can be discarded after the game already moved the item.
+    -- Keep this one intent with the staged run, outside the copied sample.
+    local receipt
+    function run.move_receipt() return receipt end
+    function run.move_once(it, dest, tick)
+        if receipt then return receipt end
+        if P.RUN ~= run or run.void or not dfhack.isMapLoaded() or df.global.plotinfo.site_id ~= identity.site
+                or df.global.world.cur_savegame.save_dir ~= identity.load or P.now() ~= tick then return end
+        if it.id ~= run.numbers.corpse_id or it.unit_id ~= run.numbers.unit_id or not same_pos(item_pos(it), run.ids.before) then return end
+        receipt = {item = it.id, destination = dest, tick = tick}
+        local ok, moved = pcall(dfhack.items.moveToGround, it, xyz2pos(dest.x, dest.y, dest.z))
+        receipt.reached = ok and moved == true and same_pos(item_pos(it), dest)
+        return receipt
+    end
+end
+
+local function corpse(_, dry, T, identity)
     local r = reqscript('ai-scenario-dangers').stage('bodies', {count = 1}, dry, T)
     if not r.ok then return nil, r.error or 'one temporary body could not be staged' end
     if dry then return {} end
     if not r.bodies or not r.bodies[1] then return nil, 'the temporary death named no unit' end
-    return {numbers = {unit_id = r.bodies[1]}}
+    local id = r.bodies[1]
+    local run = {numbers = {unit_id = id}, ids = {}}
+    local u = df.unit.find(id)
+    local at = P.now()
+    local death = u and dfhack.units.isDead(u) and death_record(u, identity, at)
+    if death then
+        run.numbers.death_id, run.numbers.death_tick, run.ids.death_world = death.id, death.at, death.world
+        if death.at == at and dfhack.maps.isValidTilePos(u.pos.x, u.pos.y, u.pos.z) then run.ids.death = P.pos(u.pos) end
+    end
+    own_corpse_move(run, identity)
+    return run
 end
 
 local function move_spot(it, T)
@@ -188,19 +230,37 @@ end
 
 local function read_corpse(run, T, tick, deadline)
     local n = run.numbers
+    local receipt = run.move_receipt()
+    if receipt then
+        local to = receipt.destination
+        run.ids.destination = to
+        if not receipt.reached then
+            run.void = 'the one native move did not verify the intended corpse destination'
+            return false, run.void
+        end
+        if tick <= receipt.tick then return true end
+        local it = df.item.find(receipt.item)
+        if not own(it) or it.unit_id ~= n.unit_id or not it.flags.on_ground then return false, 'the moved corpse could not be read on the floor' end
+        local pos = item_pos(it)
+        if not pos then return false, 'the moved corpse has no readable position' end
+        if not same_pos(pos, to) then
+            run.void = 'the same corpse was no longer at its intended destination'
+            return false, run.void
+        end
+        local from = run.ids.before
+        n.moved_tiles = math.abs(from.x - to.x) + math.abs(from.y - to.y) + math.abs(from.z - to.z)
+        run.ids.after = pos
+        return true
+    end
     if not n.death_tick then
         local u = df.unit.find(n.unit_id)
         if not u then return false, 'the staged unit could not be read' end
         if not dfhack.units.isDead(u) then return true end
-        local event = df.incident.find(u.counters.death_id)
-        if not event or event.victim ~= u.id or not dfhack.maps.isValidTilePos(u.pos.x, u.pos.y, u.pos.z) then
-            return false, 'the death incident or its victim position could not be verified'
-        end
-        local at = event.event_year * 403200 + event.event_time
-        if at < run.identity.start or at > tick then return false, 'the death time is outside this probe' end
-        n.death_id, n.death_tick = u.counters.death_id, at
-        run.ids = {death = P.pos(u.pos)}
+        local death = death_record(u, run.identity, tick)
+        if not death then return false, 'the death incident could not be tied to this victim and marked site' end
+        n.death_id, n.death_tick, run.ids.death_world = death.id, death.at, death.world
     end
+    if not run.ids.death and not run.ids.death_world then return false, 'no verified initial coordinate for the death incident' end
     local corpses = items('CORPSE')
     if not corpses then return false, 'the corpse list could not be read' end
     for _, it in ipairs(corpses) do
@@ -210,18 +270,14 @@ local function read_corpse(run, T, tick, deadline)
             if not pos then return false, 'the identified corpse has no readable position' end
             if not run.ids.before then
                 n.corpse_id, run.ids.before = it.id, pos
-            elseif run.moved and tick > run.moved then
-                local a = run.ids.before
-                n.moved_tiles = math.abs(a.x - pos.x) + math.abs(a.y - pos.y) + math.abs(a.z - pos.z)
-                run.ids.after = pos
-                return true
-            elseif not run.moved and not it.flags.in_job and not it.flags.in_inventory and not it.flags.in_building then
+            elseif not same_pos(pos, run.ids.before) then
+                run.void = 'the corpse moved from its baseline before the intended move'
+                return false, run.void
+            elseif it.flags.on_ground and not it.flags.in_job and not it.flags.in_inventory and not it.flags.in_building then
                 local to = move_spot(it, T)
                 if not to then run.void = 'no separate safe floor near the identified corpse'; return false, run.void end
-                if not P.try(dfhack.items.moveToGround, it, xyz2pos(to.x, to.y, to.z)) then
-                    run.void = 'the game refused to move the identified corpse'; return false, run.void
-                end
-                run.moved = tick
+                if os.clock() > deadline then return false, 'the corpse move preparation exceeded this slice' end
+                if not run.move_once(it, to, tick) then return false, 'the marked copy or corpse baseline changed before the move' end
             end
             break
         end
@@ -243,8 +299,7 @@ local function instrument(_, dry)
     if not preview.ok then return nil, preview.error end
     local index, raw = instrument_subtype(preview.instrument)
     if not index or not raw or preview.pieces < 1 then return nil, 'no matching multi-part instrument raw can be read' end
-    local first, before = df.global.item_next_id, {}
-    if type(first) ~= 'number' or not items('INSTRUMENT') then return nil, 'instrument output item IDs cannot be read' end
+    local before = {}
     for _, o in ipairs(df.global.world.manager_orders.all) do before[o.id] = true end
     if dry then return {} end
     local reply = act{amount = 1}
@@ -254,7 +309,7 @@ local function instrument(_, dry)
         if not before[o.id] then orders[o.id] = o.reaction_name end
     end
     if not next(orders) then return nil, 'no new instrument orders could be read back' end
-    return {orders = orders, first = first, raw = raw.id, parts = preview.pieces, ids = {raw = raw.id}}
+    return {orders = orders, raw = raw.id, parts = preview.pieces, ids = {raw = raw.id}}
 end
 
 local function assembly(code, raw, count)
@@ -273,7 +328,27 @@ local function assembly(code, raw, count)
     end
 end
 
-local function read_instrument(run, _, tick, deadline)
+local function assembly_parts(job, expected, deadline)
+    local seen, quantities, part_ids = {}, {}, {}
+    for _, ref in ipairs(job.items) do
+        if os.clock() > deadline then return nil, 'the assembly items exceeded this read slice' end
+        local it, i = ref.item, ref.job_item_idx
+        local raw = type(i) == 'number' and i >= 0 and i < #expected and expected[i] or nil
+        if it and raw and ref.role == df.job_role_type.Reagent and not seen[it.id]
+                and raw:getType() == df.reaction_reagent_type.item and not raw.flags.PRESERVE_REAGENT and not raw.flags.IN_CONTAINER
+                and raw.item_type >= 0 and raw.item_subtype >= 0 and it:getType() == raw.item_type and it:getSubtype() == raw.item_subtype then
+            quantities[i] = (quantities[i] or 0) + it:getStackSize()
+            seen[it.id] = true
+            part_ids[#part_ids + 1] = it.id
+        end
+    end
+    for i = 0, #expected - 1 do
+        if (quantities[i] or 0) == 0 or quantities[i] ~= expected[i].quantity then return end
+    end
+    return part_ids
+end
+
+local function read_instrument(run, _, _, deadline)
     local jobs = P.jobs({CustomReaction = true}, deadline)
     if not jobs then return false, 'the assembly jobs did not fit in this read slice' end
     local n = run.numbers
@@ -281,35 +356,19 @@ local function read_instrument(run, _, tick, deadline)
         local code = r.job.reaction_name
         local expected = run.orders[r.job.order_id] and run.orders[r.job.order_id] == code and assembly(code, run.raw, run.parts)
         if expected then
-            local seen, slots, part_ids = {}, {}, {}
-            for _, ref in ipairs(r.job.items) do
-                local it = ref.item
-                local index = ref.job_item_idx
-                if it and type(index) == 'number' and index >= 0 and index < #expected and not seen[it.id] and not slots[index] then
-                    seen[it.id], slots[index] = true, true
-                    part_ids[#part_ids + 1] = it.id
-                end
-            end
-            if #part_ids >= run.parts then
+            local part_ids, unread = assembly_parts(r.job, expected, deadline)
+            if unread then return false, unread end
+            if part_ids then
                 local shop = dfhack.job.getHolder(r.job)
                 if shop then
-                    run.work = {position = P.building_pos(shop), seen = tick}
                     n.order_id, n.assembly_job_id, n.parts_seen = r.job.order_id, r.id, #part_ids
                     run.ids.parts, run.ids.shop, run.ids.reaction = part_ids, shop.id, code
                 end
             end
         end
     end
-    if not run.work or tick <= run.work.seen then return true end
-    local stock = items('INSTRUMENT')
-    if not stock then return false, 'the native instrument list could not be read' end
-    for _, it in ipairs(stock) do
-        if os.clock() > deadline then return false, 'the instrument list did not fit in this slice' end
-        if own(it) and it.id >= run.first and it.subtype.id == run.raw and P.near(item_pos(it), run.work.position, 1) then
-            n.instrument_id = it.id
-            break
-        end
-    end
+    run.unavailable = n.parts_seen and 'the exact assembly completion, consumed parts and resulting instrument were not linked'
+        or 'no order-linked assembly with every required native part and quantity was read'
     return true
 end
 
@@ -490,46 +549,117 @@ end
 
 local function vault(zid, did)
     local z, d = df.building.find(zid), df.building.find(did)
-    if not z or not d or df.building_type[d:getType()] ~= 'Door' or d.z ~= z.z or not d.door_flags.forbidden then return end
+    if not z or not d or df.building_type[d:getType()] ~= 'Door' or d.z ~= z.z or not d.door_flags.forbidden
+            or d:getBuildStage() < d:getMaxBuildStage() then return end
     local x, y = d.centerx, d.centery
     local on_edge = (x == z.x1 - 1 or x == z.x2 + 1) and y >= z.y1 and y <= z.y2
                  or (y == z.y1 - 1 or y == z.y2 + 1) and x >= z.x1 and x <= z.x2
     if not on_edge then return end
     for _, r in ipairs(reqscript('ai-artifacts').ai_rooms()) do
         if r.zone_id == zid and r.secure and r.doors == 1 and r.outside == false and not r.unread and r.visitors == false then
-            return z
+            return z, d
         end
     end
 end
 
+local function vault_chest(id, z)
+    local b = df.building.find(id)
+    if b and df.building_type[b:getType()] == 'Box' and b:getBuildStage() >= b:getMaxBuildStage()
+            and P.inside(z, P.building_pos(b)) then return b end
+end
+
+local function chest_holds(chest, it, holder, deadline)
+    if not holder or holder.id ~= chest.id then return false end
+    local role = df.building_item_role_type
+    for _, entry in ipairs(chest.contained_items) do
+        if os.clock() > deadline then return nil, 'the chest contents exceeded this read slice' end
+        if entry.item and entry.item.id == it.id and (entry.use_mode == role.TEMP or entry.use_mode == role.TEMP_PRINTHIDDEN) then
+            return true
+        end
+    end
+    return false
+end
+
+local function isolated_vault(z, door, chest, T, deadline)
+    local x, y = door.centerx, door.centery
+    if not door.door_flags.closed or not door.door_flags.forbidden then return nil, 'the nominated vault door is open or unlocked' end
+    local at = dfhack.buildings.findAtTile(xyz2pos(x, y, z.z))
+    if not at or at.id ~= door.id then return nil, 'the nominated door does not occupy the vault entrance' end
+    local dx = x < z.x1 and 1 or x > z.x2 and -1 or 0
+    local dy = y < z.y1 and 1 or y > z.y2 and -1 or 0
+    local inside, outside = {x=x+dx, y=y+dy, z=z.z}, {x=x-dx, y=y-dy, z=z.z}
+    local public, private = T.interior_group(), T.group(P.building_pos(chest))
+    if type(public) ~= 'number' or public <= 0 or type(private) ~= 'number' or private <= 0 or public == private
+            or not P.inside(z, inside) or T.group(inside) ~= private or T.group(outside) ~= public then
+        return nil, 'the door could not be shown to separate the vault from the fort passage'
+    end
+    local B = reqscript('ai-builder')
+    local function shape(xx, yy, level)
+        local t = B.tile_info(xx, yy, level)
+        return t and t.hidden == false and not t.liquid and t.shape or nil
+    end
+    for yy = z.y1 - 1, z.y2 + 1 do
+        for xx = z.x1 - 1, z.x2 + 1 do
+            if os.clock() > deadline then return nil, 'the vault boundary exceeded this read slice' end
+            if xx < z.x1 or xx > z.x2 or yy < z.y1 or yy > z.y2 then
+                if (xx ~= x or yy ~= y) and shape(xx, yy, z.z) ~= 'WALL' then
+                    return nil, 'another horizontal vault entrance could not be ruled out'
+                end
+            else
+                for level = z.z - 1, z.z + 1 do
+                    local s = shape(xx, yy, level)
+                    if s ~= 'FLOOR' and s ~= 'WALL' then return nil, 'another level may give access to the vault' end
+                end
+            end
+        end
+    end
+    return true
+end
+
 local function secret_slab(args)
-    local zid, did = math.tointeger(args.vault_zone), math.tointeger(args.vault_door)
-    if not zid or not did or not vault(zid, did) then return nil, 'no named private vault with one locked entrance was verified' end
+    local zid, did, cid = math.tointeger(args.vault_zone), math.tointeger(args.vault_door), math.tointeger(args.vault_chest)
+    local z = zid and did and vault(zid, did)
+    if not z then return nil, 'no named private vault with one locked entrance was verified' end
+    local chest = cid and vault_chest(cid, z)
+    if not chest then return nil, 'give the exact vault chest ID for this checkpoint' end
     local kind = df.slab_engraving_type.Secrets
     if kind == nil then return nil, 'the native Secrets slab engraving type could not be read' end
+    local deadline = os.clock() + 0.18
     for _, it in ipairs(items('SLAB') or {}) do
+        if os.clock() > deadline then return nil, 'the Secrets slab search exceeded this read slice' end
         if own(it) and it.engraving_type == kind and (args.item_id == nil or args.item_id == it.id) then
-            return {numbers = {slab_id = it.id, vault_zone = zid, vault_door = did}, ids = {before = item_pos(it)}}
+            local holder, before = dfhack.items.getHolderBuilding(it), item_pos(it)
+            if holder and holder.id == cid then return nil, 'the slab is already held by the designated chest' end
+            if not before then return nil, 'the original slab position could not be read' end
+            return {numbers = {slab_id = it.id, vault_zone = zid, vault_door = did, vault_chest = cid},
+                    ids = {before = before, before_holder = holder and holder.id}}
         end
     end
     return nil, 'no native Secrets slab on the checkpoint'
 end
 
-local function read_slab(run, T)
+local function read_slab(run, T, _, deadline)
     local n = run.numbers
     n.custody = nil
-    local z, it = vault(n.vault_zone, n.vault_door), df.item.find(n.slab_id)
-    if not z or not it or it.engraving_type ~= df.slab_engraving_type.Secrets then
-        run.void = 'the private vault or the original Secrets slab could no longer be read'; return false, run.void
+    run.ids.holder, run.ids.after, run.ids.group = nil, nil, nil
+    local z, door = vault(n.vault_zone, n.vault_door)
+    local it, chest = df.item.find(n.slab_id), z and vault_chest(n.vault_chest, z)
+    if not chest or not own(it) or it.engraving_type ~= df.slab_engraving_type.Secrets then
+        return false, 'the designated private vault, chest or original Secrets slab could no longer be read'
     end
-    local b = dfhack.items.getHolderBuilding(it)
-    local p = b and P.building_pos(b)
-    local here = p and T.group(p)
-    if p then run.ids.holder, run.ids.after, run.ids.group = b.id, p, here end
-    if type(here) == 'number' and here > 0 and here ~= T.interior_group() and P.inside(z, p)
-            and df.building_type[b:getType()] == 'Box' and not it.flags.in_job and not it.flags.in_inventory then
-        n.custody = 1
+    local holder = dfhack.items.getHolderBuilding(it)
+    local stored, unread = chest_holds(chest, it, holder, deadline)
+    if unread then return false, unread end
+    if run.ids.before_holder == chest.id or not stored or it.flags.in_job or it.flags.in_inventory then
+        run.unavailable = 'the original slab was not observed transferring into the designated chest'
+        return true
     end
+    local safe, why = isolated_vault(z, door, chest, T, deadline)
+    run.unavailable = why
+    if not safe then return true end
+    local p = P.building_pos(chest)
+    run.ids.holder, run.ids.after, run.ids.group = chest.id, p, T.group(p)
+    n.custody = 1
     return true
 end
 
