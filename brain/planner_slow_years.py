@@ -39,6 +39,7 @@ def observe(s, memory, cfg):
         book.pop("peak", None)
         book.pop("run_since", None)
         book.pop("run_count", None)
+        book.pop("run_edge", None)
     samples = book.setdefault("samples", [])
     samples.append([tick, fps])
     del samples[:-WINDOW]
@@ -49,12 +50,18 @@ def observe(s, memory, cfg):
                                          sample=(cap, pop if type(pop) is int else None), cfg=cfg)
     slow = book.get("holding") is True
     qualifies = fps >= exit_ if slow else fps <= enter
-    if not qualifies:
+    edge = book.get("run_edge")
+    # An older sample must still qualify if population or the reference speed changes.
+    if not qualifies or edge is None or (edge < exit_ if slow else edge > enter):
         book.pop("run_since", None)
         book.pop("run_count", None)
+        book.pop("run_edge", None)
+        edge = fps
+    if not qualifies:
         return []
     since = book.setdefault("run_since", tick)
     book["run_count"] = min(NEEDED, book.get("run_count", 0) + 1)
+    book["run_edge"] = min(edge, fps) if slow else max(edge, fps)
     if (book["run_count"] < NEEDED or tick - since < MIN_HOLD
             or tick - book.get("changed", 0) < MIN_HOLD):
         return []
@@ -64,6 +71,7 @@ def observe(s, memory, cfg):
         why = "game speed stayed low across several reports. New showpieces wait"
     book.pop("run_since", None)
     book.pop("run_count", None)
+    book.pop("run_edge", None)
     book.update(holding=not slow, changed=tick, why=why)
     return [why]
 

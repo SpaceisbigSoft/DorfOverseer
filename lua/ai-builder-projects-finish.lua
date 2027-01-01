@@ -44,7 +44,7 @@ local function temple_at(p, wanted, visit)
             if z.location_id and z.location_id >= 0 then
                 for _, loc in ipairs(site.buildings) do
                     if loc.id == z.location_id and (not wanted or wanted == loc.id) and df.abstract_building_type[loc:getType()] == 'TEMPLE' then
-                        local done = visit(loc)
+                        local done = visit(loc, z)
                         if done then return done end
                     end
                 end
@@ -52,6 +52,48 @@ local function temple_at(p, wanted, visit)
         end
     end
     return false
+end
+
+local function exact_temple_location(p)
+    local ids, locations, found = p.petition_zone_ids, p.petition_location_ids, nil
+    if not ids or not locations then
+        return p.petition_location and temple_at(p, p.petition_location, function(loc) return loc.id end)
+    end
+    local ambiguous = temple_at(p, p.petition_location, function(loc, z)
+        if z.id >= ids.first and z.id < ids.after and loc.id >= locations.first and loc.id < locations.after then
+            if found and found ~= loc.id then return true end
+            found = loc.id
+        end
+    end)
+    return not ambiguous and found
+end
+
+local function next_petition_ids()
+    local site = dfhack.world.getCurrentSite()
+    return math.tointeger(df.global.building_next_id), site and math.tointeger(site.next_building_id)
+end
+
+local function place_exact_temple(data, p, cells)
+    if not p.petition_location and not p.petition_zone_ids then
+        local readable, existing = pcall(temple_at, p, nil, function(loc) return loc.id end)
+        if not readable or existing then return false end
+        local read, first, location_first = pcall(next_petition_ids)
+        if not (read and first and location_first) then return false end
+        local a = anchor_of(p)
+        pcall(quickfort_apply, 'zone', cells, p.z, a.x, a.y)
+        local checked, after, location_after = pcall(next_petition_ids)
+        if not (checked and after and after > first) then return false end
+        -- The zone and its temple must both come from this Quickfort call.
+        p.petition_zone_ids = {first = first, after = after}
+        if location_after and location_after > location_first then
+            p.petition_location_ids = {first = location_first, after = location_after}
+        end
+        save_projects(data, true)
+    end
+    local checked, owned = pcall(exact_temple_location, p)
+    if not checked or type(owned) ~= 'number' then return false end
+    p.petition_location = owned
+    return true
 end
 
 function dedicate_temple(p, pr, wanted)
@@ -80,7 +122,7 @@ function retarget_hall(id, target, dry_run)
     local data = load_projects()
     local p = find(data, id)
     if not p or p.kind ~= 'temple' then return {ok = false, rejected = true, error = 'no such hall project'} end
-    if p.phase ~= 'dig' or p.zone_tries or p.petition_location then
+    if p.phase ~= 'dig' or p.zone_tries or p.petition_location or p.petition_zone_ids then
         return {ok = false, rejected = true, error = 'the hall has already begun furnishing or zoning'}
     end
     if (p.summary or {}).shrine_role then
@@ -686,13 +728,6 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     local shrine = p.shrine_claim and reqscript('ai-shrine')
     local pr = type(p.params) == 'table' and p.params or {}
     local exact = p.kind == 'temple' and pr.prayer_exact == true and pr.religion ~= nil
-    local function exact_zone()
-        if not p.petition_location then return false end
-        return temple_at(p, p.petition_location, function(loc) return loc.id end)
-    end
-    local function existing_temple()
-        return temple_at(p, nil, function(loc) return loc.id end)
-    end
     if p.ward_location then
         local ok, parent = pcall(wards.parent, p)
         if not ok then return {ok = false, retry = true, project_id = id, error = 'the first ward could not be read'} end
@@ -708,27 +743,8 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
         if #cells > 0 then
             local ok, s
             if mode == 'zone' and exact and not shrine then
-                local readable, found = pcall(existing_temple)
-                if not readable then
-                    ok, results.zone = false, 0
-                elseif p.petition_location then
-                    local checked, own = pcall(exact_zone)
-                    ok = checked and type(own) == 'number'
-                    results.zone = ok and 1 or 0
-                elseif found then
-                    ok, results.zone = false, 0
-                else
-                    ok, s = pcall(quickfort_apply, mode, cells, p.z, anchor_of(p).x, anchor_of(p).y)
-                    results.zone = 0
-                    if ok then
-                        local checked, created = pcall(existing_temple)
-                        if checked and type(created) == 'number' then
-                            p.petition_location = created
-                            results.zone = 1
-                            save_projects(data, true)
-                        end
-                    end
-                end
+                ok = place_exact_temple(data, p, cells)
+                results.zone = ok and 1 or 0
             elseif mode == 'zone' and ((wards and wards.placed_zone(p)) or (shrine and shrine.zone(p))) then
                 ok, results.zone = true, 1
             else

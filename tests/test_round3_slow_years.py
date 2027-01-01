@@ -49,6 +49,24 @@ def _():
     assert len(m.ext['slow_years']['samples']) == 1 and m.ext['slow_years']['cap'] == 60
 
 
+@test('a migrant wave can invalidate a pending recovery streak')
+def _():
+    s, m = fort(), Memory()
+    s['dwarves']['total'] = 75
+    for day in (0, 1, 2):
+        sample(s, m, day * DAY, 8)
+    assert m.ext['slow_years']['holding']
+    for day in (3, 4):
+        sample(s, m, day * DAY, 31)
+    m = Memory.from_dict(m.to_dict())
+    s['dwarves']['total'] = 95
+    for day in (5, 6):
+        sample(s, m, day * DAY, 40)
+        assert m.ext['slow_years']['holding']
+    sample(s, m, 7 * DAY, 40)
+    assert not m.ext['slow_years']['holding']
+
+
 @test('the slow period leaves routine slots, essentials and active showpieces available')
 def _():
     s = fort()
