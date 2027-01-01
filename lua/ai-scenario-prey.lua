@@ -59,14 +59,19 @@ function spot(b, g)
 end
 
 -- (0.120) Fetch citizens indoors, including those cut off from home when apart is true.
-function fetch_in(T, apart)
+-- The lane supplies its own source check for both selection and the move.
+function fetch_in(T, apart, source)
     apart = apart == true
     local ig, folk = T.interior_group(), dfhack.units.getCitizens(true)
     if not ig or ig <= 0 then return nil, 'the fort\'s own walk area could not be read' end
     local kept = apart and T.kept_now and try(T.kept_now) or {}
     local out, tiles = {}, {}
+    local function needs_fetch(u)
+        if source then return source(u) == true end
+        return T.outside(u.pos) ~= false or (apart and T.group(u.pos) ~= ig)
+    end
     for _, u in ipairs(folk) do
-        if not kept[u.id] and (T.outside(u.pos) ~= false or (apart and T.group(u.pos) ~= ig)) then
+        if not kept[u.id] and needs_fetch(u) then
             table.insert(out, u)
         end
     end
@@ -87,6 +92,7 @@ function fetch_in(T, apart)
         return nil, ('%d of ours are %s, %d free tiles inside'):format(#out, where, #tiles)
     end
     for i, u in ipairs(out) do
+        if source and not needs_fetch(u) then return nil, T.plain_name(u) .. '\'s source could not be confirmed' end
         T.drop_job(u)
         local t = tiles[i]
         if not try(dfhack.units.teleport, u, xyz2pos(t.x, t.y, t.z))

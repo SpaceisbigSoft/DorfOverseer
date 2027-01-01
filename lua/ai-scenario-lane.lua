@@ -139,24 +139,93 @@ function GAME.open(p)
 end
 
 local function confined(u, kept)
-    return kept[u.id] or u.flags1.caged or u.flags1.chained
+    return u.flags1.caged or u.flags1.chained or (kept and kept[u.id])
 end
 
-local function unplaced_reason(T, unplaced)
-    local kept = try(T.kept_now) or {}
+local function fields(t, k)
+    assert(type(t) == 'table')
+    local v = t[k]
+    if v == nil then return {} end
+    assert(type(v) == 'table')
+    return v
+end
+
+-- Read the ledgers without the live features' empty defaults for failed reads.
+local function read_ledger(U, k, read)
+    local raw = dfhack.persistent.getSiteDataString(k)
+    if raw ~= nil then
+        local d = require('json').decode(raw)
+        assert(type(d) == 'table')
+        read(d)
+    end
+    if U.site_held(k) then
+        local held = U.site_get(k)
+        assert(type(held) == 'table')
+        read(held)
+    end
+end
+
+local function confinement()
+    local U, W = reqscript('ai-util'), reqscript('ai-feat-weres')
+    local K, H = reqscript('ai-killers'), reqscript('ai-threats')
+    local kept = {}
+    read_ledger(U, W.STATE_KEY, function(d)
+        for uid, r in pairs(fields(d, 'inside')) do
+            kept[assert(tonumber(uid))] = true
+            for _, id in pairs(fields(r, 'babies')) do kept[assert(tonumber(id))] = true end
+        end
+    end)
+    read_ledger(U, K.SITE_KEY, function(d)
+        for uid in pairs(fields(d, 'cells')) do kept[assert(tonumber(uid))] = true end
+        for uid, r in pairs(fields(d, 'seen')) do
+            assert(type(r) == 'table')
+            if (r.confidence == 'strong' or r.confidence == 'certain') and not r.exempt then
+                kept[assert(tonumber(uid))] = true
+            end
+        end
+    end)
+    read_ledger(U, H.STATE_KEY, function(d)
+        for uid, c in pairs(fields(d, 'cells')) do
+            assert(type(c) == 'table')
+            if c.locked then
+                local id = assert(tonumber(uid))
+                local u = df.unit.find(id)
+                if not u or try(H.cell_has, c, u) ~= false then kept[id] = true end
+            end
+        end
+    end)
+    return kept
+end
+
+local function gate_outside(G, p)
+    if not G.GATES.scanned or type(G.GATES.inside) ~= 'table' then return nil end
+    if not dfhack.maps.isValidTilePos(p.x, p.y, p.z) then return nil end
+    local k = G.key(p.x, p.y, p.z)
+    for _, e in ipairs(G.GATES.entrances or {}) do
+        if e.porch and e.porch[k] then return true end
+    end
+    return not G.GATES.inside[k]
+end
+
+local function unplaced_reason(unplaced, home, kept)
     local citizens, eligible = try(dfhack.units.getCitizens, true), {}
     for _, u in ipairs(citizens or {}) do eligible[u.id] = true end
     local blocked, waiting, cannot_fetch = {}, {}, false
     local sample_limit = 4
     for _, row in ipairs(unplaced) do
         local u, g = row.unit, row.group
+        local readable = g and g > 0 and row.outside ~= nil and row.tile_read
         local reason, hard
         if confined(u, kept) then
-            reason, hard = 'confined', type(g) == 'number'
+            reason, hard = 'confined', readable
         elseif not g or g <= 0 then
             reason = 'no walk area read'
+        elseif row.outside == nil or not row.tile_read then
+            reason = 'no tile or gate side read'
         elseif citizens and not eligible[u.id] then
-            reason, hard = 'outside the citizen fetch list', true
+            reason, hard = 'outside the citizen fetch list', g ~= home
+        elseif row.outside then
+            reason = 'outside the mapped gates'
         else
             reason = 'outside the home walk area'
         end
@@ -177,37 +246,44 @@ local function unplaced_reason(T, unplaced)
 end
 
 function GAME.people(T, p)
+    local G = p.G
+    if not G.GATES.scanned or type(G.GATES.inside) ~= 'table' then return nil, nil, 'the gate map could not be read' end
     local home = T.interior_group()
     if not home or home <= 0 then return nil, nil, 'the fort\'s own walk area could not be read' end
-    local outside = p.G.citizens_outside()
     -- The same roster as ai-defence-works.everyone, with IDs kept for the stage report.
     local residents = assert(reqscript('ai-util').citizens(false), 'the resident list could not be read')
     if #residents == 0 then return nil, nil, 'no residents could be read' end
     local people, unplaced = {}, {}
     for _, u in ipairs(residents) do
-        local g = T.group(u.pos)
-        if g == home then people[#people + 1] = pos(u.pos)
-        else unplaced[#unplaced + 1] = {unit = u, group = g} end
+        local g, outside = T.group(u.pos), gate_outside(G, u.pos)
+        if g == home and outside == false then
+            people[#people + 1] = pos(u.pos)
+        else
+            unplaced[#unplaced + 1] = {unit = u, group = g, outside = outside, tile_read = T.outside(u.pos) ~= nil}
+        end
     end
-    if #unplaced == 0 and outside == 0 then return people, home end
-    local detail, blocked
-    if #unplaced > 0 then detail, blocked = unplaced_reason(T, unplaced) end
-    if outside ~= 0 then
-        local gate = outside and ('the gate watch counts %d outside'):format(outside) or 'the gate count could not be read'
-        detail = detail and detail .. '. ' .. gate or gate
-    end
-    return nil, nil, detail, blocked
+    if #unplaced == 0 then return people, home end
+    local kept = try(confinement)
+    local detail, blocked = unplaced_reason(unplaced, home, kept)
+    if not kept then detail = detail .. '. Confinement could not be read' end
+    return nil, nil, detail, blocked and kept ~= nil, kept
 end
 
--- The lane may fetch only once it knows which units must be left in place.
-function GAME.fetch(T)
-    local kept = try(T.kept_now)
-    if type(kept) ~= 'table' then return nil, 'confinement could not be read' end
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        if confined(u, kept) then kept[u.id] = true end
+function GAME.fetch(T, p, kept)
+    local home = T.interior_group()
+    local function source(u)
+        if confined(u, kept) then return false end
+        local g, outside = T.group(u.pos), gate_outside(p.G, u.pos)
+        if not g or g <= 0 or outside == nil or T.outside(u.pos) == nil then return false end
+        return outside or g ~= home
     end
-    local safe = setmetatable({kept_now = function() return kept end}, {__index = T})
-    return reqscript('ai-scenario-prey').fetch_in(safe, true)
+    local function destination_outside(q)
+        local outside = T.outside(q)
+        if outside == false then return gate_outside(p.G, q) end
+        return outside
+    end
+    local safe = setmetatable({kept_now = function() return kept end, outside = destination_outside}, {__index = T})
+    return reqscript('ai-scenario-prey').fetch_in(safe, true, source)
 end
 
 -- Take the AI's own line and its pocket, including when the bench hurries it.
@@ -422,29 +498,32 @@ end
 local function prepare(run, s, t)
     local p = run.plan
     if t - run.start >= SETUP then return finish(run, s, s.why or 'the lane could not be staged') end
-    local people, home, detail, blocked = GAME.people(run.T, p)
+    local people, home, detail, blocked, kept = GAME.people(run.T, p)
     local no
-    -- (0.120) Fetch only before the gates are held.
-    if not people and not blocked and run.closed == nil then
+    -- The fast void is for setup that has made no live calls.
+    if not people and not blocked and kept and run.closed == nil then
         local n
-        n, no = try(GAME.fetch, run.T)
+        run.setup_started = true
+        n, no = try(GAME.fetch, run.T, p, kept)
         if n then s.fetched = (s.fetched or 0) + n end
         people, home, detail, blocked = GAME.people(run.T, p)
     end
     if not people then
         s.why = 'everybody must be inside before the gates are held' .. (detail and ': ' .. detail or '')
         if no then s.why = s.why .. (detail and '. ' or ': ') .. no end
-        if blocked and run.closed == nil then finish(run, s, s.why) end
+        if blocked and not run.setup_started then finish(run, s, s.why) end
         return
     end
     if not p.inner and not run.bridge then
         if run.build_at and t - run.build_at < SLOW then return end
         run.build_at = t
+        run.setup_started = true
         local bridge, lane = GAME.line(p, run.T)
         if not bridge then s.why = lane return end
         run.bridge, run.lane = bridge, lane
     end
     if not run.closed then
+        run.setup_started = true
         GAME.close(p)
         run.closed, run.unmake = t, GAME.hold(run)
         return

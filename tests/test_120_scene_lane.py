@@ -99,10 +99,9 @@ local src = ...
 local W = {now = 0, left = 0, fetched = 0, fetches = 0, closed = 0, asked = 0}
 local scenes, prey, T = {}, {}, {}
 local mods = {['ai-scenario-scenes'] = scenes, ['ai-scenario-prey'] = prey}
-local env = setmetatable({reqscript = function(name) return assert(mods[name], name) end,
-    dfhack = {units = {getCitizens = function() return {} end}}}, {__index = _G})
+local env = setmetatable({reqscript = function(name) return assert(mods[name], name) end}, {__index = _G})
 local kept = {}
-T.kept_now = function() return kept end
+T.interior_group = function() return 1 end
 assert(load(src, 'ai-scenario-lane', 't', env))()
 local G = env.GAME
 local function p(x) return {x = x, y = 100, z = 10} end
@@ -117,8 +116,8 @@ function scenes.begin_scene(op, data, beat, look, tools)
     return run
 end
 
-function prey.fetch_in(tools, apart)
-    assert(tools.kept_now() == kept and apart == true)
+function prey.fetch_in(tools, apart, source)
+    assert(tools.kept_now() == kept and apart == true and type(source) == 'function')
     W.fetches = W.fetches + 1
     if W.fetch_error then return nil, W.fetch_error end
     local n = math.min(W.left, 2)
@@ -132,7 +131,10 @@ G.plan = function()
     if W.plan_error then error(W.plan_error, 0) end
     return {G = {}, mode = 'siegeway', at = '49,100,10', front = p(49), outer = {id = 1}}
 end
-G.people = function() if W.left == 0 then return {p(56)}, 1 end end
+G.people = function()
+    if W.left == 0 then return {p(56)}, 1 end
+    return nil, nil, nil, false, kept
+end
 G.line = function() return {at = p(52)}, {['50,100,10'] = p(50)} end
 G.close = function() W.closed = W.closed + 1 end
 G.hold = function() return function() end end

@@ -19,12 +19,13 @@ _test, harness.test = harness.test, lambda *_a, **_k: lambda f: f
 with contextlib.redirect_stdout(io.StringIO()):
     import test_106_scenario as W6  # noqa: E402
 harness.test = _test
+from lua_modules_util import hub_src  # noqa: E402
 import scenario_defs as SD  # noqa: E402
 
 SC = SD.SCENARIOS["open_lane"]
 DAY = 1200
 RIG = r"""
-local env, W, lane, scenes, prey, works = ...
+local env, W, sources = ...
 local old, mods = env.reqscript, {}
 env.reqscript = function(n) return mods[n] or old(n) end
 local function load_(src, name)
@@ -33,11 +34,11 @@ local function load_(src, name)
     mods[name] = e
     return e
 end
-load_(scenes, 'ai-scenario-scenes')
-local L = load_(lane, 'ai-scenario-lane')
+load_(sources['ai-scenario-scenes'], 'ai-scenario-scenes')
+local L = load_(sources['ai-scenario-lane'], 'ai-scenario-lane')
 local G = L.GAME
-load_(prey, 'ai-scenario-prey')
-load_(works, 'ai-defence-works')
+load_(sources['ai-scenario-prey'], 'ai-scenario-prey')
+local works = load_(sources['ai-defence-works'], 'ai-defence-works')
 local function p(x) return {x = x, y = 100, z = 10} end
 W.foes, W.asked, W.closed, W.released, W.looks = {}, 0, 0, 0, 0
 W.status, W.open, W.up, W.copy = 'waiting', false, true, 'copy'
@@ -48,6 +49,7 @@ G.plan = function()
 end
 local real_people = G.people
 G.people = function() if not W.exposed then return {p(56)}, 1 end end
+local real_line = G.line
 G.line = function() return {id = 2, work = 'line', at = p(52)}, {['50,100,10'] = p(50), ['51,100,10'] = p(51)} end
 G.close = function() W.closed = W.closed + 1 end
 G.hold = function() return function() W.released = W.released + 1 end end
@@ -74,26 +76,68 @@ F.STAGE.open_lane = function(a, dry)
     return L.stage(a, dry, tools, invite, F.run_mark)
 end
 W.read_people = function()
+    local U = load_(sources['ai-util'], 'ai-util')
+    local weres = load_(sources['ai-feat-weres'], 'ai-feat-weres')
+    load_(sources['ai-threats'], 'ai-threats')
+    local killers = load_(sources['ai-killers'], 'ai-killers')
+    W.held_by_killers, W.kept_now = killers.held_ids, F.TOOLS.kept_now
+    local persistent, base_require = env.dfhack.persistent, env.require
+    local base_get = persistent.getSiteData
+    persistent.getSiteData = function(k, default)
+        if k == W.unread_site then error('site read failed') end
+        return U.deep_copy(base_get(k, default))
+    end
+    persistent.getSiteDataString = function(k)
+        if k == W.unread_site then error('site read failed') end
+        if W.site[k] ~= nil then return 'fixture:' .. k end
+    end
+    env.require = function(n)
+        if n ~= 'json' then return base_require(n) end
+        local decode = base_require(n).decode
+        return {decode = function(raw)
+            local k = raw:match('^fixture:(.+)$')
+            if k == W.corrupt_site and k ~= nil then error('invalid JSON') end
+            if k then return U.deep_copy(W.site[k]) end
+            return decode(raw)
+        end}
+    end
+    W.record_vault = function(id)
+        W.site[weres.STATE_KEY] = {inside = {[tostring(id)] = {key = 'room', tick = G.now()}},
+            vaults = {room = {phase = 'ready', x = 40, y = 5, z = 10}}}
+    end
+    W.record_killer = function(id, pending)
+        local ledger = pending and U.SITE_HELD or W.site
+        ledger[killers.SITE_KEY] = {cells = {[tostring(id)] = {locked = true}}}
+    end
+    W.record_cell = function(id)
+        W.site['ai-overseer/threats'] = {cells = {[tostring(id)] = {locked = true, zone = 99, tick = G.now()}}}
+    end
     local units, base_citizens = env.dfhack.units, env.dfhack.units.getCitizens
     units.getCitizens = function(own)
         local residents = base_citizens()
         if own == false and W.resident then residents[#residents + 1] = W.resident end
         return residents
     end
-    env.reqscript('ai-util').citizens = units.getCitizens
     W.G.inside_fort = function(q) return q.x < 50 end
     W.G.citizens_outside = function()
+        if not W.G.GATES.inside then return 0 end
         local n = 0
         for _, u in ipairs(units.getCitizens(true)) do
-            if u.pos.x >= 50 and not W.kept[u.id] then n = n + 1 end
+            if not W.G.GATES.inside[u.pos.x] and not weres.kept_ids()[u.id] then n = n + 1 end
         end
         return n
     end
     local base_group = env.dfhack.maps.getWalkableGroup
     env.dfhack.maps.getWalkableGroup = function(q)
+        if q.x == W.unread_group then return nil end
         if q.x == 40 or q.x == 41 then return 3 end
         if W.joined_outside and q.x >= 50 then return 1 end
         return base_group(q)
+    end
+    local base_tile = env.dfhack.maps.getTileFlags
+    env.dfhack.maps.getTileFlags = function(x, y, z)
+        if x == W.unread_tile then return nil end
+        return base_tile(x, y, z)
     end
     local base_teleport = units.teleport
     W.teleported = {}
@@ -102,6 +146,16 @@ W.read_people = function()
         return base_teleport(u, q)
     end
     G.people, tools = real_people, F.TOOLS
+end
+W.edit_line = function()
+    G.line = real_line
+    works.GAME.load = function() return {works = {}} end
+    works.step = function(kind, at, _, dry)
+        assert(kind == 'line' and at == '49,100,10' and dry == false)
+        W.line_writes = (W.line_writes or 0) + 1
+        return {error = 'waiting for the second line'}
+    end
+    mods['ai-scenario-hurry'] = {stage = function() return {ok = true} end}
 end
 mods['ai-siege-way'] = {}
 G.siege = function() return {first_id = 1, state = W.status, meets = W.meets, cuts = W.cuts} end
@@ -131,12 +185,14 @@ return stage
 
 
 class Fort:
-    def __init__(self):
-        self.ask, self.w, self.env, _ = W6.lua_world()
-        self.env["load"](RIG)(self.env, self.w, *(
-            (ROOT / "lua" / name).read_text(encoding="utf-8")
-            for name in ("ai-scenario-lane.lua", "ai-scenario-scenes.lua", "ai-scenario-prey.lua", "ai-defence-works.lua")
-        ))
+    def __init__(self, mark="r1"):
+        self.ask, self.w, self.env, _ = W6.lua_world(mark)
+        modules = ("ai-scenario-lane", "ai-scenario-scenes", "ai-scenario-prey", "ai-defence-works",
+                   "ai-util", "ai-feat-weres", "ai-threats", "ai-killers")
+        data = self.env["load"]("return {}")()
+        for name in modules:
+            data[name] = hub_src(name + ".lua")
+        self.env["load"](RIG)(self.env, self.w, data)
         self.base = self.ask("watch")
 
     def stage(self, **args):
@@ -159,8 +215,11 @@ class Fort:
         return self.ask("watch", scenes=True)["scene"]["scene"]
 
 
-@test("dry staging closes nothing and a march asks for a DF army in range")
+@test("open lane requires the copy mark and dry staging only probes the army range")
 def _():
+    unmarked = Fort(None)
+    r = unmarked.ask("open_lane", args={})
+    assert r["unmarked"] and unmarked.w.asked == unmarked.w.closed == 0
     f = Fort()
     r = f.ask("open_lane", dry=True, args={"way": "march"})
     assert r["ok"] and r["dry_run"], r
@@ -173,7 +232,8 @@ def _():
     f = Fort()
     f.w.read_people()
     held = f.w.units[3]
-    held.pos.x, f.w.walled["3"] = 40, True
+    held.pos.x = 40
+    f.w.record_vault(3)
     f.w.resident = f.w.unit(101, 41)
     r = f.ask("open_lane", args={})
     assert r["ok"], r
@@ -186,7 +246,7 @@ def _():
     assert f.look() == ("void", [s["invalid"]])
     assert len(f.w.teleported) == f.w.closed == f.w.asked == 0
     assert (held.pos.x, f.w.resident.pos.x) == (40, 41)
-    assert f.w.walled["3"] is True
+    assert f.w.kept_now()[3] is True
 
 
 @test("lane waits for a fetchable citizen after a failed fetch and stages once inside")
@@ -206,18 +266,59 @@ def _():
     assert f.w.closed == f.w.asked == f.scene["fetched"] == 1
 
 
-@test("lane leaves units in place when it cannot verify confinement")
+@test("lane keeps a citizen listed in either the saved or pending native killer ledger in place")
+def _():
+    for pending in (False, True):
+        f = Fort()
+        f.w.read_people()
+        f.w.units[3].pos.x = 40
+        f.w.set_job(3, True, False)
+        f.w.record_killer(3, pending)
+        assert f.w.held_by_killers()[3] is True
+        assert f.ask("open_lane", args={})["ok"]
+        f.w.run(25)
+        assert f.w.units[3].pos.x == 40
+        assert f.w.units[3].job.current_job is not None
+        assert "unit 3 at 40,5,10 (confined)" in f.scene["invalid"]
+        assert len(f.w.teleported) == f.w.closed == f.w.asked == 0
+
+
+@test("lane leaves occupants in place while persisted confinement cannot be read")
 def _():
     f = Fort()
     f.w.read_people()
-    f.w.units[3].pos.x, f.w.kept = 40, "error"
+    f.w.units[3].pos.x = 40
+    f.w.set_job(3, True, False)
+    f.w.record_vault(3)
+    assert f.w.kept_now()[3] is True
+    f.w.unread_site = "ai-overseer/were-vault"
     r = f.ask("open_lane", args={})
     assert r["ok"], r
     f.w.run(25)
     s = f.scene
     assert f.w.units[3].pos.x == 40
+    assert f.w.units[3].job.current_job is not None
     assert len(f.w.teleported) == f.w.closed == f.w.asked == 0
-    assert not s.get("done") and "confinement could not be read" in s.get("why", ""), s
+    assert not s.get("done") and "confinement could not be read" in s.get("why", "").lower(), s
+    f.w.unread_site, f.w.corrupt_site = None, "ai-overseer/were-vault"
+    f.w.run(25)
+    assert not f.scene.get("done") and len(f.w.teleported) == 0
+    f.w.corrupt_site = None
+    f.w.run(25)
+    assert "confined" in f.scene["why"] and len(f.w.teleported) == 0
+
+
+@test("lane protects the occupant of a recorded locked cell when its zone cannot be read")
+def _():
+    f = Fort()
+    f.w.read_people()
+    f.w.units[3].pos.x = 40
+    f.w.record_cell(3)
+    assert not f.w.kept_now()[3]
+    assert f.ask("open_lane", args={})["ok"]
+    f.w.run(25)
+    assert f.w.units[3].pos.x == 40 and len(f.w.teleported) == 0
+    assert "confined" in f.scene["invalid"]
 
 
 @test("the gate watch still blocks setup on the shared walk area")
@@ -232,7 +333,72 @@ def _():
     s = f.scene
     assert f.w.units[3].pos.x == 60
     assert len(f.w.teleported) == f.w.closed == f.w.asked == 0
-    assert not s.get("done") and "the gate watch counts 1 outside" in s.get("why", ""), s
+    reason = s.get("invalid") or s.get("why", "")
+    assert "unit 3 at 60,5,10 (confined)" in reason, s
+
+
+@test("lane requires a mapped inside location for residents sharing the home walk area")
+def _():
+    for site in ("outside", "porch", "unread map"):
+        f = Fort()
+        f.w.read_people()
+        f.w.joined_outside = True
+        f.w.resident = f.w.unit(101, 60 if site == "outside" else 25)
+        gates = f.w.G.GATES
+        if site == "porch":
+            gates.entrances[1].porch = f.env["load"]("return {[25] = true}")()
+        if site == "unread map":
+            gates.inside = None
+        assert f.ask("open_lane", args={})["ok"]
+        f.w.run(50)
+        s = f.scene
+        assert f.w.closed == f.w.asked == 0, (site, s)
+        want = "gate map" if site == "unread map" else "unit 101"
+        assert want in s.get("why", ""), (site, s)
+
+
+@test("lane preserves a citizen and their job until both source tile and area can be read")
+def _():
+    for unread in ("unread_group", "unread_tile"):
+        f = Fort()
+        f.w.read_people()
+        f.w.units[3].pos.x = 60
+        f.w[unread] = 60
+        f.w.set_job(3, True, False)
+        assert f.ask("open_lane", args={})["ok"]
+        f.w.run(25)
+        s = f.scene
+        assert f.w.units[3].pos.x == 60, (unread, s)
+        assert f.w.units[3].job.current_job is not None
+        assert not s.get("done") and len(f.w.teleported) == f.w.closed == f.w.asked == 0
+        f.w[unread] = None
+        f.w.run(50)
+        assert f.w.closed == f.w.asked == f.scene["fetched"] == 1
+
+
+@test("a blocker after a live line or fetch attempt keeps the ordinary setup timeout")
+def _():
+    for edit in ("line", "fetch"):
+        f = Fort()
+        f.w.read_people()
+        if edit == "line":
+            f.w.edit_line()
+        else:
+            f.w.units[3].pos.x, f.w.units[4].pos.x = 60, 61
+            f.w.unread_group = 61
+        assert f.ask("open_lane", args={})["ok"]
+        f.w.run(25)
+        if edit == "line":
+            assert f.w.line_writes == 1
+        else:
+            assert list(f.w.teleported.values()) == [3]
+        f.w.resident = f.w.unit(101, 41)
+        f.w.run(25)
+        s = f.scene
+        assert not s.get("done") and "unit 101" in s.get("why", ""), (edit, s)
+        assert f.w.closed == f.w.asked == 0
+        f.w.run(4 * DAY - 50)
+        assert f.scene["done"] and "unit 101" in f.scene["invalid"]
 
 
 @test("25-tick samples separate the three places and record a death and a full day's lull")
