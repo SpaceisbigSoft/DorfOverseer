@@ -34,7 +34,7 @@ def _harness() -> str:
 
 
 SIM = r"""
-local B, W, src, marks = ...
+local B, W, src, marks, shrine = ...
 local G = setmetatable({}, {__index = _G})
 assert(load(src, 'ai-grandplan', 't', G))()
 local M = setmetatable({}, {__index = _G})
@@ -42,6 +42,11 @@ assert(load(marks, 'ai-grandplan-marks', 't', M))()
 local base = reqscript
 reqscript = function(n)
   if n == 'ai-grandplan' then return G elseif n == 'ai-grandplan-marks' then return M end
+  if n == 'ai-shrine' and shrine then
+    SHRINE = SHRINE or setmetatable({}, {__index = _G})
+    if not SHRINE.layout then assert(load(shrine, n, 't', SHRINE))() end
+    return SHRINE
+  end
   return base(n)
 end
 local function copy(v) if type(v) ~= 'table' then return v end local o = {} for a, b in pairs(v) do o[a] = copy(b) end return o end
@@ -138,7 +143,7 @@ def boot():
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.globals().LUA_DIR = (ROOT / "lua").as_posix()
     B, W = lua.execute(_harness(), raw("ai-layouts"), raw("ai-builder"))
-    S = lua.execute(SIM, B, W, raw("ai-grandplan"), raw("ai-grandplan-marks"))
+    S = lua.execute(SIM, B, W, raw("ai-grandplan"), raw("ai-grandplan-marks"), raw("ai-shrine"))
     return SimpleNamespace(lua=lua, B=B, W=W, S=S, t=lambda d: lua.table_from(d, recursive=True))
 
 

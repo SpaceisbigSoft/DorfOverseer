@@ -122,6 +122,7 @@ def run(states: list, memory=None, years: float = 2, seed: int = 1, dig: int = 2
             return r
 
     was, PF.Fort, on = PF.Fort, Fort, PLANNER_CONFIG["grandplan_on"]
+    PLANNER_CONFIG["grandplan_spec_on"] = "--spec" in sys.argv
     PLANNER_CONFIG["grandplan_on"] = True
     try:
         out["rows"] = PF.play(states[0], memory, (), years, every)
@@ -154,6 +155,7 @@ def _find(o, key):
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--spec", action="store_true", help="grandplan_spec_on too")
     ap.add_argument("--state")
     ap.add_argument("--states")
     ap.add_argument("--from", dest="first")

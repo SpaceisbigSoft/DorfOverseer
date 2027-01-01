@@ -36,7 +36,8 @@ GENES = {
 GENE_ORDER = {'heart', 'heart_shape', 'symmetry', 'ways', 'hall_shape', 'relation', 'order', 'works', 'width',
               'room', 'stairs'}
 FAMILY = {bedrooms = 'homes', workshops = 'works', storage = 'works', dining = 'commons', tavern = 'commons',
-          temple = 'commons', library = 'commons', barracks = 'commons', memorial = 'commons', tombs = 'commons'}
+          temple = 'commons', library = 'commons', barracks = 'commons', memorial = 'commons', tombs = 'commons',
+          garden = 'commons'}
 REACH = 38              -- tiles from the staircase at most, each way
 DRAWS = 14              -- compositions tried for one site
 ALIKE = 0.58            -- a level this like one of LIKENESS is thrown away (tools/grandplan_marks.py)
@@ -260,16 +261,17 @@ local function ways_of(g, cx, cy, a, b, L, room, rnd)
 end
 
 local function homes_for(n) return n <= 45 and 1 or n <= 80 and 2 or 3 end
-function levels_for(n) return homes_for(n) + 2 end
+-- wide (1 Jan, the building spec): {works = 2, commons = 2}: a level more of each (night 8: 28 shops and up to 18 halls a fort)
+local function more(wide, f) return type(wide) == 'table' and wide[f] == 2 and 2 or 1 end
+function levels_for(n, wide) return homes_for(n) + more(wide, 'works') + more(wide, 'commons') end
 
 -- which level holds what, from the top
-local function families(n, order)
+local function families(n, order, wide)
     local homes = homes_for(n)
     local out = {}
-    local function h(k) for _ = 1, k do table.insert(out, 'homes') end end
-    if order == 'commons_low' then table.insert(out, 'works'); h(homes); table.insert(out, 'commons')
-    elseif order == 'commons_high' then table.insert(out, 'commons'); h(homes); table.insert(out, 'works')
-    else h(homes); table.insert(out, 'commons'); table.insert(out, 'works') end
+    local function add(f) for _ = 1, f == 'homes' and homes or more(wide, f) do table.insert(out, f) end end
+    for _, f in ipairs(order == 'commons_low' and {'works', 'homes', 'commons'} or order == 'commons_high' and {'commons', 'homes', 'works'}
+                       or {'homes', 'commons', 'works'}) do add(f) end
     return out
 end
 
@@ -804,7 +806,7 @@ function draw(ask, solid, i)
     local flip = rnd(2) == 1
     local T = mover(dir, flip)
     local n = math.max(30, math.min(100, math.tointeger(ask.n) or 60))
-    local fam = families(n, g.order)
+    local fam = families(n, g.order, ask.wide)
     local a, b = g.size + (g.long == 4 and 6 or g.long), g.size
     if g.heart == 'nave' then b = 4 end
     if g.heart_shape == 'slot' and g.heart ~= 'nave' then a = b + 4 end
@@ -815,8 +817,11 @@ function draw(ask, solid, i)
     -- the void: cut through every level from its top to the one whose floor it falls on
     if g.heart == 'well' or g.heart == 'terraces' then
         local lo, hi
-        for k, f in ipairs(fam) do if f == 'commons' then hi = k end end
-        if g.order == 'commons_high' then lo, hi = 1, #fam - 1 else
+        for k, f in ipairs(fam) do if f == 'commons' then hi = hi or k end end
+        if g.order == 'commons_high' then
+            for k, f in ipairs(fam) do if f == 'homes' then hi = k end end
+            lo = more(ask.wide, 'commons')               -- (from the lower of its hall levels down)
+        else
             for k = hi, 1, -1 do if fam[k] == 'homes' then lo = k end end
         end
         for k = lo, hi - 1 do

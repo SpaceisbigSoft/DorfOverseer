@@ -51,7 +51,8 @@ local function clean_ask(a)
             end
         end
     end
-    return {seed = math.tointeger(a.seed), n = math.max(30, math.min(100, math.tointeger(a.n) or 60)),
+    local wide = type(a.wide) == 'table' and {works = math.tointeger(a.wide.works), commons = math.tointeger(a.wide.commons)} or nil
+    return {wide = wide, seed = math.tointeger(a.seed), n = math.max(30, math.min(100, math.tointeger(a.n) or 60)),
             room = math.max(2, math.min(4, math.tointeger(a.room) or 3)), lean = lean}
 end
 
@@ -208,7 +209,7 @@ function grand_compose(ask, now, dry_run)
     if not GRAND_JOB or GRAND_JOB.key ~= k or tick < GRAND_JOB.at then     -- (an older save loaded: begun again)
         local reserved = grand_reserved(nil, stairs)
         GRAND_JOB = {key = k, at = tick, cache = {}, co = coroutine.create(function()
-            local m = G.levels_for(ask.n)
+            local m = G.levels_for(ask.n, ask.wide)
             local read = rock_reader(st, reserved)
             local wins = windows(st, m, read)
             if #wins == 0 then return nil, 'no ' .. m .. ' levels of sound rock on the staircase' end
@@ -619,6 +620,9 @@ local function offers(d, k, kind, params, G)
         local of = kind == 'bedrooms' and 'room' or kind == 'workshops' and 'bay' or 'store'
         local what = kind == 'workshops' and params.shops or kind == 'storage' and params.piles or nil
         local n = what and #what or params.rooms
+        for _, w in ipairs(kind == 'workshops' and what or {}) do      -- (the siege workshop is 5x5: no bay holds it)
+            if not layouts.WORKSHOPS[w] then return out end
+        end
         local l = free(of)
         if kind == 'bedrooms' then
             if params.dormitory or (params.room_size or 3) > (d.plan.room or 3) then return out end

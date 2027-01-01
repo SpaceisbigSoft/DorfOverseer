@@ -29,11 +29,12 @@ CONFIG = {
     "grandplan_on": False,
     "grandplan_min_citizens": 30,
     "grandplan_spec_on": False,              # (1 Jan) on trial: the plan drawn by the sliders' building spec (brain/building_spec.py)...
-    "grandplan_spec_citizens": 10,           # ...from the first migrants on: what stands before it is the camp of the first seven
+    "grandplan_spec_citizens": 5,            # ...as soon as the first stair stands: only the first, urgent shops stand before it (the camp of the seven)
+    "grandplan_spec_camp": 12,              # fewer dwarves than this: what is urgent is dug where it is quickest
     "grandplan_seed": 0,                    # 0: the fort's own seed
     "grand_plan_cooldown_ticks": 300,
 }
-KINDS = ("bedrooms", "workshops", "storage", "dining", "tavern", "temple", "library", "barracks", "memorial", "tombs")
+KINDS = ("bedrooms", "workshops", "storage", "dining", "tavern", "temple", "library", "barracks", "memorial", "tombs", "garden")
 # a level that never waits for the plan. (0.118) `need` is no more among them: 14 of the 22 bedrooms levels of the seventh game
 # were asked for with it (households without a room), and the homes are most of the plan. What is pressing says `urgent`; a level
 # the plan has no room for goes where it went, in the same answer.
@@ -145,7 +146,8 @@ def plan_rule(s: dict, ctx, proposals: list, notes: list) -> None:
            "lean": building_spec.lean(ctx.traits, GENES, m.get("picks"), _n(m.get("refusals"))) if spec
            else lean(ctx.traits, ruler_charter.current(ctx.memory, cfg))}
     if spec:
-        act["ease"] = int(_n(m.get("refusals")))
+        act["ease"] = ease = int(_n(m.get("refusals")))
+        act["wide"] = {"works": 2 if ease < 2 else 1, "commons": 2 if ease < 1 else 1}      # (less rock, fewer levels)
         m["spec"] = building_spec.words(ctx.traits, m.get("picks"))[:12]
     own = _d(getattr(ctx.memory, "culture", None)).get("seed")
     if cfg.get("grandplan_seed"):
@@ -199,10 +201,13 @@ def offer(s: dict, ctx, proposals: list, notes: list) -> None:
     d = _section(s)
     if d is None or d["step"] not in ("build", "void"):
         return
+    # (with the spec only the first camp is dug in haste beside the plan: an urgent room has a place in it, or goes where it went)
+    cfg = _d(getattr(ctx, "cfg", None))
+    held = HELD[1:] if cfg.get("grandplan_spec_on") is True and (ctx.citizens or 0) >= int(cfg.get("grandplan_spec_camp", 12)) else HELD
     for p in proposals:
         a = p.action
         if (a.get("type") == "start_project" and a.get("kind") in KINDS
-                and not a.get("grand") and not any(a.get(k) for k in HELD)
+                and not a.get("grand") and not any(a.get(k) for k in held)
                 and a.get("join") != "band"):
             p.action = dict(a, grand=True)
 

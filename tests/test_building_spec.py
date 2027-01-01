@@ -79,18 +79,50 @@ def ask(citizens, mem, step="compose", **cfg):
     return [p.action for p in out]
 
 
-@test("off as shipped; on, the plan is drawn from the first migrants on; refused, it asks less firmly at once, three times")
+@test("off as shipped; on, the plan is drawn from the first stair on; refused, it asks less firmly at once, three times")
 def _():
     m = Memory()
     m.ext = {}
-    assert PLANNER_CONFIG["grandplan_spec_on"] is False and ask(12, m) == [] and ask(9, m, grandplan_spec_on=True) == []
+    assert PLANNER_CONFIG["grandplan_spec_on"] is False and ask(12, m) == [] and ask(4, m, grandplan_spec_on=True) == []
     eases = []
-    a = ask(12, m, grandplan_spec_on=True)
+    a = ask(7, m, grandplan_spec_on=True)
     while a:
         eases.append(a[0]["ease"])
         PG.record(a[0], {"ok": False, "error": "no place for a plan: rock"}, m, 1)
         a = ask(12, m, step="none", grandplan_spec_on=True)
     assert eases == [0, 1, 2, 3], eases
+
+
+@test("the builder's own code: a plan with two work and two hall levels is sound; a siege workshop goes outside it, a garden in")
+def _():
+    import test_109_grandplan as T
+    g = T.boot()
+    for name in ("War-hold", "Monastery", "Deep mine"):
+        g.S.begin("open")
+        ask_ = {"seed": 7, "n": 90, "room": 3, "wide": {"works": 2, "commons": 2}, "lean": BS.lean(TYPES[name], PG.GENES)}
+        assert T.py(g.S.compose(g.t(ask_)))["ok"], name
+        d = T.py(g.W.persist["ai-overseer/grandplan"])
+        fam = [lv["family"] for lv in d["plan"]["levels"]]
+        assert len(fam) == 7 and fam.count("works") == fam.count("commons") == 2, fam
+        assert T.grow(g, 4)["in"] >= 14
+    r = T.py(g.S.start(g.t({"kind": "workshops", "shops": ["Siege"], "grand": True})))
+    assert not r.get("grand"), r
+    assert T.py(g.S.start(g.t({"kind": "garden", "name": "Gold", "grand": True}))).get("grand"), "a garden has its hall"
+
+
+@test("urgent rooms are offered the plan once the first camp is over; a mood's shop never waits for it")
+def _():
+    from planner_core import Proposal
+    m = Memory()
+    m.ext = {}
+
+    def offered(citizens, **cfg):
+        ps = [Proposal("housing", {"type": "start_project", "kind": "bedrooms", "rooms": 4, "urgent": True}, "beds", 1),
+              Proposal("moods", {"type": "start_project", "kind": "workshops", "shops": ["Loom"], "mood": True}, "mood", 1)]
+        PG.offer({"grand_plan": {"step": "build"}}, SimpleNamespace(memory=m, cfg=dict(PLANNER_CONFIG, **cfg), citizens=citizens), ps, [])
+        return [p.action.get("grand", False) for p in ps]
+    assert offered(30) == [False, False] and offered(7, grandplan_spec_on=True) == [False, False]
+    assert offered(30, grandplan_spec_on=True) == [True, False]
 
 
 finish()

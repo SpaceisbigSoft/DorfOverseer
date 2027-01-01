@@ -39,7 +39,7 @@ def font(n):
 def plan_of(g, traits, seed):
     for ease in range(3):
         g.S.begin("open")
-        r = T.py(g.S.compose(g.t({"seed": seed, "n": 90, "room": 3, "lean": BS.lean(traits, PG.GENES, None, ease)})))
+        r = T.py(g.S.compose(g.t({"seed": seed, "n": 90, "room": 3, "wide": {"works": 2 if ease < 2 else 1, "commons": 2 if ease < 1 else 1}, "lean": BS.lean(traits, PG.GENES, None, ease)})))
         if r.get("ok"):
             return T.py(g.W.persist["ai-overseer/grandplan"])
         print("   eased:", r.get("error"), flush=True)
