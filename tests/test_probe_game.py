@@ -29,6 +29,10 @@ def check_and_run():
             assert name == "p1_recovery" and "--no-repeat" in cmd
         else:
             name = cmd[cmd.index("--scenario") + 1]
+        if name == "probe_3":
+            assert json.loads(cmd[cmd.index("--args") + 1]) == {"tile": "90.80.125"}
+        else:
+            assert "--args" not in cmd
         calls.append((name, cmd[cmd.index("--save") + 1]))
         i = len(calls)
         out = Path(cmd[cmd.index("--out") + 1])
@@ -60,7 +64,10 @@ def check_and_run():
         for path in (slot / "brain" / "scenario_bench.py", game / "prefs" / "portable.txt", exe, save / "world.sav"):
             path.touch()
         (slot / "config.json").write_text(json.dumps({"df_launch": str(exe), "dfhack_port": 5000}), encoding="utf-8")
-        argv = ["--slot-dir", str(slot), "--game-dir", str(game), "--save", save.name, "--out-dir", str(results)]
+        setup = home / "trials.json"
+        setup.write_text(json.dumps({"P3.1": {"tile": "90.80.125"}}), encoding="utf-8")
+        argv = ["--slot-dir", str(slot), "--game-dir", str(game), "--save", save.name, "--out-dir", str(results),
+                "--trial-args", str(setup)]
         assert P.main(argv, popen=fixture) == 0
         assert not calls and not results.exists()
         assert P.main([*argv, "--start"], popen=fixture) == 2

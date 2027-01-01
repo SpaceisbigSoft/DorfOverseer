@@ -5,6 +5,7 @@ r"""Play the seven Round 3 probe batches in order on fresh copies of one save.
 The default check reads the paths and lists the jobs. Add --start to play. Each
 run writes its bench result and one numbered verdict in probes.txt. Ctrl+C lets
 the bench close the active game, then the remaining trials are listed as void.
+Use --trial-args for surveyed coordinates and native IDs specific to the save.
 """
 
 from __future__ import annotations
@@ -110,9 +111,11 @@ def check_paths(a):
         raise ValueError(f"--out-dir {a.out_dir}: {why}")
 
 
-def launch_trial(cmd, popen):
+def launch_trial(cmd, popen, arguments):
     if cmd[3:6] == ["run", "--scenario", "p1_recovery"]:
         cmd = [*cmd[:3], "gauntlet", "--dangers", "p1_recovery", "--no-repeat", *cmd[6:]]
+    elif values := arguments.get(cmd[5]):
+        cmd = [*cmd, "--args", json.dumps(values)]
     return popen(cmd)
 
 
@@ -125,9 +128,19 @@ def main(argv=None, *, popen=None):
     ap.add_argument("--game-dir", required=True)
     ap.add_argument("--save", required=True, help="source save folder name or full path")
     ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--trial-args", type=Path, help="JSON object of staging arguments by numbered trial ID")
     a = ap.parse_args(argv)
     try:
         jobs = job_list(bench.SCENARIOS)
+        arguments = {}
+        if a.trial_args:
+            setup = json.loads(a.trial_args.read_text(encoding="utf-8-sig"))
+            by_code = dict(jobs)
+            if not isinstance(setup, dict) or any(code not in by_code or not isinstance(v, dict) for code, v in setup.items()):
+                raise ValueError("--trial-args needs an object of argument objects keyed by numbered trial ID")
+            arguments = {by_code[code]: values for code, values in setup.items()}
+            if arguments.get("p1_recovery"):
+                raise ValueError("P1.5 uses the checkpoint driver's own staging arguments")
         check_paths(a)
         for code, name in jobs:
             print(f"{code}  {name}")
@@ -141,7 +154,7 @@ def main(argv=None, *, popen=None):
         a.args, a.days = None, 0
         a.saves_of = dict.fromkeys(names, a.save)
         runner = popen or subprocess.Popen
-        code = bench.one_slot(a, names, lambda cmd: launch_trial(cmd, runner), batch_dir=run_dir / "runs")
+        code = bench.one_slot(a, names, lambda cmd: launch_trial(cmd, runner, arguments), batch_dir=run_dir / "runs")
         if code == 3:
             return code
         result = write_page(run_dir / "runs", jobs)

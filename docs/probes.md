@@ -63,3 +63,9 @@ python brain\scenario_bench.py dry-run --scenario p5_bearing --play pass
 A bearing run takes `--args 'tile=90.80.125,face=89.80.125'` with coordinates from the tested save. The face must have an assigned miner and another bearing must already stand. For keyed coordinates a JSON object can also use `x:y:z` strings. `home` optionally selects a surveyed point inside the gate map. `p5_cut_reload` needs a game directory owned by the bench, where it can save and reload a marked pending-cut checkpoint.
 
 The JSON result contains `probe_code`, `probe_line`, `checkpoint` and `probe_facts`. Offline runs also carry `dry_run` and label the line as a fixture. Enemy work provenance, same-bolt recovery, and watchdog attribution currently yield `VOID` even when related native facts can be read.
+
+## All seven Round 3 probe groups
+
+Run `python tools/probe_game.py --slot-dir SLOT --game-dir GAME --save SAVE --out-dir RESULTS` to check the paths and list the 65 trials. The game needs a portable bench setup. Add `--start` to play the trials in numbered order, one save copy at a time. P1.5 uses the checkpoint gauntlet. P5.3 saves and reloads its pending-cut checkpoint in the bench's own game directory.
+
+Use `--trial-args trials.json` for surveyed tiles or native IDs. The file maps numbered trial IDs to their staging arguments. A `P5.1` row can use `{"tile":"90.80.125","face":"89.80.125"}` with positions from the chosen save. A missing witness produces `VOID` and the next trial runs. Look in the printed `probes.txt` path for the numbered verdicts and beside it for the detailed JSON records.

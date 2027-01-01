@@ -430,6 +430,13 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
   `ai-dry-front.lua`, `ai-feat-apron_canopy.lua`, `ai-feat-cottage_court.lua`, `ai-feat-dry_front.lua`,
   `ai-feat-ore_monument.lua`, `ai-feat-sheltered_hives.lua`, `ai-ready-bolts.lua`, `ai-sheltered-hives.lua`,
   `ai-trade-siege-lane.lua`, `probes/probe-infant-carriers.lua`.
+- Round 3 probe brain: `scenario_p3.py`, `scenario_p4.py`, `scenario_pr1.py`, `scenario_pr2.py`, `scenario_pr6.py`,
+  `scenario_pr7.py`, `scenario_probe.py`, `scenario_probe_fake.py`, `scenario_probe_ground.py`, `scenario_probe_services.py`,
+  `scenario_probe_trade.py`.
+- Round 3 probe lua: `ai-scenario-p3.lua`, `ai-scenario-p4.lua`, `ai-scenario-pr1.lua`, `ai-scenario-pr2.lua`,
+  `ai-scenario-pr5-defence.lua`, `ai-scenario-pr5-ground.lua`, `ai-scenario-pr5.lua`, `ai-scenario-pr6.lua`,
+  `ai-scenario-pr7-ground.lua`, `ai-scenario-pr7-read.lua`, `ai-scenario-pr7-views.lua`, `ai-scenario-pr7.lua`,
+  `ai-scenario-probe-services.lua`, `ai-scenario-probe.lua`.
 - Round 2 `tests`: `test_blueprint_preview.py`, `test_dry_front_claims.py`, `test_dry_front_plan.py`, `test_event_atlas.py`,
   `test_m2_gear_inventory.py`, `test_m3_report_ammo.py`, `test_preflight.py`, `test_round2_announcement_tail.py`,
   `test_round2_bird_citizens.py`, `test_round2_bone_counts.py`, `test_round2_bridge_logging.py`, `test_round2_ghost_reader.py`,
