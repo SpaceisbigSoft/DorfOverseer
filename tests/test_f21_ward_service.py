@@ -26,9 +26,13 @@ def ward_world():
     local buildings = {BED={building(1,0,0), building(2,7,0), building(3,9,0), building(4,3,0)},
         BOX={building(11,2,0), building(12,7,1), building(13,9,1)},
         WELL={building(20,2,2)}, STOCKPILE={building(30,2,1)}}
+    function world.set_door(mechanism, closed, forbidden)
+        world.door = {operated_by_mechanisms=mechanism, closed=closed, forbidden=forbidden}
+    end
     function world.module()
         local mod = setmetatable({dfhack={onStateChange={}}, SC_MAP_UNLOADED=1, SC_WORLD_UNLOADED=2}, {__index=_G})
         assert(loadfile(path,'t',mod))()
+        local native = mod.GAME
         mod.GAME = {
             context=function() return tostring(world.rev), world.alarm end,
             zones=function() return {{id=41, location_id=7, x1=0,y1=0,x2=world.overlap and 9 or 8,y2=1,z=1},
@@ -39,8 +43,12 @@ def ward_world():
                 if world.mask_changed and x == 2 and y == 0 then return false end
                 return mask[x..','..y] == true
             end,
-            list=function(kind) return buildings[kind] end,
+            list=function(kind)
+                if kind == 'BED' and world.beds_unread then return nil end
+                return buildings[kind]
+            end,
             patients=function()
+                if world.patients_unread then return nil end
                 return {p(0,0)}, {{id=77,x=1,y=1,z=1}, {id=78,x=6,y=0,z=1}},
                     {{id=79,x=1,y=1,z=1,state='unable'}}
             end,
@@ -53,7 +61,10 @@ def ward_world():
                 if world.depleted then return {drink={}, food={}} end
                 return {drink={building(30,2,1)}, food=world.food_depleted and {} or {building(30,2,1)}}
             end,
-            chest=function(id) return {thread=id-10} end,
+            chest=function(id)
+                if world.chest_unread == id then return nil end
+                return {thread=id-10}
+            end,
             walk=function() world.paths_read = world.paths_read + 1; return true end,
             tile=function(a)
                 if a.z ~= 1 or a.x < 0 or a.x > 10 or a.y < 0 or a.y > 3 then return false end
@@ -63,6 +74,61 @@ def ward_world():
                 return 'FLOOR'
             end,
         }
+        if world.native_tiles then
+            mod.xyz2pos = function(x,y,z) return {x=x,y=y,z=z} end
+            mod.df = {building_type={'Door'}, tiletype={attrs={{shape=1},{shape=2}}},
+                      tiletype_shape={'FLOOR','WALL'}, tile_building_occ={'None','Dynamic'}}
+            mod.dfhack.maps = {
+                isValidTilePos=function(x,y,z) return z == 1 and x >= 0 and x <= 10 and y >= 0 and y <= 3 end,
+                getTileType=function(p)
+                    if p.x == 4 and (world.door and p.y ~= 1 or not world.door and p.y ~= 3) then return 2 end
+                    return 1
+                end,
+                getTileFlags=function(p)
+                    local outside = p.x == 4 and p.y == 3 and not world.door
+                    local flags = {outside=outside,hidden=false,flow_size=0}
+                    if outside and world.outside_unread then flags.outside = nil end
+                    return flags, {building=world.door and p.x == 4 and p.y == 1 and 2 or 1}
+                end,
+            }
+            mod.dfhack.buildings = {
+                findAtTile=function(p)
+                    if world.door and p.x == 4 and p.y == 1 then
+                        return {getType=function() return 1 end, door_flags=world.door}
+                    end
+                end,
+            }
+            mod.GAME.tile = native.tile
+        end
+        if world.extra_furniture then
+            local others = {BED={}, BOX={}}
+            local function add(kind, row)
+                others[kind][#others[kind]+1] = {id=row.id, centerx=row.x, centery=row.y, z=row.z,
+                    x1=row.x1,y1=row.y1,x2=row.x2,y2=row.y2,
+                    getBuildStage=function() return 1 end, getMaxBuildStage=function() return 1 end}
+            end
+            for _, kind in ipairs({'BED','BOX'}) do
+                for _, b in ipairs(buildings[kind]) do add(kind,b) end
+            end
+            for i = 1, world.extra_furniture do add('BED',building(100+i,20+i,5)) end
+            world.distant_bed = others.BED[#others.BED]
+            local zone_by_id = {}
+            for _, z in ipairs(mod.GAME.zones()) do
+                z.spec_sub_flag, z.getType = {active=true}, function() return 1 end
+                zone_by_id[z.id] = z
+            end
+            local hospital = {id=7, flags={}, getType=function() return 1 end,
+                              getContents=function() return {building_ids={41,42}} end}
+            mod.dfhack.world = {getCurrentSite=function() return {buildings={hospital}} end}
+            mod.df = {global={world={buildings={other=others}}}, abstract_building_type={'HOSPITAL'},
+                      building_type={Civzone=1}, building={find=function(id) return zone_by_id[id] end}}
+            local list = mod.GAME.list
+            mod.GAME.zones = native.zones
+            mod.GAME.list = function(kind, ...)
+                if others[kind] then return native.list(kind, ...) end
+                return list(kind)
+            end
+        end
         return mod
     end
     return world
@@ -125,6 +191,56 @@ def _():
     annex = out.zones[1].bays[2]
     assert annex.beds[1].well is None and annex.beds[1].routes.well == "blocked"
     assert out.reachable_beds == 1
+
+
+@test("a closed mechanism door stops a complete ordinary survey, unlike an unlocked manual door")
+def _():
+    world = ward_world()
+    world.alarm, world.native_tiles = False, True
+    mod = world.module()
+    world.set_door(True, True, False)
+    out = completed(mod)
+    assert out.zones[1].bays[2].beds[1].routes.well == "blocked" and out.reachable_beds == 1
+    world.set_door(False, True, False)
+    assert completed(mod).reachable_beds == 3
+    world.set_door(None, True, False)
+    assert completed(mod).zones[1].bays[2].beds[1].routes.well == "unread"
+    world.set_door(True, None, False)
+    assert completed(mod).zones[1].bays[2].beds[1].routes.well == "unread"
+
+
+@test("an outside gap between two interior endpoints does not qualify a ward route")
+def _():
+    world = ward_world()
+    world.alarm, world.native_tiles = False, True
+    mod = world.module()
+    out = completed(mod)
+    assert out.zones[1].bays[2].beds[1].routes.well == "blocked" and out.reachable_beds == 1
+    world.outside_unread = True
+    out = completed(mod)
+    assert out.zones[1].bays[2].beds[1].routes.well == "unread" and out.reachable_beds == 1
+
+
+@test("physical approach reads cannot count beds with unread chest or patient evidence")
+def _():
+    for field, value in (("chest_unread", 11), ("patients_unread", True)):
+        world = ward_world()
+        world[field] = value
+        out = completed(world.module())
+        zone, bay = out.zones[1], out.zones[1].bays[1]
+        assert bay.beds[1].routes.well == "reachable"
+        assert zone.state == "unread" and bay.access == "unread" and bay.beds[1].access == "unread"
+        assert out.reachable_beds == 0
+        if field == "chest_unread":
+            assert zone.stock_state == "unread" and zone.stock is None
+        else:
+            assert bay.occupied is None
+    world = ward_world()
+    world.beds_unread = True
+    out = completed(world.module())
+    zone, bay = out.zones[1], out.zones[1].bays[1]
+    assert zone.state == "unread" and bay.access == "unread" and len(bay.beds) == 0
+    assert out.reachable_beds == 0
 
 
 @test("depleted stock in a pending scan loses its reachability at publication")
@@ -194,6 +310,63 @@ def native_lua(code):
     end
     '''
     return lua.execute(setup + code, (ROOT / "lua" / "ai-ward-service.lua").as_posix())
+
+
+@test("an undecoded soap bar or plaster powder leaves the chest subtotal unread")
+def _():
+    native_lua(r'''
+    local decode, token, soap = true, 'PLASTER', true
+    local it = {id=44, getType=function() return 1 end, getTotalDimension=function() return 700 end,
+                flags={}, general_refs={}}
+    local b = {getBuildStage=function() return 1 end, getMaxBuildStage=function() return 1 end,
+               contained_items={{item=it}}}
+    local names = {'BAR'}
+    local mod = make_module({df={building={find=function() return b end}, item={find=function() return it end},
+                                item_type=names},
+        dfhack={matinfo={decode=function()
+            if decode then return {material={flags={SOAP=soap}}, getToken=function() return token end} end
+        end}, items={getContainedItems=function() return {} end}}})
+    local read = function() return mod.GAME.chest(10) end
+    assert(read().soap == 700)
+    decode = false
+    assert(read() == nil)
+    decode, soap = true, false
+    assert(next(read()) == nil)
+    soap = nil
+    assert(read() == nil)
+    names[1] = 'POWDER_MISC'
+    assert(read().plaster == 700)
+    token = nil
+    assert(read() == nil)
+    ''')
+
+
+@test("an open shaft past the depth ceiling is unread until water or a physical end is seen")
+def _():
+    native_lua(r'''
+    local w = {id=91,x=7,y=7,z=35}
+    local b = {getType=function() return 1 end, getBuildStage=function() return 1 end,
+        getMaxBuildStage=function() return 1 end, centerx=7,centery=7,z=35}
+    local water, wall = 5, false
+    local mod = make_module({xyz2pos=function(x,y,z) return {x=x,y=y,z=z} end,
+        df={building={find=function() return b end},building_type={Well=1},
+            tiletype={attrs={{shape=1,material=1},{shape=2,material=1}}},
+            tiletype_shape={'EMPTY','WALL'},tiletype_material={'AIR'}},
+        dfhack={buildings={findAtTile=function() end}, maps={
+            getTileType=function(p) return wall and p.z == 6 and 2 or 1 end,
+            getTileFlags=function(p)
+                return {flow_size=p.z == water and 7 or 0, liquid_type=false, water_salt=false, water_stagnant=false,
+                        hidden=false,outside=false,feature_local=false,feature_global=false}
+            end}}})
+    local read = function() return mod.GAME.well(w) end
+    assert(read() == true)
+    water = 4
+    assert(read() == nil)
+    wall = true
+    assert(read() == false)
+    wall, water, w.z, b.z = false, -1, 30, 30
+    assert(read() == false)
+    ''')
 
 
 @test("an unread shaft hatch, frozen or foul liquid, and a clean open shaft have distinct verdicts")
@@ -299,7 +472,7 @@ def _():
                    tiletype_shape={'FLOOR'}, tile_building_occ={'Passable'}}
     local hook = {buildings={findAtTile=function() return gate end}, maps={
         isValidTilePos=function() return true end, getTileType=function() return 1 end,
-        getTileFlags=function() return {hidden=false,flow_size=0}, {building=1} end,
+        getTileFlags=function() return {hidden=false,outside=false,flow_size=0}, {building=1} end,
         canWalkBetween=function() return true end}}
     local mod = make_module({df=field,dfhack=hook, xyz2pos=function(x,y,z) return {x=x,y=y,z=z} end})
     local p = {x=1,y=1,z=1}
@@ -336,6 +509,41 @@ def site_discovery_timing():
             return state, visits, count, total, worst
         assert visits <= 10
     raise AssertionError("large site discovery did not finish")
+
+
+def ward_furniture_timing():
+    world = ward_world()
+    world.extra_furniture = 706
+    mod = world.module()
+    worst, total, calls = 0, 0, 0
+
+    def survey():
+        nonlocal worst, total, calls
+        for _ in range(1000):
+            started = perf_counter()
+            out = mod.report(60)
+            spent = perf_counter() - started
+            worst, total, calls = max(worst, spent), total + spent, calls + 1
+            if out.state != "scanning":
+                return out
+        raise AssertionError("large ward survey did not finish")
+
+    for _ in range(2):
+        out = survey()
+        assert out.state == "ready" and out.zones[1].id == 41 and out.reachable_beds == 1
+    # A previously distant bed is a fresh candidate when it moves into the ward.
+    world.distant_bed.centerx, world.distant_bed.centery = 1, 1
+    world.distant_bed.x1, world.distant_bed.x2 = 1, 1
+    world.distant_bed.y1, world.distant_bed.y2 = 1, 1
+    out = survey()
+    assert out.reachable_beds == 2 and out.zones[1].bays[1].beds[2].id == 806
+    return calls, total, worst
+
+
+@test("unrelated finished furniture stays outside the verification budget for a real ward layout")
+def _():
+    _, _, worst = ward_furniture_timing()
+    assert worst < 1.2, worst
 
 
 @test("large site discovery resumes after bounded individual calls, including the final recheck")

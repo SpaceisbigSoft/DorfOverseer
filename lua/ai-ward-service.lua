@@ -12,6 +12,7 @@ local MASK_LIMIT, ROUTE_LIMIT = 16384, 4096 -- guesses: large wards and long rou
 local SLICE, STEPS, VERIFY_STEPS = 0.075, 450, 12000 -- guesses for a short report slice and its final checks
 local READ_LIMIT, ROW_LIMIT = 24000, 512
 local SOURCE_LIMIT, APPROACH_LIMIT = 128, 1024 -- guesses: beyond these, missing alternatives stay unread
+local SHAFT_LIMIT = 30
 local BUDGET = {}
 local pending, budget, deadline, phase, trace
 
@@ -85,16 +86,44 @@ function GAME.contains(id, x, y)
     if b and b.spec_sub_flag.active then return dfhack.buildings.containsTile(b, x, y) end
 end
 
-function GAME.list(kind)
+local function in_rectangle(zone, x, y, z)
+    return zone.z == z and x >= zone.x1 and x <= zone.x2 and y >= zone.y1 and y <= zone.y2
+end
+
+local function inside_ward_bounds(bounds, x, y, z)
+    if not bounds[z] then return false end
+    for _, zone in ipairs(bounds[z]) do
+        step()
+        if in_rectangle(zone, x, y, z) then return true end
+    end
+    return false
+end
+
+function GAME.list(kind, bounds)
     local out = {}
     local n = #df.global.world.buildings.other[kind]
     if n > 4096 then error('too many buildings to read') end
     for i = 1, n do
         step()
         local b = assert(at(df.global.world.buildings.other[kind], i))
-        if kind == 'STOCKPILE' or b:getBuildStage() == b:getMaxBuildStage() then
-            out[#out + 1] = {id = b.id, x = b.centerx, y = b.centery, z = b.z,
-                             x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2}
+        local id, x, y, z = b.id, b.centerx, b.centery, b.z
+        if not bounds or inside_ward_bounds(bounds, x, y, z) then
+            if bounds then
+                -- Reacquire the candidate after a possible yield in the rectangle checks.
+                b = assert(at(df.global.world.buildings.other[kind], i))
+                if b.id ~= id or b.centerx ~= x or b.centery ~= y or b.z ~= z then
+                    error('furniture changed during discovery')
+                end
+            end
+            if kind == 'STOCKPILE' or b:getBuildStage() == b:getMaxBuildStage() then
+                local row = {id = id, x = x, y = y, z = z}
+                if not bounds then
+                    row.x1, row.y1, row.x2, row.y2 = b.x1, b.y1, b.x2, b.y2
+                elseif #out >= ROW_LIMIT then
+                    error('too much ward furniture to verify')
+                end
+                out[#out + 1] = row
+            end
         end
     end
     return out
@@ -165,7 +194,7 @@ function GAME.well(w)
     if not b or b:getType() ~= df.building_type.Well or b:getBuildStage() ~= b:getMaxBuildStage()
             or b.centerx ~= w.x or b.centery ~= w.y or b.z ~= w.z then return nil end
     local shallow
-    for drop = 1, math.min(30, w.z) do
+    for drop = 1, math.min(SHAFT_LIMIT, w.z) do
         step()
         local ok, level, shape = pcall(shaft_level, xyz2pos(w.x, w.y, w.z - drop))
         if not ok or level == nil then return nil end
@@ -178,6 +207,7 @@ function GAME.well(w)
             shallow = true
         elseif shallow then return false end
     end
+    if w.z > SHAFT_LIMIT then return nil end
     return false
 end
 
@@ -285,8 +315,17 @@ function GAME.chest(id)
         local kind = df.item_type[it:getType()]
         if kind == 'BAR' or kind == 'POWDER_MISC' then
             local mat = dfhack.matinfo.decode(it)
-            if mat and kind == 'BAR' and mat.material.flags.SOAP then kind = 'SOAP'
-            elseif mat and kind == 'POWDER_MISC' and mat:getToken():find('PLASTER', 1, true) then kind = 'PLASTER' end
+            if not mat then return false end
+            if kind == 'BAR' then
+                local material = mat.material
+                local soap = material and material.flags and material.flags.SOAP
+                if type(soap) ~= 'boolean' then return false end
+                if soap then kind = 'SOAP' end
+            else
+                local token = mat:getToken()
+                if type(token) ~= 'string' or token == '' then return false end
+                if token:find('PLASTER', 1, true) then kind = 'PLASTER' end
+            end
         end
         if kind == 'THREAD' or kind == 'CLOTH' or kind == 'SOAP' or kind == 'PLASTER' then
             local name = kind:lower()
@@ -330,6 +369,8 @@ function GAME.tile(p, shelter)
     local tt = dfhack.maps.getTileType(at)
     if not d or not occ or not tt then return nil end
     if d.hidden or d.hidden == nil or type(d.flow_size) ~= 'number' then return nil end
+    if d.outside == true then return false end
+    if d.outside ~= false then return nil end
     if d.flow_size > 0 and d.liquid_type == nil then return nil end
     if d.flow_size >= 4 or d.flow_size > 0 and (d.liquid_type == true or d.liquid_type == 1) then return false end
     local building = dfhack.buildings.findAtTile(at)
@@ -346,8 +387,13 @@ function GAME.tile(p, shelter)
     if not shape or not occupies then return nil end
     if kind == 'Hatch' or kind == 'Door' then
         local f = building.door_flags
-        if f.forbidden == nil or kind == 'Hatch' and f.closed == nil then return nil end
-        if f.forbidden or kind == 'Hatch' and f.closed then return false end
+        if f.forbidden == true then return false end
+        if f.forbidden ~= false then return nil end
+        if kind == 'Door' and type(f.operated_by_mechanisms) ~= 'boolean' then return nil end
+        if kind == 'Hatch' or f.operated_by_mechanisms then
+            if f.closed == true then return false end
+            if f.closed ~= false then return nil end
+        end
     elseif kind == 'Floodgate' or kind == 'GrateWall' or kind == 'GrateFloor' or kind == 'BarsVertical' or kind == 'BarsFloor' then
         local f = building.gate_flags
         if f.closed == nil or f.closing ~= false or f.opening ~= false then return nil end
@@ -626,10 +672,6 @@ local function inventory(row, patients, shared, alarm, shelter)
     end
 end
 
-local function in_rectangle(z, p)
-    return z.z == p.z and p.x >= z.x1 and p.x <= z.x2 and p.y >= z.y1 and p.y <= z.y2
-end
-
 local function assign(rows, kind, buildings, ambiguous)
     local unread, n = kind .. '_unread', 0
     if not buildings then
@@ -645,7 +687,7 @@ local function assign(rows, kind, buildings, ambiguous)
             for _, row in ipairs(rows) do
                 step()
                 if row.at and row.at[k] then members[#members + 1] = row end
-                if not row.at and in_rectangle(row.bounds, b) then uncertain = true end
+                if not row.at and in_rectangle(row.bounds, b.x, b.y, b.z) then uncertain = true end
             end
             if #members > 0 then
                 seen[b.id], n = true, n + 1
@@ -681,7 +723,7 @@ local function survey(alarm, shelter, tick)
     local out = {state = 'ready', zones = {}, reachable_beds = 0, shelter = alarm, started_at = tick,
                  ambiguous = {beds = {}, chests = {}}}
     if #zones == 0 then return out end
-    local rows, mask, bay_count = {}, {}, 0
+    local rows, mask, bounds, bay_count = {}, {}, {}, 0
     for _, z in ipairs(zones) do
         local bays, at = read_mask(z)
         bay_count = bay_count + #(bays or {})
@@ -690,10 +732,12 @@ local function survey(alarm, shelter, tick)
         zone.ownership = bays and 'ready' or 'unread'
         out.zones[#out.zones + 1] = zone
         rows[#rows + 1] = {zone = zone, at = at, bounds = z, beds = {}, chests = {}}
+        bounds[z.z] = bounds[z.z] or {}
+        bounds[z.z][#bounds[z.z] + 1] = z
         for k in pairs(at or {}) do step(); mask[k] = true end
     end
-    assign(rows, 'beds', read(GAME.list, 'BED'), out.ambiguous.beds)
-    assign(rows, 'chests', read(GAME.list, 'BOX'), out.ambiguous.chests)
+    assign(rows, 'beds', read(GAME.list, 'BED', bounds), out.ambiguous.beds)
+    assign(rows, 'chests', read(GAME.list, 'BOX', bounds), out.ambiguous.chests)
     local rest, walking, mobility = read(GAME.patients, mask)
     local patients = {resting = rest and {} or nil, walking = walking, mobility = mobility, remaining = ROW_LIMIT}
     for _, p in ipairs(rest or {}) do step(); patients.resting[key(p)] = true end
@@ -706,7 +750,6 @@ local function survey(alarm, shelter, tick)
             zone.mobility_state = rest and 'ready' or 'unread'
             for _, bay in ipairs(zone.bays) do
                 bay.access = bay_access(bay, row.beds_unread)
-                if bay.access == 'reachable' then out.reachable_beds = out.reachable_beds + bay.finished end
             end
         end
     end
@@ -778,19 +821,22 @@ local function publish(out, groups, tick)
     if not paths or not wells or not patients or not chests or not drink or not food then out.partial = true end
     out.reachable_beds, out.checked_at = 0, tick
     for _, zone in ipairs(out.zones) do
-        if not chests then zone.stock_state, zone.stock = 'unread', nil end
+        if not chests or zone.stock_state ~= 'ready' then zone.stock_state, zone.stock = 'unread', nil end
         if not patients then zone.mobility_state = 'unread' end
+        if zone.stock_state == 'unread' or zone.mobility_state ~= 'ready' then zone.state = 'unread' end
+        local unread = zone.state ~= 'ready'
         for _, bay in ipairs(zone.bays or {}) do
-            if not patients then bay.occupied, bay.walking, bay.mobility = nil, nil, nil end
+            if zone.mobility_state ~= 'ready' then bay.occupied, bay.walking, bay.mobility = nil, nil, nil end
             for _, chest in ipairs(bay.chests) do
                 if not chests then chest.stock, chest.state = nil, 'unread' end
             end
             for _, bed in ipairs(bay.beds) do
-                if not patients then bed.occupied = nil end
+                if zone.mobility_state ~= 'ready' then bed.occupied = nil end
                 invalidate_routes(bed, paths, wells, drink, food)
+                if unread then bed.access = 'unread' end
             end
             for _, walker in ipairs(bay.walking or {}) do invalidate_routes(walker, paths, wells, drink, food) end
-            bay.access = bay_access(bay, bay.access == 'unread')
+            bay.access = bay_access(bay, unread or bay.access == 'unread')
             if bay.access == 'reachable' then out.reachable_beds = out.reachable_beds + bay.finished end
         end
     end
