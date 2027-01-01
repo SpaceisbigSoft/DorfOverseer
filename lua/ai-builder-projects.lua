@@ -47,20 +47,31 @@ function projects_held()
     return ok and yes == true
 end
 
+local function project_sequence_readable(list)
+    if list == nil then return true end
+    if type(list) ~= 'table' then return false end
+    local size, count = #list, 0
+    for i, project in pairs(list) do
+        if math.type(i) ~= 'integer' or i < 1 or i > size or type(project) ~= 'table' then return false end
+        count = count + 1
+    end
+    return count == size
+end
+
 local function decode_projects()
     local raw = not projects_held() and raw_projects() or nil
     local c = PROJECTS_RAW_CACHE
-    if raw and type(c) == 'table' and c.raw == raw and type(c.data) == 'table' and type(c.list_readable) == 'boolean' then
-        return copy_tree(c.data), c.list_readable
+    if raw and type(c) == 'table' and c.raw == raw and type(c.data) == 'table' and type(c.sequence_readable) == 'boolean' then
+        return copy_tree(c.data), c.sequence_readable
     end
     -- (0.105.33, L8) through ai-util's site_get: a value that isn't a table reads as none
     local data, read = site_get(PROJECTS_KEY, true)
-    -- Ordinary readers keep the empty fallback. Checked reads distinguish a malformed list from a missing one.
-    local list_readable = data.list == nil or type(data.list) == 'table'
+    -- Validate the sequence before applying the ordinary reader's fallback.
+    local sequence_readable = project_sequence_readable(data.list)
     data.next_id = math.tointeger(data.next_id) or 1
     data.list = type(data.list) == 'table' and data.list or {}
-    PROJECTS_RAW_CACHE = raw and read ~= false and {raw = raw, data = copy_tree(data), list_readable = list_readable} or nil
-    if not list_readable then read = false end
+    PROJECTS_RAW_CACHE = raw and read ~= false and {raw = raw, data = copy_tree(data), sequence_readable = sequence_readable} or nil
+    if not sequence_readable then read = false end
     return data, read
 end
 

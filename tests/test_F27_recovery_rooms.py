@@ -307,6 +307,36 @@ def _():
         assert w.preview().rejected and w.writes == 0
 
 
+@test("checked project reads refuse keyed and sparse lists without changing their ordinary keys")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    royal = lua.execute("return {id=1, summary={royal=true}, area={x1=5,x2=5,y1=2,y2=2,z=1}, phase='done'}")
+    # DFHack decodes a JSON object key as a string and drops a null array element while keeping later indices.
+    for key, value in (("1", royal), (2, royal), (1, "invalid project row")):
+        w = world(lua)
+        projects = lua.table_from({key: value})
+        w.malformed_list = projects
+        w.project_raw = "saved non-sequence"
+        result = w.preview()
+        assert result.rejected, (key, [room.id for room in result.rooms.values()])
+        cached, readable = w.builder.projects_read_only(True)
+        assert readable is False and list(cached.list.keys()) == [key]
+        # The branch can be reloaded with a cache that checked only the outer table type.
+        w.builder.PROJECTS_RAW_CACHE = lua.table_from({
+            "raw": w.project_raw, "data": lua.table_from({"list": projects}), "list_readable": True,
+        })
+        assert list(w.builder.load_projects().list.keys()) == [key]
+        w.report_context()
+        plain = w.builder.projects_read_only()
+        checked, readable = w.builder.projects_read_only(True)
+        assert readable is False and lua.eval("rawequal")(plain, checked)
+        assert list(plain.list.keys()) == [key]
+        assert w.preview().rejected and w.writes == 0
+
+
 @test("active royal projects need valid areas, while absent and empty records permit previews")
 def _():
     for malformed in ("missing", "scalar", "partial", "reversed"):
