@@ -36,14 +36,15 @@ function pile_set(b)
     end
 end
 
-function flank(e, dx, dy, clear, want)
+function flank(e, dx, dy, clear, want, accept)
     local loader = at(e.x - 2 * dx, e.y - 2 * dy, e.z)
     if not clear(loader) then return end
     local cross = at(e.x - 3 * dx, e.y - 3 * dy, e.z)
     if not clear(cross) then return end
     for _, side in ipairs({1, -1}) do
         local p = at(cross.x + side * dy, cross.y - side * dx, e.z)
-        if (not want or p.x == want.x and p.y == want.y and p.z == want.z) and clear(p) then return p, loader end
+        if (not want or p.x == want.x and p.y == want.y and p.z == want.z) and clear(p)
+                and (not accept or accept(p, loader)) then return p, loader end
     end
 end
 
@@ -72,33 +73,24 @@ function GAME.pile(d)
         and b.x1 == p.x and b.x2 == p.x and b.y1 == p.y and b.y2 == p.y and b.z == p.z then return b end
 end
 
-local function local_check(b, e, home, own, aim, claim, want)
+local function local_check(b, e, home, own, aim, claim, want, accept)
     local dir = direction(b)
     if not dir then return end
     local v = centre(b)
     local dx, dy = dir[1], dir[2]
     if v.z ~= e.z or (aim.x - v.x) * dx + (aim.y - v.y) * dy < 1
         or math.abs((aim.x - v.x) * dy - (aim.y - v.y) * dx) > 1 or aim.z ~= v.z + 1 then return end
-    local p, loader = flank(v, dx, dy, function(p)
+    local function rear(q)
+        return q.z == v.z and (q.x - v.x) * dx + (q.y - v.y) * dy < 0 and home(q)
+    end
+    return flank(v, dx, dy, function(p)
         local old = own and own.x1 == p.x and own.y1 == p.y and own.z == p.z
         return home(p) and covered(p) and no_conflict(claim, p) and not B().wagon_way_at(p.x, p.y, p.z)
             and (old or not B().tile_taken(p.x, p.y, p.z) and not b_at(p))
-    end, want)
-    if not p then return end
-    return p, loader, function(q)
-        return q.z == v.z and (q.x - v.x) * dx + (q.y - v.y) * dy < 0 and home(q)
-    end
+    end, want, function(p, loader) return accept(p, loader, rear) end)
 end
 
-function GAME.site(d, own)
-    local home, aim, e = DECK().bolt_approach()
-    if not home then return end
-    local engine = reqscript('ai-thrower-feed').GAME.engine(d.engine, true)
-    if not engine then return end
-    local claim = reqscript('ai-dry-front-claims').blocker()
-    -- Recheck a saved pile or a dry-checked build at the same flank.
-    local p, loader, rear = local_check(engine, e, home, own, aim, claim, d.pos)
-    if not p then return end
+local function rear_walk(p, rear, claim)
     local open, seen = {p}, {[p.x .. ',' .. p.y] = true}
     local i = 1
     while i <= #open do
@@ -114,7 +106,24 @@ function GAME.site(d, own)
             end
         end
     end
-    return p, loader, function(q) return q.z == p.z and seen[q.x .. ',' .. q.y] == true end
+    return function(q) return q.z == p.z and seen[q.x .. ',' .. q.y] == true end
+end
+
+function GAME.site(d, own, accept)
+    local home, aim, e = DECK().bolt_approach()
+    if not home then return end
+    local engine = reqscript('ai-thrower-feed').GAME.engine(d.engine, true)
+    if not engine then return end
+    local claim = reqscript('ai-dry-front-claims').blocker()
+    local walk
+    -- A saved pile keeps its exact flank. A new pile can try either flank with its source.
+    local p, loader = local_check(engine, e, home, own, aim, claim, d.pos, function(site, stand, rear)
+        local candidate = rear_walk(site, rear, claim)
+        if accept and not accept(site, stand, candidate) then return false end
+        walk = candidate
+        return true
+    end)
+    return p, loader, walk
 end
 
 local function source_ok(b, p, loader, home)
@@ -188,14 +197,10 @@ end
 
 function unload() timer = nil end
 
-local function choose_source(d, p, loader, home)
+local function choose_source(p, loader, home)
     for _, source in ipairs(df.global.world.buildings.other.STOCKPILE) do
-        if source_ok(source, p, loader, home) then
-            d.source = source.id
-            return
-        end
+        if source_ok(source, p, loader, home) then return source.id end
     end
-    d.source = nil
 end
 
 local function place(dry)
@@ -205,7 +210,7 @@ local function place(dry)
     if b then
         local p, loader, home = GAME.site(d, b)
         if not p then return {ok = false, waiting = true, error = 'the saved bolt flank is unavailable'} end
-        if not GAME.source(d, p, loader, home) then choose_source(d, p, loader, home) end
+        if not GAME.source(d, p, loader, home) then d.source = choose_source(p, loader, home) end
         if not d.source then return {ok = false, waiting = true, error = 'no covered ammunition source'} end
         if not dry then
             if not GAME.save(d) then return {ok = false, error = 'could not save the verified bolt source'} end
@@ -213,22 +218,30 @@ local function place(dry)
         end
         return {ok = true, pile = b.id, dry_run = dry or nil}
     end
-    local p, loader, home
+    local p, had_flank
     d = {}
     for _, engine in ipairs(reqscript('ai-thrower-feed').GAME.engines(true)) do
         d.engine = engine.id
-        p, loader, home = GAME.site(d)
+        p = GAME.site(d, nil, function(site, stand, walk)
+            had_flank = true
+            d.source = choose_source(site, stand, walk)
+            return d.source ~= nil
+        end)
         if p then break end
     end
-    if not p then return {ok = false, waiting = true, error = 'no covered flank and clear loader behind the firing deck'} end
-    choose_source(d, p, loader, home)
-    if not d.source then return {ok = false, waiting = true, error = 'no covered ammunition source'} end
+    if not p then
+        return {ok = false, waiting = true, error = had_flank and 'no covered ammunition source'
+            or 'no covered flank and clear loader behind the firing deck'}
+    end
     local piece = {x = p.x, y = p.y, z = p.z, text = 'z', mode = 'place', kind = 'Stockpile', n = 'ready_bolts', name = NAME}
     local ok, why = W().GAME.build(piece, true)
     if not ok then return {ok = false, error = why} end
     if dry then return {ok = true, dry_run = true, pos = p, source = d.source} end
     d.pos = p
-    if not GAME.calm() or not GAME.site(d) then return {ok = false, error = 'the ready bolt flank changed after its dry run'} end
+    local live, stand, walk
+    if GAME.calm() then live, stand, walk = GAME.site(d) end
+    if not live then return {ok = false, error = 'the ready bolt flank changed after its dry run'} end
+    if not GAME.source(d, live, stand, walk) then return {ok = false, waiting = true, error = 'no covered ammunition source'} end
     if not W().GAME.build(piece, false) then return {ok = false, error = 'the game refused the ready bolt pile'} end
     local found = W().GAME.look(piece)
     if not found or not found.b then return {ok = false, error = 'new ready bolt pile not read back'} end
@@ -237,7 +250,7 @@ local function place(dry)
         W().GAME.placed(piece)
         return W().GAME.pile_right(b, 'ready_bolts')
     end)
-    d.pile, d.loader = b.id, loader
+    d.pile, d.loader = b.id, stand
     if not set or not good or not GAME.save(d) then
         pcall(dfhack.buildings.deconstruct, b)
         return {ok = false, error = 'could not verify and save the dedicated bin-free pile'}

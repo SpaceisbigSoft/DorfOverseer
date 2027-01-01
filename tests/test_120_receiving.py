@@ -275,6 +275,30 @@ def _():
         assert sim.last_dig is not None and sim.place is None
 
 
+@test('F08 an unreadable native outer gate cannot put the ordinary store on hold')
+def _():
+    court, sim, opts = world()
+    sim.bay()
+    opts.bays = True
+    ready(court, sim, opts)
+    install = court.load("""local C, source = ...
+        local D = C.reqscript('ai-feat-depot')
+        local native = setmetatable({reqscript = function() return {} end}, {__index = _G})
+        assert(load(source, 'native depot', 't', native))()
+        native.xyz2pos = C.xyz2pos
+        native.dfhack = {buildings = {findAtTile = function() error('gate read failed') end}}
+        local stand_in = D.look_at
+        D.look_at = function(p)
+            if p.x == 29 and p.y == 33 then return native.look_at(p) end
+            return stand_in(p)
+        end
+    """)
+    install(court, (ROOT / 'lua' / 'ai-feat-depot.lua').read_text(encoding='utf-8'))
+    take(court, opts, 'store')
+    assert sim.record.store.state == 'digging' and sim.record.store.bay is None
+    assert sim.record.bay_no.hold is None and sim.last_dig is not None
+
+
 @test('F08 an unverified bay-only bridge rests before asking again')
 def _():
     court, sim, opts = world()

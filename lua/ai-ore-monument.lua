@@ -471,8 +471,8 @@ function preserve(candidate, bar_floor, dry)
     if dry then return {ok = true, marked = #cells, dry_run = true} end
     local saved, reason = reserve(candidate, function() return true end)
     if not saved then return rejected(reason) end
-    local good, _, result = B.qf_try('dig', cells, z, 0, 0, false, #cells)
-    local marked = result and B.stat(result, 'dig_designated') or 0
+    local good, failed, result = B.qf_try('dig', cells, z, 0, 0, false, #cells)
+    local marked = failed ~= 'dry' and B.stat(result, 'dig_designated') or 0
     if marked == 0 then
         local restored = pcall(function()
             if old then

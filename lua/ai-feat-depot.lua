@@ -175,7 +175,7 @@ end
 
 -- (tests replace these) what stands on a tile: {id, kind, built, raised, moving, b}
 function look_at(p)
-    return try(function()
+    local ok, found = pcall(function()
         local b = dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
         if not b then return nil end
         local r = {id = b.id, kind = df.building_type[b:getType()], built = b:getBuildStage() >= b:getMaxBuildStage(), b = b}
@@ -186,6 +186,8 @@ function look_at(p)
         end
         return r
     end)
+    if ok then return found end
+    return nil, tostring(found)
 end
 
 -- A caravan coming, here or leaving? Not known: yes.

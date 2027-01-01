@@ -199,6 +199,29 @@ def _():
         assert way.report().state == 'checking' and way.claimed(30, 49, 80)
 
 
+@test('a detour timeout still repairs a known obstruction on the claimed wagon way')
+def _():
+    lua, builder, ground, way = claimed_world()
+    lua.execute('''local B, W, A = ...
+        B.wagon_fits_with = function(_, x, y, z)
+            if x == 30 and y == 50 then return false, {{x=x,y=y,z=z,what='a tree'}} end
+            return true, {}
+        end
+        B.wagon_block_fix = function() return 'fell' end
+        B.fell_tree = function(x, y, z)
+            assert(x == 30 and y == 50 and z == 80)
+            W.felled = true
+            return true
+        end
+        local now = 0
+        A.os = {clock = function() now = now + 1; return now end}
+    ''', builder, ground, way)
+    reply = way.step(lua.table(look=True), False)
+    assert reply.ok and reply.marked == 1 and reply.inspection_completed and ground.felled
+    way.forget()
+    assert way.report().state == 'clearing' and way.claimed(30, 49, 80)
+
+
 @test('a winter-blocked origin cannot be used to seed a new permanent route')
 def _():
     lua, builder, ground, way, _ = world()

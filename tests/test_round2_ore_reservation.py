@@ -424,6 +424,24 @@ def _():
         assert retry.ok and retry.marked == 4 and m.load().bar_floor == 50
 
 
+@test("a partial second preview made zero marks and restores the previous ore reservation")
+def _():
+    w = world()
+    m = w.module()
+    w.hall(m)
+    assert m.reserve(w.record, w.authorize) is True
+    builder = m.reqscript('ai-builder')
+    builder.qf_try = m['_G'].load("""return function(_, cells, _, _, _, dry)
+        if dry then return true, nil, {dig_designated = #cells} end
+        return false, 'dry', {dig_designated = #cells - 1}
+    end""")()
+    result = m.preserve(w.record, 50, False)
+    assert not result.ok and result.marked == 0 and result.reserved
+    reloaded = w.module()
+    w.hall(reloaded)
+    assert reloaded.load().bar_floor is None and reloaded.live_lookup() is None
+
+
 @test("a legacy vein survives a failed read and reconciles a confirmed loss once")
 def _():
     w = world()

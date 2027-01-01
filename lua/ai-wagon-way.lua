@@ -799,7 +799,6 @@ function step(opts, dry)
         hard = winter_origin
     else
         path, info = search(r.from, false, nil, deadline)
-        if not path and info == TOO_LONG then return answer(inconclusive(info)) end
         if path and not start_blocked and #path <= #r.path * 1.5 + 10 then return round(path, info) end
 
         local fixes
@@ -813,6 +812,7 @@ function step(opts, dry)
             return keep({ok = n > 0, marked = n, waiting = waiting, rejected = waiting}, text)
         end
 
+        if not path and info == TOO_LONG then return answer(inconclusive(info)) end
         path, info = search(r.from, true, nil, deadline)
         if not path and info ~= NO_WAY then return answer(inconclusive(info)) end
         if path and start_blocked then
