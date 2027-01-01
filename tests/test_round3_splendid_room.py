@@ -7,7 +7,7 @@ sys.path[:0] = [str(ROOT / 'tests'), str(ROOT / 'brain')]
 from features import f_showhalls as H
 from harness import finish, test
 from planner import Memory, PLANNER_CONFIG
-from test_110_halls_show import hall, mem, rules, state, world
+from test_110_halls_show import DAY, hall, mem, rules, state, world
 
 
 @test('spare work prefers use and fort traits, keeps its target, and falls back when switched off')
@@ -71,8 +71,7 @@ def _():
     assert all(row.occupants is None for row in g.H.section(lua.eval('{splendid_room=false}')).halls.values())
 
 
-@test('engraving rereads occupied beds across levels while smoothing and switch-off still mark')
-def _():
+def engraving_world():
     lua, g = world()
     source = (ROOT / 'lua' / 'ai-quiet.lua').read_text(encoding='utf-8')
     lua.execute('''
@@ -88,21 +87,38 @@ def _():
             return {{type = E.df.civzone_type.Bedroom, assigned_unit_id = W.unoccupied and -1 or 8}}
         end}
         local B = old('ai-builder')
+        W.blocked = {}
+        W.plain = {{x = 10, y = 10, text = 'e'}, {x = 14, y = 10, text = 'e'}}
         B.rock_count = function()
-            return {tiles = 2, smooth = 2, to_engrave = 2, engraved = 0, waiting = 0, engraving = 0,
-                    rough = {{x = 10, y = 10, text = 's'}},
-                    plain = {{x = 10, y = 10, text = 'e'}, {x = 14, y = 10, text = 'e'}}}
+            return {tiles = #W.plain, smooth = #W.plain, to_engrave = #W.plain, engraved = 0, waiting = 0, engraving = 0,
+                    rough = {{x = 10, y = 10, text = 's'}}, plain = W.plain}
         end
         B.quickfort_apply = function(mode, cells, z, ax, ay, command, dry)
-            if not dry then for _, c in ipairs(cells) do W.marked[c.x .. ',' .. c.y] = true end end
-            return {dig_designated = {value = #cells}}
+            local designated = 0
+            for _, c in ipairs(cells) do
+                local key = c.x .. ',' .. c.y
+                if not W.blocked[key] then
+                    designated = designated + 1
+                    if not dry then W.marked[key] = true end
+                end
+            end
+            return {dig_designated = {value = designated}}
         end
         B.qf_try = function(mode, cells, z, ax, ay, dry, need)
             local preview = B.quickfort_apply(mode, cells, z, ax, ay, 'run', true)
-            assert(preview.dig_designated.value == need)
-            return true, nil, dry and preview or B.quickfort_apply(mode, cells, z, ax, ay)
+            if preview.dig_designated.value < (need or 1) then return false, 'dry', preview end
+            if dry then return true, nil, preview end
+            local real = B.quickfort_apply(mode, cells, z, ax, ay)
+            if real.dig_designated.value == 0 then return false, 'run', real end
+            return true, nil, real
         end
     ''', g, source)
+    return lua, g
+
+
+@test('engraving rereads occupied beds across levels while smoothing and switch-off still mark')
+def _():
+    lua, g = engraving_world()
     args = lua.eval("{zone_id = 933, step = 'engrave', quiet_engrave = true, dry_run = true}")
     dry = g.H.hall_work(args)
     assert dry.ok and dry.held == 1 and not list(g.W.marked.keys())
@@ -123,6 +139,41 @@ def _():
     g.W.unoccupied = True
     args.quiet_engrave = True
     assert g.H.hall_work(args).designated == 2
+
+
+@test('guarded engraving makes progress when Quickfort skips one quiet tile')
+def _():
+    lua, g = engraving_world()
+    g.W.plain[3] = lua.eval("{x = 13, y = 10, text = 'e'}")
+    g.W.blocked['13,10'] = True
+    args = lua.eval("{zone_id = 933, step = 'engrave', quiet_engrave = true, dry_run = true}")
+    dry = g.H.hall_work(args)
+    assert dry.ok and dry.held == 1 and not list(g.W.marked.keys()), dict(dry)
+    args.dry_run = None
+    r = g.H.hall_work(args)
+    assert r.ok and r.held == 1 and r.designated == 1, dict(r)
+    assert list(g.W.marked.keys()) == ['14,10']
+
+
+@test('zero Quickfort marks exhaust the retry budget and the hall rests')
+def _():
+    lua, g = engraving_world()
+    g.W.blocked['14,10'] = True
+    rows = [hall(933, 'tavern', 741, rough=0, smooth=120, plain=120)]
+    m = mem()
+    for day in range(300, 303):
+        s = state(day=day, rows=rows)
+        H.note(s, m, PLANNER_CONFIG)
+        action = rules(s, m)['showhalls_work']
+        r = g.H.hall_work(lua.table_from(action))
+        assert not r.ok and not r.waiting and not list(g.W.marked.keys()), dict(r)
+        H._record(action, dict(r), m, day * DAY)
+    assert H.book(m)['tries']['engrave'] == 6
+    assert 'showhalls_work' not in rules(state(day=303, rows=rows), m)
+    H.note(state(day=327, rows=rows), m, PLANNER_CONFIG)
+    assert H.book(m)['zone'] == 933
+    H.note(state(day=328, rows=rows), m, PLANNER_CONFIG)
+    assert 'zone' not in H.book(m) and '933' in H.book(m)['rest']
 
 
 if __name__ == '__main__':

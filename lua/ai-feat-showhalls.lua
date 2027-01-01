@@ -285,7 +285,7 @@ function hall_work(a)
             out.waiting, out.designated = true, 0
             return out
         end
-        local ok, phase, stats = B().qf_try('dig', free, h.z.z, 0, 0, a.dry_run, #free)
+        local ok, phase, stats = B().qf_try('dig', free, h.z.z, 0, 0, a.dry_run, 1)
         if not ok then return no('the game would not mark the hall for engraving (' .. tostring(phase) .. ')') end
         n = stats.dig_designated.value
         if a.dry_run then return out end
