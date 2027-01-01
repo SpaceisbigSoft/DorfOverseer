@@ -3,8 +3,17 @@
 VERSION_MARK = '0.110.0'
 
 local PARTS = {p1 = 'ai-scenario-pr1', p6 = 'ai-scenario-pr6'}
-local BEAT, SLICE = 25, 0.18  -- guesses for catching short jobs without holding a frame long
+BEAT = 25  -- a guess for catching short jobs without holding a frame long
+local SLICE = 0.18
 RUN = RUN or nil
+
+if dfhack.onStateChange then
+    dfhack.onStateChange['ai-scenario-probe-services'] = function(state)
+        if RUN and (state == SC_MAP_UNLOADED or state == SC_MAP_LOADED) then
+            RUN.void = 'the staged checkpoint was unloaded or reloaded'
+        end
+    end
+end
 
 function try(fn, ...)
     local ok, value = pcall(fn, ...)
@@ -54,6 +63,16 @@ local function identity()
     return {site = df.global.plotinfo.site_id, load = df.global.world.cur_savegame.save_dir, start = now()}
 end
 
+local function copy_state(value, deadline)
+    if type(value) ~= 'table' then return value end
+    local out = {}
+    for key, field in pairs(value) do
+        if os.clock() > deadline then error('native sample exceeded its time slice') end
+        out[key] = copy_state(field, deadline)
+    end
+    return out
+end
+
 function stage(args, dry, T)
     local name = PARTS[args.family]
     if not name then return no('unknown probe family') end
@@ -68,16 +87,31 @@ function stage(args, dry, T)
     RUN = run
     run.identity, run.trial, run.numbers, run.reads = id, args.trial, run.numbers or {}, 0
     local function sample()
-        if RUN ~= run or not dfhack.isMapLoaded() then return end
+        if RUN ~= run or run.void or not dfhack.isMapLoaded() then return end
         local here = identity()
-        if here.site ~= id.site or here.load ~= id.load or here.start < id.start then
+        if here.site ~= id.site or here.load ~= id.load or here.start < (run.now or id.start) then
             run.void = 'the loaded checkpoint changed while the trial was watching'
             return
         end
         if here.start > (run.now or id.start) then
-            local good, bad = pcall(case.read, run, T, here.start, os.clock() + SLICE)
-            if not good then run.read_error = 'native read failed: ' .. tostring(bad):sub(1, 180)
-            else run.reads, run.read_error = run.reads + 1, nil end
+            local deadline = os.clock() + SLICE
+            local good, draft, why = pcall(function()
+                local next_state = copy_state(run, deadline)
+                local complete, reason = case.read(next_state, T, here.start, deadline)
+                if os.clock() > deadline then return nil, 'native sample exceeded its time slice' end
+                if complete == false or (complete ~= true and not next_state.void) then
+                    return nil, reason or 'native reader did not finish the sample'
+                end
+                return next_state
+            end)
+            if not good then
+                run.read_error = 'native read failed: ' .. tostring(draft):sub(1, 180)
+            elseif not draft then
+                run.read_error = why
+            else
+                draft.reads, draft.read_error, draft.sample_at = run.reads + 1, nil, here.start
+                run, RUN = draft, draft
+            end
             run.now = here.start
             run.fps = try(function() return df.global.enabler.calculated_fps end)
         end
@@ -92,5 +126,5 @@ function facts()
     if not r then return end
     return {trial = r.trial, site = r.identity.site, load = r.identity.load, start = r.identity.start,
             now = r.now, fps = r.fps, reads = r.reads, numbers = r.numbers, ids = r.ids, void = r.void,
-            read_error = r.read_error or r.read_note}
+            sample_at = r.sample_at, read_error = r.read_error, read_note = r.read_note, unavailable = r.unavailable}
 end

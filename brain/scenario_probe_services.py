@@ -31,15 +31,21 @@ def judge(tr, rule, final):
         return "void", [str(facts["void"])]
     if not number(facts.get("now")) or facts["now"] <= staged.get("start", facts["now"]):
         return ("void", ["the game did not progress after staging"]) if final else None
+    if facts.get("read_error") or type(facts.get("reads")) is not int or facts["reads"] <= 0 or facts.get("sample_at") != facts["now"]:
+        return ("void", [facts.get("read_error") or "no complete latest native sample"]) if final else None
     nums = dict(_d(facts.get("numbers")))
     transition = _d(tr.staged_reply.get("checkpoint_transition"))
     if transition and rule["trial"] == "recovery":
         if transition.get("outcome") != "pass" and final:
             return "void", ["checkpoint restart unproved: " + ". ".join(transition.get("reasons") or ())]
         nums.update(checkpoint_tick=transition.get("at"), new_cycles=transition.get("new_cycles"))
+    rejected = [key for key in rule.get("reject_nonzero", ()) if number(nums.get(key)) and nums[key] != 0]
+    if rejected:
+        return "fail", ["native evidence violated the zero requirement for " + ", ".join(rejected)]
     missing = [key for key in rule["needs"] if not number(nums.get(key))]
     if missing:
-        return ("void", [facts.get("read_error") or "unread native evidence " + ", ".join(missing)]) if final else None
+        why = facts.get("unavailable") or facts.get("read_note") or "unread native evidence " + ", ".join(missing)
+        return ("void", [why]) if final else None
     failed = [key for key, need in rule["needs"].items() if (nums[key] != 0 if need is None else nums[key] < need)]
     if not failed:
         return "pass", ["native evidence reached every required check"]
@@ -85,4 +91,5 @@ def fake_facts(slot, rule):
     if slot.play == "fail":
         key, need = next(reversed(rule["needs"].items()))
         nums[key] = 1 if need is None else need - 1
-    return {"trial": rule["trial"], **slot.probe_identity, "now": slot.abs(), "fps": 80, "reads": 1, "numbers": nums}
+    return {"trial": rule["trial"], **slot.probe_identity, "now": slot.abs(), "sample_at": slot.abs(),
+            "fps": 80, "reads": 1, "numbers": nums}

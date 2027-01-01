@@ -41,69 +41,7 @@ local function safe_wells(T)
     return out
 end
 
-local function patient(j)
-    local u = P.try(function() return dfhack.job.getGeneralRef(j, df.general_ref_type.UNIT_PATIENT):getUnit() end)
-    if u then return u end
-    if df.job_type[j.job_type] == 'GiveWater' then
-        for _, r in ipairs(j.general_refs) do
-            local id = P.try(function() return r.unit_id end)
-            if id and r:getType() ~= df.general_ref_type.UNIT_WORKER then return df.unit.find(id) end
-        end
-    end
-end
-
--- A named water job at a safe well, the same worker at the same bed, then a return.
--- Thirst alone can drop without a job. Nothing here moves a dwarf or supplies water.
-local function water_trips(run, T, tick, until_)
-    local jobs = P.jobs({GiveWater = true}, until_)
-    if not jobs then return end
-    local completed = run.completed or {}
-    run.completed = completed
-    local seen, zs = run.water_jobs or {}, zones()
-    run.water_jobs = seen
-    for _, j in ipairs(jobs) do
-        if os.clock() > until_ then return end
-        local u = patient(j.job)
-        if u and (not run.box or run.ward_active and in_box(run.box, u.pos)) and dfhack.units.isCitizen(u) and not dfhack.units.isDead(u) then
-            local b = dfhack.buildings.findAtTile(u.pos)
-            if b and df.building_type[b:getType()] == 'Bed' and standing(b) then
-                for _, z in ipairs(zs) do
-                    if z.active and P.inside(z.zone, u.pos) and (not run.location or z.loc == run.location)
-                            and (not run.zone_ids or run.zone_ids[z.zone.id]) then
-                        local old = seen[j.id]
-                        if not old then
-                            for _, id in ipairs(run.wells) do
-                                local well = df.building.find(id)
-                                if well and P.near(j.worker.pos, P.building_pos(well), 1) and P.same_group(j.worker.pos, u.pos, T) then
-                                    seen[j.id] = {bed = b.id, well = id, unit = u.id, worker = j.worker.id,
-                                                  zone = z.zone.id, at = tick, thirst = u.counters2.thirst_timer}
-                                    break
-                                end
-                            end
-                        elseif old.unit == u.id and old.bed == b.id and old.worker == j.worker.id and old.zone == z.zone.id
-                                and tick > old.at and P.near(j.worker.pos, u.pos, 1) then
-                            old.beside = old.beside or tick
-                        end
-                        break
-                    end
-                end
-            end
-        end
-    end
-    for id, r in pairs(seen) do
-        local u, worker, well = df.unit.find(r.unit), df.unit.find(r.worker), df.building.find(r.well)
-        local bed = u and dfhack.buildings.findAtTile(u.pos)
-        if r.beside and (not run.box or run.ward_active) and u and bed and bed.id == r.bed and u.counters2.thirst_timer < r.thirst then
-            r.served = r.served or tick
-        end
-        if r.served and tick > r.served and worker and well and P.near(worker.pos, P.building_pos(well), 1) then
-            r.returned, r.ticks = tick, tick - r.at
-            completed[r.zone], seen[id] = completed[r.zone] or r, nil
-        elseif tick - r.at > 2 * 1200 then  -- a guess for how long to keep a job whose worker may quit it
-            seen[id] = nil
-        end
-    end
-end
+local CARE_WAIT = 'native care completion is unavailable for the same job, worker, patient, well and bed'
 
 local function well_ids(T)
     local ids = {}
@@ -122,20 +60,32 @@ end
 
 local function read_landing(run, T, tick, deadline)
     local r = reqscript('ai-shrine').report().home_route
-    if not r or r.state ~= 'reachable' or not r.zone_id then return end
+    if not r or (r.state ~= 'blocked' and r.state ~= 'reachable') then return false, 'the landing shrine route could not be read' end
+    if r.state == 'blocked' then
+        run.walkers, run.ids = {}, nil
+        run.numbers.shrine_zone, run.numbers.walker_id, run.numbers.walk_ticks = nil, nil, nil
+        return true
+    end
+    if not r.zone_id then return false, 'the replacement shrine route did not name its zone' end
     local z = df.building.find(r.zone_id)
-    if not z or not z.spec_sub_flag.active then return end
+    if not z or z.spec_sub_flag.active ~= true then return false, 'the replacement shrine zone was unread or inactive' end
+    if run.numbers.shrine_zone ~= z.id or run.route_project ~= r.project_id or run.read_error then
+        run.walkers, run.ids = {}, nil
+        run.numbers.walker_id, run.numbers.walk_ticks = nil, nil
+    end
+    run.route_project = r.project_id
     run.numbers.shrine_zone = z.id
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        if os.clock() > deadline then return end
+        if os.clock() > deadline then return false, 'the landing citizen scan exceeded the sample slice' end
         if P.near(u.pos, run.landing, 1) and not P.inside(z, u.pos) and P.same_group(u.pos, P.building_pos(z), T) then
             run.walkers[u.id] = run.walkers[u.id] or tick
         elseif run.walkers[u.id] and P.inside(z, u.pos) and tick > run.walkers[u.id] then
             run.numbers.walker_id, run.numbers.walk_ticks = u.id, tick - run.walkers[u.id]
             run.ids = {landing = run.landing, arrival = P.pos(u.pos), zone = z.id, project = r.project_id}
-            return
+            return true
         end
     end
+    return true
 end
 
 local function annex(_, dry, T)
@@ -165,30 +115,24 @@ local function read_annex(run, T, tick, deadline)
         run.void = 'the staged annex project no longer has its original ward identity'
         return
     end
-    if project.phase ~= 'done' then run.read_note = 'the staged annex project did not finish'; return end
+    if project.phase ~= 'done' then run.read_note = 'the staged annex project did not finish'; return true end
     local W = reqscript('ai-wards')
     local z = W.placed_zone(project)
     if not z or run.preexisting[z.id] or z.location_id ~= run.location then
-        run.read_note = 'the completed annex project could not be joined to a new native zone'
-        return
+        return false, 'the completed annex project could not be joined to a new native zone'
     end
     local old, origin = W.find(run.old)
     local _, joined = W.find(z.id)
     if not old or not origin or origin.id ~= run.location or not joined or joined.id ~= run.location
             or old.spec_sub_flag.active ~= true or z.spec_sub_flag.active ~= true
             or not furniture(old, 'BED') or not furniture(old, 'BOX') or not furniture(z, 'BED') or not furniture(z, 'BOX') then
-        run.read_note = 'the original ward and the staged annex lack two joined active furnished zones'
-        return
+        return false, 'the original ward and the staged annex lack two joined active furnished zones'
     end
-    local new = z.id
     run.read_note = nil
-    run.zone_ids = {[run.old] = true, [new] = true}
-    n.annex_zone, n.joined_zones = new, 2
-    water_trips(run, T, tick, deadline)
-    local complete = run.completed or {}
-    local a, b = complete[run.old], complete[new]
-    n.old_trip_ticks, n.annex_trip_ticks = a and a.ticks, b and b.ticks
-    run.ids = {old = a, annex = b, annex_zone = new, old_zone = run.old}
+    n.annex_zone, n.joined_zones = z.id, 2
+    run.ids = {annex_zone = z.id, old_zone = run.old, wells = run.wells}
+    run.unavailable = CARE_WAIT
+    return true
 end
 
 local function handoff(_, _, T)
@@ -208,126 +152,173 @@ local function handoff(_, _, T)
     return nil, 'no separate active upper hospital with a finished bed and chest for the handoff'
 end
 
-local function read_handoff(run, T, tick, deadline)
-    local z = df.building.find(run.old)
-    if not z then run.void = 'the original ward disappeared before its closure could be read'; return end
-    local on = z.spec_sub_flag.active
-    if on == false then run.closed = run.closed or tick end
-    water_trips(run, T, tick, deadline)
-    local r = run.completed and run.completed[run.target]
-    if r then
-        run.ids = {delivery = r, closed_at = run.closed}
-        run.numbers.patient_id, run.numbers.bed_id, run.numbers.returned = r.unit, r.bed, 1
-        if run.closed then run.numbers.service_before_close = r.served < run.closed and 1 or 0 end
+local function read_handoff(run, _, tick)
+    local old, target = df.building.find(run.old), df.building.find(run.target)
+    if not old or not target then return false, 'a staged handoff ward could not be read' end
+    local active = old.spec_sub_flag.active
+    if type(active) ~= 'boolean' then return false, 'the original ward active flag could not be read' end
+    if active == false then run.closed = run.closed or tick end
+    run.ids = {origin_closed_at = run.closed, origin_active = active, target_active = target.spec_sub_flag.active, wells = run.wells}
+    run.unavailable = CARE_WAIT
+    return true
+end
+
+local function same_box(a, b)
+    return a and b and a.z == b.z and a.x1 == b.x1 and a.x2 == b.x2 and a.y1 == b.y1 and a.y2 == b.y2
+end
+
+local function same_tile(a, b)
+    return a and b and a.x == b.x and a.y == b.y and a.z == b.z
+end
+
+local function refuge_parts(D, id)
+    local works = D.GAME.load().works
+    local rec = works and works[id]
+    if not rec or rec.kind ~= 'refuge' then return end
+    local layout = reqscript('ai-defence-plans').LAYOUTS.refuge(rec.site)
+    local parts = {}
+    for _, p in ipairs(layout.pieces) do
+        if p.n == 'bridge' or p.n == 'lever' then
+            local row = D.GAME.look(p)
+            if row and row.b and row.built then parts[p.n] = row.b end
+        end
     end
+    local bridge, lever = parts.bridge, parts.lever
+    if bridge and lever and D.GAME.linked(lever.id, bridge.id) then return layout, bridge, lever end
+end
+
+local function bridge_state(bridge)
+    local f = bridge.gate_flags
+    if not f or type(f.raised) ~= 'boolean' or type(f.raising) ~= 'boolean' or type(f.lowering) ~= 'boolean' then return end
+    if f.raising or f.lowering then return 'moving' end
+    return f.raised and 'closed' or 'open'
 end
 
 local function lockdown(args, dry, T)
-    local scenes = reqscript('ai-scenario-scenes')
     local D = reqscript('ai-defence-works')
-    local ready
+    local refuge
+    -- The refuge scene stages its first refuge that has not been abandoned.
     for _, w in ipairs(D.report().works) do
-        if w.kind == 'refuge' and w.state == 'ready' and w.linked and w.box and w.up == false then ready = w; break end
+        if w.kind == 'refuge' and not w.given_up then refuge = w; break end
     end
-    if not ready then return nil, 'no completed refuge with its working linked bridge down on this checkpoint' end
-    local rec = D.GAME.load().works[ready.id]
-    local layout = reqscript('ai-defence-plans').LAYOUTS.refuge(rec.site)
-    local bridge, lever
-    for _, p in ipairs(layout.pieces) do
-        if p.n == 'bridge' or p.n == 'lever' then
-            local b = D.GAME.look(p)
-            if b and b.b and p.n == 'bridge' then bridge = b.b.id end
-            if b and b.b and p.n == 'lever' then lever = b.b.id end
-        end
+    if not refuge or refuge.state ~= 'ready' or not refuge.linked or not refuge.box or not refuge.mouth then
+        return nil, 'the first staged refuge is not ready with a named box and linked bridge'
     end
-    if not bridge or not lever then return nil, 'the refuge bridge or its safe-side lever could not be named' end
+    local layout, bridge, lever = refuge_parts(D, refuge.id)
+    if not layout or not same_box(layout.safe, refuge.box) or not same_tile(layout.mouth, refuge.mouth) or bridge_state(bridge) ~= 'open' then
+        return nil, 'the staged refuge bridge, safe-side lever or open state could not be verified'
+    end
+    local gate = P.building_pos(bridge)
+    local dx, dy = gate.x - layout.mouth.x, gate.y - layout.mouth.y
+    if gate.z ~= layout.mouth.z or math.abs(dx) + math.abs(dy) ~= 2 or (dx ~= 0 and dy ~= 0) then
+        return nil, 'the refuge bridge did not have the expected straight exit approach'
+    end
+    local inner = {x = gate.x + dx // 2, y = gate.y + dy // 2, z = gate.z}
+    local outer = {x = gate.x - dx // 2, y = gate.y - dy // 2, z = gate.z}
+    if not in_box(refuge.box, inner) or in_box(refuge.box, outer) then return nil, 'the refuge exit did not bound its box' end
     local wells = {}
     for _, b in ipairs(safe_wells(T)) do
-        if in_box(ready.box, P.building_pos(b)) then wells[#wells + 1] = b.id end
+        if in_box(refuge.box, P.building_pos(b)) then wells[#wells + 1] = b.id end
     end
     if #wells == 0 then return nil, 'no finished safe well inside the refuge for a native care delivery' end
-    local reply = scenes.stage('refuge', args, dry, T)
+    local reply = reqscript('ai-scenario-scenes').stage('refuge', args, dry, T)
     if not reply.ok then return nil, reply.error end
-    return {units = reply.units, numbers = {bridge_id = bridge, lever_id = lever}, box = ready.box,
-            wells = wells, jobs = {}, outputs = {}, residents = {}}
+    return {units = reply.units, numbers = {bridge_id = bridge.id, lever_id = lever.id}, refuge = refuge.id, box = layout.safe,
+            wells = wells, gate = gate, inner = inner, outer = outer, mouth = layout.mouth, jobs = {}, residents = {}, crossing = {},
+            unavailable = 'native completion is unavailable for same-job drink, brew product, slab and refuge care'}
 end
 
-local function watch_output(run, j, kind, tick)
-    if kind == 'drink_jobs' then
-        run.outputs[j.id] = {kind = kind, unit = j.worker.id, before = j.worker.counters2.thirst_timer, at = tick}
-    elseif kind == 'brew_jobs' then
-        local shop, first = dfhack.job.getHolder(j.job), df.global.item_next_id
-        if shop and type(first) == 'number' then run.outputs[j.id] = {kind = kind, shop = shop.id, first = first, at = tick} end
-    elseif kind == 'slab_jobs' then
-        for _, ref in ipairs(j.job.items) do
-            local it = ref.item
-            if it and it:getType() == df.item_type.SLAB and it.engraving_type ~= df.slab_engraving_type.Memorial then
-                run.outputs[j.id] = {kind = kind, item = it.id, at = tick}
-                break
+local REFUGE_JOBS = {Drink = 'drink_jobs', GiveWater = 'care_jobs', CustomReaction = 'brew_jobs', EngraveSlab = 'slab_jobs'}
+local HOLD = 4800
+
+local function reset_window(run)
+    run.closed_at, run.closed_through, run.open_at, run.exit = nil, nil, nil, nil
+    run.jobs, run.residents, run.crossing = {}, {}, {}
+    run.numbers.shelter_ticks, run.numbers.returns = 0, 0
+    for _, key in pairs(REFUGE_JOBS) do run.numbers[key] = 0 end
+end
+
+local function read_refuge_jobs(run, tick, deadline)
+    local jobs = P.jobs(REFUGE_JOBS, deadline)
+    if not jobs then return false, 'the refuge job list exceeded the sample slice' end
+    for _, j in ipairs(jobs) do
+        if os.clock() > deadline then return false, 'the refuge job scan exceeded the sample slice' end
+        local kind = REFUGE_JOBS[j.name]
+        if not run.jobs[kind] and in_box(run.box, j.worker.pos) and in_box(run.box, j.job.pos) then
+            local shop, valid
+            if kind == 'brew_jobs' or kind == 'slab_jobs' then
+                shop = dfhack.job.getHolder(j.job)
+                valid = shop and in_box(run.box, P.building_pos(shop))
+                    and (kind ~= 'brew_jobs' or tostring(j.job.reaction_name):match('^BREW_DRINK'))
+            else
+                valid = true
+            end
+            if valid then
+                run.numbers[kind] = 1
+                run.jobs[kind] = {job = j.id, worker = j.worker.id, shop = shop and shop.id, at = tick}
             end
         end
     end
+    return true
 end
 
-local function read_outputs(run, tick, deadline)
-    local n = run.numbers
-    for id, proof in pairs(run.outputs) do
-        if os.clock() > deadline then return end
-        if tick - proof.at > 2 * 1200 then run.outputs[id] = nil  -- a guess for abandoning an old order without an observed result
-        elseif tick > proof.at and proof.kind == 'drink_jobs' and not n.drink_done then
-            local u = df.unit.find(proof.unit)
-            if u and in_box(run.box, u.pos) and u.counters2.thirst_timer < proof.before then n.drink_done = 1 end
-        elseif tick > proof.at and proof.kind == 'brew_jobs' and not n.drink_item_id then
-            for _, it in ipairs(df.global.world.items.other.DRINK or {}) do
-                if os.clock() > deadline then return end
-                local h = it.id >= proof.first and dfhack.items.getHolderBuilding(it)
-                if h and h.id == proof.shop then n.drink_item_id = it.id; break end
+local function read_refuge_citizens(run, state, T, tick, deadline)
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if os.clock() > deadline then return false, 'the refuge citizen scan exceeded the sample slice' end
+        local at = u.pos
+        if state == 'closed' and in_box(run.box, at) then
+            run.residents[u.id] = tick
+        elseif state == 'open' and run.open_at and not run.exit and run.residents[u.id] then
+            local row = run.crossing[u.id]
+            if row and tick - row.last_at ~= P.BEAT then row, run.crossing[u.id] = nil, nil end
+            if same_tile(at, run.inner) then
+                run.crossing[u.id] = {inside_at = tick, last_at = tick}
+            elseif row and same_tile(at, run.gate) then
+                row.bridge_at, row.last_at = row.bridge_at or tick, tick
+            elseif row and row.bridge_at and same_tile(at, run.outer) and P.same_group(run.inner, run.outer, T) then
+                run.numbers.returns = 1
+                run.exit = {unit = u.id, inside_at = row.inside_at, bridge_at = row.bridge_at, outside_at = tick}
+            else
+                run.crossing[u.id] = nil
             end
-        elseif tick > proof.at and proof.kind == 'slab_jobs' and not n.slab_item_id then
-            local it = df.item.find(proof.item)
-            if it and it.engraving_type == df.slab_engraving_type.Memorial then n.slab_item_id = it.id end
         end
     end
+    return true
 end
 
 local function read_lockdown(run, T, tick, deadline)
     local f = reqscript('ai-scenario-scenes').facts()
-    local s = f and f.scene
-    if not s or f.op ~= 'refuge' then run.void = 'the native refuge scene could not be read'; return end
-    local n, picks = run.numbers, {Drink = 'drink_jobs', GiveWater = 'care_jobs', DiagnosePatient = 'care_jobs',
-                                   CustomReaction = 'brew_jobs', EngraveSlab = 'slab_jobs'}
-    local jobs = P.jobs(picks, deadline)
-    n.shelter_ticks = s.up_ticks
-    local gates = {}
-    for _, r in ipairs(T.entrances() or {}) do
-        if r.kind ~= 'cavern' then gates[#gates + 1] = {id = r.id, shut = r.shut, lever = r.lever} end
+    if not f or f.op ~= 'refuge' or f.start ~= run.identity.start or f.broken or f.error then
+        return false, 'the staged native refuge scene could not be verified'
     end
-    run.ids = {gates = gates, bridge = n.bridge_id, lever = n.lever_id, refuge = run.box, gone_at = s.gone_at, down_at = s.down_at}
-    if s.up and s.up_at and jobs then
-        for _, key in pairs(picks) do n[key] = n[key] or 0 end
-        for _, j in ipairs(jobs) do
-            local kind, p = picks[j.name], j.worker.pos
-            if in_box(run.box, p) and in_box(run.box, j.job.pos) and not run.jobs[j.id]
-                    and (kind ~= 'brew_jobs' or tostring(j.job.reaction_name):match('^BREW_DRINK')) then
-                n[kind], run.jobs[j.id] = n[kind] + 1, true
-                watch_output(run, j, kind, tick)
-            end
-        end
+    local n = run.numbers
+    local layout, bridge, lever = refuge_parts(reqscript('ai-defence-works'), run.refuge)
+    if not layout or bridge.id ~= n.bridge_id or lever.id ~= n.lever_id or not same_tile(P.building_pos(bridge), run.gate)
+            or not same_tile(layout.mouth, run.mouth) or not same_box(layout.safe, run.box) then
+        return false, 'the staged refuge bridge, lever or link could not be verified'
     end
-    run.ward_active = s.up == true
-    water_trips(run, T, tick, deadline)
-    for _, r in pairs(run.completed or {}) do
-        n.care_return_ticks = r.ticks
-        run.ids.delivery = r
-        break
+    local state = bridge_state(bridge)
+    if not state then return false, 'the staged refuge bridge state could not be read' end
+    if not run.sample_at or run.read_error or tick - run.sample_at ~= P.BEAT then reset_window(run) end
+    if state == 'closed' then
+        if run.closed_through and tick - run.closed_through ~= P.BEAT then reset_window(run) end
+        run.closed_at, run.closed_through = run.closed_at or tick, tick
+        n.shelter_ticks = tick - run.closed_at
+        local ok, why = read_refuge_jobs(run, tick, deadline)
+        if not ok then return false, why end
+    elseif (n.shelter_ticks or 0) < HOLD then
+        reset_window(run)
+    elseif state == 'open' then
+        run.open_at = run.open_at or tick
+    elseif run.open_at then
+        -- A new movement after opening interrupts the observed exit.
+        reset_window(run)
     end
-    read_outputs(run, tick, deadline)
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        if s.up and in_box(run.box, u.pos) then run.residents[u.id] = true end
-        if s.down_at and tick > s.down_at and run.residents[u.id] and not in_box(run.box, u.pos) then
-            n.returns, run.residents[u.id] = (n.returns or 0) + 1, nil
-        end
-    end
+    local ok, why = read_refuge_citizens(run, state, T, tick, deadline)
+    if not ok then return false, why end
+    run.ids = {refuge = run.refuge, box = run.box, bridge = n.bridge_id, lever = n.lever_id, gate_state = state, wells = run.wells,
+               closed_at = run.closed_at, closed_through = run.closed_through, open_at = run.open_at, jobs = run.jobs, exit = run.exit}
+    return true
 end
 
 local MED = {soap = {list = 'BAR', job = 'CleanPatient'}, plaster = {list = 'POWDER_MISC', job = 'ApplyCast'},
@@ -370,24 +361,9 @@ local function supplies(_, _, _T)
     return {numbers = n, ids = study}
 end
 
-local function read_supplies(run, _, tick, deadline)
-    local jobs = P.jobs({CleanPatient = true, ApplyCast = true, Suture = true}, deadline)
-    if not jobs then return end
-    for key, e in pairs(run.ids) do
-        for _, j in ipairs(jobs) do
-            if j.name == MED[key].job then
-                local u = patient(j.job)
-                if u and P.inside(df.building.find(e.zone), u.pos) then
-                    for _, ji in ipairs(j.job.items) do
-                        if ji.item and ji.item.id == e.id then e.used_at, e.job, e.patient = tick, j.id, u.id end
-                    end
-                end
-            end
-        end
-        local it = df.item.find(e.id)
-        local dim = it and P.try(function() return it:getTotalDimension() end)
-        if e.used_at and dim and dim < e.dimension then run.numbers[key .. '_used'] = e.dimension - dim end
-    end
+local function read_supplies(run)
+    run.unavailable = 'native completion cannot bind the same stocked item, job and patient to a measured dimension decrease'
+    return true
 end
 
 local function recovery_facts()
@@ -415,18 +391,9 @@ local function recovery(args, _, T)
     return {wells = wells, before = before, ids = {before = before}}
 end
 
-local function read_recovery(run, T, tick, deadline)
-    local after = recovery_facts()
-    if after then
-        run.ids.after = after
-        run.numbers.claims_equal = after.claims == run.before.claims and 1 or 0
-        run.numbers.caps_equal = after.caps == run.before.caps and 1 or 0
-    end
-    water_trips(run, T, tick, deadline)
-    for _, r in pairs(run.completed or {}) do
-        run.ids.delivery = r
-        if not run.numbers.care_return_at or r.returned < run.numbers.care_return_at then run.numbers.care_return_at = r.returned end
-    end
+local function read_recovery(run)
+    run.unavailable = 'native restart proof lacks a new overseer generation, post-restart service order and stale dispatch count'
+    return true
 end
 
 local function ruler(args, dry, T)
@@ -438,6 +405,8 @@ end
 
 local function read_ruler(run, T)
     if T.danger_about(false) then run.numbers.danger_rows = run.numbers.danger_rows + 1 end
+    run.unavailable = 'native ruler proof lacks paired SHADOW and guard decisions through missing input and rewind'
+    return true
 end
 
 CASES = {
