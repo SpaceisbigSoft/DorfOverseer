@@ -60,8 +60,8 @@ function egress(p)
     return here > 0 and edges[here] == true
 end
 
-function worker(at, allowed)
-    local j = reqscript('ai-builder').job_tiles()[('%d,%d,%d'):format(at.x, at.y, at.z)]
+function worker(at, allowed, j)
+    j = j or reqscript('ai-builder').job_tiles()[('%d,%d,%d'):format(at.x, at.y, at.z)]
     if j and allowed[df.job_type[j.job_type]] then
         local u = dfhack.job.getWorker(j)
         if u and dfhack.units.isCitizen(u) and dfhack.units.isAlive(u) then return u, j end
@@ -105,7 +105,7 @@ end
 
 local function timer_beat()
     timer = nil
-    if not watch or not dfhack.isMapLoaded() then return end
+    if not watch or watch.checkpoint_error or not dfhack.isMapLoaded() then return end
     local current = identity(watch.run)
     if current.site ~= watch.site or current.load ~= watch.load or current.start < watch.now then return end
     local ok, why = pcall(sample, watch)
@@ -113,12 +113,21 @@ local function timer_beat()
     timer = dfhack.timeout(BEAT, 'ticks', timer_beat)
 end
 
+local function confirm_checkpoint(st)
+    if df.global.pause_state ~= true then return 'the pending-cut checkpoint was not paused on its first read' end
+    local ok, pending, why = pcall(function() return reader(st.trial).pending_cut(st.anchor, _ENV) end)
+    if not ok then return 'the pending-cut checkpoint could not be read: ' .. tostring(pending):sub(1, 140) end
+    if pending ~= true then return why or 'the staged cut could not be verified on reload' end
+    st.checkpoint_pending = true
+end
+
 local function resume(saved, now)
     watch = {
         trial = saved.trial, run = saved.id.run, site = saved.id.site, start = saved.id.start, load = now.load,
         now = now.start, anchor = saved.anchor, samples = 0, numbers = {},
     }
-    if not timer then timer = dfhack.timeout(BEAT, 'ticks', timer_beat) end
+    if saved.id.load ~= now.load then watch.checkpoint_error = confirm_checkpoint(watch) end
+    if not timer and not watch.checkpoint_error then timer = dfhack.timeout(BEAT, 'ticks', timer_beat) end
 end
 
 local function refused(why)
@@ -132,7 +141,14 @@ function stage(a, dry, run)
     if unmarked then return refused(unmarked) end
     local h = home(a)
     if not h or egress(h) ~= true then return refused('no current fort anchor with a verified edge route') end
-    local ok, anchor, why = pcall(reader(trial).anchor, trial, a, h, _ENV)
+    local ok, anchor, why, targets = pcall(function()
+        local r = reader(trial)
+        if a.auto_survey == true and a.tile == nil and a.x == nil then
+            if not r.survey then return nil, 'automatic survey is unavailable for ' .. trial end
+            return r.survey(trial, h, _ENV)
+        end
+        return r.anchor(trial, a, h, _ENV)
+    end)
     if not ok then return refused('the native prerequisite could not be read: ' .. tostring(anchor):sub(1, 140)) end
     if not anchor then return refused(why) end
     local id = identity(run)
@@ -142,7 +158,8 @@ function stage(a, dry, run)
         if not U().site_put(KEY, saved) then return refused('could not save the native probe baseline') end
         resume(saved, id)
     end
-    return {ok = true, what = trial, dry_run = dry or nil, identity = id, target = anchor.p, worker = anchor.worker}
+    return {ok = true, what = trial, dry_run = dry or nil, identity = id, target = anchor.p,
+            job = anchor.job, worker = anchor.worker, survey = targets}
 end
 
 function facts(run)
@@ -153,9 +170,11 @@ function facts(run)
         if saved.id.load ~= current.load and saved.trial ~= 'cut_reload' then return {void = 'the trial load changed'} end
         resume(saved, current)
     end
+    if watch.checkpoint_error then return {void = watch.checkpoint_error} end
     local ok, why = pcall(sample, watch)
     if not ok then watch.read_error = 'native observation failed: ' .. tostring(why):sub(1, 140) end
     return {trial = watch.trial, run = watch.run, site = watch.site, start = watch.start, load = watch.load,
             now = watch.now, samples = watch.samples, numbers = watch.numbers, read_error = watch.read_error,
+            checkpoint_pending = watch.checkpoint_pending,
             fps = df.global.enabler.calculated_fps, target = watch.anchor.p, job = watch.anchor.job, worker = watch.anchor.worker}
 end

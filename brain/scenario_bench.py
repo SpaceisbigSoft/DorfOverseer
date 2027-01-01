@@ -962,8 +962,17 @@ class Play:
             saved = self.slot.save_now("p5-pending-cut")
             if not saved:
                 raise Void(f"no pending-cut checkpoint: {self.slot.info.get('not_saved') or 'save unavailable'}")
-            self.slot.info["pending_checkpoint"] = str(saved)
-            self.slot.reload(saved)
+            load = Path(saved).name
+
+            def confirm_cut():
+                report = self.slot.ask("watch", probe_ground=True)
+                why = scenario_probe_ground.checkpoint_error(report, staged, load)
+                if why:
+                    raise Void(f"no pending-cut checkpoint: {why}")
+                staged["checkpoint_load"] = load
+                self.slot.info.update(pending_checkpoint=str(saved), pending_checkpoint_facts=report["probe_ground"])
+
+            self.slot.reload(saved, step=confirm_cut)
             self.tick = self.moved_at = self.good_at = None
             f = self.first_cycle()
         base_ai["cycles"] = base_ai["cycles"] if self.cycles_then is None else self.cycles_then

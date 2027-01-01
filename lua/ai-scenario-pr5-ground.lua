@@ -8,6 +8,7 @@ local ROOF = {ConstructBuilding = true}
 local CROP = {PlantSeeds = true, HarvestPlants = true}
 local FORGE = {MakeWeapon = true, MakeArmor = true, ForgeAnvil = true, MakeHelm = true, MakeShield = true}
 local SOLID = {STONE = true, MINERAL = true, LAVA_STONE = true, CONSTRUCTION = true, FROZEN_LIQUID = true}
+local READ_S = 0.4 -- guess: cap a search for a native witness
 
 local function count(v) return v and 1 or 0 end
 local function same(p, q) return p and q and p.x == q.x and p.y == q.y and p.z == q.z end
@@ -43,9 +44,10 @@ local function biome(p)
     if b then return {name = b, x = x, y = y} end
 end
 
-local function keep_worker(v, p, kinds, R, home)
-    local u, j = R.worker(p, kinds)
+local function keep_worker(v, p, kinds, R, home, job, home_group)
+    local u, j = R.worker(p, kinds, job)
     if not u or R.gap(u.pos, p) > 1 or R.gap(u.pos, home) <= 2 then return end
+    if home_group and R.group(u.pos) ~= home_group then return end
     v.worker, v.job = u.id, j.id
     return true
 end
@@ -53,6 +55,13 @@ end
 local function roof_piece(p, R)
     local b = R.building(p)
     return b and b:getType() == df.building_type.Construction and b:getSubtype() == df.construction_type.Floor
+end
+
+local function yard_flags(p, R)
+    local roof = R.tile({x = p.x, y = p.y, z = p.z + 1})
+    local flags = dfhack.maps.getTileFlags(p.x, p.y, p.z)
+    if not roof or not flags or type(flags.light) ~= 'boolean' then return end
+    return roof.shape == 'FLOOR' and not roof.hidden and flags.outside == false, flags.light
 end
 
 local function live_tomb(b, home, R)
@@ -96,7 +105,7 @@ local function route(a, label, start, R)
     end
 end
 
-function anchor(trial, a, home, R)
+function anchor(trial, a, home, R, job, home_group)
     local p = R.point(a, 'tile')
     if not p then return nil, 'no surveyed tile for ' .. trial .. ' (x:y:z)' end
     local v = {p = p, before = shape(p, R)}
@@ -109,15 +118,16 @@ function anchor(trial, a, home, R)
             for i, delta in ipairs(FACES) do
                 if same(cut, pos_at(p, delta)) and faces[i].bearing then v.face = i; break end
             end
-            if not v.face or solid < 2 or not keep_worker(v, cut, DIG, R, home) then
+            if not v.face or solid < 2 or not keep_worker(v, cut, DIG, R, home, job, home_group) then
                 return nil, 'name one bearing face with an assigned miner and another visible bearing to keep'
             end
-        elseif not dry(R.tile(p)) or not keep_worker(v, p, CUT, R, home) then
+        elseif not dry(R.tile(p)) or not keep_worker(v, p, CUT, R, home, job, home_group) then
             return nil, 'a supported pending dry channel with an assigned miner is needed at the trial tile'
         end
         v.faces = faces
     elseif trial == 'rim_roof' then
-        if not roof_piece(p, R) or v.before ~= 'EMPTY' or not keep_worker(v, p, ROOF, R, home) or p.z <= home.z or not six(p, R) then
+        if not roof_piece(p, R) or v.before ~= 'EMPTY' or p.z <= home.z
+            or not keep_worker(v, p, ROOF, R, home, job, home_group) or not six(p, R) then
             return nil, 'a roof gap with a pending floor and an assigned roofer above the home level is needed'
         end
     elseif trial == 'glacier' or trial == 'biome' then
@@ -170,6 +180,97 @@ function anchor(trial, a, home, R)
         if not b or b:getType() ~= df.building_type.FarmPlot then return nil, 'no farm plot at the surveyed yard tile' end
     else return nil, 'unknown ground trial' end
     return v
+end
+
+local JOB_TARGETS = {bearing = DIG, rim_roof = ROOF, cut_reload = CUT}
+local function coordinate(p) return ('%d:%d:%d'):format(p.x, p.y, p.z) end
+
+-- Walk the native links without filling the builder's full tile index.
+local function visit_jobs(deadline, visit)
+    local link = df.global.world.jobs.list.next
+    while link do
+        if os.clock() >= deadline then return end
+        local job = link.item
+        if os.clock() >= deadline then return end
+        if job then
+            local found, args = visit(job)
+            if found then return found, args end
+        end
+        if os.clock() >= deadline then return end
+        link = link.next
+    end
+end
+
+local function from_jobs(trial, home, R, deadline)
+    local home_group = R.group(home)
+    if not home_group or home_group <= 0 then return end
+    local kinds = JOB_TARGETS[trial]
+    return visit_jobs(deadline, function(job)
+        if not kinds[df.job_type[job.job_type]] then return end
+        local p = job.pos
+        local args = {tile = coordinate(p)}
+        if trial == 'bearing' then
+            args.face = args.tile
+            for _, delta in ipairs(FACES) do
+                if os.clock() >= deadline then return end
+                args.tile = coordinate(pos_at(p, delta))
+                local q = R.point(args, 'tile')
+                if q and dry(R.tile(q)) and R.group(q) == home_group then
+                    local found = anchor(trial, args, home, R, job, home_group)
+                    if found then return found, args end
+                end
+            end
+        else
+            local found = anchor(trial, args, home, R, job, home_group)
+            if found then return found, args end
+        end
+    end)
+end
+
+local function from_plots(trial, home, R, deadline)
+    local plots = reqscript('ai-scenario-pr7-read')
+    for _, plot in ipairs(df.global.world.buildings.other.FARM_PLOT) do
+        if os.clock() >= deadline then return end
+        if plots.built(plot) and plots.box(plot) then
+            for x = plot.x1, plot.x2 do for y = plot.y1, plot.y2 do
+                if os.clock() >= deadline then return end
+                local p = {x = x, y = y, z = plot.z}
+                if plots.contains(plot, p) and dry(R.tile(p)) then
+                    local covered, lit = yard_flags(p, R)
+                    if covered and lit then
+                        local args = {tile = coordinate(p)}
+                        local found = anchor(trial, args, home, R)
+                        if found then return found, args end
+                    end
+                end
+            end end
+        end
+        if os.clock() >= deadline then return end
+    end
+end
+
+function survey(trial, home, R)
+    local find = trial == 'sunny_yard' and from_plots or JOB_TARGETS[trial] and from_jobs
+    if not find then return nil, 'automatic survey is unavailable for ' .. trial end
+    local deadline = os.clock() + READ_S
+    local found, args = find(trial, home, R, deadline)
+    if os.clock() >= deadline then return nil, 'automatic survey ran out of time for ' .. trial end
+    if found then return found, nil, args end
+    return nil, 'automatic survey found no valid native starting witness for ' .. trial
+end
+
+function pending_cut(a, R)
+    local deadline = os.clock() + READ_S
+    local t = R.tile(a.p)
+    if not dry(t) or t.shape ~= a.before then return nil, 'the staged cut tile changed or could not be read on reload' end
+    local found = visit_jobs(deadline, function(job)
+        if job.id ~= a.job or not same(a.p, job.pos) then return end
+        local worker = R.worker(a.p, CUT, job)
+        return worker and worker.id == a.worker
+    end)
+    if os.clock() >= deadline then return nil, 'the pending-cut check ran out of time on reload' end
+    if not found then return nil, 'the staged cut job and worker were absent on reload' end
+    return true
 end
 
 function sample(trial, a, st, R)
@@ -243,10 +344,9 @@ function sample(trial, a, st, R)
             if c.use_mode == 0 and c.item and c.item.id == a.body and c.item:getType() == df.item_type.CORPSE then n.coffin_match = 1 end
         end
     elseif trial == 'sunny_yard' then
-        local roof = R.tile({x = a.p.x, y = a.p.y, z = a.p.z + 1})
-        local flags = dfhack.maps.getTileFlags(a.p.x, a.p.y, a.p.z)
-        if not roof or not flags or type(flags.light) ~= 'boolean' then return nil, 'the roof or light flag could not be read' end
-        n.covered, n.lit = count(roof.shape == 'FLOOR' and not roof.hidden and flags.outside == false), count(flags.light)
+        local covered, lit = yard_flags(a.p, R)
+        if lit == nil then return nil, 'the roof or light flag could not be read' end
+        n.covered, n.lit = count(covered), count(lit)
         n.crop_jobs = math.max(st.numbers.crop_jobs or 0, count(R.worker(a.p, CROP)))
     end
     return n

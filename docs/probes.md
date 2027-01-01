@@ -64,8 +64,29 @@ A bearing run takes `--args 'tile=90.80.125,face=89.80.125'` with coordinates fr
 
 The JSON result contains `probe_code`, `probe_line`, `checkpoint` and `probe_facts`. Offline runs also carry `dry_run` and label the line as a fixture. Enemy work provenance, same-bolt recovery, and watchdog attribution currently yield `VOID` even when related native facts can be read.
 
-## All seven Round 3 probe groups
+## Round 3 probe nights
 
-Run `python tools/probe_game.py --slot-dir SLOT --game-dir GAME --save SAVE --out-dir RESULTS` to check the paths and list the 65 trials. The game needs a portable bench setup. Add `--start` to play the trials in numbered order, one save copy at a time. P1.5 uses the checkpoint gauntlet. P5.3 saves and reloads its pending-cut checkpoint in the bench's own game directory.
+List the first night's trials and the special-fort trials without opening a save.
 
-Use `--trial-args trials.json` for surveyed tiles or native IDs. The file maps numbered trial IDs to their staging arguments. A `P5.1` row can use `{"tile":"90.80.125","face":"89.80.125"}` with positions from the chosen save. A missing witness produces `VOID` and the next trial runs. Look in the printed `probes.txt` path for the numbered verdicts and beside it for the detailed JSON records.
+```powershell
+python tools/probe_game.py --list --group needs-nothing
+python tools/probe_game.py --list --group special-fort
+```
+
+Use the portable bench checkout with this launcher and its Lua probes. Start the first group from a staffed save with active work and established services.
+
+```powershell
+python tools/probe_game.py --group needs-nothing --slot-dir SLOT --game-dir GAME --save SAVE --out-dir RESULTS --start
+```
+
+Omit `--start` to check the paths and see the queue. With no group selected the queue includes all 65 trials. Add `--trial P5.1` to select a specific trial and repeat it to select several. The bench plays in numbered order on a fresh marked save copy for each trial. P1.5 uses the checkpoint gauntlet. P5.3 saves and reloads its pending-cut checkpoint in the bench's own game directory. Before restarting the overseer, it records the same pending job, miner and tile on the paused checkpoint. If that read cannot verify the cut, the trial returns `VOID`.
+
+The first group takes no coordinates or IDs. On the marked copy, P5.1 looks for an assigned miner cutting a bearing face with a second bearing still standing, P5.2 looks for a pending roof floor with an assigned roofer, and P5.3 looks for a supported dry channel with an assigned miner. The worker must stand in the same walk group as the fort's home, and P5.1 also checks the bearing witness tile's group. The survey limits its native job and farm searches to 0.4 seconds of Lua clock time. In the special-fort group, P5.17 can survey a roofed, sunlit farm plot as well.
+
+Special-fort trials depend on prerequisites such as a prepared refuge, reanimating ground, pack-only trade, a glacier seam, two dry returns around a magma margin, or a private vault. Use the list to choose trials that fit the checkpoint. P5.9, P5.15 and P5.16 still lack exact native provenance for their verdicts.
+
+P4.1 needs a wagon-eligible checkpoint with a qualifying resident land title or a present wagon. P1.7 needs a driver that supplies rewind, paired observations, missing-field evidence and the stale-action check.
+
+Use `--trial-args trials.json` to supply surveyed tiles or native IDs yourself. The file maps numbered trial IDs to their staging arguments. A `P5.1` row can use `{"tile":"90.80.125","face":"89.80.125"}` with positions from the chosen save. An entry overrides automatic survey for that trial.
+
+A missing or unreadable witness produces a numbered `VOID` and the next trial runs. Open the printed `probes.txt` path for verdicts and the neighboring JSON files for details. A successful auto-survey records the chosen coordinates in its staging result.

@@ -1,11 +1,13 @@
-r"""Play the seven Round 3 probe batches in order on fresh copies of one save.
+r"""Play numbered Round 3 probe trials in order on fresh copies of one save.
 
+    python tools\probe_game.py --list --group needs-nothing
     python tools\probe_game.py --slot-dir SLOT --game-dir GAME --save SAVE --out-dir RESULTS
 
 The default check reads the paths and lists the jobs. Add --start to play. Each
 run writes its bench result and one numbered verdict in probes.txt. Ctrl+C lets
 the bench close the active game, then the remaining trials are listed as void.
-Use --trial-args for surveyed coordinates and native IDs specific to the save.
+Use --group needs-nothing for the first probe night. Some trials survey the
+marked copy for their targets. Use --trial-args to choose those targets yourself.
 """
 
 from __future__ import annotations
@@ -28,6 +30,14 @@ import scenario_bench as bench  # noqa: E402
 
 CODE = re.compile(r"P([1-7])\.([1-9][0-9]*)")
 LABEL = {"pass": "SHOWN", "fail": "NOT SHOWN", "void": "VOID"}
+# Ordinary staffed forts can supply these witnesses through their own native records.
+# A newly catalogued trial needs an explicit review before it joins the first night.
+NEEDS_NOTHING = frozenset({
+    "p1_annex", "p3_well",
+    "p5_bearing", "p5_rim_roof", "p5_cut_reload", "p6_subject",
+    "p7_finish_noise", "p7_map_markers", "p7_meals", "p7_rooms",
+})
+GROUPS = ("all", "needs-nothing", "special-fort")
 
 
 def job_list(scenarios):
@@ -47,6 +57,24 @@ def job_list(scenarios):
         if not trials or sorted(trials) != list(range(1, len(trials) + 1)):
             raise ValueError(f"P{group} needs a complete numbered list of scenarios")
     return [(f"P{group}.{trial}", trials[trial]) for group, trials in groups.items() for trial in sorted(trials)]
+
+
+def group_of(name):
+    return "needs-nothing" if name in NEEDS_NOTHING else "special-fort"
+
+
+def select_jobs(jobs, group, trials):
+    by_code = dict(jobs)
+    for code in trials:
+        if code not in by_code:
+            raise ValueError(f"unknown probe trial {code!r}")
+        if group != "all" and group_of(by_code[code]) != group:
+            raise ValueError(f"{code} belongs to {group_of(by_code[code])}")
+    selected = [(code, name) for code, name in jobs
+                if (group == "all" or group_of(name) == group) and (not trials or code in trials)]
+    if not selected:
+        raise ValueError(f"no probe trials in {group}")
+    return selected
 
 
 def read_result(path):
@@ -112,10 +140,15 @@ def check_paths(a):
 
 
 def launch_trial(cmd, popen, arguments):
-    if cmd[3:6] == ["run", "--scenario", "p1_recovery"]:
+    name = cmd[5]
+    if name == "p1_recovery":
         cmd = [*cmd[:3], "gauntlet", "--dangers", "p1_recovery", "--no-repeat", *cmd[6:]]
-    elif values := arguments.get(cmd[5]):
-        cmd = [*cmd, "--args", json.dumps(values)]
+    else:
+        values = arguments.get(name)
+        if values is None and bench.SCENARIOS[name].get("auto_survey"):
+            values = {"auto_survey": True}
+        if values:
+            cmd = [*cmd, "--args", json.dumps(values)]
     return popen(cmd)
 
 
@@ -124,18 +157,30 @@ def main(argv=None, *, popen=None):
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="check paths and list the trials (default)")
     mode.add_argument("--start", action="store_true", help="play one trial at a time on a fresh copy")
+    mode.add_argument("--list", action="store_true", help="list trials without game paths")
+    ap.add_argument("--group", choices=GROUPS, default="all", help="choose a group (default: all)")
+    ap.add_argument("--trial", metavar="ID", action="append", default=[], help="choose a numbered trial (repeatable)")
     ap.add_argument("--slot-dir", default=str(ROOT), help="test checkout with the bench slot's config.json")
-    ap.add_argument("--game-dir", required=True)
-    ap.add_argument("--save", required=True, help="source save folder name or full path")
-    ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--game-dir")
+    ap.add_argument("--save", help="source save folder name or full path")
+    ap.add_argument("--out-dir")
     ap.add_argument("--trial-args", type=Path, help="JSON object of staging arguments by numbered trial ID")
     a = ap.parse_args(argv)
     try:
-        jobs = job_list(bench.SCENARIOS)
+        catalog = job_list(bench.SCENARIOS)
+        jobs = select_jobs(catalog, a.group, a.trial)
+        if a.list:
+            for code, name in jobs:
+                scene = bench.SCENARIOS[name]
+                survey = " (auto-survey)" if scene.get("auto_survey") else ""
+                print(f"{code}  {name}  [{group_of(name)}]{survey}  {scene['about']}")
+            return 0
+        if not (a.game_dir and a.save and a.out_dir):
+            raise ValueError("--game-dir, --save and --out-dir are required for --check or --start")
         arguments = {}
         if a.trial_args:
             setup = json.loads(a.trial_args.read_text(encoding="utf-8-sig"))
-            by_code = dict(jobs)
+            by_code = dict(catalog)
             if not isinstance(setup, dict) or any(code not in by_code or not isinstance(v, dict) for code, v in setup.items()):
                 raise ValueError("--trial-args needs an object of argument objects keyed by numbered trial ID")
             arguments = {by_code[code]: values for code, values in setup.items()}

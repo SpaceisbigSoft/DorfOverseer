@@ -66,6 +66,33 @@ def _():
         assert all(r["dry_run"] for r in runs)
 
 
+@test("the bench stops before resuming a checkpoint without its paused pending-cut proof")
+def _():
+    from scenario_bench import Play
+    from scenario_fake import FakeSlot
+
+    class CutSlot(FakeSlot):
+        checkpoint_read, resumed = False, False
+
+        def reload(self, folder, step=None):
+            self.info["reloads"] = 1
+            if step:
+                self.checkpoint_read = True
+                step()
+            self.resumed = True
+
+        def ask(self, op, **q):
+            report = super().ask(op, **q)
+            if op == "watch" and self.checkpoint_read and not self.resumed:
+                report["probe_ground"] = {"void": "the staged cut had already completed"}
+            return report
+
+    slot = CutSlot("p5_cut_reload", "pass")
+    result = Play(slot, slot.name, None, None, clock=slot.clock, sleep=slot.sleep, log=lambda *_: None).run()
+    assert result["outcome"] == "void" and "had already completed" in result["probe_line"], result["probe_line"]
+    assert slot.checkpoint_read and not slot.resumed
+
+
 @test("marked Lua staging writes one baseline and reload needs fresh progress on the same run and fort")
 def _():
     need_lua()
@@ -77,7 +104,7 @@ def _():
         assert(load(..., 'pr5', 't', env))()
         local p, copied, allowed, saved, writes, tick = {x = 2, y = 3, z = 4}, 'B copied', false, nil, 0, 20
         local state = {cur_savegame = {save_dir = copied}, status = {reports = {}}}
-        env.df = {global = {plotinfo = {site_id = 7}, world = state, enabler = {calculated_fps = 82}}}
+        env.df = {global = {plotinfo = {site_id = 7}, world = state, pause_state = true, enabler = {calculated_fps = 82}}}
         env.dfhack = {timeout = function() return 1 end, maps = {getTileSize = function() return 10, 10, 10 end}}
         local modules = {
             ['ai-feat-scenario'] = {unmarked = function(run) if not allowed or run ~= 'test-run' then return 'unmarked' end end},
@@ -85,6 +112,7 @@ def _():
                           site_put = function(_, v) saved = v; writes = writes + 1; return true end},
             ['ai-scenario-pr5-ground'] = {
                 anchor = function() return {p = p, job = 41, worker = 9} end,
+                pending_cut = function() return true end,
                 sample = function(_, _, st) return {reload = st.load ~= copied and 1 or 0, cut_kept = 1, worker_home = 1} end,
             },
         }

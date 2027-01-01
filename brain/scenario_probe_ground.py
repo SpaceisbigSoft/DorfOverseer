@@ -4,6 +4,7 @@ from math import isfinite
 from util import as_dict as _d
 
 KIND = "probe_ground"
+SURVEYED_TRIALS = {"bearing", "rim_roof", "cut_reload", "sunny_yard"}
 
 # A zero ceiling is explicit. Other numbers are minimum observed counts.
 TRIALS = (
@@ -47,6 +48,7 @@ SCENARIOS = {
         "about": title, "probe_code": f"P5.{i}", "stage": (KIND, {"trial": trial}),
         "when": {"day": 0}, "days": 4, "ask": {KIND: True},
         "rule": {"kind": KIND, "trial": trial, "needs": needs}, "reload_probe": trial == "cut_reload",
+        "auto_survey": trial in SURVEYED_TRIALS,
     }
     for i, (trial, title, needs) in enumerate(TRIALS, 1)
 }
@@ -54,6 +56,18 @@ SCENARIOS = {
 
 def _numeric(v):
     return type(v) in (int, float) and isfinite(v)
+
+
+def checkpoint_error(report, staged, load):
+    state, identity = _d(report.get(KIND)), _d(staged.get("identity"))
+    if report.get("ok") is not True or state.get("void") or state.get("read_error"):
+        return state.get("void") or state.get("read_error") or report.get("error") or "the checkpoint read failed"
+    if (state.get("trial") != "cut_reload" or state.get("checkpoint_pending") is not True or state.get("samples") != 0
+            or state.get("load") != load or load == identity.get("load")
+            or any(identity.get(k) is None or state.get(k) != identity[k] for k in ("run", "site", "start"))
+            or any(staged.get(k) is None or state.get(k) != staged[k] for k in ("job", "worker", "target"))):
+        return "the first read did not verify the staged cut job, worker and tile on the paused checkpoint"
+    return None
 
 
 def judge(tr, rule, final):
@@ -65,7 +79,10 @@ def judge(tr, rule, final):
         return ("void", ["no native ground observation"]) if final else None
     if state.get("trial") != rule["trial"] or not staged or any(state.get(k) != staged.get(k) for k in ("run", "site", "start")):
         return "void", ["the observation did not match the staged trial, fort and start tick"]
-    if rule["trial"] != "cut_reload" and state.get("load") != staged.get("load"):
+    if rule["trial"] == "cut_reload":
+        if state.get("checkpoint_pending") is not True or state.get("load") != tr.staged_reply.get("checkpoint_load"):
+            return "void", ["the observation did not come from the verified pending-cut checkpoint"]
+    elif state.get("load") != staged.get("load"):
         return "void", ["the observation came from a different load"]
     if not state.get("samples") or not _numeric(state.get("now")) or state["now"] <= staged.get("start", state["now"]):
         return ("void", ["no game progress after staging"]) if final else None
@@ -103,6 +120,10 @@ def stamp(out, sc, state=None):
                probe_facts=state or None)
 
 
+FAKE_CUT = {"job": 51, "worker": 9, "target": {"x": 7, "y": 5, "z": 4}}
+FAKE_CUT_LOAD = "fake pending-cut checkpoint"
+
+
 def fake_stage(slot, dry):
     if slot.play == "void":
         return {"ok": False, "rejected": True, "never": True, "error": "the ground fixture precondition was refused"}
@@ -111,16 +132,23 @@ def fake_stage(slot, dry):
     slot.calls.append(KIND)
     slot.stage_at = slot.abs()
     slot.ground_id = {"run": "fake", "site": 7, "start": slot.stage_at, "load": "B copy"}
-    return {"ok": True, "what": KIND, "identity": slot.ground_id}
+    cut = FAKE_CUT if slot.name == "p5_cut_reload" else {}
+    return {"ok": True, "what": KIND, "identity": slot.ground_id, **cut}
 
 
 def fake_facts(slot):
-    if slot.stage_at is None or slot.abs() - slot.stage_at < 1200:
+    if slot.stage_at is None:
         return {}
     rule = SCENARIOS[slot.name]["rule"]
+    state = {**slot.ground_id, "trial": rule["trial"], "now": slot.abs(), "fps": 80}
+    if rule["trial"] == "cut_reload" and slot.info.get("reloads"):
+        state.update(FAKE_CUT, load=FAKE_CUT_LOAD, checkpoint_pending=True)
+        if slot.abs() == slot.stage_at:
+            return {**state, "samples": 0}
+    if slot.abs() - slot.stage_at < 1200:
+        return {}
     values = dict(rule["needs"])
     if slot.play == "fail":
         key, wanted = next(reversed(values.items()))
         values[key] = wanted - 1 if wanted else 1
-    return {**slot.ground_id, "trial": rule["trial"], "now": slot.abs(), "fps": 80, "samples": 1,
-            "load": "B cut checkpoint" if slot.info.get("reloads") else slot.ground_id["load"], "numbers": values}
+    return {**state, "samples": 1, "numbers": values}
