@@ -657,9 +657,10 @@ def _uniform_weapon_rule(s: dict, g: dict, squads: list, rules_: dict, proposals
     wid = WEAPON_IDS.get(rules_["gear_weapon"])
     spare = int(_d(g.get("spare_weapons")).get(wid) or 0)
     from planner_squad_arms import own_kinds              # (0.110 7.4) a squad with a weapon of its own keeps it
+    from planner_counter_kit import protected
     kinds = own_kinds(memory, cfg or {}, squads)
     for q in squads:
-        if q.get("id") in kinds:
+        if q.get("id") in kinds or protected(s, q.get("id")):
             continue
         ai = str(q.get("ai_uniform") or "")
         n = int(q.get("members") or 0)

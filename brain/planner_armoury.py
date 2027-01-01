@@ -252,6 +252,10 @@ def melt_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         a["weapons"] = weapons
     if armour:
         a["armour"] = armour
+    from planner_counter_kit import keep_stock
+    held = keep_stock(s, ctx)
+    if held:
+        a["keep_subtypes"] = held
     if player_rules(s).get("keep_enemy_gear"):
         a["keep_enemy_gear"] = True
     n = sum(weapons.values()) + sum(armour.values())

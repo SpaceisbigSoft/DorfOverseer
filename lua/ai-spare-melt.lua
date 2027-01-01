@@ -57,6 +57,7 @@ function melt_spare(a)
     if not st then return no('DF\'s lists of free gear could not be read') end      -- (nothing on a guess)
     local grade = {}
     for _, m in ipairs(G.GEAR_METALS) do grade[m] = true end
+    local reserve = type(a.keep_subtypes) == 'table' and a.keep_subtypes or {}
     local out = {ok = true, marked = 0, items = {}, by = {}, dry_run = a.dry_run or nil}
     for _, w in ipairs(wants) do
         local pool, una = {}, st.unassigned[w.list] or {}
@@ -82,15 +83,24 @@ function melt_spare(a)
             if x.q ~= y.q then return x.q < y.q end
             return x.it.id < y.it.id
         end)
-        for i = 1, math.min(w.n, #pool) do
-            if out.marked >= max then break end
-            local c = pool[i]
-            local okk, yes = true, true
-            if not a.dry_run then okk, yes = pcall(dfhack.items.markForMelting, c.it) end
-            if okk and yes then
-                out.marked = out.marked + 1
-                out.by[tostring(c.id)] = (out.by[tostring(c.id)] or 0) + 1
-                table.insert(out.items, {id = c.it.id, kind = c.id, metal = c.m})
+        local left = {}
+        if next(reserve) then
+            for _, c in ipairs(pool) do left[c.id] = (left[c.id] or 0) + 1 end
+        end
+        local offered = 0
+        for _, c in ipairs(pool) do
+            if out.marked >= max or offered >= w.n then break end
+            local keep = math.tointeger(reserve[c.id]) or 0
+            if keep <= 0 or (left[c.id] or 0) > keep then
+                offered = offered + 1
+                local okk, yes = true, true
+                if not a.dry_run then okk, yes = pcall(dfhack.items.markForMelting, c.it) end
+                if okk and yes then
+                    if left[c.id] then left[c.id] = left[c.id] - 1 end
+                    out.marked = out.marked + 1
+                    out.by[tostring(c.id)] = (out.by[tostring(c.id)] or 0) + 1
+                    table.insert(out.items, {id = c.it.id, kind = c.id, metal = c.m})
+                end
             end
         end
     end

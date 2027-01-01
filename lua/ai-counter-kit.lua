@@ -1,0 +1,653 @@
+--@module = true
+PART_VERSIONS = {['ai-counter-kit'] = '0.110.0'}
+
+local U = reqscript('ai-util')
+local KEY = 'ai-overseer/counter-kit'
+local HAMMER, SPEAR = 'ITEM_WEAPON_HAMMER_WAR', 'ITEM_WEAPON_SPEAR'
+local MAIL, PLATE = 'ITEM_ARMOR_MAIL_SHIRT', 'ITEM_ARMOR_BREASTPLATE'
+local ITEM_TYPE = {[HAMMER] = 'WEAPON', [SPEAR] = 'WEAPON', [MAIL] = 'ARMOR', [PLATE] = 'ARMOR'}
+local GRADE = {STEEL = true, IRON = true, BRONZE = true, BISMUTH_BRONZE = true, COPPER = true}
+local FIELDS = {'item', 'item_type', 'item_subtype', 'material_class', 'mattype', 'matindex', 'color', 'choice'}
+local SCAN_S, LIVE_S = 0.15, 0.9
+
+local function reject(why) return {ok = false, rejected = true, error = why} end
+
+local function load_state()
+    local b = U.site_get(KEY, {})
+    b.done = b.done or {}
+    return b
+end
+
+local function subtype(it)
+    local def = it and it.subtype
+    return def and def.id
+end
+
+local function socket(u, inv)
+    if inv.body_part_id < 0 then return nil end
+    local raw = u.body.body_plan.body_parts[inv.body_part_id]
+    return raw and raw.flags.UPPERBODY and inv.body_part_id or nil
+end
+
+local function inventory(u)
+    local out = {weapon = {}, worn = {}, core = {}, body = {}}
+    local role = df.inv_item_role_type
+    for _, inv in ipairs(u.inventory) do
+        local it = inv.item
+        local kind = it and it:getType()
+        if kind == df.item_type.WEAPON and (inv.mode == role.Weapon or inv.mode == role.Strapped) then
+            out.weapon[tostring(it.id)] = subtype(it)
+        elseif kind and inv.mode == role.Worn then
+            local name = df.item_type[kind]
+            if name == 'ARMOR' or name == 'HELM' or name == 'PANTS' or name == 'SHOES' or name == 'GLOVES' then
+                out.worn[tostring(it.id)] = inv.body_part_id
+            end
+            if name == 'ARMOR' then
+                local part = socket(u, inv)
+                if part ~= nil then
+                    local token = subtype(it)
+                    out.body[tostring(it.id)] = {part = part, kind = token}
+                    if it.subtype.armorlevel > 0 then out.core[tostring(it.id)] = token end
+                end
+            end
+        elseif kind == df.item_type.SHIELD and inv.mode == role.Strapped then
+            out.worn[tostring(it.id)] = inv.body_part_id
+        end
+    end
+    return out
+end
+
+local function terrain(u)
+    local p = u.pos
+    return p.z, dfhack.maps.getTileType(p.x, p.y, p.z)
+end
+
+local function mobility(u)
+    local z, tile = terrain(u)
+    local ok, speed = pcall(dfhack.units.computeMovementSpeed, u)
+    if ok and type(speed) == 'number' and speed > 0 and tile ~= nil then return {z = z, tile = tile, value = speed} end
+end
+
+function witness(u)
+    local inv = inventory(u)
+    local st = reqscript('ai-feat-muster').soldier_state(u)
+    inv.ready, inv.bolts, inv.ranged, inv.speed = st.ready, st.bolts, st.ranged, mobility(u)
+    inv.job = u.job.current_job and u.job.current_job.id or -1
+    return inv
+end
+
+function control(sid)
+    local M = reqscript('ai-military')
+    local sq = M.fort_squad(sid)
+    if not sq then return nil end
+    local orders = {}
+    for _, o in ipairs(sq.orders) do
+        local bits = {tostring(o._type)}
+        if df.squad_order_kill_listst:is_instance(o) then
+            for _, target in ipairs(o.units) do bits[#bits + 1] = tostring(target) end
+        elseif df.squad_order_movest:is_instance(o) then
+            local p = o.pos
+            bits[#bits + 1] = ('%d,%d,%d'):format(p.x, p.y, p.z)
+        end
+        orders[#orders + 1] = table.concat(bits, ':')
+    end
+    return {routine = sq.cur_routine_idx, orders = table.concat(orders, '|')}
+end
+
+local function ready(u, row, weapon)
+    local inv = inventory(u)
+    local shirt = inv.body[tostring(row.mail)]
+    local plate = row.plate and inv.body[tostring(row.plate)]
+    if inv.weapon[tostring(row.weapon)] ~= weapon or not shirt or shirt.kind ~= MAIL then return false end
+    if not row.plate then return true end
+    if not plate or plate.kind ~= PLATE or plate.part ~= shirt.part then return false end
+    local before, after = row.speed, mobility(u)
+    -- Guess: a rise of ten percent is the largest acceptable delay until P5.14 measures real movement.
+    return before and after and before.z == after.z and before.tile == after.tile and after.value <= before.value * 1.10 or false
+end
+
+local function members(sq)
+    local out = {}
+    for slot, pos in ipairs(sq.positions) do
+        if pos.occupant ~= -1 then
+            local hf = df.historical_figure.find(pos.occupant)
+            local u = hf and df.unit.find(hf.unit_id)
+            if not (u and dfhack.units.isActive(u) and dfhack.units.isAlive(u)
+                    and dfhack.units.isCitizen(u) and u.military.squad_id == sq.id) then return nil end
+            out[#out + 1] = {slot = slot, pos = pos, unit = u}
+        end
+    end
+    return out
+end
+
+local function routine(M, sq)
+    return tostring(M.routine_names()[sq.cur_routine_idx + 1] or ''):lower()
+end
+
+local function quiet(deadline)
+    if df.global.plotinfo.alerts.civ_alert_idx ~= 0 then return false end
+    for _, u in ipairs(U.report_units()) do
+        if os.clock() > deadline then return false end
+        if dfhack.units.isActive(u) and not dfhack.units.isDead(u) and not dfhack.units.isCitizen(u)
+            and not (u.flags1.caged or u.flags1.chained)
+            and (dfhack.units.isInvader(u) or dfhack.units.isGreatDanger(u)) then return false end
+    end
+    return true
+end
+
+local function occupied(G, deadline)
+    local claimed = {}
+    local fort = U.fort_entity()
+    if not fort then return nil end
+    local function claim(id, p)
+        if not claimed[id] then claimed[id] = p
+        elseif claimed[id] ~= p then claimed[id] = true end
+    end
+    for _, sid in ipairs(fort.squads) do
+        local sq = G.fort_squad(sid)
+        if not sq then return nil end
+        for _, p in ipairs(sq.positions) do
+            if os.clock() > deadline then return nil end
+            for _, id in ipairs(p.equipment.assigned_items) do claim(id, p) end
+            for cat = 0, df.uniform_category._last_item do
+                for _, spec in ipairs(p.equipment.uniform[cat]) do
+                    if spec.item >= 0 then claim(spec.item, p) end
+                    for _, id in ipairs(spec.assigned) do claim(id, p) end
+                end
+            end
+        end
+    end
+    return claimed
+end
+
+local function available(it, G, claimed)
+    if not it or claimed[it.id] or not U.item_free(it) or not GRADE[G.metal_token(it)] then return nil end
+    if it.flags.in_inventory and dfhack.items.getHolderUnit(it) then return nil end
+    local x, y, z = U.item_pos(it)
+    if x then return xyz2pos(x, y, z) end
+end
+
+local scan
+function unload() scan = nil end
+
+local function scan_stock(M, G, eq, now)
+    local deadline = os.clock() + SCAN_S
+    local lists = {eq.items_unassigned.WEAPON, eq.items_unassigned.ARMOR}
+    local site = U.fort_id()
+    if not scan or site ~= scan.site or now < scan.at or now - scan.at > 300
+        or scan.sizes[1] ~= #lists[1] or scan.sizes[2] ~= #lists[2] then
+        local claimed = occupied(M, deadline)
+        if not claimed then return nil end
+        local home = reqscript('ai-bridge').citizen_anchor()
+        if not home then return nil end
+        scan = {site = site, at = now, sizes = {#lists[1], #lists[2]}, list = 1, index = 0,
+                free = {[HAMMER] = 0, [SPEAR] = 0, [MAIL] = 0, [PLATE] = 0}, claims = claimed, home = home}
+    end
+    while scan.list <= #lists do
+        if os.clock() > deadline then return nil end
+        local v = lists[scan.list]
+        if scan.index >= #v then
+            scan.list, scan.index = scan.list + 1, 0
+        else
+            local it = df.item.find(v[scan.index])
+            local token = subtype(it)
+            if token and scan.free[token] ~= nil then
+                local p = available(it, G, scan.claims)
+                if p and dfhack.maps.canWalkBetween(scan.home, p)
+                    and (ITEM_TYPE[token] == 'WEAPON' or it.maker_race == df.global.plotinfo.race_id) then
+                    scan.free[token] = scan.free[token] + 1
+                end
+            end
+            scan.index = scan.index + 1
+        end
+    end
+    local free, claims = scan.free, scan.claims
+    scan = nil
+    return free, claims
+end
+
+local function fit_stock(G, eq, tok, u, claimed, taken, deadline)
+    local ty = ITEM_TYPE[tok]
+    for _, id in ipairs(eq.items_unassigned[ty]) do
+        if os.clock() > deadline then return nil end
+        local it = not taken[id] and df.item.find(id)
+        if it and subtype(it) == tok and (ty ~= 'ARMOR' or it.maker_race == u.race) then
+            local p = available(it, G, claimed)
+            if p and dfhack.maps.canWalkBetween(u.pos, p) then
+                if ty ~= 'WEAPON' or it.subtype.minimum_size <= u.body.size_info.size_cur then
+                    taken[id] = true
+                    return it
+                end
+            end
+        end
+    end
+end
+
+local function spec_state(sp)
+    local out = {}
+    for _, k in ipairs(FIELDS) do
+        if k == 'choice' then out[k] = sp.indiv_choice.whole else out[k] = sp[k] end
+    end
+    return out
+end
+
+local function exact_spec(it)
+    return {item = it.id, item_type = it:getType(), item_subtype = it:getSubtype(),
+            material_class = -1, mattype = -1, matindex = -1, color = -1, choice = 0}
+end
+
+local function same_spec(sp, data)
+    if not sp or not data then return not sp and not data end
+    local now = spec_state(sp)
+    for _, key in ipairs(FIELDS) do if now[key] ~= data[key] then return false end end
+    return true
+end
+
+local function slot_kind(ty) return df.uniform_category[ty == 'weapon' and 'weapon' or 'body'] end
+
+local function has(v, id)
+    for _, k in ipairs(v) do if k == id then return true end end
+    return false
+end
+
+local function available_to_rebind(it)
+    if not it or not U.item_free(it) or it.flags.in_job then return false end
+    if not it.flags.in_inventory then return true end
+    local ok, holder = pcall(dfhack.items.getHolderUnit, it)
+    return ok and holder == nil
+end
+
+local function fit_row(m, G, eq, a, claimed, taken, deadline, off)
+    local u, p = m.unit, m.pos
+    local old = inventory(u)
+    if u.job.current_job or (u.health and u.health.flags.needs_healthcare) or next(old.weapon) then return nil end
+    local row = {unit = u.id, slot = m.slot, speed = mobility(u), weapon_changes = {}, body_changes = {}}
+    if a.plate and not row.speed then return nil end
+    local v, body = p.equipment.uniform[df.uniform_category.weapon], p.equipment.uniform[df.uniform_category.body]
+    if #v > 1 or #body > (a.plate and 2 or 1) then return nil end
+    for _, token in pairs(old.core) do if token ~= MAIL and (not a.plate or token ~= PLATE) then return nil end end
+    local function choose(changes, vec, idx, token)
+        local sp = idx < #vec and vec[idx]
+        local previous, ty = nil, ITEM_TYPE[token]
+        if sp and #sp.assigned > 0 then
+            if #sp.assigned ~= 1 then return nil end
+            local id = sp.assigned[0]
+            previous = df.item.find(id)
+            if not previous or claimed[id] ~= p or not has(eq.items_assigned[ty], id)
+                or has(eq.items_unassigned[ty], id) or not has(p.equipment.assigned_items, id) then return nil end
+            if subtype(previous) ~= token and not (off and ty == 'WEAPON' and available_to_rebind(previous)) then return nil end
+        end
+        local keep = previous and subtype(previous) == token
+        local it = keep and previous or fit_stock(G, eq, token, u, claimed, taken, deadline)
+        if not it or (ty == 'ARMOR' and it.maker_race ~= u.race) or (not keep and has(eq.items_assigned[ty], it.id)) then return nil end
+        changes[#changes + 1] = {index = idx, before = sp and spec_state(sp), after = exact_spec(it),
+                                bind = not keep, previous = not keep and previous and previous.id or nil}
+        return it.id
+    end
+    row.weapon = choose(row.weapon_changes, v, 0, a.weapon)
+    row.mail = choose(row.body_changes, body, 0, MAIL)
+    if a.plate then row.plate = choose(row.body_changes, body, 1, PLATE) end
+    for id, token in pairs(old.core) do
+        if (token == MAIL and row.mail ~= tonumber(id)) or (token == PLATE and row.plate ~= tonumber(id)) then return nil end
+    end
+    if not row.weapon or not row.mail or a.plate and not row.plate then return nil end
+    return row
+end
+
+local function position(sq, row)
+    return sq.positions[row.slot]
+end
+
+local function unit_of(sq, row)
+    local p = position(sq, row)
+    local hf = p and p.occupant ~= -1 and df.historical_figure.find(p.occupant)
+    local u = hf and df.unit.find(hf.unit_id)
+    return u and u.id == row.unit and u
+end
+
+local function changes(sq, rec, visit)
+    for _, row in ipairs(rec.rows) do
+        for _, k in ipairs({'weapon', 'body'}) do
+            local v = position(sq, row).equipment.uniform[slot_kind(k)]
+            if not visit(v, row[k .. '_changes'], row) then return false end
+        end
+    end
+    return true
+end
+
+local function matches(sq, rec)
+    for _, row in ipairs(rec.rows) do if not unit_of(sq, row) then return false end end
+    return changes(sq, rec, function(v, edits)
+        if #v ~= #edits then return false end
+        for _, e in ipairs(edits) do if not same_spec(v[e.index], e.after) then return false end end
+        return true
+    end)
+end
+
+local function transaction(sq, rec, eq, reverse, save)
+    local undo, discard = {}, {}
+    local function revert(f) undo[#undo + 1] = f end
+    local function write_spec(sp, data)
+        for _, k in ipairs(FIELDS) do
+            local obj, key = sp, k
+            if k == 'choice' then obj, key = sp.indiv_choice, 'whole' end
+            local old = obj[key]
+            if old ~= data[k] then
+                revert(function() obj[key] = old end)
+                obj[key] = data[k]
+            end
+        end
+    end
+    local function toggle(v, id, yes)
+        for i = 0, #v - 1 do
+            if v[i] == id then
+                if not yes then
+                    revert(function() if not has(v, id) then v:insert(i, id) end end)
+                    v:erase(i)
+                end
+                return
+            end
+        end
+        if yes then
+            local at = #v
+            revert(function() if at < #v and v[at] == id then v:erase(at) end end)
+            v:insert('#', id)
+        end
+    end
+    local function binding(p, sp, id, ty, yes)
+        toggle(sp.assigned, id, yes)
+        toggle(p.equipment.assigned_items, id, yes)
+        toggle(eq.items_assigned[ty], id, yes)
+        toggle(eq.items_unassigned[ty], id, not yes)
+    end
+    local ok, err = pcall(function()
+        changes(sq, rec, function(v, edits, row)
+            local p = position(sq, row)
+            for i = reverse and #edits or 1, reverse and 1 or #edits, reverse and -1 or 1 do
+                local e = edits[i]
+                local at, ty = e.index, df.item_type[e.after.item_type]
+                local sp = at < #v and v[at]
+                if reverse then
+                    if e.bind then binding(p, sp, e.after.item, ty, false) end
+                    if e.previous then binding(p, sp, e.previous, ty, true) end
+                    if e.before then write_spec(sp, e.before) else
+                        revert(function() if at >= #v or v[at] ~= sp then v:insert(at, sp) end end)
+                        v:erase(at)
+                        discard[#discard + 1] = sp
+                    end
+                else
+                    if not sp then
+                        sp = df.squad_uniform_spec:new()
+                        revert(function()
+                            if at < #v and v[at] == sp then v:erase(at) end
+                            sp:delete()
+                        end)
+                        v:insert('#', sp)
+                    end
+                    if e.previous then binding(p, sp, e.previous, ty, false) end
+                    write_spec(sp, e.after)
+                    if e.bind then binding(p, sp, e.after.item, ty, true) end
+                end
+            end
+            return true
+        end)
+        save()
+    end)
+    if ok then
+        for _, sp in ipairs(discard) do pcall(function() sp:delete() end) end
+        return true
+    end
+    local restored = true
+    for i = #undo, 1, -1 do if not pcall(undo[i]) then restored = false end end
+    return false, tostring(err), restored
+end
+
+local function dirty(sq)
+    for _, k in ipairs({'weapon', 'armor'}) do
+        pcall(function()
+            sq.ammo.update[k] = true
+            df.global.plotinfo.equipment.update[k] = true
+        end)
+    end
+end
+
+local function still_owned(rec, M, sq)
+    return matches(sq, rec) and M.ai_uniforms()[tostring(sq.id)] == rec.uniform
+end
+
+local function all_worn(sq, rec)
+    local roster = members(sq)
+    if not roster or #roster ~= #rec.rows then return false end
+    for _, row in ipairs(rec.rows) do
+        if not ready(unit_of(sq, row), row, rec.weapon) then return false end
+    end
+    return true
+end
+
+function protected(sid)
+    local b, M = load_state(), reqscript('ai-military')
+    local rec = b.done[tostring(sid)] or (b.pending and b.pending.squad == sid and b.pending)
+    local sq = rec and M.fort_squad(sid)
+    return sq and still_owned(rec, M, sq) or false
+end
+
+local function may_rollback(sq, rec, eq, M, deadline)
+    local claims = eq and occupied(M, deadline)
+    if not claims then return false end
+    -- Once the new pieces are being fetched or worn, leave the ordinary kit owner their use.
+    return changes(sq, rec, function(v, edits, row)
+        local u = unit_of(sq, row)
+        if not u or u.job.current_job then return false end
+        local worn = inventory(u)
+        for _, e in ipairs(edits) do
+            if e.bind then
+                local sp, it = v[e.index], df.item.find(e.after.item)
+                local ty = df.item_type[e.after.item_type]
+                local p = position(sq, row)
+                if not available_to_rebind(it) or worn.worn[tostring(e.after.item)] or worn.weapon[tostring(e.after.item)]
+                    or #sp.assigned ~= 1 or sp.assigned[0] ~= it.id or claims[it.id] ~= p
+                    or not has(p.equipment.assigned_items, it.id) or not has(eq.items_assigned[ty], it.id) then
+                    return false
+                end
+                if e.previous and (claims[e.previous] or not available_to_rebind(df.item.find(e.previous))
+                    or not has(eq.items_unassigned[ty], e.previous) or has(eq.items_assigned[ty], e.previous)) then return false end
+            end
+        end
+        return true
+    end)
+end
+
+local function view(rec)
+    local rows = {}
+    for _, r in ipairs(rec.rows) do rows[#rows + 1] = {unit = r.unit, weapon = r.weapon, mail = r.mail, plate = r.plate, speed = r.speed} end
+    return {squad = rec.squad, weapon = rec.weapon, rows = rows, at = rec.at, done_at = rec.done_at, signature = rec.signature}
+end
+
+function fitting_witness(sid)
+    local b, M = load_state(), reqscript('ai-military')
+    local rec = b.done[tostring(sid)] or (b.pending and b.pending.squad == sid and b.pending)
+    local sq = rec and M.fort_squad(sid)
+    if not sq or not still_owned(rec, M, sq) then return nil end
+    local seen = view(rec)
+    seen.worn = U.abs_tick() > rec.at and all_worn(sq, rec)
+    return seen
+end
+
+local function existing_kits(M, G, eq, claims, deadline)
+    local out, fort = {}, U.fort_entity()
+    for _, sid in ipairs(fort and fort.squads or {}) do
+        local sq = M.fort_squad(sid)
+        if os.clock() > deadline then return out end
+        if sq and #sq.orders == 0 and routine(M, sq) ~= 'ready' then
+            local counts = {}
+            for _, m in ipairs(members(sq) or {}) do
+                if os.clock() > deadline then return out end
+                local p, u, seen = m.pos, m.unit, {}
+                for _, k in ipairs({'weapon', 'body'}) do
+                    for _, sp in ipairs(p.equipment.uniform[df.uniform_category[k]]) do
+                        local id = #sp.assigned == 1 and sp.assigned[0]
+                        local it = id and claims[id] == p and df.item.find(id)
+                        local tok = subtype(it)
+                        if tok and ITEM_TYPE[tok] and not seen[tok] and GRADE[G.metal_token(it)] then
+                            local ty = ITEM_TYPE[tok]
+                            local x, y, z = U.item_pos(it)
+                            if x and dfhack.maps.canWalkBetween(u.pos, xyz2pos(x, y, z))
+                                and (ty == 'WEAPON' or u.race == it.maker_race)
+                                and has(p.equipment.assigned_items, id) and has(eq.items_assigned[ty], id) then
+                                counts[tok] = (counts[tok] or 0) + 1
+                                seen[tok] = true
+                            end
+                        end
+                    end
+                end
+            end
+            if next(counts) then out[tostring(sid)] = counts end
+        end
+    end
+    return out
+end
+
+local function idle_smiths()
+    local smiths = {FORGE_WEAPON = 0, FORGE_ARMOR = 0}
+    for _, u in ipairs(U.report_citizens(true)) do
+        if not u.job.current_job and u.military.squad_id == -1 then
+            for name, n in pairs(smiths) do
+                if u.status.labors[df.unit_labor[name]] then smiths[name] = n + 1 end
+            end
+        end
+    end
+    return smiths
+end
+
+function report()
+    local M, G = reqscript('ai-military'), reqscript('ai-military-gear')
+    local b, now = load_state(), U.abs_tick()
+    local eq = G.equipment_lists()
+    local ok, free, claims = pcall(function() if eq then return scan_stock(M, G, eq, now) end end)
+    local out = {ok = false, done = {}}
+    if not ok then scan = nil end
+    if ok and free then
+        local assigned_ok, assigned = pcall(existing_kits, M, G, eq, claims, os.clock() + SCAN_S)
+        if assigned_ok then out.ok, out.free, out.assigned = true, free, assigned end
+        local smiths_ok, smiths = pcall(idle_smiths)
+        if smiths_ok then out.smiths = smiths end
+    end
+    for k, rec in pairs(b.done) do
+        local sq = M.fort_squad(rec.squad)
+        local read, owns = false, false
+        if sq then read, owns = pcall(still_owned, rec, M, sq) end
+        if read and owns then out.done[k] = view(rec) end
+    end
+    local rec = b.pending
+    if rec then
+        local sq = M.fort_squad(rec.squad)
+        out.pending = view(rec)
+        local read, owns = false, false
+        if sq then read, owns = pcall(still_owned, rec, M, sq) end
+        out.pending.owns = read and owns
+        local checked, worn = false, false
+        if out.pending.owns and now > rec.at then checked, worn = pcall(all_worn, sq, rec) end
+        out.pending.worn = checked and worn
+    end
+    return out
+end
+
+local function finish(a, b, M, sq, now, deadline)
+    local rec = b.pending
+    if not rec or rec.squad ~= a.squad_id then return {ok = true, noop = true} end
+    if a.at ~= rec.at then return reject('the fitting attempt changed') end
+    local own = sq and still_owned(rec, M, sq)
+    local calm = quiet(deadline)
+    if a.mode == 'finish' and not (own and calm and now > rec.at and all_worn(sq, rec)) then
+        return reject('the exact kit is not worn in safe conditions')
+    end
+    if a.dry_run then return {ok = true, dry_run = true} end
+    b.pending = nil
+    local function save() assert(U.site_put(KEY, b), 'could not save the fitting') end
+    if a.mode == 'finish' then
+        rec.done_at = now
+        for k, prior in pairs(b.done) do
+            if not M.fort_squad(prior.squad) then b.done[k] = nil end
+        end
+        b.done[tostring(sq.id)] = rec
+    elseif own and calm and #sq.orders == 0 then
+        local eq = reqscript('ai-military-gear').equipment_lists()
+        if may_rollback(sq, rec, eq, M, deadline) then
+            local ok, err, restored = transaction(sq, rec, eq, true, save)
+            if not ok then
+                if restored and U.site_put(KEY, b) then
+                    return {ok = true, restored = false, reason = 'kept the installed kit after the rollback was refused'}
+                end
+                return {ok = false, error = 'the fitting cancellation failed: ' .. err:sub(1, 120), restored = restored}
+            end
+            dirty(sq)
+            return {ok = true, restored = true}
+        end
+    end
+    return U.site_put(KEY, b) and {ok = true} or reject('the fitting record could not be saved')
+end
+
+local function extra_guard(M, a)
+    local sq = M.fort_squad(a.control)
+    if not sq or a.control == a.squad_id or routine(M, sq):find('off duty', 1, true) then return false end
+    local mu, n = reqscript('ai-feat-muster'), 0
+    for _, m in ipairs(members(sq) or {}) do
+        if mu.soldier_state(m.unit).ready then n = n + 1 end
+    end
+    return n >= 3
+end
+
+function act(a)
+    local M, G = reqscript('ai-military'), reqscript('ai-military-gear')
+    local deadline, now, b = os.clock() + LIVE_S, U.abs_tick(), load_state()
+    if not math.tointeger(a.squad_id) then return reject('a squad id is needed') end
+    local sq = M.fort_squad(a.squad_id)
+    if a.mode == 'finish' or a.mode == 'cancel' then return finish(a, b, M, sq, now, deadline) end
+    if a.mode ~= 'issue' or (a.weapon ~= HAMMER and a.weapon ~= SPEAR) or type(a.plate) ~= 'boolean' then
+        return reject('a fitting needs a weapon and torso kit')
+    end
+    if b.pending then
+        if sq and a.signature and b.pending.squad == sq.id and b.pending.signature == a.signature
+            and still_owned(b.pending, M, sq) then
+            return {ok = true, dry_run = a.dry_run or nil, replayed = true, kit = view(b.pending)}
+        end
+        return reject('a fitting is already open')
+    end
+    if not sq or #sq.orders ~= 0 or b.done[tostring(sq.id)] or not quiet(deadline)
+        or not extra_guard(M, a) or reqscript('ai-army').on_mission(sq) then return reject('no safe fitting window') end
+    if not math.tointeger(a.seen) or now < a.seen or now - a.seen > 300 then return reject('the report has aged') end
+    local r = routine(M, sq)
+    local off = r:find('off duty', 1, true) ~= nil
+    local newly_made = math.tointeger(a.created) and 0 <= now - a.created and now - a.created <= 8400
+    local own = M.ai_uniforms()[tostring(sq.id)]
+    if r == '' or r == 'ready' or not (newly_made or off)
+        or own and M.squad_is_ranged(sq, own) or reqscript('ai-training-squad').marks()[tostring(sq.id)]
+        or M.station_marks()[tostring(sq.id)] then return reject('the squad is already on military duty') end
+    local roster, eq = members(sq), G.equipment_lists()
+    if not roster or #roster == 0 or #roster > 10 or #roster ~= a.members or not eq then
+        return reject('the roster or equipment changed')
+    end
+    local claimed, rows, taken = occupied(M, deadline), {}, {}
+    if not claimed then return reject('could not check every equipment claim') end
+    for _, m in ipairs(roster) do
+        if not own and M.uniform_set(m.pos) then return reject('the squad has a player uniform') end
+        local row = fit_row(m, G, eq, a, claimed, taken, deadline, off)
+        if not row then return reject('a place has conflicting equipment or no complete free kit') end
+        rows[#rows + 1] = row
+    end
+    if a.dry_run then return {ok = true, dry_run = true, kit = view({squad = sq.id, rows = rows, weapon = a.weapon, at = now})} end
+    if os.clock() > deadline or df.global.plotinfo.alerts.civ_alert_idx ~= 0 or #sq.orders ~= 0 then
+        return reject('the fitting window closed')
+    end
+    local rec = {squad = sq.id, rows = rows, weapon = a.weapon, uniform = own, at = now,
+                 signature = type(a.signature) == 'string' and a.signature:sub(1, 160) or nil}
+    b.pending = rec
+    local ok, err, restored = transaction(sq, rec, eq, false, function() assert(U.site_put(KEY, b), 'could not save the fitting') end)
+    if not ok then
+        local failed = reject('the uniform change failed: ' .. err:sub(1, 120))
+        failed.restored = restored
+        return failed
+    end
+    dirty(sq)
+    return {ok = true, kit = view(rec)}
+end

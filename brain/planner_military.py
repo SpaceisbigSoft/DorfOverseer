@@ -571,7 +571,10 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         # (0.107 x3) metal from the shirts and helms on (3 bars a soldier, the squad as it will be), not only once
         # the whole kit lies there: B's bench got metal with 1 soldier and 16 bars, leather with 3 and 14
         core_bars = sum(int(cfg["gear_bars"][k]) for k in ("body", "helms")) if gear_switch(cfg, "gear_core_metal_on") else 0
+        from planner_counter_kit import protected
         for q in squads:
+            if protected(s, q.get("id")):
+                continue
             n = int(q.get("members") or 0)
             # metal once the armour is there, or once there are bars enough to
             # make it: a leather uniform takes only leather helms and armour, so

@@ -131,10 +131,11 @@ def order_needs(recipe, action: dict | None = None, cfg: dict = PLANNER_CONFIG) 
     r = str(recipe or "")
     a = _d(action)
     need: dict = {"input": None, "fuel": False, "shop": _shop_of(r), "labour": None}
-    if r in METAL_RECIPES:
+    hammer = r == "metal_war_hammer" and cfg.get("counter_kit_on", True)
+    if r in METAL_RECIPES or hammer:
         mat = str(a.get("material") or "")
         metal = mat.split(":", 1)[1] if mat.upper().startswith("INORGANIC:") else ""
-        per = int(_d(cfg.get("gear_bars")).get(GEAR_KEY.get(r, ""), 1) or 1)
+        per = int(_d(cfg.get("gear_bars")).get("weapons" if hammer else GEAR_KEY.get(r, ""), 1) or 1)
         need["input"] = (f"bars:{metal.upper()}" if metal else "bars", per)
     elif r.startswith("stone_") or r == "mechanisms":
         need["input"] = ("boulders", 1)
@@ -150,7 +151,7 @@ def order_needs(recipe, action: dict | None = None, cfg: dict = PLANNER_CONFIG) 
         need["input"] = ("leather", 1)
     shop = need["shop"]
     need["fuel"] = bool(shop in FUEL_SHOPS and r not in NO_FUEL)
-    need["labour"] = _labour_of(r, shop)
+    need["labour"] = "FORGE_WEAPON" if hammer else _labour_of(r, shop)
     return need
 
 

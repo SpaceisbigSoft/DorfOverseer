@@ -14,22 +14,15 @@ local function squad(id)
     return out
 end
 
-local function armour(u)
-    local out, layers = {}, {}
-    for _, inv in ipairs(u.inventory) do
-        local it = inv.item
-        if it and inv.mode == df.inv_item_role_type.Worn then
-            local what = df.item_type[it:getType()]
-            if what == 'ARMOR' or what == 'HELM' or what == 'GLOVES' or what == 'SHOES' or what == 'PANTS' then
-                local key = tostring(inv.body_part_id)
-                out[tostring(it.id)] = key
-                layers[key] = (layers[key] or 0) + 1
-            end
-        end
-    end
-    local more = 0
-    for _, n in pairs(layers) do if n >= 2 then more = more + 1 end end
-    return out, more, layers
+local function same(a, b)
+    for id, v in pairs(a) do if b[id] ~= v then return false end end
+    for id, v in pairs(b) do if a[id] ~= v then return false end end
+    return true
+end
+
+local function kept_kit(before, after)
+    return before.ready == after.ready and before.ranged == after.ranged and after.bolts >= before.bolts
+        and before.job == after.job and same(before.worn, after.worn) and same(before.weapon, after.weapon)
 end
 
 local function wagon()
@@ -115,17 +108,23 @@ function anchor(trial, a, home, R)
         end
     elseif trial == 'kit' then
         local u, ready = df.unit.find(id(a, 'unit') or -1), df.unit.find(id(a, 'ready') or -1)
-        local U = dfhack.units
-        if not (active(u) and active(ready) and U.isCitizen(u) and U.isCitizen(ready) and u.id ~= ready.id
-            and ready.military.squad_id >= 0 and reqscript('ai-feat-muster').soldier_state(ready).ready) then
-            return nil, 'a named learner and a distinct already-ready squad member are needed'
+        local K, U = reqscript('ai-counter-kit'), dfhack.units
+        local weapon = ({hammer = 'ITEM_WEAPON_HAMMER_WAR', spear = 'ITEM_WEAPON_SPEAR'})[a.weapon]
+        if not (weapon and active(u) and active(ready) and U.isCitizen(u) and U.isCitizen(ready) and u.id ~= ready.id
+            and u.military.squad_id >= 0 and ready.military.squad_id >= 0 and u.military.squad_id ~= ready.military.squad_id) then
+            return nil, 'name two members of different squads and the expected weapon (hammer or spear)'
         end
-        v.unit, v.ready, v.before, v.keep = u.id, ready.id, armour(u), {}
-        local M = reqscript('ai-feat-muster')
-        for _, r in ipairs(squad(ready.military.squad_id)) do
-            if M.soldier_state(r).ready then v.keep[tostring(r.id)] = armour(r) end
+        local before = K.witness(u)
+        if before.ready or not before.speed or K.fitting_witness(u.military.squad_id) then
+            return nil, 'the learner must be unreadied and measured before fitting begins'
         end
-        if not next(v.keep[tostring(v.ready)] or {}) then return nil, 'the ready soldier has no worn armour to compare' end
+        v.unit, v.squad, v.control, v.weapon = u.id, u.military.squad_id, ready.military.squad_id, weapon
+        v.keep, v.orders, v.before = {}, K.control(v.control), before
+        for _, r in ipairs(squad(v.control)) do v.keep[tostring(r.id)] = K.witness(r) end
+        local witness = v.keep[tostring(ready.id)]
+        if not v.orders or not witness or not witness.ready or not next(witness.worn) or not next(witness.weapon) then
+            return nil, 'the control member needs readable fighting equipment and worn armour'
+        end
     elseif trial == 'ram' then
         local u, role = enemy(id(a, 'unit'))
         local w = reqscript('ai-wagon-way')
@@ -187,26 +186,47 @@ function sample(trial, a, st, R)
             end
         end
     elseif trial == 'kit' then
-        local u, r = df.unit.find(a.unit), df.unit.find(a.ready)
-        if not (active(u) and active(r)) then return nil, 'a soldier could not be read after staging' end
-        local items, _, layers = armour(u)
-        n.new_worn, n.layered, n.ready_lost = 0, 0, 0
-        for k, part in pairs(items) do
-            if not a.before[k] then
-                n.new_worn = n.new_worn + 1
-                n.layered = n.layered + count(layers[part] >= 2)
-            end
-        end
-        local M = reqscript('ai-feat-muster')
+        local K, u = reqscript('ai-counter-kit'), df.unit.find(a.unit)
+        local ctl = K.control(a.control)
+        if not active(u) or u.military.squad_id ~= a.squad or not ctl then return nil, 'a witness or squad changed' end
+        n.ready_lost = math.max(st.kit_ready_lost or 0, count(not same(ctl, a.orders)))
+        local checked = 0
         for unit, pieces in pairs(a.keep) do
             local soldier = df.unit.find(tonumber(unit))
-            if not active(soldier) or not M.soldier_state(soldier).ready then n.ready_lost = n.ready_lost + 1
-            else
-                local worn = armour(soldier)
-                for k, part in pairs(pieces) do if worn[k] ~= part then n.ready_lost = n.ready_lost + 1 end end
+            checked = checked + 1
+            if not active(soldier) or soldier.military.squad_id ~= a.control or not kept_kit(pieces, K.witness(soldier)) then
+                n.ready_lost = math.max(n.ready_lost, 1)
             end
         end
-        n.ready_lost = math.max(st.numbers.ready_lost or 0, n.ready_lost)
+        if checked ~= #squad(a.control) then n.ready_lost = math.max(n.ready_lost, 1) end
+        st.kit_ready_lost = n.ready_lost
+        local fitting, now = K.fitting_witness(a.squad), reqscript('ai-util').abs_tick()
+        n.exact_weapon, n.layered, n.mobile, n.worn_first, n.confirmed = 0, 0, 0, 0, 0
+        if fitting and fitting.weapon == a.weapon and fitting.at >= st.start then
+            local inv = K.witness(u)
+            for _, row in ipairs(fitting.rows) do
+                if row.unit == a.unit and row.weapon and row.mail and row.plate then
+                    local mail, plate = inv.body[tostring(row.mail)], inv.body[tostring(row.plate)]
+                    local speed, base = inv.speed, a.before.speed
+                    n.exact_weapon = count(inv.weapon[tostring(row.weapon)] == a.weapon and not a.before.weapon[tostring(row.weapon)])
+                    n.layered = count(mail and plate and mail.kind == 'ITEM_ARMOR_MAIL_SHIRT'
+                        and plate.kind == 'ITEM_ARMOR_BREASTPLATE' and mail.part == plate.part)
+                    if n.layered == 1 and (not speed or speed.tile ~= base.tile or speed.z ~= base.z) then
+                        return nil, 'the same-ground mobility comparison is unreadable'
+                    end
+                    n.mobile = count(speed and speed.tile == base.tile and speed.z == base.z and speed.value <= base.value * 1.10)
+                    n.weapon_id, n.mail_id, n.plate_id = row.weapon, row.mail, row.plate
+                    if fitting.worn and n.exact_weapon == 1 and n.layered == 1 and not fitting.done_at then
+                        st.kit_wear = st.kit_wear or {at = now, weapon = row.weapon, mail = row.mail, plate = row.plate}
+                    end
+                    local wear = st.kit_wear
+                    n.worn_first = count(wear and fitting.done_at and wear.at < fitting.done_at
+                        and wear.weapon == row.weapon and wear.mail == row.mail and wear.plate == row.plate)
+                    n.confirmed = count(fitting.worn and fitting.done_at and inv.ready)
+                    break
+                end
+            end
+        end
     elseif trial == 'ram' then
         local u, role = enemy(a.unit)
         if not u or u.attack ~= a.attack or role ~= a.role then return nil, 'the staged ram or sapper was not in sight' end

@@ -93,7 +93,8 @@ def ready_n(q: dict) -> int:
 
 def may_go(q: dict, cfg: dict) -> bool:
     need = int(cfg.get("min_squad_to_fight", 3))
-    return int(q.get("members") or 0) >= need and ready_n(q) >= need
+    fitting_kit = q.get("_counter_kit_fitting") and cfg.get("counter_kit_fit_on") and cfg.get("counter_kit_on", True)
+    return not fitting_kit and int(q.get("members") or 0) >= need and ready_n(q) >= need
 
 
 def held_view(q: dict) -> dict:

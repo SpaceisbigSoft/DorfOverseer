@@ -433,6 +433,8 @@ def can_fight(q: dict, cfg: dict, given: bool = False) -> bool:
     guard stays one while anybody in it holds a weapon (three asked to go, one to
     stay: a count going 2-3-2 turns no order round). `given`: weapons given count
     (what the fort could field: plans, never an order)."""
+    if q.get("_counter_kit_fitting") and cfg.get("counter_kit_fit_on") and cfg.get("counter_kit_on", True):
+        return False
     need = cfg.get("min_squad_to_fight", 3)
     members = q.get("members") or 0
     if members < need:

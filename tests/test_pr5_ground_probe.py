@@ -192,5 +192,57 @@ def _():
     """, source)
 
 
+@test("P5.14 follows the exact kit before confirmation and remembers a ready control weapon swap")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    source = (ROOT / "lua/ai-scenario-pr5-defence.lua").read_text(encoding="utf-8")
+    LuaRuntime().execute(r"""
+        local t, stock_on, done, changed, layered = 100, false, nil, false, false
+        local u = {id = 1, military = {squad_id = 10}}
+        local r = {id = 2, military = {squad_id = 20}}
+        local weapon = 'ITEM_WEAPON_HAMMER_WAR'
+        local speed = {z = 1, tile = 2, value = 1000}
+        local K = {}
+        function K.control() return {routine = 1, orders = 'unchanged'} end
+        function K.witness(x)
+            if x == r then
+                return {ready = true, bolts = 0, ranged = false, job = 77,
+                        worn = {['61'] = 3}, weapon = changed and {['64'] = weapon} or {['63'] = weapon}}
+            end
+            return {ready = stock_on, speed = speed, weapon = stock_on and {['51'] = weapon} or {},
+                    body = {['52'] = {kind = 'ITEM_ARMOR_MAIL_SHIRT', part = 0},
+                            ['53'] = {kind = layered and 'ITEM_ARMOR_BREASTPLATE' or 'ITEM_ARMOR_MAIL_SHIRT', part = 0}}}
+        end
+        function K.fitting_witness()
+            if stock_on then
+                return {weapon = weapon, at = 105, done_at = done, worn = true,
+                        rows = {{unit = 1, weapon = 51, mail = 52, plate = 53}}}
+            end
+        end
+        local function yes() return true end
+        local env = setmetatable({
+            df = {unit = {find = function(id) return id == 1 and u or id == 2 and r or nil end}},
+            dfhack = {units = {isActive = yes, isAlive = yes, isCitizen = yes, getCitizens = function() return {u, r} end}},
+            reqscript = function(name) return name == 'ai-counter-kit' and K or {abs_tick = function() return t end} end,
+        }, {__index = _G})
+        assert(load(..., 'defence', 't', env))()
+        local R = {point = function() return nil end}
+        local a = assert(env.anchor('kit', {unit = 1, ready = 2, weapon = 'hammer'}, {}, R))
+        local st = {start = t, numbers = {}}
+        t, stock_on, changed = 110, true, true
+        local unrelated = assert(env.sample('kit', a, st, R))
+        assert(unrelated.exact_weapon == 1 and unrelated.layered == 0 and unrelated.worn_first == 0 and unrelated.ready_lost == 1)
+        t, layered, changed = 115, true, false
+        local pending = assert(env.sample('kit', a, st, R))
+        assert(pending.layered == 1 and pending.worn_first == 0 and pending.confirmed == 0)
+        t, done = 130, 120
+        local fitted = assert(env.sample('kit', a, st, R))
+        assert(fitted.exact_weapon == 1 and fitted.layered == 1 and fitted.worn_first == 1 and fitted.confirmed == 1)
+        assert(fitted.ready_lost == 1)
+    """, source)
+
+
 if __name__ == "__main__":
     finish()

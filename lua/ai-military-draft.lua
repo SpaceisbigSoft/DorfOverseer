@@ -786,7 +786,7 @@ local function squad_with_uniform(fort, except)
     local mine, ranged = ai_uniforms(), nil
     for _, sid in ipairs(fort.squads) do
         local sq = df.squad.find(sid)
-        if sq and sid ~= except and #sq.positions > 0 and uniform_set(sq.positions[0]) then
+        if sq and sid ~= except and #sq.positions > 0 and uniform_set(sq.positions[0]) and not counter_kit_protected(sid) then
             if not tostring(mine[tostring(sid)] or ''):lower():find('crossbow', 1, true) then return sq end
             ranged = ranged or sq
         end

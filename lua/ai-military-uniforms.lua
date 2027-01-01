@@ -249,9 +249,15 @@ function replace_clothing(dry_run)
     return n
 end
 
+function counter_kit_protected(squad_id)
+    local ok, still = pcall(function() return reqscript('ai-counter-kit').protected(squad_id) end)
+    return ok and still == true
+end
+
 function set_uniform(squad_id, kind, dry_run, txt, ranged)
     local sq = fort_squad(squad_id)
     if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
+    if counter_kit_protected(squad_id) then return {ok = false, rejected = true, error = 'the squad has its own counter-kit'} end
     local fort = U.fort_entity()
     if not fort or #fort.uniforms == 0 then
         return {ok = false, rejected = true, error = 'the fort has no uniform templates (make one in the military screen)'}
@@ -333,6 +339,7 @@ end
 function set_uniform_weapon(squad_id, weapon_id, dry_run)
     local sq = fort_squad(squad_id)
     if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
+    if counter_kit_protected(squad_id) then return {ok = false, rejected = true, error = 'the squad has its own counter-kit'} end
     local mine = ai_uniforms()
     local key = tostring(squad_id)
     if not mine[key] then return {ok = false, rejected = true, error = 'not a uniform the AI set: left alone'} end
