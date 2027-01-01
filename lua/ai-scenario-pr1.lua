@@ -189,8 +189,9 @@ end
 
 local function bridge_state(bridge)
     local f = bridge.gate_flags
-    if not f or type(f.raised) ~= 'boolean' or type(f.raising) ~= 'boolean' or type(f.lowering) ~= 'boolean' then return end
-    if f.raising or f.lowering then return 'moving' end
+    if not f or type(f.raised) ~= 'boolean' or type(f.raising) ~= 'boolean'
+            or type(f.lowering) ~= 'boolean' or type(f.collapsing) ~= 'boolean' then return end
+    if f.raising or f.lowering or f.collapsing then return 'moving' end
     return f.raised and 'closed' or 'open'
 end
 

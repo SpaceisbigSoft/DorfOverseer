@@ -6,6 +6,7 @@ from util import as_dict as _d
 
 KIND = "probe_services"
 VERDICTS = {"pass": "SHOWN", "fail": "NOT SHOWN", "void": "VOID"}
+MAX_SAMPLE_AGE_TICKS = 25  # One beat of ai-scenario-probe-services.lua.
 
 
 def scene(code, family, trial, about, days, needs, **extra):
@@ -33,6 +34,9 @@ def judge(tr, rule, final):
         return ("void", ["the game did not progress after staging"]) if final else None
     if facts.get("read_error") or type(facts.get("reads")) is not int or facts["reads"] <= 0 or facts.get("sample_at") != facts["now"]:
         return ("void", [facts.get("read_error") or "no complete latest native sample"]) if final else None
+    watch_tick = getattr(tr, "now", None)  # Track.update takes this from the outer watch response.
+    if type(watch_tick) is not int or not 0 <= watch_tick - facts["sample_at"] <= MAX_SAMPLE_AGE_TICKS:
+        return ("void", ["the native sample was outside the current watch interval"]) if final else None
     nums = dict(_d(facts.get("numbers")))
     transition = _d(tr.staged_reply.get("checkpoint_transition"))
     if transition and rule["trial"] == "recovery":

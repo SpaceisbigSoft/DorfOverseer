@@ -53,7 +53,7 @@ def _():
     nums = {'bridge_id': 20, 'shelter_ticks': 4800, 'drink_jobs': 2, 'care_jobs': 1,
             'brew_jobs': 1, 'slab_jobs': 1, 'returns': 1}
     facts = {'trial': 'lockdown', **identity, 'now': 6000, 'sample_at': 6000, 'reads': 1, 'numbers': nums}
-    tr = SimpleNamespace(staged_reply={'identity': identity}, last={'probe_services': facts})
+    tr = SimpleNamespace(staged_reply={'identity': identity}, last={'probe_services': facts}, now=6000)
     assert judge(tr, rule, True)[0] == 'void'
     nums.update(drink_done=1, drink_item_id=71, slab_item_id=72, care_return_ticks=80)
     assert judge(tr, rule, True)[0] == 'pass'
@@ -91,9 +91,12 @@ def native_world(mark='r1', parts=('probe-services', 'pr1')):
         env.df.global.enabler = {calculated_fps = 80}
         env.dfhack.onStateChange = {}
         env.SC_MAP_UNLOADED, env.SC_MAP_LOADED = 1, 2
+        W.elapse = function(ticks)
+            W.now = W.now + ticks
+            env.df.global.cur_year_tick = env.df.global.cur_year_tick + ticks
+        end
         W.advance = function()
-            W.now = W.now + 25
-            env.df.global.cur_year_tick = env.df.global.cur_year_tick + 25
+            W.elapse(25)
             local due = W.timers
             W.timers = {}
             for _, t in ipairs(due) do t.f() end
@@ -114,6 +117,7 @@ def native_world(mark='r1', parts=('probe-services', 'pr1')):
 @test('a marked copy commits only complete native samples and an unread latest sample cannot pass')
 def _():
     from types import SimpleNamespace
+    from scenario_defs import abs_tick
     from scenario_probe_services import judge
 
     need_lua()
@@ -144,8 +148,9 @@ def _():
         if reads == 2:
             w.complete_job()
         w.advance()
-        facts = ask('watch', probe_services=True)['probe_services']
-        tr = SimpleNamespace(staged_reply=staged, last={'probe_services': facts})
+        watch = ask('watch', probe_services=True)
+        facts = watch['probe_services']
+        tr = SimpleNamespace(staged_reply=staged, last=watch, now=abs_tick(watch))
         assert facts['reads'] == reads, facts
         if mode == 'complete':
             assert judge(tr, rule, False)[0] == 'pass', facts
@@ -169,6 +174,7 @@ def _():
 @test('a fresh forbidden interaction can disprove a probe even before a positive job was found')
 def _():
     from types import SimpleNamespace
+    from scenario_defs import abs_tick
     from scenario_probe_services import judge
 
     need_lua()
@@ -185,14 +191,66 @@ def _():
     staged = ask('probe_services', args={'family':'p1', 'trial':'fixture'})
     rule = {'trial': 'fixture', 'needs': {'interactions': None, 'job_id': 0}, 'reject_nonzero': ('interactions',)}
     w.advance()
-    facts = ask('watch', probe_services=True)['probe_services']
-    tr = SimpleNamespace(staged_reply=staged, last={'probe_services': facts})
+    watch = ask('watch', probe_services=True)
+    tr = SimpleNamespace(staged_reply=staged, last=watch, now=abs_tick(watch))
     assert judge(tr, rule, True)[0] == 'fail'
     w.unread = True
     w.advance()
-    tr.last = {'probe_services': ask('watch', probe_services=True)['probe_services']}
+    tr.last = ask('watch', probe_services=True)
+    tr.now = abs_tick(tr.last)
     assert judge(tr, rule, False) is None
     assert judge(tr, rule, True)[0] == 'void'
+
+
+@test('the bench ages both positive and adverse native samples against the watch tick')
+def _():
+    from scenario_defs import Track, abs_tick, judge
+    from scenario_probe_services import scene
+
+    need_lua()
+    sc = scene('P1 fixture', 'p1', 'fixture', '', 1, {'interactions': None, 'job_id': 0})
+    sc['rule']['reject_nonzero'] = ('interactions',)
+    for adverse in (False, True):
+        ask, w, env, _, mods = native_world()
+        env.load('''return function(W, mods)
+            mods['ai-scenario-pr1'].CASES.fixture = {
+                prepare = function() return {} end,
+                read = function(run)
+                    run.numbers.interactions = W.adverse and 1 or 0
+                    if not W.adverse then run.numbers.job_id = 42 end
+                    return true
+                end,
+            }
+        end''')()(w, mods)
+        w.adverse = adverse
+        base = ask('watch', probe_services=True)
+        staged = ask('probe_services', args={'family': 'p1', 'trial': 'fixture'})
+        tr = Track(sc, staged, base)
+        w.advance()
+        tr.update(ask('watch', probe_services=True))
+        outcome = 'fail' if adverse else 'pass'
+        sampled = tr.last['probe_services']['sample_at']
+        assert tr.now == abs_tick(tr.last) == sampled
+        assert judge(tr, {'cycles': 1})[0] == outcome
+
+        w.elapse(25)
+        tr.update(ask('watch', probe_services=True))
+        assert tr.now == sampled + 25 and tr.last['probe_services']['now'] == sampled
+        assert judge(tr, {'cycles': 1})[0] == outcome
+        w.elapse(1)
+        tr.update(ask('watch', probe_services=True))
+        assert tr.now == sampled + 26 and tr.last['probe_services']['sample_at'] == sampled
+        assert judge(tr, {'cycles': 1}) is None
+        assert judge(tr, {'cycles': 1}, final=True)[0] == 'void'
+
+        w.advance()
+        tr.update(ask('watch', probe_services=True))
+        assert judge(tr, {'cycles': 1})[0] == outcome
+        w.elapse(-1)
+        tr.update(ask('watch', probe_services=True))
+        assert tr.last['probe_services']['sample_at'] > tr.now
+        assert judge(tr, {'cycles': 1}) is None
+        assert judge(tr, {'cycles': 1}, final=True)[0] == 'void'
 
 
 def lockdown_world():
@@ -206,7 +264,7 @@ def lockdown_world():
                     getBuildStage=function() return 1 end, getMaxBuildStage=function() return 1 end}
         end
         local bridge, lever, well, shop = fixture(71,11), fixture(72,15), fixture(73,16), fixture(74,18)
-        bridge.gate_flags = {raised=false, raising=false, lowering=false}
+        bridge.gate_flags = {raised=false, raising=false, lowering=false, collapsing=false}
         W.flags = bridge.gate_flags
         W.up, W.blind, W.unlinked, W.stage_calls = false, false, false, 0
         local refuge = {id=4, kind='refuge', state='ready', linked=true, box=box, up=false, mouth=mouth}
@@ -315,12 +373,25 @@ def _():
     assert not ask('probe_services', args=args)['ok']
     assert w.stage_calls == 0
     w.first_wrong = False
+    w.flags.collapsing = True
+    assert not ask('probe_services', args=args)['ok']
+    assert w.stage_calls == 0
+    w.flags.collapsing = False
     assert ask('probe_services', args=args)['ok']
     w.up = True
     w.advance()
     facts = ask('watch', probe_services=True)['probe_services']
     assert facts['numbers'].get('shelter_ticks', 0) == 0, facts
-    w.flags.raised = True
+    w.flags.raised, w.flags.collapsing = True, True
+    w.brew()
+    w.drink()
+    w.advance()
+    w.advance()
+    facts = ask('watch', probe_services=True)['probe_services']
+    assert facts['ids']['gate_state'] == 'moving', facts
+    assert facts['numbers']['shelter_ticks'] == facts['numbers']['brew_jobs'] == 0, facts
+    assert 'drink_item_id' not in facts['numbers'], facts
+    w.flags.collapsing = False
     w.advance()
     w.advance()
     facts = ask('watch', probe_services=True)['probe_services']
@@ -333,6 +404,10 @@ def _():
     w.advance()
     facts = ask('watch', probe_services=True)['probe_services']
     assert facts['numbers']['shelter_ticks'] == 0, facts
+    w.flags.collapsing = None
+    w.advance()
+    assert ask('watch', probe_services=True)['probe_services'].get('read_error')
+    w.flags.collapsing = False
     w.unlinked = True
     w.advance()
     assert ask('watch', probe_services=True)['probe_services'].get('read_error')
@@ -351,7 +426,18 @@ def _():
     assert f['numbers']['brew_jobs'] == 1, f
     assert f['numbers']['shelter_ticks'] == 4800, f
     w.up = w.flags.raised = False
+    w.flags.collapsing = True
     w.down_at = f['now']
+    w.advance()
+    w.units[2].pos.x = 11
+    w.advance()
+    w.units[2].pos.x = 10
+    w.advance()
+    f = ask('watch', probe_services=True)['probe_services']
+    assert f['numbers']['shelter_ticks'] == 4800 and f['numbers']['returns'] == 0, f
+    assert f['ids']['gate_state'] == 'moving' and 'open_at' not in f['ids'] and 'exit' not in f['ids'], f
+    w.flags.collapsing = False
+    w.units[2].pos.x = 12
     w.advance()
     w.drink()
     w.units[3].pos.y = 4
@@ -435,7 +521,7 @@ def _():
     w.advance()
     facts = ask('watch', probe_services=True)['probe_services']
     staged['checkpoint_transition'] = {'outcome':'pass', 'at':facts['now'], 'new_cycles':2}
-    tr = SimpleNamespace(staged_reply=staged, last={'probe_services':facts})
+    tr = SimpleNamespace(staged_reply=staged, last={'probe_services':facts}, now=facts['now'])
     assert 'claims_equal' not in facts['numbers'] and 'care_return_at' not in facts['numbers'], facts
     verdict, reasons = judge(tr, SCENARIOS['p1_recovery']['rule'], True)
     assert verdict == 'void' and 'post-restart service order' in reasons[0], reasons
@@ -445,6 +531,7 @@ def _():
     w.advance()
     facts = ask('watch', probe_services=True)['probe_services']
     tr.last = {'probe_services':facts}
+    tr.now = facts['now']
     assert facts['numbers']['danger_rows'] == 1, facts
     verdict, reasons = judge(tr, SCENARIOS['p1_ruler']['rule'], True)
     assert verdict == 'void' and 'missing input and rewind' in reasons[0], reasons

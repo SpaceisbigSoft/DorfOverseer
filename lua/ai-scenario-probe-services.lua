@@ -3,7 +3,7 @@
 VERSION_MARK = '0.110.0'
 
 local PARTS = {p1 = 'ai-scenario-pr1', p6 = 'ai-scenario-pr6'}
-BEAT = 25  -- a guess for catching short jobs without holding a frame long
+BEAT = 25  -- a guess for catching short jobs. The Python judge allows one beat of sample age.
 local SLICE = 0.18
 RUN = RUN or nil
 
