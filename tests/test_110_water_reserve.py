@@ -74,7 +74,7 @@ function G.work()
 end
 local KIND = {x = 'Floodgate', Tl = 'Trap', l = 'Well'}
 R.bld = function(x, y, z) local b = G.blds[k(x, y, z)]; if not b then return nil end
-  return {id = b.id, type = KIND[b.text], built = b.built, closed = b.closed, opening = b.opening, closing = b.closing, b = {jobs = {}, key = k(x, y, z)}} end
+  return {id = b.id, type = KIND[b.text], built = b.built, closed = b.closed, opening = b.opening, closing = b.closing, b = {jobs = b.jobs or {}, key = k(x, y, z)}} end
 local function by_id(id) for _, b in pairs(G.blds) do if b.id == id then return b end end end
 B.pull = function(lever)
   table.insert(G.pulls, {lever = lever, at = G.now})

@@ -113,8 +113,10 @@ def _():
     acts, lines, _ = frozen_run(600, stuck_steps_on=False)
     assert not [n for _t, _k, n in acts if n] and not lines
     ok = overseer_stuck.stuck_allowed
-    assert ok({"in_fort": True}, True) and not ok({"in_fort": True}, False) and not ok({}, True)
-    assert not any(ok({"in_fort": True, k: True}, True) for k in ("meeting", "trade_open", "world_open", "saving"))
+    assert ok({"in_fort": True, "paused": True}, True) and not ok({"in_fort": True, "paused": True}, False)
+    assert not ok({"in_fort": True}, True), "running: the popup rule's"
+    assert True and not ok({}, True)
+    assert not any(ok({"in_fort": True, "paused": True, k: True}, True) for k in ("meeting", "trade_open", "world_open", "saving"))
 
 
 @lua_test("Done: a readable word before the kept place; dead on the same date, the other ways follow, never the same place twice")
@@ -171,6 +173,39 @@ def _():
     H.action = t({"type": "unpause"})
     r = H.run("act", "{}")
     assert r.ok and r.seen is None and r.did is None, dict(r)
+
+
+@lua_test("a lever's link nobody takes: taken back after two weeks and asked anew, given up after the third; one taken is left alone")
+def _():
+    import test_110_water_reserve as WR
+    for taken in (False, True):
+        R, G, bed, _u, p = WR.rig()
+        bed.lua.execute("""local R, G, taken = ...
+          G.asked, G.back = 0, 0
+          R.df = R.df or {}; R.df.job_type = R.df.job_type or {}
+          R.df.job_type.LinkBuildingToTrigger = 'link'
+          R.dfhack.job = {getWorker = function() return taken and {} or nil end,
+                          removeJob = function(j) j.lever.jobs = {}; G.back = G.back + 1; return true end}
+          local real = R.reqscript
+          R.reqscript = function(n)
+            local m = real(n)
+            if n == 'ai-gates' then m.link_lever = function(l, g)
+              for _, b in pairs(G.blds) do if b.id == l then G.asked = G.asked + 1; b.jobs = {{id = 900 + G.asked, job_type = 'link', lever = b}} end end
+              return {ok = true} end end
+            return m
+          end""", R, G, taken)
+        last, none = None, None
+        for _i in range(140):
+            last = WR.step(R, bed)
+            G.work()
+            G.now += 700
+            none = WR.stat(R).none
+            if none:
+                break
+        if taken:
+            assert G.asked == 1 and G.back == 0 and none is None, (G.asked, G.back, none)
+        else:
+            assert G.asked == 3 and G.back == 3 and "nobody linked" in str(none), (G.asked, G.back, none, dict(last))
 
 
 if __name__ == "__main__":

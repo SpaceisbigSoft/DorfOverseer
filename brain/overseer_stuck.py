@@ -22,9 +22,9 @@ STUCK_AGAIN_S = 600.0
 
 
 def stuck_allowed(st: dict, free: bool) -> bool:
-    """`free`: unattended, autopilot, not halted, not held, no stop file, no fallen fort (the loop's own words). A screen
-    with a rule of its own (meeting, trade, world) and a save are left to it."""
-    return bool(PLANNER_CONFIG.get("stuck_steps_on", True) is not False and free and st.get("in_fort")
+    """`free`: unattended, autopilot, not halted, not held, no stop file, no fallen fort (the loop's own words). Running
+    with the date still is the loop's own popup rule; a screen with a rule of its own (meeting, trade, world) and a save are left to the loop too."""
+    return bool(PLANNER_CONFIG.get("stuck_steps_on", True) is not False and free and st.get("in_fort") and st.get("paused")
                 and not any(st.get(k) for k in ("meeting", "trade_open", "world_open", "saving")))
 
 

@@ -121,11 +121,31 @@ function step(opts)
                 return nil
             end
         end
-        local pending = pcall(function()
-            for _, j in ipairs(lever.b.jobs) do if j.job_type == df.job_type.LinkBuildingToTrigger then return end end
-            error('none')
+        local job
+        pcall(function()
+            for _, j in ipairs(lever.b.jobs) do if j.job_type == df.job_type.LinkBuildingToTrigger then job = job or j end end
         end)
-        if pending then
+        if job then
+            -- (1 Jan 2027) night 7's Merchant city waited 386 times, from late winter to autumn, on one job nobody took with
+            -- 14 dwarves in reach. Two weeks untaken (a guess): taken back and asked anew; twice so, the dry place is given up.
+            local id, l = job.id, d.link
+            if type(l) ~= 'table' or l.id ~= id or now() < l.at then
+                l = {id = id, at = now(), again = type(l) == 'table' and l.again or 0}
+                if not dry then d.link = l; save_state(d) end
+            end
+            local okw, worker = pcall(function() return dfhack.job.getWorker(job) end)
+            if okw and worker == nil and now() - l.at >= 14 * 1200 and not dry then
+                local okr, gone = pcall(function() return dfhack.job.removeJob(job) end)
+                if okr and gone ~= false then
+                    if l.again >= 2 and (d.stage == 'gate' or d.stage == 'link') then
+                        save_state({none = 'nobody linked its lever in six weeks', none_at = now()})
+                        return {ok = false, error = 'the reserve is given up: nobody linked its lever in six weeks'}
+                    end
+                    d.link = {id = -1, at = now(), again = l.again + 1}
+                    save_state(d)
+                    return wait('the link at its lever lay two weeks: taken back, asked anew')
+                end
+            end
             if not dry then pcall(function() reqscript('ai-feat-donow').lever_work(lever.id) end) end      -- (0.118: a link asked for by an older bridge too)
             local okl, look = pcall(function() return reqscript('ai-feat-donow').lever_look(lever.id) end)
             return wait('the lever is being linked', {lever_job = okl and look or nil})
