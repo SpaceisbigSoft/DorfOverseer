@@ -43,13 +43,15 @@ def _():
         assert size < 60 * 1024, (n, size)
 
 
-@test("hub: PARTS loads the two new parts right after 'landmarks', in this order, each once; "
+@test("hub: PARTS loads the landmark parts with live-rock between place and stages, in this order, each once; "
       "every file is there beside the hub")
 def _():
     parts = hub_parts()
     i = parts.index("landmarks")
-    assert parts[i - 1] == "halls" and parts[i + 3] == "court", parts
-    assert parts[i:i + 3] == [n[len("ai-builder-"):] for n in FAMILY], parts
+    expected = [n[len("ai-builder-"):] for n in FAMILY]
+    expected.insert(2, "live-rock")
+    assert parts[i - 1] == "halls" and parts[i + 4] == "court", parts
+    assert parts[i:i + 4] == expected, parts
     assert len(parts) == len(set(parts)), parts
     for p in parts:
         assert (LUA_DIR / f"ai-builder-{p}.lua").is_file(), p

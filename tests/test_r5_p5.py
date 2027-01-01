@@ -189,18 +189,15 @@ def _():
 
 # --- the refactor the text assert blocked: the floors' switch written another way ----------
 
-REFACTOR_FROM = """    local floors_on = not (params.ward_zone or params.shrine_role) and type(floor_site) == 'function' and type(floor_mode) == 'function'
-        and FLOOR_KINDS and FLOOR_KINDS[kind] and params.floor ~= false and params.join ~= false
-        and floor_mode() == 'hallway'"""
-REFACTOR_TO = """    local function floors_wanted()
-        if params.ward_zone or params.shrine_role then return false end
-        if type(floor_site) ~= 'function' or type(floor_mode) ~= 'function' then return false end
-        if not (FLOOR_KINDS and FLOOR_KINDS[kind]) then return false end
-        if params.floor == false or params.join == false then return false end
+# Keep the switch's guards verbatim and move only its mode comparison into a local function.
+REFACTOR_FROM = re.compile(
+    r"^(    local floors_on = [^\n]*(?:\n        [^\n]*)*?)\band floor_mode\(\) == 'hallway'",
+    re.M)
+REFACTOR_TO = r"""    local function hallway_mode()
         local mode = floor_mode()
         return mode == 'hallway'
     end
-    local floors_on = floors_wanted()"""
+\1and hallway_mode()"""
 
 
 @test("the floors' switch refactored (a local function, the mode in a local): the old text assert fails on it, "
@@ -212,8 +209,9 @@ def _():
     import test_builder as TB
     import test_b7_floor_wiring as B7
     src = (ROOT / "lua" / "ai-builder-projects-start.lua").read_text(encoding="utf-8")
-    assert REFACTOR_FROM in src, "the switch moved: update REFACTOR_FROM"
-    new = src.replace(REFACTOR_FROM, REFACTOR_TO)
+    new, count = REFACTOR_FROM.subn(REFACTOR_TO, src)
+    assert count == 1, "the switch moved: update REFACTOR_FROM"
+    assert src.count("and floor_mode() == 'hallway'") == 1
     assert code_has(src, "and floor_mode() == 'hallway'") and not code_has(new, "and floor_mode() == 'hallway'")
     tmp = Path(tempfile.mkdtemp(prefix="r5p5-lua-"))
     try:

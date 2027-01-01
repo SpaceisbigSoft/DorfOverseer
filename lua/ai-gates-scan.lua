@@ -567,11 +567,9 @@ local function gatehouse_layout(h, d, len, wagons_ok, roof, keep_wagon, reserved
     return plan
 end
 
--- The gatehouse for this entrance's lid hatch h: the way out toward the
--- nearest map edge first (where the roads come from), the longest corridor
--- that fits. Returns the plan, or nil and why.
--- wagons_ok (0.105.51): a plan that needs the embark wagon taken down first
--- (plan.wagons) counts too.
+-- Longest corridor first, nearest edge first within each length.
+-- wagons_ok allows embark wagons to remove (plan.wagons).
+-- Returns the plan, or nil and why, plus true only for a wagon conflict.
 function plan_gatehouse(e, h, wagons_ok, keep_wagon)
     h = h or lid_hatch(e)
     if not h then return nil, 'no hatch over a stair to build a gatehouse in front of' end
@@ -598,7 +596,9 @@ function plan_gatehouse(e, h, wagons_ok, keep_wagon)
             end
         end
     end
-    return nil, 'no room for a gatehouse round the hatch: ' .. table.concat(whys, '; '), conflict
+    local why = 'no room for a gatehouse round the hatch: ' .. table.concat(whys, '; ')
+    if conflict then return nil, why, true end
+    return nil, why
 end
 
 -- The deep depot's dug wagon road, plus the mouth when with_mouth is true.

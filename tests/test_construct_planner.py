@@ -306,7 +306,7 @@ def _():
     m = Memory()
     ps, _ = gate_props(s, m)
     w = [p for p in ps if p.rule == "wings"]
-    assert [p.action for p in w] == [{"type": "build_wings", "entrance_id": 1}], ps
+    assert [p.action for p in w] == [{"type": "build_wings", "entrance_id": 1, "reinforce": True}], ps
     record([(w[0], {"ok": True})], s, m)
     assert "31,140,173" in m.construct["wings"]
     assert not [p for p in gate_props(s, m)[0] if p.rule == "wings"]

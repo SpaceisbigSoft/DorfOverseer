@@ -1,5 +1,7 @@
--- Fresh tile reads for a staged landmark, just before its next marks.
-PART_VERSIONS['ai-builder-live-rock'] = '0.110.0'
+-- ai-builder-live-rock: fresh tile reads for a staged landmark, just before its next marks.
+-- A part of ai-builder, loaded by ai-builder.lua into its own environment.
+
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-live-rock'] = '0.110.0'
 
 local function hazard(t, own)
     if not t or not t.shape then return 'a tile could not be read' end
@@ -36,9 +38,6 @@ function live_rock_fault(cells, z, ax, ay, shape)
     end
 end
 
-local WORKSHOP_KEYS = {}
-for _, key in pairs(reqscript('ai-layouts').WORKSHOPS) do WORKSHOP_KEYS[key] = true end
-
 local function touches_wagon(x, y, z, w, h)
     for yy = y, y + h - 1 do for xx = x, x + w - 1 do
         if wagon_way_at(xx, yy, z) then return true end
@@ -47,6 +46,10 @@ local function touches_wagon(x, y, z, w, h)
 end
 
 function live_rock_furniture(levels)
+    local workshops = reqscript('ai-layouts').WORKSHOPS
+    if type(workshops) ~= 'table' then return nil, 'the workshop keys are unavailable' end
+    local WORKSHOP_KEYS = {}
+    for _, key in pairs(workshops) do WORKSHOP_KEYS[key] = true end
     -- The claim can have changed since the last report or a save was read.
     pcall(function() reqscript('ai-wagon-way').forget() end)
     local plan, skipped = {}, 0

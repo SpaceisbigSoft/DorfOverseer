@@ -78,6 +78,7 @@ def planner_rules() -> set:
     names |= {"quick_temple", "quick_tavern"}
     names |= {f"waterworks_{k}" for k in planner_water.WORK_WORDS}
     names |= {"strategist", "crafts_porcelain", "crafts_toys", "crafts_dyes"}
+    names |= {"bees_tend", "sheltered_hives_recall"}
     known_dynamic = {("planner_cleanup.py", "f'cleanup_{kind}_dry'"), ("planner_cleanup.py", "f'cleanup_{kind}'"),
                      ("planner_locations.py", "'quick_' + kind"), ("planner_water.py", "f'waterworks_{kind}'"),
                      ("planner_select.py", "p.rule"), ("planner_fuel_now.py", "p.rule"), ("planner_holdfast.py", "first.rule"),
@@ -85,6 +86,7 @@ def planner_rules() -> set:
                      # The shared second gate orders use cistern_parts or water_reserve_parts.
                      ("planner_lake_cistern.py", "rule"),
                      ("planner_muster.py", "str(r.get('rule') or key)"),
+                     ("planner_bees.py", "name"), ("planner_bees.py", "rule_name"),
                      # (0.110) every name of these stands in its feature's `classes`
                      ("planner_crafts.py", "f'crafts_{kind}'"), ("planner_defence.py", "rule"), ("planner_slider_shows.py", "rule_")}
     new = sorted(set(dynamic) - known_dynamic)

@@ -52,7 +52,7 @@ local function commission(args, dry, _, identity)
     local hf, why
     if args.trial == 'founder' then hf, why = founder(args, identity.site) else hf, why = subject(args) end
     if not hf then return nil, why end
-    local kind, token = figure_type(df.art_specification_type)
+    local kind, token = figure_type(df.job_art_specification.T_type)
     if not token then return nil, 'this DFHack did not expose a historical figure art order type' end
     local order_store = df.global.world.manager_orders
     for _, o in ipairs(order_store.all) do
