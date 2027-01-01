@@ -144,7 +144,15 @@ local function mandates()
     return lib, bans
 end
 
-function READ.p4_ban(a)
+local function bin_at_depot(bin, depot)
+    if not depot then return false end
+    for _, entry in ipairs(depot.contained_items) do
+        if entry.use_mode == df.building_item_role_type.TEMP and entry.item == bin then return true end
+    end
+    return false
+end
+
+function READ.p4_ban(a, tracked)
     local bin, sold, held = df.item.find(a.bin or -1), df.item.find(a.legal or -1), df.item.find(a.banned or -1)
     if not (bin and sold and held and a.legal ~= a.banned and bin:getType() == df.item_type.BIN)
             or artifact(bin) or artifact(sold) or artifact(held) then
@@ -155,9 +163,60 @@ function READ.p4_ban(a)
     local legal, restricted = lib.item_key(sold), lib.item_key(held)
     if not legal or not restricted then return nil, 'a child item type or material could not be read' end
     local own, owner = sale(sold)
-    return {bin_id = bin.id, legal_id = sold.id, banned_id = held.id, civ = lord(a), legal_inside = one, banned_inside = two,
+    local civ = lord(a)
+    local visit = caravan(civ)
+    if visit and not tracked.visit then tracked.visit = visit end
+    local at_depot = visit ~= nil and visit == tracked.visit and visit.trade_state == df.caravan_state.T_trade_state.AtDepot
+    return {bin_id = bin.id, legal_id = sold.id, banned_id = held.id, civ = civ, depot_id = a.depot,
+        bin_at_depot = bin_at_depot(bin, built(a.depot, 'TradeDepot')), same_visit = at_depot,
+        press = tracked.press, legal_inside = one, banned_inside = two,
         ban = lib.banned_by(bans, restricted) ~= nil, legal_banned = lib.banned_by(bans, legal) ~= nil,
         legal_sold = own, legal_owner = owner, banned_sold = sale(held), bin_sold = sale(bin)}
+end
+
+-- Record an exact transfer in the same callback as the verified automated click.
+function watch_ban_press(trade, depot)
+    local run = RUN
+    if not (run and run.args.trial == 'p4_ban' and depot and depot.id == run.args.depot
+            and run.tracked.visit == trade.mer and run.at <= tick()
+            and run.save == df.global.world.cur_savegame.save_dir) then return nil end
+    local a = run.args
+    local before = READ.p4_ban(a, run.tracked)
+    if not (before and before.same_visit and before.bin_at_depot and before.ban and not before.legal_banned
+            and before.legal_inside and before.banned_inside and not before.legal_sold
+            and not before.banned_sold and not before.bin_sold) then return nil end
+    local bin = df.item.find(a.bin)
+    local legal_selected = false
+    for i = 0, #trade.goodflag[1] - 1 do
+        if trade.goodflag[1][i].selected then
+            local root = trade.good[1][i]
+            if root.id == a.legal then
+                if legal_selected then return nil end
+                legal_selected = true
+            else
+                local steps = 0
+                while root do
+                    if root == bin or root.id == a.banned then return nil end
+                    steps = steps + 1
+                    if steps > 32 then return nil end
+                    root = dfhack.items.getContainer(root)
+                end
+            end
+        end
+    end
+    if not legal_selected then return nil end
+    local completed = false
+    return function()
+        if completed or RUN ~= run then return end
+        completed = true
+        local after = READ.p4_ban(a, run.tracked)
+        if after and after.same_visit and after.bin_at_depot and after.ban and after.legal_sold
+                and after.legal_owner == before.civ and not after.legal_banned and not after.legal_inside
+                and after.banned_inside and not after.banned_sold and not after.bin_sold then
+            run.tracked.press = {tick = tick(), civ = before.civ, bin_id = a.bin, depot_id = depot.id,
+                banned_id = a.banned, legal_id = a.legal, selected_from_bin = {a.legal}}
+        end
+    end
 end
 
 local function taboo_item(item, taboo, trade, seen)
@@ -289,7 +348,7 @@ function READ.p4_relic(a)
 end
 
 local function defaults(a)
-    if not a.depot and (a.trial == 'p4_wagon' or a.trial == 'p4_pack' or a.trial == 'p4_delivery') then
+    if not a.depot and (a.trial == 'p4_wagon' or a.trial == 'p4_pack' or a.trial == 'p4_delivery' or a.trial == 'p4_ban') then
         for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
             if built(b.id, 'TradeDepot') then a.depot = b.id; break end
         end
@@ -307,7 +366,8 @@ end
 local function ready(a, f)
     if a.trial == 'p4_refit' then return a.old_depot ~= a.depot and f.old_present and f.old_built and f.bridge_down end
     if a.trial == 'p4_ban' then
-        return not (f.ban or f.legal_banned or f.bin_sold or f.banned_sold or f.legal_sold) and f.legal_inside and f.banned_inside
+        return f.bin_at_depot and f.same_visit and f.legal_inside and f.banned_inside
+            and not (f.ban or f.legal_banned or f.bin_sold or f.banned_sold or f.legal_sold)
     end
     if a.trial == 'p4_elf' then return f.elf_here and f.taboo and not (f.legal_taboo or f.legal_sold or f.taboo_sold) end
     if a.trial == 'p4_relic' then return f.displayed and not f.relic_moved end

@@ -13,7 +13,11 @@ TRIALS = {
     "p4_visitor": (8, "watch a visitor attempt the inner walk while the bridge closes", 10),
     "p4_relic": (9, "follow a displayed relic during a real visitor's inner-route attempt", 10),
 }
-SCENARIOS = {name: entry(name, f"P4.{n}", about, days, "p4") for name, (n, about, days) in TRIALS.items()}
+SCENARIOS = {
+    name: entry(name, f"P4.{n}", about, days, "p4",
+                {"trade_live_bans_on": True, "trade_mixed_bin_on": True} if name == "p4_ban" else None)
+    for name, (n, about, days) in TRIALS.items()
+}
 
 
 def traffic(row):
@@ -86,15 +90,33 @@ def check(tr, rule, final):
             return "void", ["the named caravan traffic never arrived"]
     elif name == "p4_ban":
         late = False
+        fields = ("civ", "depot_id", "bin_id", "banned_id", "legal_id")
+        valid_start = (all(type(base.get(k)) is int for k in fields) and base.get("bin_at_depot") is True
+                       and base.get("same_visit") is True and base.get("ban") is False
+                       and base.get("legal_inside") is True and base.get("banned_inside") is True
+                       and all(base.get(k) is False for k in ("legal_banned", "legal_sold", "banned_sold", "bin_sold")))
+        if not valid_start:
+            return ("void", ["the named mixed bin and caravan were not staged at the same built depot"]) if final else None
         for r in rows:
+            if not all(r.get(k) == base[k] for k in fields):
+                continue
             if r.get("banned_sold") is True or r.get("bin_sold") is True:
                 return "fail", ["the restricted child or its whole bin changed owner"]
-            late = late or r.get("ban") is True and r.get("banned_inside") is True and r.get("legal_inside") is True
-            if (late and r.get("ban") is True and r.get("legal_banned") is False and r.get("legal_owner") == base["civ"]
-                    and r.get("legal_sold") is True and r.get("legal_inside") is False and r.get("banned_inside") is True):
+            if r.get("same_visit") is not True or r.get("bin_at_depot") is not True:
+                continue
+            press = r.get("press")
+            witnessed = (isinstance(press, dict) and all(press.get(k) == base[k] for k in fields)
+                         and type(press.get("tick")) is int
+                         and tr.staged_reply["probe"]["staged_at"] <= press["tick"] <= tr.now
+                         and press.get("selected_from_bin") == [base["legal_id"]])
+            late = late or (r.get("ban") is True and r.get("banned_inside") is True and r.get("legal_inside") is True)
+            late = late or witnessed
+            if (witnessed and r.get("ban") is True and r.get("legal_banned") is False and r.get("legal_owner") == base["civ"]
+                    and r.get("legal_sold") is True and r.get("legal_inside") is False and r.get("banned_inside") is True
+                    and r.get("banned_sold") is False and r.get("bin_sold") is False):
                 return "pass", [f"late ban on item {r['banned_id']} in bin {r['bin_id']} | legal item {r['legal_id']} sold separately"]
         if final and not late:
-            return "void", ["no late native mandate covered the child while both items were still in the bin"]
+            return "void", ["no late native mandate covered the child while both items were still in the bin at the depot"]
     elif name == "p4_elf":
         for r in rows:
             if r.get("taboo_sold") is True:
@@ -144,7 +166,7 @@ def check(tr, rule, final):
 KINDS = {"p4": check}
 
 
-def fake(name, how, age):
+def fake(name, how, age, stage_at=0):
     phase = min(age // 300, 7)  # A guess for the fake bridge's scripted frames.
     if name in ("p4_wagon", "p4_pack", "p4_refit"):
         kind = "pack" if name == "p4_pack" else "wagon"
@@ -160,8 +182,10 @@ def fake(name, how, age):
         return r
     bought = phase >= 2 and how == "pass"
     a = {
-        "p4_ban": {"civ": 11, "bin_id": 50, "banned_id": 51, "legal_id": 52, "ban": phase >= 1, "banned_inside": True,
-                   "legal_banned": False, "legal_inside": not bought, "legal_sold": bought, "legal_owner": 11 if bought else None},
+        "p4_ban": {"civ": 11, "depot_id": 31, "bin_id": 50, "banned_id": 51, "legal_id": 52,
+                   "bin_at_depot": True, "same_visit": True, "ban": phase >= 1, "banned_inside": True,
+                   "legal_banned": False, "legal_inside": not bought, "legal_sold": bought, "legal_owner": 11 if bought else None,
+                   "banned_sold": False, "bin_sold": False},
         "p4_elf": {"civ": 12, "taboo_id": 70, "legal_id": 71, "elf_here": True, "taboo": True, "taboo_sold": False,
                        "legal_sold": bought, "legal_owner": 12 if bought else None, "legal_taboo": False},
         "p4_delivery": {"unit_id": 61, "item_id": 62, "depot_id": 31, "job_id": 87 if phase <= 1 else None,
@@ -169,6 +193,9 @@ def fake(name, how, age):
                         "position": {"x": 10, "y": 12, "z": 5}},
         "p4_weather": {"unit_id": 63, "outside_trace": 7, "shelter_trace": 0 if how == "pass" else 1, "occupied": phase >= 1},
     }
+    if name == "p4_ban" and bought:
+        a[name]["press"] = {"civ": 11, "depot_id": 31, "bin_id": 50, "banned_id": 51, "legal_id": 52,
+                            "tick": stage_at + 600, "selected_from_bin": [52]}
     if name in a:
         return a[name]
     return {"unit_id": 81, "bridge_id": 15, "artifact_id": 99, "attempt": phase == 1, "raised": phase >= 2,

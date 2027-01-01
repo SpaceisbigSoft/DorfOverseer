@@ -300,6 +300,19 @@ local function legal_refusal(trade, plan, why, replan)
     return {ok = false, rejected = true, legal_hold = true, error = why, replan = replan and same or nil}
 end
 
+local function click_trade(trade, x, y, opts, plan)
+    local observe
+    if plan and opts and opts.trade_mixed_bin_on then
+        local ok, fn = pcall(function()
+            if opened_by_ai() then return reqscript('ai-scenario-p4').watch_ban_press(trade, depot()) end
+        end)
+        if ok then observe = fn end
+    end
+    local ok, err = without_confirm('trade-confirm-trade', click, x, y)
+    if ok and observe then pcall(observe) end
+    return ok, err
+end
+
 local function press_once(name, txt, hold, opts, plan)
     name = name or 'Trade'
     local trade = trade_screen()
@@ -357,7 +370,7 @@ local function press_once(name, txt, hold, opts, plan)
     local talk_before = df.talk_line_type[trade.talkline] or tostring(trade.talkline)
     local why = legal_press(trade, opts, plan, false)
     if why then return legal_refusal(trade, plan, why, true) end
-    local okk, err = without_confirm('trade-confirm-trade', click, x, y)
+    local okk, err = click_trade(trade, x, y, opts, plan)
     if not okk then return {ok = false, error = 'the click failed: ' .. tostring(err):sub(1, 200)} end
     local talk = df.talk_line_type[trade.talkline] or tostring(trade.talkline)
     -- a counter-offer: the merchants tick more of the fort's goods (in game,
@@ -396,7 +409,7 @@ local function press_once(name, txt, hold, opts, plan)
             if legal_why then return legal_refusal(trade, plan, legal_why) end
             if not (opts and opts.trade_live_bans_on) and buy > 0 and not F then save_margin((give + value) / buy * 1.05) end
             pcall(function() trade.counter_offer = false end)
-            local accepted = without_confirm('trade-confirm-trade', click, x, y)
+            local accepted = click_trade(trade, x, y, opts, plan)
             if opts and opts.trade_live_bans_on and not accepted then
                 return legal_refusal(trade, plan, 'counteroffer click failed')
             end
@@ -704,7 +717,7 @@ function forget_gone()
     if #keep < #list then U.site_put(DONE_KEY, keep) end
 end
 function forget()
-    LAST_DEAL = nil
+    if LAST_DEAL and LAST_DEAL.plan then LAST_DEAL = nil end
     DONE, TRIES, LOAD_WATCH, UNREADABLE, OPEN_AFTER, LAST_OPEN, OPENED_FOR, OPEN_CLICKED_AT, CHOOSER, FILLING, PICKS = {}, {}, {}, nil, nil, nil, nil, nil, nil, nil, {}
 end
 function is_done(c)

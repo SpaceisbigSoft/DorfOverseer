@@ -31,7 +31,7 @@ The wagon and pack trials default to a built depot and the fort's home civilisat
 | --- | --- | --- |
 | P4.1 | `p4_wagon` | `depot`, `civ` or defaults. The same wagon enters, reaches the depot as the only wagon sampled during the visit, reaches the edge and is marked left. The depot's native unload counter rises while the wagon is there. |
 | P4.2 | `p4_pack` | `depot`, `civ` or defaults. A merchant animal carries goods, reaches the depot, and leaves. The sampled visit ends with no wagon seen. |
-| P4.3 | `p4_ban` | `bin`, `banned`, `legal`, optional `civ`. Both items start in the bin. A live mandate appears before the named legal child changes to that caravan's ownership. The restricted child and bin stay. |
+| P4.3 | `p4_ban` | `bin`, `banned`, `legal`, optional `depot` and `civ`. Stage the two unbanned items inside the fort's bin at the built depot with the named caravan there. A native mandate then covers the restricted child. The trial observes the AI's guarded Trade click with exactly the legal child selected from that bin. It verifies that child's transfer to the same caravan while the restricted child and bin stay. |
 | P4.4 | `p4_elf` | `taboo`, `legal`, optional `civ`. A native elf caravan buys the legal item while the taboo goods stay. A bin's contents are included in the taboo check. |
 | P4.5 | `p4_refit` | `old_depot`, `depot`, `bridge`, optional `civ`. The wagon crosses the lowered bridge and completes the new depot trip before the old depot disappears. |
 | P4.6 | `p4_delivery` | `depot`, `unit`, `item`, `home`. The named resident hauls the exact item, deposits it at the depot and returns to the home tile. |

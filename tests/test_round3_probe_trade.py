@@ -294,5 +294,91 @@ def _():
     assert actual == (126, True, 'copy-B')
 
 
+@test('P4.3 needs the guarded click tied to the staged depot, caravan and exact legal child')
+def _():
+    from scenario_p4 import SCENARIOS, check, fake
+
+    trial = 'p4_ban'
+    assert SCENARIOS[trial]['config'] == {'trade_live_bans_on': True, 'trade_mixed_bin_on': True}
+    staged_at = 3000
+    stage = {'staged_at': staged_at, 'facts': fake(trial, 'pass', 0, staged_at)}
+    late = fake(trial, 'pass', 300, staged_at)
+    sold = fake(trial, 'pass', 600, staged_at)
+    rule = {'trial': trial}
+
+    def verdict(*rows):
+        track = SimpleNamespace(staged_reply={'probe': stage}, now=3600, probe_last_tick=3600,
+                                probe_samples=[{'facts': row} for row in rows])
+        return check(track, rule, True)[0]
+
+    assert verdict(late, sold) == 'pass'
+    press = sold['press']
+    assert verdict(late, {**sold, 'press': None}) == 'fail'
+    for patch in ({'depot_id': 11}, {'civ': 12}, {'tick': 2999}, {'selected_from_bin': [52, 51]}):
+        assert verdict(late, {**sold, 'press': {**press, **patch}}) == 'fail'
+    assert verdict(late, {**sold, 'banned_sold': True}) == 'fail'
+    stage['facts']['bin_at_depot'] = False
+    assert verdict(late, sold) == 'void'
+
+
+@test('P4.3 native reader records only the named guarded transfer from the same staged depot and visit')
+def _():
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    paths = [ROOT / 'lua' / name for name in ('ai-scenario-p4.lua', 'ai-bans.lua')]
+    witnessed = lua.execute('''local source, bans = ...
+        local depot = {id = 9, getType = function() return 10 end, getBuildStage = function() return 3 end,
+            getMaxBuildStage = function() return 3 end, contained_items = {}}
+        local visit = {entity = 41, trade_state = 1, time_remaining = 200}
+        local function item(id, kind)
+            return {id = id, getType = function() return kind end, getSubtype = function() return -1 end,
+                getMaterial = function() return 0 end, getMaterialIndex = function() return 0 end,
+                flags = {trader = false, artifact = false}, general_refs = {}}
+        end
+        local bin, legal, held = item(80, 5), item(81, 6), item(82, 7)
+        bin.inside, legal.parent, held.parent = {legal, held}, bin, bin
+        local state = {cur_year = 250, cur_year_tick = 32, plotinfo = {site_id = 3, civ_id = 41, caravans = {visit}},
+            world = {cur_savegame = {save_dir = 'marked'}, mandates = {all = {}}}}
+        local items = {[80] = bin, [81] = legal, [82] = held}
+        local df = {global = state, building_type = {[10] = 'TradeDepot'}, building_item_role_type = {TEMP = 0},
+            caravan_state = {T_trade_state = {[1] = 'AtDepot', AtDepot = 1}}, mandate_type = {Export = 0},
+            item_type = {BIN = 5}, general_ref_type = {ENTITY_ITEMOWNER = 1},
+            building = {find = function(n) if n == depot.id then return depot end end},
+            item = {find = function(n) return items[n] end}}
+        local dfhack = {items = {getContainedItems = function(it) return it.inside or {} end,
+            getContainer = function(it) return it.parent end}}
+        local lib = setmetatable({df = df, dfhack = dfhack}, {__index = _G})
+        assert(load(bans, 'ai-bans', 't', lib))()
+        local e = setmetatable({df = df, dfhack = dfhack,
+            reqscript = function(n) if n == 'ai-bans' then return lib end error(n) end}, {__index = _G})
+        assert(load(source, 'p4', 't', e))()
+        local args = {trial = 'p4_ban', depot = 9, bin = 80, legal = 81, banned = 82}
+        assert(not e.stage(args, false, 'test').ok)
+        depot.contained_items = {{item = bin, use_mode = 0}}
+        assert(e.stage(args, false, 'test').ok)
+        state.cur_year_tick = 40
+        state.world.mandates.all = {{mode = 0, timeout_counter = 0, timeout_limit = 100,
+            item_type = 7, item_subtype = -1, mat_type = -1, mat_index = -1}}
+        local flags = setmetatable({[0] = {selected = true}, [1] = {selected = true}, [2] = {selected = false}},
+            {__len = function() return 3 end})
+        local trade = {mer = visit, good = {[1] = {[0] = bin, [1] = legal, [2] = held}}, goodflag = {[1] = flags}}
+        assert(e.watch_ban_press(trade, depot) == nil)
+        flags[0].selected = false
+        local complete = assert(e.watch_ban_press(trade, depot))
+        complete()
+        assert(e.facts('p4_ban', 'test').facts.press == nil)
+        local bought = assert(e.watch_ban_press(trade, depot))
+        legal.flags.trader, legal.parent, bin.inside = true, nil, {held}
+        legal.general_refs = {{getType = function() return 1 end, entity_id = 41}}
+        complete()
+        assert(e.facts('p4_ban', 'test').facts.press == nil)
+        bought()
+        local facts = e.facts('p4_ban', 'test').facts
+        return facts.press.depot_id, facts.press.selected_from_bin[1], facts.legal_owner, facts.banned_inside
+    ''', *(path.read_text(encoding='utf-8') for path in paths))
+    assert witnessed == (9, 81, 41, True)
+
+
 if __name__ == '__main__':
     finish()

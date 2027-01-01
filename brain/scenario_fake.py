@@ -286,7 +286,8 @@ class FakeSlot:
 
         at = self.abs()
         age = at - self.stage_at
-        facts = scenario_p3.fake(self.name, self.play, age > 0) if self.kind == "p3" else scenario_p4.fake(self.name, self.play, age)
+        facts = (scenario_p3.fake(self.name, self.play, age > 0) if self.kind == "p3"
+                 else scenario_p4.fake(self.name, self.play, age, self.stage_at))
         return envelope(self.name, self.stage_at, at, facts)
 
     def watch(self) -> dict:

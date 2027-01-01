@@ -129,8 +129,9 @@ function sale_bans()
         local export = df.mandate_type.Export
         assert(math.type(export) == 'integer')
         local list = df.global.world.mandates.all
-        local out = {}
+        local out, seen = {}, 0
         for _, m in ipairs(list) do
+            seen = seen + 1
             local mode = m.mode
             assert(math.type(mode) == 'integer')
             if mode == export then
@@ -150,6 +151,7 @@ function sale_bans()
                 end
             end
         end
+        assert(seen == #list)
         return out
     end)
     return ok and bans or nil

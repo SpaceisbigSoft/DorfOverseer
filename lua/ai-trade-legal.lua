@@ -38,6 +38,8 @@ local function check_item(ctx, item)
     for _, flag in ipairs(DEPOT_FLAGS) do
         if flags[flag] then return 'protected trade good' end
     end
+    if df.general_ref_type and dfhack.items.getGeneralRef
+            and dfhack.items.getGeneralRef(item, df.general_ref_type.IS_ARTIFACT) then return 'protected trade good' end
     local key = B.sale_key(item)
     if not key then return UNREAD end
     if B.banned_by(ctx.bans, key) then return 'export ban' end
@@ -50,15 +52,60 @@ local function check_item(ctx, item)
     if ctx.policy then return ctx.policy(item) end
 end
 
-local function subtree(item, visit, seen, depth, budget)
+local function parent_of(ctx, item)
     local id = item_id(item)
-    assert(not seen[id] and depth < MAX_DEPTH and budget[1] < MAX_CONTENTS)
+    if ctx.parents[id] ~= nil then return ctx.parents[id] or nil end
+    local parent = dfhack.items.getContainer(item)
+    if df.general_ref_type then
+        local ref_id
+        for _, ref in ipairs(item.general_refs) do
+            if ref:getType() == df.general_ref_type.CONTAINED_IN_ITEM then
+                assert(ref_id == nil and math.type(ref.item_id) == 'integer')
+                ref_id = ref.item_id
+            end
+        end
+        assert(ref_id == (parent and item_id(parent) or nil))
+    end
+    ctx.parents[id] = parent or false
+    return parent
+end
+
+local function children(ctx, item)
+    local id = item_id(item)
+    if ctx.contents[id] then return ctx.contents[id] end
+    local contents = dfhack.items.getContainedItems(item)
+    assert(#contents < MAX_CONTENTS)
+    local ids = {}
+    for _, child in ipairs(contents) do
+        local cid = item_id(child)
+        assert(not ids[cid] and parent_of(ctx, child) == item)
+        ids[cid] = true
+    end
+    if df.general_ref_type then
+        for _, ref in ipairs(item.general_refs) do
+            if ref:getType() == df.general_ref_type.CONTAINS_ITEM then
+                assert(ids[ref.item_id])
+                ids[ref.item_id] = nil
+            end
+        end
+        assert(next(ids) == nil)
+    end
+    ctx.contents[id] = contents
+    return contents
+end
+
+local function check_cached(ctx, item, id)
+    if ctx.held[id] == nil then ctx.held[id] = check_item(ctx, item) or false end
+    return ctx.held[id] or nil
+end
+
+local function subtree(ctx, item, visit, seen, depth, budget)
+    local id = item_id(item)
+    assert(not seen[id] and depth < MAX_DEPTH and budget[1] < MAX_CONTENTS and os.clock() < ctx.deadline)
     seen[id], budget[1] = true, budget[1] + 1
     visit(item, id)
-    local contents = dfhack.items.getContainedItems(item)
-    for _, child in ipairs(contents) do
-        assert(dfhack.items.getContainer(child) == item)
-        subtree(child, visit, seen, depth + 1, budget)
+    for _, child in ipairs(children(ctx, item)) do
+        subtree(ctx, child, visit, seen, depth + 1, budget)
     end
 end
 
@@ -66,14 +113,14 @@ end
 local function shipment(ctx, item, picking)
     local shape, seen, budget = {}, {}, {0}
     local reason
-    subtree(item, function(it, id)
+    subtree(ctx, item, function(it, id)
         shape[#shape + 1] = id
-        reason = reason or check_item(ctx, it)
+        reason = reason or check_cached(ctx, it, id)
     end, seen, 0, budget)
     if reason then return nil, reason end
     local row = ctx.rows[item_id(item)]
     assert(row and row.item == item)
-    local parent = dfhack.items.getContainer(item)
+    local parent = parent_of(ctx, item)
     assert(type(row.flag.contained) == 'boolean' and row.flag.contained == (parent ~= nil))
     if picking and (#shape > 1 or BIN_TYPES[df.item_type[item:getType()]]) then return nil, 'whole container' end
     if parent and #shape > 1 then return nil, 'contained container' end
@@ -85,23 +132,23 @@ local function shipment(ctx, item, picking)
         seen[id] = true
         if not picking and ancestor.flag.selected then return nil, 'selected ancestor' end
         local found = false
-        for _, sibling in ipairs(dfhack.items.getContainedItems(parent)) do
+        for _, sibling in ipairs(children(ctx, parent)) do
             budget[1] = budget[1] + 1
-            assert(budget[1] < MAX_CONTENTS and dfhack.items.getContainer(sibling) == parent)
+            assert(budget[1] < MAX_CONTENTS and os.clock() < ctx.deadline)
             if sibling == child then
                 assert(not found)
                 found = true
             elseif not ctx.mixed then
                 local clear = true
-                subtree(sibling, function(it)
-                    if check_item(ctx, it) then clear = false end
+                subtree(ctx, sibling, function(it, sibling_id)
+                    if check_cached(ctx, it, sibling_id) then clear = false end
                 end, {}, 0, budget)
                 if not clear then return nil, 'mixed container' end
             end
         end
         assert(found)
         ancestors[#ancestors + 1] = id
-        child, parent = parent, dfhack.items.getContainer(parent)
+        child, parent = parent, parent_of(ctx, parent)
         assert(type(ancestor.flag.contained) == 'boolean' and ancestor.flag.contained == (parent ~= nil))
     end
     table.sort(shape)
@@ -114,6 +161,7 @@ function context(trade, opts, policy)
     local ok, index = pcall(rows, trade, 1)
     if not ok then return nil, UNREAD end
     return {rows = index, bans = bans, kept = B.kept_kinds(), mixed = opts.trade_mixed_bin_on == true,
+            deadline = os.clock() + 0.25, parents = {}, contents = {}, held = {},
             risk = #bans > 0 and B.sale_risk() or nil, policy = policy}
 end
 
@@ -169,15 +217,27 @@ function policy(trade, opts, F, helpers)
             end
         end)
     end
-    local bad = F and F.objects_to(trade.mer)
+    local ok, customs = pcall(reqscript, 'ai-feat-trade')
+    customs = F or (ok and customs or nil)
+    local bad = customs and customs.objects_to(trade.mer)
     local function permits(it)
         local typ = it:getType()
         if unavailable[typ] then return UNREAD end
-        if reserved[item_id(it)] or opts.keep_trinkets and helpers.TRINKET_TYPES[df.item_type[typ]]
-                or opts.keep_treasures and helpers.treasure(it) then return 'protected trade good' end
+        if reserved[item_id(it)] or opts.keep_trinkets and helpers.TRINKET_TYPES[df.item_type[typ]] then
+            return 'protected trade good'
+        end
+        if opts.keep_treasures then
+            local kept = helpers.treasure(it, true)
+            if kept == nil then return UNREAD end
+            if kept then return 'protected trade good' end
+        end
         local craft = helpers.GOOD_TYPE[typ] == true
         local usual = craft and helpers.trade_material(it)
-        if F then usual = F.may_give(it, usual, bad, craft) end
+        if F then
+            usual = F.may_give(it, usual, bad, craft)
+        elseif usual and bad then
+            usual = not (bad.wood and customs.has_wood(it) or bad.animal and customs.has_animal(it))
+        end
         if not usual then return 'goods outside the trade terms' end
     end
     local left = {}

@@ -1,13 +1,4 @@
--- Trade: caravans at the fort, and the goods the AI takes to the depot for
--- them. The trading itself (the barter screen) is DF's and stays the
--- player's: DFHack has no call that makes a trade. What the AI does is the
--- work before it: when a caravan is coming or at the depot, it marks the
--- fort's crafts for the depot (DFHack's dfhack.items.markForTrade, the same
--- call DFHack's own "move goods" screen uses), so the goods are there when
--- you open the trade screen.
---
--- Only goods of stone, metal or gems are taken: never wood or anything from
--- an animal (some caravans take offence at those).
+-- Mark crafts for depot hauling and make offers on the native trade screen.
 --@module = true
 
 local U = reqscript('ai-util')      -- (13c) helpers shared by the modules
@@ -156,13 +147,15 @@ end
 PRECIOUS = {GOLD = true, SILVER = true, PLATINUM = true, ELECTRUM = true, ROSE_GOLD = true, ALUMINUM = true}
 KEEP_TREASURES = false
 
-function treasure(item)
+function treasure(item, strict)
     local ok, yes = pcall(function()
         if df.item_type.SMALLGEM and item:getType() == df.item_type.SMALLGEM then return true end
         local mi = dfhack.matinfo.decode(item)
+        if strict and not mi then return nil end
         local tok = mi and mi.inorganic and mi.inorganic.id
         return tok ~= nil and PRECIOUS[tok] == true
     end)
+    if strict and (not ok or yes == nil) then return nil end
     return ok and yes == true
 end
 
@@ -680,16 +673,7 @@ end
 -- (0.105.119) unload() and clear_caravan_goods(): in ai-trade-unload.lua
 
 -- --- the trade screen: automatic trading -------------------------------------------
---
--- DF's trade screen (df.global.game.main_interface.trade) lists the
--- merchants' goods in good[0] and the fort's in good[1] (in-game probe,
--- 0.55.2: gold bars and gems on side 0, the fort's bins of crafts on side 1);
--- goodflag[side][i].selected is the tick DFHack's own trade screen sets.
--- Values are as the merchants see them (dfhack.items.getValue with the
--- caravan), a container counted with what's in it, as DFHack's screen does.
--- The AI ticks what the fort needs from them and enough of its crafts to pay
--- with a margin; DF's Trade button has no key, so it is pressed with a
--- simulated mouse click where the player showed it once (calibrate).
+-- DF lists merchants' goods first and fort goods second. The trade screen part owns the Trade click.
 
 MERCHANT, FORT = 0, 1
 MARGIN = 1.2
@@ -1028,11 +1012,7 @@ local function clear(trade)
     end
 end
 
--- (0.106) The purchase filled up when the smallest payment the fort's goods
--- can make is far over its price (5 Dec: a 400 good given for 30 of food, 418
--- for 40), and given up when it stays past the terms' cap; a deal with one of
--- the `must` goods in it (a strange mood's) is made whatever it costs.
--- Returns buys, spent and, when there is to be no deal, why.
+-- Fill a purchase up to its payment value or refuse overpaying. A mood's required good can exceed the cap.
 function fill_deal(F, cands, offers, buys, spent, wants, extra, margin, max_weight, fallback)
     local buy_w, used = 0, {}
     for _, b in ipairs(buys) do buy_w, used[b.idx] = buy_w + (b.weight or 0), true end
@@ -1070,11 +1050,9 @@ function fill_deal(F, cands, offers, buys, spent, wants, extra, margin, max_weig
     return buys, spent, ('the fort\'s goods at the depot are too dear for what is on sale: %d for %d'):format(paid, spent)
 end
 
--- Tick a deal on the open trade screen. wants {{key, count}} in order of
--- need. Returns what was ticked; dry_run ticks nothing. (0.105.113 item10)
--- max_weight: the most the fort's goods may outweigh the bought ones (after
--- a Weight1/Weight2 answer, press_lighter)
+-- Tick a deal for wants in priority order. max_weight caps the extra weight the caravan takes.
 function deal(wants, margin, dry_run, txt, extra, max_weight, opts)
+    if opts and opts.trade_live_bans_on and not dry_run then LAST_DEAL = nil end
     local trade = trade_screen()
     if not trade.open then return {ok = true, waiting = true, error = 'the trade screen is not open'} end
     if not ready(trade) then
@@ -1135,6 +1113,7 @@ function deal(wants, margin, dry_run, txt, extra, max_weight, opts)
         target = least                       -- (goods of 400 apiece overshoot what goodwill may cost: the plain price)
         pays, paid = pick_offers(offers, target, max_weight and (max_weight + buy_w) or nil)
     end
+    if sale and paid < least then return {ok = false, rejected = true, error = 'not enough verified trade goods'} end
     local give_w = 0
     for _, o in ipairs(pays) do give_w = give_w + (o.weight or 0) end
     local bought, given = {}, {}

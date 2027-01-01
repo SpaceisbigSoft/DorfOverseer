@@ -1,7 +1,7 @@
 """F28 exercises the real picker and Trade clicks against native-shaped Lua fixtures."""
 
 from harness import ROOT, finish, test
-from test_trade import LuaRuntime, SCREEN, SRC
+from test_trade import HEAVY, LuaRuntime, SCREEN, SRC
 
 LUA_DIR = ROOT / 'lua'
 
@@ -54,6 +54,24 @@ def ban(lua, env, item):
 
 def trade_clicks(clicks):
     return sum(clicks[i][3] == '_MOUSE_L' for i in range(1, len(clicks) + 1))
+
+
+def terms(lua, env, race='DWARF', enabled=False):
+    source = (LUA_DIR / 'ai-feat-trade.lua').read_text(encoding='utf-8')
+    return lua.execute('''local e, source, race, enabled = ...
+        local feat = setmetatable({}, {__index = e})
+        local reqscript = e.reqscript
+        e.reqscript = function(n)
+            if n == 'ai-feat-trade' then return feat end
+            if n == 'ai-util' then return e.PART_LOCALS.U end
+            return reqscript(n)
+        end
+        e.df.historical_entity = {find = function() return {race = 1} end}
+        e.df.creature_raw = {find = function() return {creature_id = race} end}
+        assert(load(source, 'ai-feat-trade', 't', feat))()
+        if enabled then feat.set_terms({retries = 2, cap = 2}) end
+        return feat
+    ''', env, source, race, enabled)
 
 
 @test('F28: a native mandate made after selection stops the Trade click')
@@ -139,6 +157,174 @@ def _():
     assert env.deal(wants, 1.2, False, None, None, None, opts).ok
     assert env.press('Trade', None, opts).traded and trade_clicks(clicks) == 1
     assert [i for i in range(6) if flags[i + 1].selected] == [4]
+
+
+@test('F28: reads mandates past the display cap and distinguishes expiry, unknown timers and unread keys')
+def _():
+    lua, env, trade, _, _ = screen()
+    lib = env.reqscript('ai-bans')
+    assert len(lib.sale_bans()) == 0
+    for _ in range(20):
+        ban(lua, env, trade.good[1][4])
+    ban(lua, env, trade.good[1][1])
+    state = env.df['global'].world.mandates
+    assert len(lib.read()) == 20 and len(lib.sale_bans()) == 21
+    key = lib.sale_key(trade.good[1][1])
+    assert lib.banned_by(lib.sale_bans(), key)
+    state.all[21].timeout_counter = 100
+    assert lib.banned_by(lib.sale_bans(), key) is None
+    state.all[21].timeout_counter = None
+    assert lib.banned_by(lib.sale_bans(), key)
+    state.all[21].mat_index = None
+    assert lib.sale_bans() is None
+    state.all = None
+    assert lib.sale_bans() is None
+
+
+@test('F28: the trial selects exactly one legal child, with the parent and held siblings unselected')
+def _():
+    lua, env, trade, flags, clicks = screen()
+    wants = lua.eval("{{key = 'BAR:STEEL', count = 1}}")
+    trade.good[1][1].getMaterialIndex = lua.eval('function() return 7 end')
+    ban(lua, env, trade.good[1][1])
+    mandate = env.df['global'].world.mandates.all[1]
+    mandate.mat_type, mandate.mat_index = 0, 7
+    trade.good[1][2].value = 60
+    trade.good[1][3].flags.forbid = True
+    opts = lua.table_from({'trade_live_bans_on': True, 'trade_mixed_bin_on': False})
+    assert not env.deal(wants, 1.2, False, None, None, None, opts).ok
+    opts.trade_mixed_bin_on = True
+    dry = env.deal(wants, 1.2, True, None, None, None, opts)
+    assert dry.ok and dry.given == 1 and not any(flags[i + 1].selected for i in range(6))
+    assert env.deal(wants, 1.2, False, None, None, None, opts).ok
+    assert [i for i in range(6) if flags[i + 1].selected] == [2]
+    p = env.press('Trade', None, opts)
+    assert p.traded and trade_clicks(clicks) == 1, dict(p)
+
+
+@test('F28: an unread or dangling container reference leaves a verified unrelated payment available')
+def _():
+    lua, env, trade, flags, clicks = screen()
+    wants = lua.eval("{{key = 'BAR:STEEL', count = 1}}")
+    trade.good[1][4].value = 60
+    lua.execute('''local e, t = ...
+        e.df.general_ref_type = {CONTAINS_ITEM = 1, CONTAINED_IN_ITEM = 2, IS_ARTIFACT = 3}
+        local function ref(kind, it) return {getType = function() return kind end, item_id = it} end
+        local bin = t.good[1][0]
+        bin.general_refs = {ref(1, 999)} -- DFHack resolved no object for this native ref
+        for i = 1, 3 do
+            local it = t.good[1][i]
+            it.general_refs = {ref(2, bin.id)}
+            table.insert(bin.general_refs, ref(1, it.id))
+        end
+        t.good[1][4].general_refs = {}
+        t.good[1][5].general_refs = {}
+        t.good[1][5].getType = function() error('unread craft') end
+    ''', env, trade)
+    opts = lua.table_from({'trade_live_bans_on': True, 'trade_mixed_bin_on': True})
+    assert env.deal(wants, 1.2, False, None, None, None, opts).ok
+    assert [i for i in range(6) if flags[i + 1].selected] == [4]
+    assert env.press('Trade', None, opts).traded and trade_clicks(clicks) == 1
+
+
+@test('F28: direct scripted press checks nested contents of the selected whole container')
+def _():
+    lua, env, trade, flags, clicks = screen()
+    lua.execute('''local t = ...
+        local bin, outer, protected = t.good[1][0], t.good[1][1], t.good[1][2]
+        bin.inside, outer.inside, protected.parent = {outer}, {protected}, outer
+    ''', trade)
+    trade.good[1][2].flags.artifact = True
+    flags[1].selected = True
+    trade.goodflag[0][0].selected = True
+    opts = lua.table_from({'trade_live_bans_on': True, 'manual': True})
+    p = env.press('Trade', None, opts)
+    assert p.legal_hold and p.error == 'protected trade good' and trade_clicks(clicks) == 0, dict(p)
+
+
+@test('F28: a changed caravan invalidates the guarded selection')
+def _():
+    lua, env, trade, _, clicks = screen()
+    opts = lua.table_from({'trade_live_bans_on': True})
+    wants = lua.eval("{{key = 'BAR:STEEL', count = 1}}")
+    assert env.deal(wants, 1.2, False, None, None, None, opts).ok
+    trade.mer = lua.table_from({'entity': 81})
+    env.df['global'].plotinfo.caravans = lua.table_from([trade.mer])
+    p = env.press('Trade', None, opts)
+    assert p.legal_hold and not p.replan and trade_clicks(clicks) == 0, dict(p)
+
+
+@test('F28: weight retry cannot ship a payment when the mandates become unread')
+def _():
+    lua, env, _, _, _ = screen()
+    opts = lua.table_from({'trade_live_bans_on': True})
+    presses = lua.execute(HEAVY, env)
+    wants = lua.eval("{{key = 'BAR:STEEL', count = 1}, {key='CLOTH', count=1}}")
+    r = env.deal(wants, 1.2, False, None, None, None, opts)
+    assert r.ok
+    p = env.press('Trade', None, opts)
+    assert p.too_heavy, dict(p)
+    env.df['global'].world.mandates.all = None
+    r, p = env.press_lighter(r, p, wants, 1.2, None, None, opts)
+    assert p.closed and not p.traded and presses() == 1, dict(p)
+    assert 'unread export mandates' in r.weight_tries[1].next_error
+
+
+@test('F28: repricing a merchant refusal reads a new ban before ticking the next offer')
+def _():
+    lua, env, trade, flags, clicks = screen()
+    terms(lua, env, enabled=True)
+    opts = lua.table_from({'trade_live_bans_on': True})
+    trade.good[1][4].value = 70
+    trade.good[1][4].getVolume = lua.eval('function() return 100 end')
+    trade.good[1][4].getSolidDensity = lua.eval('function() return 100000 end')
+    wants = lua.eval("{{key = 'BAR:STEEL', count = 1}}")
+    r = env.deal(wants, 1.2, False, None, None, None, opts)
+    assert r.ok and r.give_value == 50, dict(r)
+    lua.execute('''local e, t, clicks = ...
+        local original = e.require
+        e.df.talk_line_type[30] = 'CouldNotFindCounterOffer1'
+        e.require = function(n)
+            local lib = original(n)
+            if n ~= 'gui' then return lib end
+            return {simulateInput = function(scr, key)
+                if key ~= '_MOUSE_L' or #clicks > 0 then return lib.simulateInput(scr, key) end
+                table.insert(clicks, {0, 0, key})
+                t.talkline, t.mer.haggle_fail_count = 30, 1
+                e.df.global.world.mandates.all = {{mode = 0, timeout_counter = 0, timeout_limit = 100,
+                    item_type = e.df.item_type.FIGURINE, item_subtype = -1, mat_type = -1, mat_index = -1}}
+            end}
+        end
+    ''', env, trade, clicks)
+    p = env.press('Trade', None, opts)
+    assert p.traded and trade_clicks(clicks) == 2 and r.give_value == 70, (dict(r), dict(p))
+    assert [i for i in range(6) if flags[i + 1].selected] == [4]
+
+
+@test('F28: plain deals use live owner keep settings and the selected caravan customs')
+def _():
+    lua, env, trade, _, _ = screen()
+    terms(lua, env, race='ELF')
+    lua.execute('''local e, t = ...
+        local original = e.dfhack.matinfo.decode
+        for i = 1, 3 do t.good[1][i].flags.forbid = true end
+        local amulet = t.good[1][4]
+        amulet.value = 60
+        e.dfhack.matinfo.decode = function(it)
+            if it == amulet then return {mode = 'inorganic', inorganic = {id = 'GOLD'}, material = {flags = {WOOD = true}}} end
+            return original(it)
+        end
+        amulet.hasImprovements = function() return false end
+    ''', env, trade)
+    opts = lua.table_from({'trade_live_bans_on': True})
+    wants = lua.eval("{{key = 'BAR:STEEL', count = 1}}")
+    assert not env.deal(wants, 1.2, True, None, None, None, opts).ok
+    env.df.creature_raw.find = lua.eval("function() return {creature_id = 'DWARF'} end")
+    assert env.deal(wants, 1.2, True, None, None, None, opts).ok
+    opts.keep_treasures = True
+    assert not env.deal(wants, 1.2, True, None, None, None, opts).ok
+    opts.keep_treasures, opts.keep_trinkets = False, True
+    assert not env.deal(wants, 1.2, True, None, None, None, opts).ok
 
 
 if __name__ == '__main__':
