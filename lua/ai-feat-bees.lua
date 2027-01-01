@@ -100,22 +100,25 @@ end
 -- what each hive should ask for now
 local function wants(close, jugs, safe, live)
     local list, full, own = hives(), 0, U.site_get(KEY, {})
+    local ready = 0
     for _, b in ipairs(list) do
         if settled(b) and (live == nil or live.home[b.id]) then full = full + 1 end
+        if b.hive_flags.ready_split then ready = ready + 1 end
     end
     local rows = {}
     for _, b in ipairs(list) do
         local has = settled(b)
-        local split = false                       -- a full hive can fill an empty one
-        for _, o in ipairs(list) do if o ~= b and o.hive_flags.ready_split then split = true end end
+        local split = ready > (b.hive_flags.ready_split and 1 or 0)
         local record = own[tostring(b.id)]
         local is_own = record == true or type(record) == 'table'
         local home = live == nil or live.home[b.id] == true
         local source = live == nil or live.source == true
-        local gather = safe and home and has and jugs > 0 and (full > 1 or close > 0) and honeycomb_in(b)
+        local replacement = full > 1 or close > 0
+        local gather = safe and home and has and jugs > 0 and replacement and honeycomb_in(b)
         if gather then jugs = jugs - 1 full = full - 1 end
         table.insert(rows, {b = b, has = has, own = is_own, install = safe and home and source and not has and (close > 0 or split),
-                            gather = gather, stop_install = not (safe and home and source), stop_gather = not (safe and home)})
+                            gather = gather, stop_install = not (safe and home and source),
+                            stop_gather = not (safe and home and has and replacement)})
     end
     return rows
 end
@@ -157,12 +160,18 @@ local function live_rows(safe)
     return wants(live.source and close or 0, stock().jugs, safe, live), S, live.source and close or 0
 end
 
+local CACHE = {}
+
 local function sheltered_tend(a)
     local rows, S = live_rows(a.safe == true)
     local out = {ok = true, dry_run = a.dry_run or nil, changed = 0, install = 0, gather = 0, cancelled = 0}
     local owned, updated = U.site_get(KEY, {}), false
     for _, r in ipairs(rows) do
         if r.own then
+            if a.recall_only then
+                r.install = not r.stop_install and r.b.hive_flags.do_install == true
+                r.gather = not r.stop_gather and r.b.hive_flags.do_gather == true
+            end
             local changed = differs(r)
             local jobs = S.jobs(r.b, r.stop_install, r.stop_gather, false)
             if r.install then out.install = out.install + 1 end
@@ -180,6 +189,7 @@ local function sheltered_tend(a)
         end
     end
     if updated then U.site_put(KEY, owned) end
+    if not a.dry_run and out.changed > 0 then CACHE = {} end
     if out.changed == 0 then return {ok = false, rejected = true, error = 'every hive asks for the right thing already'} end
     return out
 end
@@ -246,7 +256,9 @@ function place(a)
         if not ok then return {ok = false, rejected = true, error = 'the sheltered hive ground could not be read'} end
         if not p and #ctx.shelters == 0 then
             p, why = spot()
-            if p and not S.access(ctx, xyz2pos(p.x, p.y, p.z), REACH) then
+            if p and not S.unclaimed(B, {}, xyz2pos(p.x, p.y, p.z)) then
+                p, why = nil, 'the hive site belongs to another work'
+            elseif p and not S.access(ctx, xyz2pos(p.x, p.y, p.z), REACH) then
                 p, why = nil, 'no safe return from the hive site'
             elseif p and not B.qf_try('build', cells, p.z, p.x, p.y, true) then
                 p, why = nil, 'quickfort refused the hive site'
@@ -271,8 +283,6 @@ function place(a)
     return {ok = true, dry_run = a.dry_run or nil, x = p.x, y = p.y, z = p.z, from_gate = p.d, shelter = p.shelter}
 end
 
-local CACHE = {}
-
 -- Called when a surface gate closes or the AI sounds the civilian alarm.
 function recall_sheltered()
     local owned = U.site_get(KEY, {})
@@ -290,7 +300,6 @@ end
 
 function shelter_report()
     local out = {tend = 0, recall = 0, stop = 0, hives = 0}
-    if #hives() == 0 then return out end
     local rows, S, close = live_rows(true)
     out.wild_near = close
     for _, r in ipairs(rows) do

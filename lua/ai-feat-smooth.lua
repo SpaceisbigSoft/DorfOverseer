@@ -169,6 +169,7 @@ function keep_off(cells, z, ax, ay, inspect_only)
         end
         return U.site_put(KEY, pack(later)) ~= false and free or cells
     end)
+    if not ok and inspect_only then return {} end
     return ok and out or cells
 end
 

@@ -106,7 +106,7 @@ local function sky(B, p)
     return false
 end
 
-local function unclaimed(B, yard, p)
+function unclaimed(B, yard, p)
     if B.work_at(p.x, p.y, p.z) or B.wagon_way_at(p.x, p.y, p.z) then return false end
     local zones = dfhack.buildings.findCivzonesAt(p)
     if zones == nil then return true end

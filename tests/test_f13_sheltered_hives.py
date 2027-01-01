@@ -8,12 +8,25 @@ from test_111_crafts_bees_potash import ROOT, act, bees, rep, world
 def _():
     s = rep({"hive_items": 1})
     s["settings"] = {"preset": "Garden fort", "traits": {"husbandry": 80}}
+    s["sheltered_hives"] = {"wild_near": 1}
     assert bees(s)[0].get("sheltered") is True
     assert "sheltered" not in bees(s, sheltered_hives_on=False)[0]
     s["settings"] = {"preset": "Monastery", "traits": {"husbandry": 39}}
     assert "sheltered" not in bees(s)[0]
     s["settings"]["traits"]["husbandry"] = 40
     assert bees(s)[0].get("sheltered") is True
+
+
+@test("a missing or zero sheltered colony count cannot borrow the ordinary count")
+def _():
+    s = rep({"hive_items": 1, "wild_near": 1, "colonies": 0, "hives": 0})
+    s["settings"] = {"preset": "Garden fort"}
+    for report in ({}, {"wild_near": 0}):
+        s["sheltered_hives"] = report
+        assert bees(s) == []
+        assert bees(s, sheltered_hives_on=False) == [{"type": "bees_place", "max": 2}]
+    s["sheltered_hives"] = {"wild_near": 1}
+    assert bees(s) == [{"type": "bees_place", "max": 2, "sheltered": True}]
 
 
 SURFACE = r"""
@@ -42,6 +55,7 @@ end}
 hack.maps = {canWalkBetween = function() return true end}
 hack.buildings.findCivzonesAt = function(p)
     if p.x == 57 and p.y == 47 then return {zone, pen} end
+    if w.zone_read == 'claimed' then return {pen} end
     if w.zone_read == 'none' then return nil end
     if w.zone_read == 'throws' then error('could not read civic zones') end
     if w.zone_read == 'malformed' then return false end
@@ -52,7 +66,7 @@ function U.danger_spots_read() return w.enemy and {{x = 70, y = 50, z = 9}} or {
 w.gate.id, w.gate.kind = 1, 'surface'
 G.GATES.closed = {}
 G.fort_interior = function() return {x = 50, y = 50, z = 8, group = 1} end
-B.court_data = function() return court end
+B.court_data = function() if not w.no_court then return court end end
 B.court_zone = function() return zone end
 B.court_secure_scan = function() return {secured = w.breach ~= true} end
 B.court_door_locked = function() return w.locked == true end
@@ -140,6 +154,95 @@ def _():
         assert result.error == "the sheltered hive ground could not be read", dict(result)
 
 
+@test("the open-sky fallback refuses claimed ground and accepts it once released")
+def _():
+    lua, w = surface()
+    w.no_court = True
+    w.zone_read = "claimed"
+    result = act(lua, w, "bees", "bees_place", "{sheltered=true}")
+    assert result.rejected and not len(w.bld), dict(result)
+    assert result.error == "the hive site belongs to another work"
+    w.zone_read = "none"
+    placed = act(lua, w, "bees", "bees_place", "{sheltered=true}")
+    assert placed.ok and placed.shelter is None and len(w.bld) == 1, dict(placed)
+
+
+@test("the sheltered report checks colony safety before the first hive stands")
+def _():
+    lua, w = surface()
+    w.colony(7, 74, 47)
+    w.colony(7, 80, 50)
+    w.flood = True
+    report = w.bees.shelter_report()
+    assert report.hives == 0 and report.wild_near == 0
+    w.flood = False
+    report = w.bees.shelter_report()
+    assert report.hives == 0 and report.wild_near == 2
+
+
+@test("an empty hive needs another hive ready to split")
+def _():
+    lua, w = surface()
+    assert act(lua, w, "bees", "bees_place", "{sheltered=true}").ok
+    b = w.bld[1]
+    b.hive_flags.ready_split = True
+    assert w.bees.shelter_report().tend == 0
+    donor = w.hive(2, 66, 50)
+    donor.split_timer = 1
+    donor.hive_flags.ready_split = True
+    result = act(lua, w, "bees", "bees_tend", "{sheltered=true, safe=true}")
+    assert result.ok and b.hive_flags.do_install, dict(result)
+
+
+@test("losing the last safe replacement cancels an existing honeycomb job")
+def _():
+    lua, w = surface()
+    assert act(lua, w, "bees", "bees_place", "{sheltered=true}").ok
+    b = w.bld[1]
+    b.activity_timer = w.bees.COMB_TICKS
+    b.hive_flags.do_gather = True
+    w.job(b, "CollectHiveProducts")
+    w.colony(7, 80, 50)
+    assert w.bees.shelter_report().stop == 0
+    w.flood = True
+    assert w.bees.shelter_report().stop == 1
+    result = act(lua, w, "bees", "bees_tend", "{sheltered=true, safe=true, recall_only=true}")
+    assert result.ok and result.cancelled == 1, dict(result)
+    assert not b.hive_flags.do_gather and not len(b.jobs)
+
+
+@test("recall alone removes stale work without starting eligible installation or gathering")
+def _():
+    lua, w = surface()
+    assert act(lua, w, "bees", "bees_place", "{sheltered=true}").ok
+    b = w.bld[1]
+    full = w.hive(2, 66, 50)
+    w.site["ai-overseer/hives"]["2"] = True
+    full.activity_timer = w.bees.COMB_TICKS
+    w.item("TOOL", None, "ITEM_TOOL_JUG")
+    w.colony(7, 74, 47)
+    w.job(b, "CollectHiveProducts")
+    result = act(lua, w, "bees", "bees_tend", "{sheltered=true, safe=true, recall_only=true}")
+    assert result.ok and result.cancelled == 1 and not len(b.jobs), dict(result)
+    assert not b.hive_flags.do_install and not full.hive_flags.do_gather
+    result = act(lua, w, "bees", "bees_tend", "{sheltered=true, safe=true}")
+    assert result.ok and b.hive_flags.do_install and full.hive_flags.do_gather, dict(result)
+
+
+@test("direct sheltered tending refreshes the ordinary report immediately after a real change")
+def _():
+    lua, w = surface()
+    assert act(lua, w, "bees", "bees_place", "{sheltered=true}").ok
+    w.colony(7, 74, 47)
+    before = w.bees.report()
+    assert before.tend_shut == 0
+    assert w.bees.tend(lua.eval("{sheltered=true, safe=true, dry_run=true}")).ok
+    assert lua.eval("rawequal")(before, w.bees.report())
+    assert not w.bld[1].hive_flags.do_install
+    assert w.bees.tend(lua.eval("{sheltered=true, safe=true}")).ok
+    assert w.bld[1].hive_flags.do_install and w.bees.report().tend_shut == 1
+
+
 @test("a nearby unsafe colony holds gathering and recall clears only owned hive work")
 def _():
     lua, w = surface()
@@ -171,8 +274,46 @@ def _():
     s = rep({"hives": 1, "tend_shut": 0}, civ_alert=True)
     s["settings"] = {"preset": "Garden fort"}
     s["sheltered_hives"] = {"recall": 1, "tend": 1}
-    assert bees(s) == [{"type": "bees_tend", "safe": False, "sheltered": True}]
+    assert bees(s) == [{"type": "bees_tend", "safe": False, "sheltered": True, "recall_only": True}]
     assert bees(s, sheltered_hives_on=False) == []
+
+
+@test("a live zero recall overrides stale ordinary flags during danger")
+def _():
+    s = rep({"hives": 1, "tend_shut": 1}, civ_alert=True)
+    s["settings"] = {"preset": "Garden fort"}
+    s["sheltered_hives"] = {"recall": 0}
+    assert bees(s) == []
+    assert bees(s, sheltered_hives_on=False) == [{"type": "bees_tend", "safe": False}]
+    del s["sheltered_hives"]["recall"]
+    assert bees(s) == [{"type": "bees_tend", "safe": False, "sheltered": True, "recall_only": True}]
+
+
+@test("with bees off a live zero suppresses repeated recall but a missing count falls back")
+def _():
+    from types import SimpleNamespace
+    from planner_bees import off_rule
+
+    s = rep({"hives": 1, "tend_shut": 1})
+    s["settings"] = {"preset": "Garden fort"}
+    s["sheltered_hives"] = {"recall": 0}
+    ctx = SimpleNamespace(cfg={"bees_on": False, "sheltered_hives_on": True}, traits={"husbandry": 80})
+    proposals = []
+    off_rule(s, ctx, proposals, [])
+    assert proposals == []
+    del s["sheltered_hives"]["recall"]
+    off_rule(s, ctx, proposals, [])
+    assert len(proposals) == 1
+
+
+@test("a local stop gets recall alone until ordinary tending can resume")
+def _():
+    s = rep({"hives": 2, "tend_safe": 0}, civ_alert=False)
+    s["settings"] = {"preset": "Garden fort"}
+    s["sheltered_hives"] = {"recall": 1, "tend": 2, "stop": 1}
+    assert bees(s) == [{"type": "bees_tend", "safe": True, "sheltered": True, "recall_only": True}]
+    s["sheltered_hives"].update(recall=0, tend=1, stop=0)
+    assert bees(s) == [{"type": "bees_tend", "safe": True, "sheltered": True}]
 
 
 if __name__ == "__main__":

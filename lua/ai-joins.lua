@@ -471,10 +471,9 @@ end
 local function designate(tiles, z)
     local held = U.ore_monument_lookup and U.ore_monument_lookup()
     if held then
-        local free = {}
-        for _, p in ipairs(tiles) do if not held(p.x, p.y, z) then free[#free + 1] = p end end
-        tiles = free
-        if #tiles == 0 then return 0 end
+        for _, p in ipairs(tiles) do
+            if held(p.x, p.y, z) then return 0 end
+        end
     end
     remember(tiles, z)
     local n = 0

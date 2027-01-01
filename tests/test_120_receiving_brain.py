@@ -308,7 +308,7 @@ def _():
         assert ask(P.court_rule, s, ctx)[0] == [offer]
 
 
-@test("switches send only changed settings, and the off hook clears all three")
+@test("switches send only changed settings, and the off hook clears all four")
 def _():
     s = fort()
     assert ask(P.switch_rule, s) == ([], [])
@@ -332,12 +332,31 @@ def _():
     off = {"type": "receiving_switch", "way": False, "court": False, "guest": False}
     ctx = Ctx(wagon_way_on=False, receiving_court_on=False, guest_way_on=False)
     assert actions(ask(P.switch_rule, s, ctx)[0]) == [off]
-    assert ask(P.off, s) == ([Proposal("receiving_switch", off, "switch off the wagon way, receiving court and guest ways", 1)], [])
+    shutdown = Proposal(
+        "receiving_switch", {**off, "winter": False},
+        "switch off the wagon way, winter roads, receiving court and guest ways", 1,
+    )
+    assert ask(P.off, s) == ([shutdown], [])
     s["wagons_way"]["on"] = False
     s["receiving"]["on"] = {"court": False, "guest": False}
     assert ask(P.off, s) == ([], [])
     assert ask(P.switch_rule, s, ctx) == ([], [])
     assert actions(ask(P.switch_rule, s)[0]) == [{"type": "receiving_switch", "way": True, "court": True, "guest": True}]
+
+
+@test("winter roads alone trigger shutdown exactly until the switch is reported off")
+def _():
+    s = fort(wagons_way={"on": False, "winter_on": True},
+             receiving={"on": {"court": False, "guest": False}})
+    expected = {"type": "receiving_switch", "way": False, "court": False, "guest": False, "winter": False}
+    assert ask(P.off, s) == ([Proposal(
+        "receiving_switch", expected, "switch off the wagon way, winter roads, receiving court and guest ways", 1,
+    )], [])
+    ctx = Ctx(wagon_way_on=False, receiving_court_on=False, guest_way_on=False, winter_wells_roads_on=False)
+    assert actions(ask(P.switch_rule, s, ctx)[0]) == [{"type": "receiving_switch", "winter": False}]
+    s["wagons_way"]["winter_on"] = False
+    assert ask(P.off, s) == ([], [])
+    assert ask(P.switch_rule, s, ctx) == ([], [])
 
 
 @test("guest access is coming only with a usable bridge and unfinished, unrefused guest work")

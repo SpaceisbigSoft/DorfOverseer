@@ -199,7 +199,16 @@ function deep_wagon_check(d)
     -- the gate doing its work.
     local function building_fix(b)
         if opens or not b or not b.id then return nil end
-        if b.kind == 'Bridge' then return nil end
+        if b.kind == 'Bridge' or b.kind == 'Lever' then return nil end
+        if b.kind == 'Trap' then
+            local ok, removable = pcall(function()
+                local live = df.building.find(b.id)
+                local lever = df.trap_type.Lever
+                return live and lever ~= nil and live.trap_type ~= nil
+                    and live.trap_type ~= lever and live.trap_type ~= 'Lever'
+            end)
+            if not ok or not removable then return nil end
+        end
         return 'remove'
     end
     -- 1. the ground in front of the mouth (u = -1, 0)

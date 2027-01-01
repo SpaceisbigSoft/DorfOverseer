@@ -80,8 +80,8 @@ function retarget_hall(id, target, dry_run)
     local data = load_projects()
     local p = find(data, id)
     if not p or p.kind ~= 'temple' then return {ok = false, rejected = true, error = 'no such hall project'} end
-    if p.phase ~= 'dig' then
-        return {ok = false, rejected = true, error = ('the hall is already %s: its zone stands'):format(p.phase)}
+    if p.phase ~= 'dig' or p.zone_tries or p.petition_location then
+        return {ok = false, rejected = true, error = 'the hall has already begun furnishing or zoning'}
     end
     if (p.summary or {}).shrine_role then
         return {ok = false, rejected = true, error = 'the shrine or ceremonial temple keeps its purpose'}
@@ -619,10 +619,29 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
                 error = 'buildingplan is off: furniture without materials would vanish'}
     end
     if p.cottage_court then
-        local ok, ready = pcall(reqscript('ai-cottage-court').ready, reqscript('ai-builder'), p, data)
+        local ok, ready = pcall(function()
+            return reqscript('ai-cottage-court').ready(reqscript('ai-builder'), p, data)
+        end)
         if not (ok and ready) then
-            return {ok = false, retry = true, error = 'the whole cottage court needs a dry, open way home'}
+            local now = df.global.cur_year * 403200 + df.global.cur_year_tick
+            local since = tonumber(p.cottage_wait)
+            if not since or since > now then
+                since = now
+                p.cottage_wait = now
+                save_projects(data, true)
+            end
+            if now - since >= 7 * 1200 then
+                local cancelled = cancel_project(id)
+                if cancelled.ok then
+                    return {ok = false, rejected = true, project_id = id,
+                            error = 'the cottage court had no dry way home for seven days and was cancelled'}
+                end
+                return cancelled
+            end
+            return {ok = false, retry = true, project_id = id,
+                    error = 'the whole cottage court needs a dry, open way home'}
         end
+        p.cottage_wait = nil
     end
     local wait = stage_handover(p)              -- (0.120, package 1) dry, and reached, before anybody lives in it
     if wait then return wait end
@@ -668,8 +687,11 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     local pr = type(p.params) == 'table' and p.params or {}
     local exact = p.kind == 'temple' and pr.prayer_exact == true and pr.religion ~= nil
     local function exact_zone()
-        local ok, found = pcall(temple_at, p, nil, function() return true end)
-        return ok and found
+        if not p.petition_location then return false end
+        return temple_at(p, p.petition_location, function(loc) return loc.id end)
+    end
+    local function existing_temple()
+        return temple_at(p, nil, function(loc) return loc.id end)
     end
     if p.ward_location then
         local ok, parent = pcall(wards.parent, p)
@@ -685,7 +707,29 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
         local cells = cells_of(p, mode)
         if #cells > 0 then
             local ok, s
-            if mode == 'zone' and ((wards and wards.placed_zone(p)) or (shrine and shrine.zone(p)) or (exact and exact_zone())) then
+            if mode == 'zone' and exact and not shrine then
+                local readable, found = pcall(existing_temple)
+                if not readable then
+                    ok, results.zone = false, 0
+                elseif p.petition_location then
+                    local checked, own = pcall(exact_zone)
+                    ok = checked and type(own) == 'number'
+                    results.zone = ok and 1 or 0
+                elseif found then
+                    ok, results.zone = false, 0
+                else
+                    ok, s = pcall(quickfort_apply, mode, cells, p.z, anchor_of(p).x, anchor_of(p).y)
+                    results.zone = 0
+                    if ok then
+                        local checked, created = pcall(existing_temple)
+                        if checked and type(created) == 'number' then
+                            p.petition_location = created
+                            results.zone = 1
+                            save_projects(data, true)
+                        end
+                    end
+                end
+            elseif mode == 'zone' and ((wards and wards.placed_zone(p)) or (shrine and shrine.zone(p))) then
                 ok, results.zone = true, 1
             else
                 ok, s = pcall(quickfort_apply, mode, cells, p.z, anchor_of(p).x, anchor_of(p).y)
@@ -721,7 +765,7 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     -- (D0, G6) and a landmark's level zoned as a temple (params.zone)
     if not shrine and (p.kind == 'temple' or (p.kind == 'landmark' and pr.zone == 'temple'))
             and (pr.deity_hf or pr.religion) and results.zone and results.zone ~= 0 then
-        local okd, ded = pcall(dedicate_temple, p, pr)
+        local okd, ded = pcall(dedicate_temple, p, pr, exact and p.petition_location or nil)
         results.dedicated = okd and ded or ('failed: ' .. tostring(ded))
     end
     if exact and not shrine and type(results.dedicated) ~= 'number' then

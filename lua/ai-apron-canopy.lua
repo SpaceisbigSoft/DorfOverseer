@@ -99,7 +99,11 @@ function GAME.quiet()
     return type(dangers) == 'table' and #dangers == 0
 end
 
+local fell_job
+
 function GAME.clear(p, pending)
+    local cutting = pending and fell_job(p)
+    local cutter = cutting and dfhack.job.getWorker(cutting)
     local grove = reqscript('ai-forestry').grove_rect()
     local x1, x2, y1, y2 = p.x - p.rx, p.x + p.rx, p.y - p.ry, p.y + p.ry
     if grove and grove.z == p.z and grove.x1 <= x2 and grove.x2 >= x1 and grove.y1 <= y2 and grove.y2 >= y1 then return false end
@@ -107,7 +111,8 @@ function GAME.clear(p, pending)
         if not dfhack.units.isDead(u) then
             local q, job = u.pos, u.job.current_job
             local gap = math.max(x1 - q.x, q.x - x2, y1 - q.y, q.y - y2, p.z - q.z, q.z - (p.z + p.height - 1))
-            if (gap <= 0 and (not pending or q.z > p.z)) or (gap < BED_CLEARANCE and job and job.job_type == df.job_type.Sleep) then
+            local working = cutter and cutter.id == u.id and job and job.id == cutting.id and q.z == p.z
+            if (gap <= 0 and not working) or (gap < BED_CLEARANCE and job and job.job_type == df.job_type.Sleep) then
                 return false
             end
         end
@@ -138,7 +143,7 @@ function pending_blocker()
     end
 end
 
-local function fell_job(p)
+fell_job = function(p)
     local link = df.global.world.jobs.list.next
     while link do
         local j = link.item
@@ -187,14 +192,22 @@ local function matching(p)
     return live and same(p, live) and p.mat == live.mat and p.height == live.height and p.rx == live.rx and p.ry == live.ry
 end
 
+local function resting(state, now)
+    local deadline = state.next_at
+    return type(deadline) == 'number' and type(now) == 'number' and now < deadline and deadline - now <= HOLD
+end
+
 function guard(stop)
     local state = GAME.load()
     local p = state.pending
     if not p then return false end
-    if matching(p) and GAME.marked(p) then
-        local ok, quiet = pcall(function() return GAME.quiet() and GAME.clear(p, true) end)
-        if not stop and ok and quiet then return true end
-        if not GAME.unmark(p) then return true end
+    local live = GAME.live(p)
+    if live and same(p, live) and p.mat == live.mat and GAME.marked(live) then
+        local ok, keep = pcall(function()
+            return not stop and resting(state, GAME.tick()) and matching(p) and GAME.quiet() and GAME.clear(live, true)
+        end)
+        if ok and keep then return true end
+        if not GAME.unmark(live) then return true end
     end
     state.pending = nil
     return not GAME.save(state)
@@ -218,7 +231,7 @@ local function sweep(a)
     if (tonumber(a.count) or 0) < 1 then return {ok = false, error = 'no felling allowance'} end
     if not GAME.quiet() then return {ok = false, waiting = true, error = 'danger or alarm'} end
     local state, now = GAME.load(), GAME.tick()
-    if state.pending or (state.next_at and now < state.next_at and state.next_at - now <= HOLD) then
+    if state.pending or resting(state, now) then
         return {ok = false, waiting = true, error = 'the canopy sweep is resting'}
     end
     local walls, n = GAME.walls(), GAME.count()

@@ -1223,6 +1223,11 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
             since = prev.get("at")
             repeat = repeat and isinstance(since, int) and since < now
             e["rock_wait"] = {"at": now, "stage": stage, "why": why, "repeat": repeat}
+            if prev.get("stage") != stage:
+                e["step_fails"] = 0
+            if not isinstance(since, int) or since != now or prev.get("stage") != stage:
+                e["step_fails"] = int(e.get("step_fails") or 0) + 1
+            return out
         else:
             e.pop("rock_wait", None)
         if r.get("ok") is True and r.get("done"):

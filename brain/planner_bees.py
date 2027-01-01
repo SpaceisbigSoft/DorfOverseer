@@ -51,7 +51,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     sheltered = prefer(s, ctx)
     sw = _d(s.get("sheltered_hives")) if sheltered else {}
     flags = {"sheltered": True} if sheltered else {}
-    recall = _n(w.get("tend_shut")) or _n(sw.get("recall"))
+    recall = _n(sw.get("recall")) if "recall" in sw else _n(w.get("tend_shut"))
     tend = _n(sw.get("tend")) if "tend" in sw else _n(w.get("tend_safe"))
     stop = _n(sw.get("stop"))
     if _n(w.get("hives")) and (not safe and recall or safe and tend):
@@ -61,8 +61,10 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         if safe:
             why = ("some hive work no longer has a safe return or colony source" if stop else
                    "the hives ask for a colony near the way in, and give their honeycomb where another colony can take the place")
-        proposals.append(Proposal(rule_name, {"type": "bees_tend", "safe": safe, **flags},
-                                  why, 2 if recall_now or not safe else 5))
+        action = {"type": "bees_tend", "safe": safe, **flags}
+        if recall_now:
+            action["recall_only"] = True
+        proposals.append(Proposal(rule_name, action, why, 2 if recall_now or not safe else 5))
         return
     if not safe or young_fort(s, cfg) or _d(getattr(ctx.memory, "crisis", None)).get("since") or not hands_free(s, cfg) \
             or {"stocks", "supplies", "orders", "buildings", "bees_watch"} & set(_d(s.get("_errors"))):
@@ -93,7 +95,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if _n(w.get("wax")) and _has_shop(b, "Craftsdwarfs") and order("wax_crafts", 1, f"{w['wax']} wax cake(s): crafts of it"):
         return
     want, have = int(conf(cfg, "bees_hives")), _n(w.get("hives"))
-    wild_near = _n(sw.get("wild_near", w.get("wild_near")))
+    wild_near = _n(sw.get("wild_near")) if sheltered else _n(w.get("wild_near"))
     if have < want and not wild_near and not _n(w.get("colonies")):
         return                                                # none to fetch near the way in: nothing is begun
     wood = _n(st.get("wood")) - ctx.citizens * cfg["wood_per_dwarf"]
@@ -113,7 +115,9 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
 def off_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     """The feature off: the AI's own hives send nobody out any more."""
     sheltered = prefer(s, ctx)
-    if _n(_d(s.get("bees_watch")).get("tend_shut")) or sheltered and _n(_d(s.get("sheltered_hives")).get("recall")):
+    sw = _d(s.get("sheltered_hives")) if sheltered else {}
+    recall = _n(sw.get("recall")) if "recall" in sw else _n(_d(s.get("bees_watch")).get("tend_shut"))
+    if recall:
         flags = {"sheltered": True} if sheltered else {}
         name = "sheltered_hives_recall" if sheltered else "bees_tend"
         proposals.append(Proposal(name, {"type": "bees_tend", "safe": False, **flags}, "bees are off: the AI's hives ask for nobody", 6))

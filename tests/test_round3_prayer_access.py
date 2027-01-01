@@ -76,6 +76,30 @@ def _():
     ''', e.mod('ai-shrine'))
 
 
+@test('a shrine walk distinguishes a sealed boundary from an unexplored detour or danger')
+def _():
+    need_lua()
+    from embark_world import Embark
+
+    e = Embark('flat')
+    e.lua.execute('''
+        local S = ...
+        local h = {x=20, y=20, z=40}
+        local target = {x1=23, x2=23, y1=20, y2=20, z=40}
+        for edge, expected in pairs({open='unreadable', unreadable='unreadable',
+                                     dangerous='dangerous', blocked='blocked'}) do
+            local function read(x, y)
+                assert(x >= 16)
+                if y ~= 20 or x > 20 then return 'blocked' end
+                if x == 16 then return edge end
+                return 'open'
+            end
+            local state, path = S.walk_route(h, target, read, function() return true end)
+            assert(state == expected and path == nil)
+        end
+    ''', e.mod('ai-shrine'))
+
+
 @test('the bridge reports the furnished shrine again after a route obstruction and a reload')
 def _():
     need_lua()
@@ -94,9 +118,48 @@ def _():
     e.W.set(*contested, 'WALL', e.table({'hidden': False}))
     e.W.loaded['ai-builder'] = None
     route = report(e, 'shrines')['home_route']
-    assert route['state'] == 'blocked' and route.get('location_id') is None, route
+    assert route['state'] == 'unreadable' and route.get('location_id') is None, route
     assert not shrine.claim(e.mod('ai-builder'), contested[2])(*contested[:2])
     assert e.W.peek(*lane[0]).shape.startswith('STAIR')
+
+    # Seal every exit from the landing so the search can prove blockage.
+    h = shrine.home(e.mod('ai-builder').projects_read_only())
+    for dx, dy in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+        e.W.set(h.x + dx, h.y + dy, h.z, 'WALL', e.table({'hidden': False}))
+    e.W.loaded['ai-builder'] = None
+    route = report(e, 'shrines')['home_route']
+    assert route['state'] == 'blocked' and route.get('location_id') is None, route
+    assert not shrine.claim(e.mod('ai-builder'), contested[2])(*contested[:2])
+
+
+@test('older reachable shrines survive four replacements and a timed-out scan can recover')
+def _():
+    need_lua()
+    from test_g1_shrine_memorial import finish_shrine, landing, start_shrine
+
+    e, *_ = landing()
+    started = start_shrine(e)
+    finish_shrine(e, started)
+    e.lua.execute('''
+        local S, B, id = ...
+        local data = B.projects_read_only()
+        local h = S.home(data)
+        for i = 1, 4 do
+            table.insert(data.list, {id=id+i, kind='temple', phase='done',
+                                     summary={shrine_role='home'}})
+        end
+        local now, cost, zone = 0, 1, S.zone
+        S.os = {clock=function() return now end}
+        S.zone = function(p)
+            now = now + cost
+            return zone(p)
+        end
+        local route, path = S.route_read(B, data, h)
+        assert(route.state == 'unreadable' and not path and now == 1)
+        cost = 0
+        route, path = S.route_read(B, data, h)
+        assert(route.state == 'reachable' and route.project_id == id and #path > 0)
+    ''', e.mod('ai-shrine'), e.mod('ai-builder'), started['project_id'])
 
 
 @test('consolidation keeps the proven daily shrine while other temples and taverns can retire')

@@ -96,9 +96,14 @@ function site(B, layouts, L, params, data, stairs, reserved, ceil_z, began, dry_
     local search = not dry_run and cursor and cursor.key == key and cursor or {key = key, index = 1}
     -- Only live searches keep the next candidate across bridge calls.
     local deadline = began + 0.6
+    local initial_index = search.index
     while search.index <= #candidates * 4 do
-        if os.clock() >= deadline then
-            if not dry_run then cursor = search end
+        -- Preparation can consume the slice. Always try one candidate before yielding.
+        if search.index > initial_index and os.clock() >= deadline then
+            if dry_run then
+                return nil, nil, 'the cottage court search exceeded its available time'
+            end
+            cursor = search
             return nil, nil, 'looking for a dry cottage court', true
         end
         local i = search.index - 1

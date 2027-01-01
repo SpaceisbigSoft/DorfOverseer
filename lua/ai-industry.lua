@@ -522,7 +522,8 @@ end
 function find_drift(a, metal, areas, groups, zs, filter, held)
     local now = abs_tick()
     local cache = filter and 'mine:' .. metal or metal
-    local last = not held and DRIFT_FAILED[cache]
+    if held then cache = 'monument:' .. cache end
+    local last = DRIFT_FAILED[cache]
     if now and type(last) == 'table' and last.tick and now >= last.tick and now - last.tick < DRIFT_RETRY_TICKS then
         return nil, {cached = true, why = last.why, days = (now - last.tick) // 1200}
     end
@@ -670,7 +671,7 @@ function find_drift(a, metal, areas, groups, zs, filter, held)
         end
     end
     c.why = drift_why(c)
-    if now and not held then DRIFT_FAILED[cache] = {tick = now, why = c.why} end
+    if now then DRIFT_FAILED[cache] = {tick = now, why = c.why} end
     DRIFT_LAST = c
     return nil, c
 end

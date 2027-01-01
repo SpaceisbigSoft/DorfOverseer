@@ -155,8 +155,13 @@ local function jobs_now()
     while link and n < JOB_MAX do
         local j = link.item
         local p = j.pos
-        jobs[coord(p)] = df.job_type[j.job_type] or true
-        if df.job_type[j.job_type] == 'DigChannel' then jobs[key(p.x, p.y, p.z - 1)] = true end
+        local k, kind = coord(p), df.job_type[j.job_type]
+        if kind == 'SmoothWall' or kind == 'DetailWall' then
+            if jobs[k] == nil then jobs[k] = kind end
+        else
+            jobs[k] = true
+        end
+        if kind == 'DigChannel' then jobs[key(p.x, p.y, p.z - 1)] = true end
         link, n = link.next, n + 1
     end
     if not link then return jobs end
@@ -195,7 +200,7 @@ local function survey_reader(B, U, jobs, boxes, home, active_tiles)
         if t == nil then t = B.tile_info(x, y, z) or false; cache[k] = t end
         return t
     end
-    local function free(p, t, owner)
+    local function free(p, t, owner, walking)
         local k = coord(p)
         local owned = active_tiles and active_tiles[k]
         local job = jobs[k]
@@ -211,6 +216,7 @@ local function survey_reader(B, U, jobs, boxes, home, active_tiles)
         local pos = xyz2pos(p.x, p.y, p.z)
         local buildings = dfhack.buildings
         if buildings.findAtTile(pos) then return false end
+        if walking then return true end
         local zones = buildings.findCivzonesAt(pos)
         return not zones or #zones == 0
     end
@@ -223,7 +229,7 @@ local function survey_reader(B, U, jobs, boxes, home, active_tiles)
     return {
         floor = function(p, owner)
             local t = tile(p.x, p.y, p.z)
-            if t and t.shape == 'FLOOR' and free(p, t, owner) then
+            if t and t.shape == 'FLOOR' and free(p, t, owner, true) then
                 local g = integer(B.walk_group(p.x, p.y, p.z))
                 if g and g > 0 and (not home or g == home.group and home.contains(p)) then return g end
             end
@@ -419,7 +425,7 @@ function live_report()
     if not row.enabled then return row end
     local old, why = load()
     if why then return row end
-    local active = old and old.bar_floor and old or nil
+    local active = old
     row.active = active ~= nil
     local ok, candidate, marks = pcall(live_plan, active)
     if ok and candidate then
@@ -456,7 +462,7 @@ function preserve(candidate, bar_floor, dry)
     candidate.bar_floor = bar_floor
     local old, why = load()
     if why or old and not same(old, candidate) then return rejected(why or 'another ore monument is saved') end
-    local read, actual, cells = pcall(live_plan, old and old.bar_floor and old or nil)
+    local read, actual, cells = pcall(live_plan, old)
     if not read or not actual or not same(candidate, actual) or #cells == 0 then return rejected('the vein or its standing face changed') end
     local B, z = reqscript('ai-builder'), candidate.tiles[1].z
     if not B.qf_try('dig', cells, z, 0, 0, true, #cells) then return rejected('the game would not finish the vein') end
@@ -466,7 +472,24 @@ function preserve(candidate, bar_floor, dry)
     local saved, reason = reserve(candidate, function() return true end)
     if not saved then return rejected(reason) end
     local good, _, result = B.qf_try('dig', cells, z, 0, 0, false, #cells)
-    return {ok = good, reserved = true, marked = B.stat(result, 'dig_designated')}
+    local marked = result and B.stat(result, 'dig_designated') or 0
+    if marked == 0 then
+        local restored = pcall(function()
+            if old then
+                dfhack.persistent.saveSiteData(KEY, old)
+            else
+                dfhack.persistent.deleteSiteData(KEY)
+            end
+        end)
+        local current, err = load()
+        local intact = restored and not err and
+            ((not old and not current) or
+             (old and current and same(old, current) and old.bar_floor == current.bar_floor))
+        return {ok = false, reserved = current ~= nil, marked = 0,
+                error = intact and 'the game marked none of the vein'
+                    or 'the game marked none of the vein and its reservation could not be restored'}
+    end
+    return {ok = good and marked == #cells, reserved = true, marked = marked}
 end
 
 -- The caller retains this lookup only for the current search or write.
@@ -484,7 +507,7 @@ end
 
 function reconcile()
     local record = load()
-    if not (record and record.bar_floor and enabled()) then return end
+    if not (record and enabled()) then return end
     local B = reqscript('ai-builder')
     for _, p in ipairs(record.tiles) do
         local t = B.tile_info(p.x, p.y, p.z)

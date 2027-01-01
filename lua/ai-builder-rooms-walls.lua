@@ -285,19 +285,29 @@ end
 -- Build walls back in the gaps (REPAIR_MAX at a time), level by level.
 function repair_rooms(dry_run, prayer_access)
     local gaps, rooms, total = room_gaps(REPAIR_MAX)
+    local protected = false
     if prayer_access and #gaps > 0 then
         local _, path = reqscript('ai-shrine').keeps(reqscript('ai-builder'))
         local held, free = {}, {}
         local function key(p) return p.x .. ',' .. p.y .. ',' .. p.z end
         for _, p in ipairs(path or {}) do held[key(p)] = true end
-        -- A door is still walkable. The proposed solid walls have to stay off the live walk.
-        for _, g in ipairs(gaps) do if g.door or not held[key(g)] then free[#free + 1] = g end end
-        if #free == 0 then
-            return {ok = false, rejected = true, waiting = true, error = 'the gaps are on the home shrine approach'}
+        if next(held) and total > #gaps then
+            gaps, rooms, total = room_gaps(REPAIR_MAX + #(path or {}))
+        end
+        for _, g in ipairs(gaps) do
+            if g.door or not held[key(g)] then
+                free[#free + 1] = g
+                if #free >= REPAIR_MAX then break end
+            else
+                protected = true
+            end
         end
         gaps = free
     end
     local freed = stalled_walls(not dry_run)
+    if #gaps == 0 and protected and freed == 0 then
+        return {ok = false, rejected = true, error = 'the remaining gaps protect the home shrine approach'}
+    end
     if #gaps == 0 then
         if freed > 0 then return {ok = true, walls = 0, freed = freed, dry_run = dry_run or nil} end
         return {ok = false, rejected = true, error = 'no room has a gap in its walls'}

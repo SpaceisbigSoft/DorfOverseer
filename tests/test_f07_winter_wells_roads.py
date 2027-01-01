@@ -102,8 +102,7 @@ def _():
     assert 'floor is not underground' in builder.cistern_plan_valid(plan)[1]
 
 
-@test('a loaded wagon claim survives an unreadable shoulder, then is checked or blocked by fresh ground')
-def _():
+def claimed_world():
     lua, builder, ground, way, _ = world()
     lua.execute('''local B, W = ...
       local start, path = {x = 50, y = 50, z = 80, why = 'depot'}, {}
@@ -118,6 +117,12 @@ def _():
       end
     ''', builder, ground)
     ground.tick = 1
+    return lua, builder, ground, way
+
+
+@test('a loaded wagon claim survives an unreadable shoulder, then is checked or blocked by fresh ground')
+def _():
+    lua, builder, ground, way = claimed_world()
     ground.unreadable = True
     assert way.report().state == 'checking' and way.report().eligible
     assert way.step(None, False).waiting and way.claimed(30, 49, 80)
@@ -138,6 +143,62 @@ def _():
     assert way.claimed(49, 49, 80)
 
 
+@test('fresh route proof reads the shoulders without resetting the winter inspection')
+def _():
+    lua, builder, ground, way = claimed_world()
+    assert way.step(None, False).clear
+    path, occupied = way.checked_route()
+    assert len(path) == 50 and occupied[(80 * 4096 + 49) * 4096 + 30] is True
+    assert way.report().state == 'clear' and not way.report().eligible
+    ground.unreadable = True
+    assert way.checked_route() is None
+    assert way.claimed(30, 49, 80) and way.report().looked == 1
+    assert way.report().state == 'clear' and not way.report().eligible
+    ground.unreadable = False
+    assert way.checked_route(lua.eval('function() return true end')) is None
+    ground.tick = 100800
+    assert way.report().eligible and way.report().state == 'checking'
+
+
+@test('synchronous searches have a deadline while sliced searches can yield')
+def _():
+    lua, builder, ground, way = world()
+    lua.execute('''local B, A = ...
+      local t = 0
+      A.os = {clock = function() t = t + 1; return t end}
+      B.wagon_fits_with = function() return true, {} end
+    ''', builder, way)
+    start = lua.table(x=1, y=50, z=80, why='depot')
+    assert way.search(start, False) == (None, 'the search was too long')
+    assert way.search(start, True, None, 0) == (None, 'the search was too long')
+    path, info = way.search(start, False, lua.eval('function() return false end'))
+    assert len(path) == 1 and info.cleared == 0
+
+
+@test('both detour passes share one deadline and a timeout preserves the old claim')
+def _():
+    for interval, calls in ((1, 2), (0.35, 3)):
+        lua, builder, ground, way = claimed_world()
+        lua.execute('''local B, A, interval = ...
+          A.os = {calls = 0}
+          A.os.clock = function()
+              local t = A.os.calls * interval
+              A.os.calls = A.os.calls + 1
+              return t
+          end
+          B.wagon_fits_with = function(_, x, y, z)
+              if x == 50 and y == 50 then return true, {} end
+              return false, {{x = x, y = y, z = z, what = 'rock'}}
+          end
+          B.wagon_block_fix = function() return nil end
+        ''', builder, way, interval)
+        result = way.step(lua.table(look=True), False)
+        assert result.rejected and result.search_outcome == 'inconclusive'
+        assert result.error == 'the search was too long' and not result.inspection_completed
+        assert way.os.calls == calls and way.report().looked == 0
+        assert way.report().state == 'checking' and way.claimed(30, 49, 80)
+
+
 @test('a winter-blocked origin cannot be used to seed a new permanent route')
 def _():
     lua, builder, ground, way, _ = world()
@@ -146,9 +207,51 @@ def _():
             ground.set(x, y, 80, lua.table_from({'shape': 'FLOOR'}))
     ground.get(52, 51, 80).material = 'FROZEN_LIQUID'
     origin = lua.table_from({'x': 51, 'y': 50, 'z': 80, 'why': 'depot'})
-    assert way.search(origin, True) == (None, 'seasonal ice')
+    fit, blocks = builder.wagon_fits_at(51, 50, 80)
+    assert fit is False and blocks[1].what == 'seasonal ice'
+    assert blocks[1].winter and not blocks[1].unreadable
+    no_way = "no way 3 tiles wide to the map's edge"
+    for clear in (False, True):
+        assert way.search(origin, clear) == (None, no_way)
+    lua.execute('''local A, origin = ...
+      A.GAME.depots = function() return {origin} end
+      local require_script = reqscript
+      A.reqscript = function(name)
+          if name == 'ai-slices' then return nil end
+          return require_script(name)
+      end
+    ''', way, origin)
+    ground.tick = 1
+    result = way.step(None, False)
+    assert result.rejected and result.search_outcome == 'no_route' and result.error == no_way
+    assert way.report().length == 0 and not way.report().eligible
+    ground.tick += 28 * 1200 - 1
+    assert way.step(None, False).waiting and not way.report().eligible
+    ground.tick += 1
+    assert way.report().eligible
     assert way.set_winter(False).changed
     assert way.search(origin, True)[0] is not None
+
+
+@test('an unreadable winter origin remains inconclusive and can be searched after recovery')
+def _():
+    lua, builder, ground, way = world()
+    origin = lua.table(x=1, y=50, z=80, why='depot')
+    lua.execute('''local B, W = ...
+      B.wagon_fits_with = function(_, x, y, z)
+          if W.unreadable then
+              return false, {{x = x, y = y, z = z, winter = true,
+                              unreadable = true, what = 'ice of unknown footing'}}
+          end
+          return true, {}
+      end
+    ''', builder, ground)
+    ground.unreadable = True
+    for clear in (False, True):
+        assert way.search(origin, clear) == (None, 'ice of unknown footing')
+    ground.unreadable = False
+    path, info = way.search(origin, True)
+    assert len(path) == 1 and info.cleared == 0
 
 
 @test('the shipped planner switch reaches the action and can be turned off per fort')

@@ -111,8 +111,8 @@ local function bounds(list, p)
     return false
 end
 
-function GAME.context(front, done, owned)
-    local end_at = os.clock() + 0.9 -- guess: leave time in the call for the one construction check
+function GAME.context(front, done, owned, deadline)
+    local end_at = deadline or os.clock() + 0.80
     local function late() return os.clock() >= end_at end
     local path, envelope = W().checked_route(late)
     if not path then return nil, 'the current three-wide wagon way could not be verified' end
@@ -120,6 +120,7 @@ function GAME.context(front, done, owned)
     local w, h, d = dfhack.maps.getTileSize()
     local exit, best
     for _, p in ipairs(path) do
+        if late() then return nil, 'apron route search timed out' end
         local dist = math.abs(p.x - front.x) + math.abs(p.y - front.y)
         if p.z == front.z and (not best or dist < best) and open_floor(tile(p)) then exit, best = p, dist end
     end
@@ -134,6 +135,7 @@ function GAME.context(front, done, owned)
     local bay = receiving.wagon_blocker and receiving.wagon_blocker()
     local canopy = reqscript('ai-apron-canopy').pending_blocker()
     for _, project in ipairs(b.projects_read_only().list) do
+        if late() then return nil, 'apron project search timed out' end
         if project.area and project.phase ~= 'cancelled' then
             local a = project.area
             boxes[#boxes + 1] = {x1 = a.x1, x2 = a.x2, y1 = a.y1, y2 = a.y2, z = project.z}
@@ -142,7 +144,10 @@ function GAME.context(front, done, owned)
     local lane = {}
     for _, rec in pairs(reqscript('ai-feat-siege').records()) do
         for _, list in ipairs({rec.walls or {}, rec.floor or {}}) do
-            for _, p in ipairs(list) do lane[g.key(p[1], p[2], p[3])] = true end
+            for _, p in ipairs(list) do
+                if late() then return nil, 'apron lane search timed out' end
+                lane[g.key(p[1], p[2], p[3])] = true
+            end
         end
     end
     local road, jobs = g.deep_road_keys(true), b.job_tiles()
@@ -167,7 +172,12 @@ function GAME.context(front, done, owned)
         if t.bridge then return bridge_open(here) and 'FLOOR' or nil end
         if t.building then
             local kind = here and here:getType()
-            if (kind ~= df.building_type.Hatch and kind ~= df.building_type.Door)
+            if kind == df.building_type.Trap then
+                local trap = here.trap_type
+                if not standing(here) or (trap ~= df.trap_type.CageTrap
+                    and trap ~= df.trap_type.StoneFallTrap
+                    and trap ~= df.trap_type.WeaponTrap) then return end
+            elseif (kind ~= df.building_type.Hatch and kind ~= df.building_type.Door)
                 or not standing(here) or here.door_flags.forbidden ~= false or g.door_shut(here) ~= false then return end
         end
         return WALK[t.shape] and t.shape or nil
@@ -219,8 +229,8 @@ function GAME.ready(p, own)
     return true
 end
 
-function GAME.stone(p)
-    local limit = os.clock() + 0.15 -- guess: keep the material check short
+function GAME.stone(p, deadline)
+    local limit = math.min(deadline or math.huge, os.clock() + 0.15)
     for _, kind in ipairs({'BLOCKS', 'BOULDER'}) do
         for _, it in ipairs(df.global.world.items.other[kind]) do
             if os.clock() > limit then return end
@@ -275,8 +285,13 @@ end
 
 function GAME.pause(p, saved)
     local _, j = job_at(p, saved)
-    if j and not dfhack.job.getWorker(j) then j.flags.suspend = true; return true end
-    return false
+    if not j then return false end
+    if dfhack.job.getWorker(j) then
+        dfhack.job.removeWorker(j, 0)
+        if dfhack.job.getWorker(j) then return false end
+    end
+    j.flags.suspend = true
+    return j.flags.suspend == true
 end
 
 function GAME.resume(p, saved)

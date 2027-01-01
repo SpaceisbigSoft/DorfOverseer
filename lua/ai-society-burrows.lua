@@ -421,13 +421,19 @@ function social_consolidate(nt, ne, dry_run, prayer_access)
         end
     end
     local keep = social_keep(cand, nt, ne, d.player)
+    local prayer_unknown = false
     if prayer_access then
         local ok, prayer = pcall(function() return reqscript('ai-shrine').keeps(reqscript('ai-builder')) end)
-        if ok then for id in pairs(prayer) do keep[id] = true end end
+        if ok and type(prayer) == 'table' then
+            for id in pairs(prayer) do keep[id] = true end
+        else
+            prayer_unknown = true
+        end
     end
     local off, on = {}, {}
     for _, e in ipairs(cand) do
-        for _, bid in ipairs(e.zones) do
+        local zones = prayer_unknown and e.kind == 'TEMPLE' and {} or e.zones
+        for _, bid in ipairs(zones) do
             if keep[e.id] and d.zones[tostring(bid)] then
                 table.insert(on, {zone = bid, loc = e.id, kind = e.kind})
             elseif not keep[e.id] and not d.player[tostring(e.id)] and zone_on(bid) == true then

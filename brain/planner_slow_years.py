@@ -37,24 +37,33 @@ def observe(s, memory, cfg):
     if setting != book.get("setting") or cap != book.get("cap") or tick - before > MAX_GAP:
         book.pop("samples", None)
         book.pop("peak", None)
+        book.pop("run_since", None)
+        book.pop("run_count", None)
     samples = book.setdefault("samples", [])
     samples.append([tick, fps])
     del samples[:-WINDOW]
     peak = max(fps, book.get("peak", fps))
     book.update(last=tick, cap=cap, setting=setting, peak=peak)
-    recent = samples[-NEEDED:]
-    if len(recent) < NEEDED or tick - recent[0][0] < MIN_HOLD or tick - book.get("changed", 0) < MIN_HOLD:
-        return []
     pop = _d(s.get("dwarves")).get("total")
     enter, exit_ = game_speed.slow_levels(min(100, peak), FLOORS, SHARES,
                                          sample=(cap, pop if type(pop) is int else None), cfg=cfg)
     slow = book.get("holding") is True
-    if slow and all(value >= exit_ for _, value in recent):
-        why = "game speed recovered across several reports. New showpieces may start again"
-    elif not slow and all(value <= enter for _, value in recent):
-        why = "game speed stayed low across several reports. New showpieces wait"
-    else:
+    qualifies = fps >= exit_ if slow else fps <= enter
+    if not qualifies:
+        book.pop("run_since", None)
+        book.pop("run_count", None)
         return []
+    since = book.setdefault("run_since", tick)
+    book["run_count"] = min(NEEDED, book.get("run_count", 0) + 1)
+    if (book["run_count"] < NEEDED or tick - since < MIN_HOLD
+            or tick - book.get("changed", 0) < MIN_HOLD):
+        return []
+    if slow:
+        why = "game speed recovered across several reports. New showpieces may start again"
+    else:
+        why = "game speed stayed low across several reports. New showpieces wait"
+    book.pop("run_since", None)
+    book.pop("run_count", None)
     book.update(holding=not slow, changed=tick, why=why)
     return [why]
 

@@ -132,10 +132,10 @@ def switch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 
 def off(s: dict, ctx, proposals: list, notes: list) -> None:
-    if any(value is True for value in _reported_switches(s).values()):
+    if any(value is True for value in _reported_switches(s).values()) or _section(s, "wagons_way").get("winter_on") is True:
         proposals.append(Proposal(
-            "receiving_switch", {"type": "receiving_switch", **dict.fromkeys(_SWITCHES, False)},
-            "switch off the wagon way, receiving court and guest ways", 1,
+            "receiving_switch", {"type": "receiving_switch", **dict.fromkeys(_SWITCHES, False), "winter": False},
+            "switch off the wagon way, winter roads, receiving court and guest ways", 1,
         ))
 
 

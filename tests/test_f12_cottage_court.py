@@ -34,18 +34,18 @@ def offer(E, **options):
     return start(E, "bedrooms", rooms=6, room_size=2, cottage_court=True, floor=False, **options)
 
 
-@test("cottage previews begin independently and leave a sliced live search at its next candidate")
-def _():
+def court_probe(*, late=False):
     E, _ = fort()
     E.work()
     E.inside(4)
     E.lua.execute(r"""
-        local cottage, builder = ...
+        local cottage, builder, late = ...
         local site = cottage.site
         local now, sliced, looked
         cottage.os = {clock = function() return now end}
         cottage.site = function(B, layouts, L, params, data, stairs, reserved, ceiling, began, ...)
             now = began
+            if late then now, stairs = began + 1, {stairs[1]} end
             return site(B, layouts, L, params, data, stairs, reserved, ceiling, began, ...)
         end
         builder.check_site = function(L)
@@ -57,23 +57,46 @@ def _():
             sliced, looked = one, {}
             return looked
         end
-    """, E.mod("ai-cottage-court"), E.mod("ai-builder"))
+    """, E.mod("ai-cottage-court"), E.mod("ai-builder"), late)
     cottage = E.mod("ai-cottage-court")
 
-    def ask(*, dry=False, sliced=True):
+    def ask(*, dry=False, sliced=True, last=False):
         checked = cottage.test_check(sliced)
         answer = plain(E.act("start_project", kind="bedrooms", rooms=6, room_size=2, cottage_court=True,
                              floor=False, dry_run=dry))
-        expected = "searching" if sliced else "rejected"
-        assert answer.get(expected) is True, answer
+        if sliced and not dry and not last:
+            assert answer.get("searching") is True and not answer.get("rejected"), answer
+        else:
+            assert answer.get("rejected") is True and not answer.get("searching"), answer
+            if dry and sliced:
+                assert answer["error"] == "the cottage court search exceeded its available time", answer
+            if last:
+                assert answer["error"] == "no dry, quiet ground clear of claims for the whole cottage court", answer
         return list(checked.values())
 
+    return ask
+
+
+@test("cottage previews begin independently and leave a sliced live search at its next candidate")
+def _():
+    ask = court_probe()
     assert ask(dry=True) == [0]
     assert ask() == [0], "a preview must not skip the first live candidate"
     assert ask(dry=True, sliced=False)[0] == 0
     assert ask() == [1], "an exhausted preview must not reset a live search"
     assert ask(dry=True) == [0]
     assert ask() == [2], "a sliced preview must not advance a live search"
+
+
+@test("an expired preparation slice still advances and exhausts all four turns")
+def _():
+    ask = court_probe(late=True)
+    assert ask(dry=True) == [0]
+    assert ask() == [0]
+    assert ask() == [1]
+    assert ask() == [2]
+    assert ask(last=True) == [3]
+    assert ask() == [0]
 
 
 @test("a wet or claimed flank leaves the court untouched")

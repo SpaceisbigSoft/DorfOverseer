@@ -443,7 +443,17 @@ end
 local function open_step(rec, data, dry_run)
     local cut, railed, levels = 0, 0, {}
     local live_rock = stages_on('live_rock')
+    local rails_first = false
     if live_rock then
+        for _, e in ipairs(rec.open) do
+            local st, act = open_state(rec, e, data)
+            if st == 'ready' and act ~= 'wave' and act ~= 'redo' then
+                rails_first = true
+                break
+            end
+        end
+    end
+    if live_rock and not rails_first then
         for _, e in ipairs(rec.open) do
             local st, act, lost = open_state(rec, e, data)
             if st == 'ready' and (act == 'wave' or act == 'redo') then
@@ -458,12 +468,13 @@ local function open_step(rec, data, dry_run)
                 if not qf_try('dig', cells, e.z, 0, 0, true, #cells) then
                     return nil, ('the game would not cut all the openings of level %d'):format(e.level), 'live_rock'
                 end
+                break
             end
         end
     end
     for _, e in ipairs(rec.open) do
         local st, act, lost = open_state(rec, e, data)
-        if st == 'ready' then
+        if st == 'ready' and not (rails_first and (act == 'wave' or act == 'redo')) then
             if act == 'wave' or act == 'redo' then
                 local w = act == 'wave' and e.wave + 1 or e.wave
                 local cells = act == 'wave' and e.waves[w] or lost
@@ -477,6 +488,9 @@ local function open_step(rec, data, dry_run)
                     if act == 'wave' then e.wave, e.tries = w, 0 else e.tries = (math.tointeger(e.tries) or 0) + 1 end
                 end
                 table.insert(levels, {level = e.level, wave = w, waves = #e.waves})
+                if live_rock then
+                    return {cut = cut, railed = railed, levels = levels}
+                end
             elseif act == 'rerail' then
                 local good, _, res = qf_try('build', lost, e.z, 0, 0, dry_run)      -- (refused: a try gone, no failed step)
                 if good then railed = railed + stat(res, 'build_designated') end

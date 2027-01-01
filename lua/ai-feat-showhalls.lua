@@ -282,6 +282,13 @@ function hall_work(a)
     if guarded then
         -- Held engravings stay with this hall so they will be checked again before marking.
         if #free == 0 then
+            if not a.dry_run then
+                local d = state()
+                d.at = id
+                U.site_put(KEY, d)
+                pcall(function() reqscript('ai-feat-decor').changed() end)
+                READ[id] = nil
+            end
             out.waiting, out.designated = true, 0
             return out
         end

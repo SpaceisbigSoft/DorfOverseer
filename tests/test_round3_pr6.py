@@ -81,14 +81,14 @@ def _():
         g.item_next_id = 100
         e.df.historical_figure = {find=function(id) if id == 23 then return {id=23} end end}
         e.df.job_type = {[4]='ConstructStatue'}
-        e.df.art_specification_type, e.df.art_image_element_type = {HistFig=5}, {HistFig=6}
+        e.df.job_art_specifier_type, e.df.art_image_element_type = {HistoricalFigure=5}, {HistFig=6}
         e.dfhack.job = {getWorker=function() return W.units[2] end,
                        getHolder=function() return {id=16,centerx=20,centery=100,z=10} end}
         e.dfhack.items = {getPosition=function(i) return i.pos.x,i.pos.y,i.pos.z end}
         mods['workorder'] = {
             preprocess_orders=function(orders)
                 local o = orders[1]
-                assert(#orders == 1 and o.art.type == 'HistFig' and o.art.id == 23 and o.amount_total == 1)
+                assert(#orders == 1 and o.art.type == 'HistoricalFigure' and o.art.id == 23 and o.amount_total == 1)
                 return orders
             end,
             fillin_defaults=function() end,

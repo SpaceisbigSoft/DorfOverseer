@@ -263,7 +263,7 @@ def _location_petition_rules(s: dict, cfg: dict, proposals: list, notes: list, r
     # meanwhile (the player's own guildhall): given to the next unbuilt wish
     for p in open_:
         ded = _d(p.get("dedication"))
-        if p.get("kind") != "temple" or not ded or p.get("phase") != "dig":
+        if p.get("kind") != "temple" or not ded or p.get("phase") != "dig" or p.get("zoning_started"):
             continue
         if _d(p.get("summary")).get("shrine_role"):
             continue

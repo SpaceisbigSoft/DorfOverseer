@@ -98,7 +98,23 @@ function check(lever_id, target_id, mode, e, force)
             end
         end
         if not travel then return true end
-        if mode == 'pull' then return pending == 0 and next(live) == target_id and next(live, target_id) == nil end
+        if mode == 'pull' then
+            if pending ~= 0 or not live[target_id] then return false end
+            if next(live, next(live)) == nil then return true end
+            -- One lever that raised several bridges of one entrance lets them all down again.
+            local gates = reqscript('ai-gates')
+            local owner = e or gates.entrance_of_piece(target_id)
+            if not owner then return false end
+            for id in pairs(live) do
+                local b, other = df.building.find(id), gates.entrance_of_piece(id)
+                if not other or other.id ~= owner.id or not b or b:getType() ~= df.building_type.Bridge
+                    or b:getBuildStage() < b:getMaxBuildStage() or #b.jobs ~= 0 then return false end
+                local f = b.gate_flags
+                if not f.raised or f.raising or f.lowering or f.collapsing
+                    or gates.bridge_occupied(b) or gates.bridge_hold(b, false) then return false end
+            end
+            return true
+        end
         return next(live) == nil and (mode == 'resume' and pending == 1 or mode == 'link' and pending == 0)
     end)
     return ok and allowed == true

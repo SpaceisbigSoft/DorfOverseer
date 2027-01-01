@@ -7,7 +7,7 @@ from harness import finish, test  # noqa: E402
 
 
 FIXTURE = """
-local plan_src, court_src, inner = ...
+local plan_src, court_src, inner, way_src = ...
 local s = {tick = 100, floors = {}, marks = {}, asks = 0, writes = 0}
 local function point(x, y) return {x = x, y = y, z = 10} end
 local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
@@ -113,17 +113,25 @@ function s.bay()
     s.depot.depot, s.depot.gate, s.depot.lever = point(34, 34), point(29, 33), point(46, 24)
     s.depot.gate.w, s.depot.gate.h = 1, 3
     for x = 32, 33 do for y = 27, 29 do s.open(x, y) end end
-    s.taken, s.claimed = {}, {}
+    local way, path = env(), {}
+    assert(load(way_src, '@ai-wagon-way.lua', 't', way))()
+    for x = 10, 1, -1 do path[#path + 1] = point(x, 34) end
+    s.taken, s.claimed = {}, way.tiles(path)
+    function s.claim(x, y)
+        for k in pairs(way.tiles({point(x, y)})) do s.claimed[k] = true end
+    end
     local down = {raised = false, raising = false, lowering = false}
     scripts['ai-feat-depot'] = {
         danger = function() return false end,
         linked = function(lever, gate) return lever == 81 and gate == 82 end,
         look_at = function(p)
-            if p.x == 34 and p.y == 34 then return {kind = 'TradeDepot', built = true, id = 80} end
+            if p.x == 34 and p.y == 34 and not s.depot_missing then
+                return {kind = 'TradeDepot', built = true, id = s.depot_id or 80}
+            end
             if p.x == 46 and p.y == 24 then return {kind = 'Lever', built = true, id = 81} end
             if p.x == 29 and p.y == 33 and not s.gate_missing then
                 local b = {gate_flags = down, x1 = 29, y1 = 33, x2 = 29, y2 = s.gate_narrow and 33 or 35, z = 10}
-                return {kind = 'Bridge', built = true, id = 82, b = b}
+                return {kind = 'Bridge', built = true, id = s.gate_id or 82, b = b}
             end
             if p.x == 41 and p.y == 30 then return {kind = 'Bridge', built = true, id = 83, b = {gate_flags = down}} end
             if p.x == 39 and p.y == 30 then
@@ -132,9 +140,14 @@ function s.bay()
         end,
     }
     scripts['ai-gates'] = {visible_dangers = function() return {}, 0 end}
-    scripts['ai-wagon-way'] = {claim_reader = function()
-        return function(x, y, z) return s.claimed[key(x, y, z)] == true end
-    end, report = function() return {on = not s.wagon_off, state = 'clear', from = s.depot.start} end}
+    function way.checked_route(stop)
+        s.route_checks = (s.route_checks or 0) + 1
+        if stop() or s.route_unreadable then return end
+        if s.route_moved then return {point(11, 34)}, s.claimed end
+        return path, s.claimed
+    end
+    function way.report() return {on = not s.wagon_off, state = 'clear', from = s.depot.start} end
+    scripts['ai-wagon-way'] = way
 end
 court.reqscript = function(name) return assert(scripts[name], name) end
 court.df = {global = {world = {buildings = {other = {
@@ -142,7 +155,10 @@ court.df = {global = {world = {buildings = {other = {
     STOCKPILE = {{x1 = 45, y1 = 22, x2 = 47, y2 = 24, z = 10}},
 }}}}}
 court.df.building_type = {Stockpile = 'Stockpile'}
-court.df.building = {find = function(id) return s.pile and s.pile.id == id and s.pile or nil end}
+court.df.building = {find = function(id)
+    if id == 80 and not s.depot_missing or id == 82 and not s.gate_missing then return {id = id} end
+    return s.pile and s.pile.id == id and s.pile or nil
+end}
 court.dfhack = {buildings = {containsTile = function(p, x, y)
     return not s.pile_hole and x >= p.x1 and x <= p.x2 and y >= p.y1 and y <= p.y2
 end}}
@@ -161,7 +177,8 @@ def world(inner=None):
         bridge = lua.eval("function(w) return setmetatable({}, {__index = function(_, k) return w.IB[k] end}) end")(inner.W)
     plan = (ROOT / "lua" / "ai-receiving-plan.lua").read_text(encoding="utf-8")
     source = (ROOT / "lua" / "ai-receiving.lua").read_text(encoding="utf-8")
-    court, sim = lua.execute(FIXTURE, plan, source, bridge)
+    way = (ROOT / "lua" / "ai-wagon-way.lua").read_text(encoding="utf-8")
+    court, sim = lua.execute(FIXTURE, plan, source, bridge, way)
     return court, sim, lua.table(want=True, guests=True, street=True)
 
 
@@ -198,7 +215,15 @@ def _():
     assert sim.record.store.pile_id == 12 and sim.last_dig is None
     assert sim.place[1].text.startswith('g{')
     held = court.wagon_blocker()
-    assert held(32, 27, 10) and held(32, 29, 10) is None
+    assert held(32, 27, 10) == 'the depot transfer bay'
+    neck = {(p.x, p.y, p.z) for p in sim.record.store.neck.values()}
+    assert neck
+    for p in neck:
+        assert held(*p) == 'the depot transfer bay entrance'
+    for x in (32, 33):
+        expected = 'the depot transfer bay entrance' if (x, 29, 10) in neck else None
+        assert held(x, 29, 10) == expected
+    assert held(31, 29, 10) is None and held(32, 27, 11) is None
 
 
 @test('F08 a claimed wagon shoulder refuses the bay and uses the normal annex')
@@ -206,7 +231,8 @@ def _():
     court, sim, opts = world()
     sim.bay()
     opts.bays = True
-    sim.claimed['32,27,10'] = True
+    sim.claim(31, 26)
+    assert sim.claimed[(10 * 4096 + 27) * 4096 + 32] is True
     ready(court, sim, opts)
     take(court, opts, 'store')
     assert sim.record.store.state == 'digging' and sim.record.store.bay is None
@@ -219,15 +245,94 @@ def _():
     sim.bay()
     opts.bays = True
     ready(court, sim, opts)
-    sim.gate_missing = True
-    assert court.step(opts, False).waiting and sim.record.store is None
-    sim.gate_missing = False
-    sim.gate_narrow = True
-    assert court.step(opts, False).waiting and sim.record.store is None
-    sim.gate_narrow = False
-    sim.wagons_blocked = True
-    assert court.step(opts, False).waiting and sim.record.store is None
+    for fault in ('gate_missing', 'gate_narrow', 'wagons_blocked'):
+        sim[fault] = True
+        assert court.step(opts, False).waiting and sim.record.store is None
+        assert sim.record.bay_no.tick == sim.tick and sim.record.bay_no.hold
+        writes = sim.writes
+        sim.tick += 28 * 1200 - 1
+        assert court.report(opts).stage == 'wait'
+        assert court.step(opts, False).waiting and sim.writes == writes
+        assert sim.last_dig is None and sim.place is None
+        sim[fault] = False
+        sim.tick += 1
+        assert court.report(opts).stage == 'store'
+    assert take(court, opts, 'store').bay
     assert sim.last_dig is None and sim.place is None
+
+
+@test('F08 a stale clear report cannot authorize a bay or starve the ordinary store')
+def _():
+    for fault in ('route_unreadable', 'route_moved'):
+        court, sim, opts = world()
+        sim.bay()
+        opts.bays = True
+        ready(court, sim, opts)
+        sim[fault] = True
+        take(court, opts, 'store')
+        assert sim.route_checks == 1 and sim.record.bay_no.tick == sim.tick
+        assert sim.record.store.state == 'digging' and sim.record.store.bay is None
+        assert sim.last_dig is not None and sim.place is None
+
+
+@test('F08 an unverified bay-only bridge rests before asking again')
+def _():
+    court, sim, opts = world()
+    sim.bay()
+    opts.want, opts.bays = False, True
+    sim.route_unreadable = True
+    assert court.step(opts, True).waiting and sim.writes == 0
+    assert court.step(opts, False).waiting and sim.asks == 0
+    assert sim.record.bay_no.tick == sim.tick
+    sim.route_unreadable = False
+    sim.tick += 28 * 1200 - 1
+    assert court.step(opts, False).done and sim.route_checks == 2
+    sim.tick += 1
+    ready(court, sim, opts)
+    assert sim.asks == 1 and sim.last_dig is None and sim.place is None
+    sim.route_unreadable = True
+    result = court.step(opts, False)
+    assert result.rejected and not result.ok and not result.waiting
+    assert court.report(opts).stage == 'done' and sim.record.store is None
+    assert sim.last_dig is None and sim.place is None
+
+
+@test('F08 losing route proof releases an empty pending bay without placing it')
+def _():
+    court, sim, opts = world()
+    sim.bay()
+    opts.bays = True
+    ready(court, sim, opts)
+    assert take(court, opts, 'store').bay
+    sim.route_unreadable = True
+    assert court.step(opts, True).waiting and sim.record.store.state == 'ready'
+    assert court.step(opts, False).waiting and sim.record.store is None
+    assert sim.record.bay_no.tick == sim.tick and court.wagon_blocker() is None
+    assert sim.last_dig is None and sim.place is None
+    take(court, opts, 'store')
+    assert sim.last_dig is not None and sim.record.store.state == 'digging'
+
+
+@test('F08 unreadable pending piles rest, retain their claim and recover after opt-out')
+def _():
+    court, sim, opts = world()
+    sim.bay()
+    opts.bays = True
+    ready(court, sim, opts)
+    take(court, opts, 'store')
+    read_pile = court.GAME.bay_pile
+    court.GAME.bay_pile = court.load('return nil')
+    opts.bays = False
+    assert court.step(opts, False).waiting
+    assert sim.record.bay_no.tick == sim.tick and court.wagon_blocker()(32, 27, 10)
+    assert court.report(opts).stage == 'guest'
+    opts.want = False
+    sim.tick += 28 * 1200 - 1
+    assert court.report(opts).stage == 'none'
+    court.GAME.bay_pile = read_pile
+    sim.tick += 1
+    take(court, opts, 'store_lost')
+    assert sim.record.store is None and sim.last_dig is None and sim.place is None
 
 
 @test('F08 rechecks the saved candidate between dry and live placement')
@@ -263,6 +368,41 @@ def _():
     take(court, opts, 'store_lost')
     assert sim.record.store is None and sim.pile.id == 12
     assert court.wagon_blocker()(32, 27, 10)
+
+
+@test('F08 a finished bay retires on loss or replacement of either building')
+def _():
+    for fault in ('depot_missing', 'gate_missing', 'depot_id', 'gate_id'):
+        court, sim, opts = world()
+        sim.bay()
+        opts.bays = True
+        ready(court, sim, opts)
+        take(court, opts, 'store')
+        take(court, opts, 'store_pile')
+        assert court.report(opts).stage == 'guest'
+        sim[fault] = True if fault.endswith('missing') else 99
+        assert court.report(opts).stage == 'store_lost'
+        take(court, opts, 'store_lost')
+        assert sim.record.store is None and sim.record.retired_bay == 12
+        assert sim.pile.id == 12 and sim.bay_placements == 1
+        assert court.wagon_blocker()(32, 27, 10)
+
+
+@test('F08 an exact pile survives lost route proof after a failed save')
+def _():
+    court, sim, opts = world()
+    sim.bay()
+    opts.bays = True
+    ready(court, sim, opts)
+    take(court, opts, 'store')
+    sim.reject_save = True
+    assert not court.step(opts, False).ok and sim.pile.id == 12
+    sim.reject_save = False
+    sim.route_unreadable = True
+    assert court.step(opts, False).waiting
+    assert sim.record.store.state == 'done' and sim.record.store.pile_id == 12
+    assert sim.record.bay_no is None and sim.bay_placements == 1
+    assert court.report(opts).stage == 'guest'
 
 
 @test('F08 a disabled wagon claim with stale clear status uses the old annex')

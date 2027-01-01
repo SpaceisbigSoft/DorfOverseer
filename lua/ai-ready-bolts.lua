@@ -37,9 +37,9 @@ function pile_set(b)
 end
 
 function flank(e, dx, dy, clear, want)
-    local loader = at(e.x - dx, e.y - dy, e.z)
+    local loader = at(e.x - 2 * dx, e.y - 2 * dy, e.z)
     if not clear(loader) then return end
-    local cross = at(e.x - 2 * dx, e.y - 2 * dy, e.z)
+    local cross = at(e.x - 3 * dx, e.y - 3 * dy, e.z)
     if not clear(cross) then return end
     for _, side in ipairs({1, -1}) do
         local p = at(cross.x + side * dy, cross.y - side * dx, e.z)
@@ -166,7 +166,10 @@ function refill(b, d)
         if p then return GAME.source(d, p, loader, home) end
     end)
     if ok and src then GAME.link(b, src); return true end
-    GAME.stop(b)
+    if b.settings.flags.ammo or not b.stockpile_flag.use_links_only
+        or #b.links.take_from_pile > 0 or #b.links.give_to_pile > 0 then
+        GAME.stop(b)
+    end
     return false
 end
 
@@ -201,7 +204,9 @@ local function place(dry)
     local b = GAME.pile(d)
     if b then
         local p, loader, home = GAME.site(d, b)
-        if p and not GAME.source(d, p, loader, home) then choose_source(d, p, loader, home) end
+        if not p then return {ok = false, waiting = true, error = 'the saved bolt flank is unavailable'} end
+        if not GAME.source(d, p, loader, home) then choose_source(d, p, loader, home) end
+        if not d.source then return {ok = false, waiting = true, error = 'no covered ammunition source'} end
         if not dry then
             if not GAME.save(d) then return {ok = false, error = 'could not save the verified bolt source'} end
             refill(b, d)
@@ -217,6 +222,7 @@ local function place(dry)
     end
     if not p then return {ok = false, waiting = true, error = 'no covered flank and clear loader behind the firing deck'} end
     choose_source(d, p, loader, home)
+    if not d.source then return {ok = false, waiting = true, error = 'no covered ammunition source'} end
     local piece = {x = p.x, y = p.y, z = p.z, text = 'z', mode = 'place', kind = 'Stockpile', n = 'ready_bolts', name = NAME}
     local ok, why = W().GAME.build(piece, true)
     if not ok then return {ok = false, error = why} end
@@ -246,7 +252,7 @@ function boxes()
     local loader = d.loader
     local engine = reqscript('ai-thrower-feed').GAME.engine(d.engine, true)
     local dir = engine and direction(engine)
-    if not loader and dir then loader = at(engine.centerx - dir[1], engine.centery - dir[2], engine.z) end
+    if dir then loader = at(engine.centerx - 2 * dir[1], engine.centery - 2 * dir[2], engine.z) end
     local function add(p)
         for z = p.z, p.z + 1 do
             out[#out + 1] = {x1 = p.x, x2 = p.x, y1 = p.y, y2 = p.y, z = z, why = 'the ready bolt flank'}
@@ -275,7 +281,8 @@ function report()
             if it.flags.on_ground and not it.flags.forbid and it:getType() == df.item_type.AMMO
                 and it.subtype.id == reqscript('ai-thrower').BOLTS then n = n + it:getStackSize() end
         end
-        return {id = b.id, source = source, loose = pile_safe(b), paused = b.settings.flags.ammo ~= true, units = n}
+        return {id = b.id, source = source, loose = pile_safe(b), paused = b.settings.flags.ammo ~= true, units = n,
+                piles = #df.global.world.buildings.other.STOCKPILE}
     end
-    return {}
+    return {piles = #df.global.world.buildings.other.STOCKPILE}
 end

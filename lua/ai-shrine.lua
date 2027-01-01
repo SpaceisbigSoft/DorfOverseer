@@ -109,11 +109,18 @@ function walk_route(h, zone, read, contains)
     local queue, seen, uncertain, danger = {}, {}, false, false
     local deadline = os.clock() + seconds
     local function step(x, y, prev)
-        if x < x1 or x > x2 or y < y1 or y > y2 then return end
         local k = key(x, y, h.z)
         if seen[k] then return end
         seen[k] = true
         local state = read(x, y, h.z)
+        if x < x1 or x > x2 or y < y1 or y > y2 then
+            if state == 'dangerous' then
+                danger = true
+            elseif state ~= 'blocked' then
+                uncertain = true
+            end
+            return
+        end
         if state == 'open' then
             queue[#queue + 1] = {x = x, y = y, z = h.z, prev = prev}
         elseif state == 'dangerous' then
@@ -180,13 +187,15 @@ local function read_routes(B, data, h)
     local out, path, active = {state = 'missing'}, nil, {}
     if not h then return out, path, active end
     local ok_read, read = pcall(live_reader, B, h)
-    local looked = 0
+    local deadline = os.clock() + 0.35
     -- New rooms are last in saved order. Prefer a replacement only once it serves a live walk.
     for i = #(data.list or {}), 1, -1 do
         local p = data.list[i]
         if p.kind == 'temple' and p.phase ~= 'cancelled' and (p.summary or {}).shrine_role == 'home' then
-            looked = looked + 1
-            if looked > 4 then break end  -- a guess for the number of old rooms to reread
+            if os.clock() >= deadline then
+                if not path then out.state = 'unreadable' end
+                break
+            end
             local ok, loc, z = pcall(zone, p)
             local state = 'unreadable'
             if ok and loc and z then

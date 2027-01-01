@@ -238,7 +238,8 @@ local function path_to(last)
     return path, {cost = last.cost, cleared = cleared}
 end
 
-function search(from, clear, breath)
+function search(from, clear, breath, deadline)
+    if not breath then deadline = deadline or os.clock() + 0.40 end
     local b = builder()
     local w, h = call(b.map_size)
     local look = call(b.wagon_lookup)
@@ -292,13 +293,14 @@ function search(from, clear, breath)
     local ok0, up0 = fits(b, look, from.x, from.y, from.z, g)      -- (a start on a ramp goes up from it)
     if not ok0 then
         for _, blk in ipairs(up0) do
+            if blk.winter and not blk.unreadable then return nil, NO_WAY end
             if blk.surface_claim or blk.winter or look.winter and blk.fit_unreadable then return nil, blk.what end
         end
     end
     enqueue(from.x, from.y, from.z, key(from.x, from.y, from.z), 0, nil, ok0 and {lifts = up0} or {})
     local taken = 0
     while #heap > 0 do
-        if taken == 60000 then return nil, TOO_LONG end
+        if taken == 60000 or deadline and os.clock() >= deadline then return nil, TOO_LONG end
         local p = pop(heap)
         taken = taken + 1
         if breath and breath() then
@@ -524,7 +526,7 @@ end
 
 -- Fresh proof for a work that must leave the wagon route intact.
 function checked_route(stop)
-    forget()
+    record_cache, tile_cache = nil, nil
     local b = builder()
     local r = record(b)
     local path, from = r.path, preferred_origin(b)
@@ -792,10 +794,12 @@ function step(opts, dry)
     end
 
     local path, info, hard
+    local deadline = os.clock() + 0.60
     if winter_origin then
         hard = winter_origin
     else
-        path, info = search(r.from, false)
+        path, info = search(r.from, false, nil, deadline)
+        if not path and info == TOO_LONG then return answer(inconclusive(info)) end
         if path and not start_blocked and #path <= #r.path * 1.5 + 10 then return round(path, info) end
 
         local fixes
@@ -809,7 +813,7 @@ function step(opts, dry)
             return keep({ok = n > 0, marked = n, waiting = waiting, rejected = waiting}, text)
         end
 
-        path, info = search(r.from, true)
+        path, info = search(r.from, true, nil, deadline)
         if not path and info ~= NO_WAY then return answer(inconclusive(info)) end
         if path and start_blocked then
             -- A detour still uses the origin's footprint.

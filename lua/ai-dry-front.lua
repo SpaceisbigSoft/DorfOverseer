@@ -19,7 +19,8 @@ end
 
 function follow()
     local d = read()
-    local p = d and pending(d)
+    if not d then return true end
+    local p = pending(d)
     if not p then return false end
     if GAME.pending(p, d.pending) == 'pending' then
         local ok, safe = pcall(function() return GAME.quiet() and GAME.ready(p, true) end)
@@ -40,6 +41,7 @@ function unload() timer = nil end
 local function blocked(why) return {ok = false, error = why} end
 
 local function work(a)
+    local deadline = os.clock() + 0.80
     local d = read()
     if not d then return blocked('the dry front claim could not be read') end
     local dry = a.dry_run == true
@@ -48,7 +50,14 @@ local function work(a)
         if d.plan and not dry then
             d.enabled = a.enabled
             if not GAME.save(d) then return blocked('could not save the apron mode') end
-            if not d.enabled then follow() end
+            if not d.enabled then
+                GAME.watch()
+                local p = pending(d)
+                if p and GAME.pending(p, d.pending) == 'pending'
+                    and not GAME.pause(p, d.pending) then
+                    return blocked('the apron worker could not be released')
+                end
+            end
         end
         return {ok = true, dry_run = dry or nil}
     end
@@ -70,7 +79,7 @@ local function work(a)
 
     local front = GAME.front(d.plan and d.plan.front)
     if not front then return blocked('a standing gatehouse and both wing walls are needed') end
-    local snapshot, why = GAME.context(front, done, status == 'paused' and p or nil)
+    local snapshot, why = GAME.context(front, done, status == 'paused' and p or nil, deadline)
     if not snapshot then return blocked(why) end
     local planner = GAME.planner()
     if d.plan then
@@ -87,9 +96,12 @@ local function work(a)
         if not dry then GAME.watch() end
         return {ok = true, stage = 'paving', dry_run = dry or nil}
     end
-    local stone = GAME.stone(p)
+    if os.clock() >= deadline then return blocked('apron search timed out') end
+    local stone = GAME.stone(p, deadline)
+    if os.clock() >= deadline then return blocked('apron material search timed out') end
     if not stone then return blocked('no free stone can reach the apron') end
     if not GAME.check(p) then return blocked('quickfort refused the paving') end
+    if os.clock() >= deadline then return blocked('apron construction check timed out') end
     if dry then return {ok = true, dry_run = true, stage = 'paving', pos = p} end
     d.pending = stone
     if not GAME.save(d) then return blocked('could not save the dry front claim before paving') end
@@ -114,6 +126,7 @@ function report()
     local done = d.plan ~= nil and (d.done or 0) == #d.plan.pave
     local p = pending(d)
     local working = p and GAME.pending(p, d.pending) == 'pending' or false
+    if working and not timer then GAME.watch() end
     return {enabled = d.enabled ~= false, has_plan = d.plan ~= nil, pending = working, done = done,
             eligible = not unsupported and not done and GAME.eligible(d.plan and d.plan.front) == true,
             paved = d.done or 0, blocked = unsupported and 'live cut proof unavailable' or nil,

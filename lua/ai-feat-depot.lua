@@ -783,9 +783,12 @@ end
 function DO.link(d, dry)
     local lv = look_at(d.lever)
     local br = look_at(d.gate)
+    if not lv or not br then
+        return {ok = false, rejected = true, error = 'the depot lever or bridge is missing'}
+    end
     local job = link_job(lv)
     local G = G()
-    if G.travel_lever_ok and not G.travel_lever_ok(lv.id, br.id, job and 'resume' or 'link', nil, true) then
+    if not G.travel_lever_ok or not G.travel_lever_ok(lv.id, br.id, job and 'resume' or 'link', nil, true) then
         return {ok = false, rejected = true, error = 'the depot lever has another or unreadable target'}
     end
     if job then                                -- suspended: resumed, not made twice
@@ -807,7 +810,12 @@ end
 
 function DO.raise(d, dry)
     local G = G()
-    if G.travel_lever_ok and not G.travel_lever_ok(look_at(d.lever).id, look_at(d.gate).id, 'pull', nil, true) then
+    local br, lv = look_at(d.gate), look_at(d.lever)
+    if not br or not lv or br.moving or G.bridge_occupied(br.b)
+            or G.bridge_hold and G.bridge_hold(br.b, true) then
+        return wait('the depot bridge is not safe to raise', 'raise')
+    end
+    if not G.travel_lever_ok or not G.travel_lever_ok(lv.id, br.id, 'pull', nil, true) then
         return wait('the depot lever target changed or could not be read', 'raise')
     end
     if not d.passage then                      -- (dug already: only the gate was lost)
@@ -878,7 +886,8 @@ function DO.lower(d, dry)
     local G = G()
     if br and br.moving then return wait('the bridge is moving', 'lower') end
     if not br or G.bridge_occupied(br.b) or G.bridge_hold and G.bridge_hold(br.b, false) then return wait('someone stands where the bridge comes down', 'lower') end
-    if G.travel_lever_ok and not G.travel_lever_ok(look_at(d.lever).id, br.id, 'pull', nil, true) then
+    local lv = look_at(d.lever)
+    if not lv or not G.travel_lever_ok or not G.travel_lever_ok(lv.id, br.id, 'pull', nil, true) then
         return wait('the depot lever target changed or could not be read', 'lower')
     end
     if dry then return {ok = true, dry_run = true} end

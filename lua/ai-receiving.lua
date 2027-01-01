@@ -49,7 +49,9 @@ end
 
 local function refusal(v)
     v = tab(v)
-    if num(v.tick) and text(v.why) then return {tick = v.tick, why = v.why} end
+    if num(v.tick) and text(v.why) then
+        return {tick = v.tick, why = v.why, hold = v.hold == true or nil}
+    end
 end
 
 local function load_record()
@@ -208,6 +210,11 @@ function wagon_blocker()
     if not (b or old_box) then return nil end
     return function(x, y, z)
         if inside(b, x, y, z) or inside(old_box, x, y, z) then return 'the depot transfer bay' end
+        if b then
+            for _, p in ipairs(b.neck or {}) do
+                if p.x == x and p.y == y and p.z == z then return 'the depot transfer bay entrance' end
+            end
+        end
     end
 end
 
@@ -363,11 +370,20 @@ local function choose(d, depot, opts, now, state)
         if d.store.state == 'done' then
             local mark = GAME.bay_pile(d.store)
             if mark == 'empty' or mark == 'taken' then return 'store_lost', 'the transfer bay no longer matches its pile' end
-        elseif opts.bays == false then
+        elseif opts.bays == false and rested(d.bay_no, now) then
             return 'store_pile'
         end
-        if depot and not depot.joined or not depot and GAME.depot_missing(d.store.depot_id) then
-            return 'store_lost', 'the depot was lost'
+        if depot and not depot.joined or GAME.depot_missing(d.store.depot_id)
+                or GAME.depot_missing(d.store.gate_id) then
+            return 'store_lost', 'the depot or its outer gate was lost'
+        end
+        if depot and d.store.state == 'done' then
+            local live = call(D, 'look_at', depot.depot)
+            local gate = call(D, 'look_at', depot.gate)
+            if live and num(live.id) and live.id ~= d.store.depot_id
+                    or gate and num(gate.id) and gate.id ~= d.store.gate_id then
+                return 'store_lost', 'the depot or its outer gate was replaced'
+            end
         end
     end
     if not depot then return 'none', 'there is no deep depot' end
@@ -375,6 +391,9 @@ local function choose(d, depot, opts, now, state)
     local bays = bay_allowed(opts, d, now)
     if not d.on.court or opts.want ~= true and opts.bays ~= true then return 'none', 'the receiving court is switched off' end
     if opts.want ~= true and not bays and not (d.store and d.store.bay) then return 'done', d.bay_no and d.bay_no.why end
+    if opts.bays == true and d.bay_no and d.bay_no.hold and not rested(d.bay_no, now) then
+        return 'wait', d.bay_no.why
+    end
     if not d.bridge then
         if rested(d.bridge_no, now) then return 'bridge' end
         return 'done', d.bridge_no.why
@@ -383,7 +402,11 @@ local function choose(d, depot, opts, now, state)
         return 'bridge', state and 'the inner bridge was given up' or 'the inner bridge is missing', nil, true
     end
     if not working(state) then return 'wait', 'the inner bridge is being built' end
-    if d.store and d.store.bay and d.store.state == 'ready' then return 'store_pile' end
+    if d.store and d.store.bay and d.store.state == 'ready' then
+        if rested(d.bay_no, now) then return 'store_pile' end
+        if opts.want ~= true then return 'done', d.bay_no.why end
+        -- Keep the uncertain footprint reserved while other court work proceeds.
+    end
     if opts.want ~= true then
         if bays and not d.store then return 'store' end
         return 'done'
@@ -481,30 +504,50 @@ local function bay_ground(d, depot, own_pile)
     local passage, road, dir = list(depot.passage, point), list(depot.tiles, point), tab(depot.dir)
     if not (hall and start and passage[1] and #road > 0 and point(depot.depot) and point(depot.gate) and point(depot.lever)
             and point(depot.door)) then return nil, 'the joined depot plan is incomplete' end
-    if depot.door_locked or call(D, 'danger', depot) ~= false then return nil, 'the hall is on guard' end
+    local danger = call(D, 'danger', depot)
+    if depot.door_locked or danger ~= false then
+        return nil, 'the hall is on guard', (depot.door_locked or danger == true) and 'hold' or nil
+    end
     local _, unread = call(G, 'visible_dangers')
     if unread ~= 0 then return nil, 'the hall danger check is incomplete' end
-    local live, outer, lever = call(D, 'look_at', depot.depot), call(D, 'look_at', depot.gate), call(D, 'look_at', depot.lever)
-    if not (live and live.kind == 'TradeDepot' and live.built and num(live.id) and covers_gate(outer, depot.gate) and num(outer.id)
-            and lever and lever.kind == 'Lever' and lever.built and call(D, 'linked', lever.id, outer.id) == true) then
-        return nil, 'the depot and its working outer gate must be open'
+    local live, lever = call(D, 'look_at', depot.depot), call(D, 'look_at', depot.lever)
+    local outer, gate_error = call(D, 'look_at', depot.gate)
+    local open = covers_gate(outer, depot.gate)
+    local linked = open and lever and call(D, 'linked', lever.id, outer.id)
+    if not (live and live.kind == 'TradeDepot' and live.built and num(live.id) and open and num(outer.id)
+            and lever and lever.kind == 'Lever' and lever.built and linked == true) then
+        local unsafe = not gate_error and not open or linked == false
+        return nil, 'the depot and its working outer gate must be open', unsafe and 'hold' or nil
     end
     local door = call(D, 'look_at', depot.door)
-    if not (door and door.kind == 'Door' and door.built and try(function() return door.b.door_flags.forbidden end) == false)
-            or d.bridge and not lowered(call(D, 'look_at', d.bridge)) then
-        return nil, 'the foot way to the fort must be open'
+    local inner = d.bridge and call(D, 'look_at', d.bridge)
+    local forbidden = door and try(function() return door.b.door_flags.forbidden end)
+    if not (door and door.kind == 'Door' and door.built and forbidden == false)
+            or d.bridge and not lowered(inner) then
+        local unsafe = forbidden == true or inner and not lowered(inner)
+        return nil, 'the foot way to the fort must be open', unsafe and 'hold' or nil
     end
 
-    local claimed = call(W, 'claim_reader')
     local way = call(W, 'report')
-    local reserved = call(B, 'level_areas')
-    if way and way.on == false then return nil, 'the shared wagon way is switched off', true end
-    if type(claimed) ~= 'function' or type(reserved) ~= 'table'
-            or not (way and way.on == true and way.state == 'clear' and same(way.from, start)) then
+    if way and way.on == false then return nil, 'the shared wagon way is switched off', 'off' end
+    if not (way and way.on == true and way.state == 'clear' and same(way.from, start)) then
         return nil, 'the shared wagon approach is not proved clear'
     end
+    local deadline = os.clock() + 0.25
+    local path, occupied = call(W, 'checked_route', function() return os.clock() >= deadline end)
+    if not (path and same(path[1], start) and type(occupied) == 'table') then
+        return nil, 'the shared wagon approach could not be verified'
+    end
+    local function claimed(x, y, z)
+        -- checked_route returns the packed keys used by ai-wagon-way.tiles.
+        return occupied[(z * 4096 + y) * 4096 + x] == true
+    end
+    local reserved = call(B, 'level_areas')
+    if type(reserved) ~= 'table' then return nil, 'the claimed ground could not be read' end
     local check = call(B, 'deep_wagon_check', depot)
-    if not (check and check.state == 'clear') then return nil, 'the road and hall are not clear for a wagon' end
+    if not (check and check.state == 'clear') then
+        return nil, 'the road and hall are not clear for a wagon', check and check.state == 'blocked' and 'hold' or nil
+    end
 
     local memo = {}
     local function tile(x, y, z)
@@ -595,8 +638,8 @@ local function sized(b, code)
     return cell(b.x1, b.y1, ('%s(%dx%d)'):format(code, b.x2 - b.x1 + 1, b.y2 - b.y1 + 1))
 end
 
-local function bay_wait(step, why)
-    return {ok = false, rejected = true, waiting = true, step = step, error = why}
+local function bay_wait(step, why, reason)
+    return {ok = false, rejected = true, waiting = true, step = step, error = why, hold = reason == 'hold' or nil}
 end
 
 local function lose_bay(d, now, why)
@@ -622,12 +665,12 @@ local function finish_bay(d, depot, opts, now, dry)
         b.state, b.pile_id = 'done', id
         return {ok = true, step = action, bay = true, pile_id = id}
     end
-    local ctx, why, off = bay_ground(d, depot, status == 'ours')
-    if off then
+    local ctx, why, reason = bay_ground(d, depot, status == 'ours')
+    if reason == 'off' then
         lose_bay(d, now, why)
         return {ok = true, step = 'store_lost'}
     end
-    if not ctx then return bay_wait(action, why) end
+    if not ctx then return bay_wait(action, why, reason) end
     if ctx.depot_id ~= b.depot_id or ctx.gate_id ~= b.gate_id or not P().pick_bay(ctx.hall, ctx, b) then
         b.pile_id = id
         lose_bay(d, now, 'the bay floor or its depot changed')
@@ -665,8 +708,8 @@ local function work(d, depot, action, name, missing, now, dry, opts)
     local r = {ok = true, step = action}
     if action == 'bridge' then
         if opts.want ~= true and bay_allowed(opts, d, now) then
-            local ctx, why = bay_ground(d, depot, false)
-            if not ctx then return bay_wait(action, why) end
+            local ctx, why, reason = bay_ground(d, depot, false)
+            if not ctx then return bay_wait(action, why, reason) end
             if not P().pick_bay(ctx.hall, ctx) then
                 record_no(d, 'bay', now, 'no dry side bay is free')
                 return {ok = false, rejected = true, step = action, error = d.bay_no.why}
@@ -684,8 +727,12 @@ local function work(d, depot, action, name, missing, now, dry, opts)
         log(d, now, ('inner bridge %d requested'):format(r.id))
     elseif action == name then
         if name == 'store' and bay_allowed(opts, d, now) then
-            local ctx, why, off = bay_ground(d, depot, false)
-            if not ctx and not (off and opts.want == true) then return bay_wait(action, why) end
+            local ctx, why, reason = bay_ground(d, depot, false)
+            if reason == 'hold' then return bay_wait(action, why, reason) end
+            if not ctx and opts.want ~= true then
+                record_no(d, 'bay', now, why)
+                return {ok = false, rejected = true, step = action, error = why}
+            end
             local plan = ctx and P().pick_bay(ctx.hall, ctx)
             if plan then
                 local b = plan.box
@@ -771,7 +818,27 @@ function step(opts, dry)
                 if not dry then record_no(d, name, now, why) end
                 r = rejected(action, why)
             end
-            changed = changed or r.waiting ~= true
+            if r.waiting and not dry
+                    and (action == 'bridge' or action == 'store' or action == 'store_pile') then
+                local why_wait = r.error or 'the transfer bay could not be verified'
+                if d.store and d.store.bay and d.store.state == 'ready' then
+                    local status, id = GAME.bay_pile(d.store)
+                    if status == 'empty' or status == 'taken' then
+                        lose_bay(d, now, why_wait)
+                    elseif status == 'ours' then
+                        d.store.state, d.store.pile_id = 'done', id
+                        d.bay_no = nil
+                    else
+                        record_no(d, 'bay', now, why_wait)
+                    end
+                else
+                    record_no(d, 'bay', now, why_wait)
+                end
+                if r.hold and d.bay_no then d.bay_no.hold = true end
+                changed = true
+            else
+                changed = changed or r.waiting ~= true
+            end
         end
     end
     if dry then

@@ -73,7 +73,7 @@ function W.hall(m)
     W.add_hall(8,43)
     D.df.global.world.raws.inorganics.all[D.HEMATITE].metal_ore = {mat_index={3}}
     D.df.global.world.jobs = {list={}}
-    D.df.job_type = {[1]='DigChannel', [2]='SmoothWall'}
+    D.df.job_type = {[1]='DigChannel', [2]='SmoothWall', [3]='DetailWall'}
     local B = {
         projects_read_only = function() W.hall_reads = W.hall_reads + 1; return W.projects end,
         project_areas = function(p) return p.areas or {} end,
@@ -104,24 +104,32 @@ function W.hall(m)
     D.dfhack.gui = {showAnnouncement=function() W.announcements = W.announcements+1 end}
     function B.qf_try(mode,cells,z,ax,ay,dry)
         assert(mode=='dig' and ax==0 and ay==0)
+        local marked = 0
         for _, c in ipairs(cells) do
             assert(c.text=='s' or c.text=='e')
-            if not dry and c.x~=W.skip_x then W.set(c.x,c.y,z,'smoothing',true) end
+            if dry or not W.skip_all and c.x~=W.skip_x then
+                if not dry then W.set(c.x,c.y,z,'smoothing',true) end
+                marked = marked + 1
+            end
         end
-        return true, nil, {dig_designated=dry and #cells or #cells-(W.skip_x and 1 or 0)}
+        return true, nil, {dig_designated=marked}
     end
     function B.stat(result,name) return result and result[name] or 0 end
     D.dfhack.buildings = {findAtTile=function() end, findCivzonesAt=function() return {} end}
     D.df.civzone_type = {Bedroom=1, Dormitory=2}
     function W.bed(x,y,z)
         D.df.global.world.buildings = {other={BED=x and {{centerx=x,centery=y,z=z}} or {}}}
+        W.zone(x,y,z)
+    end
+    function W.zone(x,y,z)
         D.dfhack.buildings.findCivzonesAt = function(p)
             return p.x == x and p.y == y and p.z == z and {{type=1,assigned_unit_id=8}} or {}
         end
     end
     D.dfhack.units = {isActive=function(u) return u.inactive ~= true end}
     function W.start_job(x,y,z,kind)
-        D.df.global.world.jobs.list.next = {item={pos={x=x,y=y,z=z},job_type=kind}}
+        local list = D.df.global.world.jobs.list
+        list.next = {item={pos={x=x,y=y,z=z},job_type=kind}, next=list.next}
     end
     function W.set(x,y,z,field,value) D.set(x,y,z,{[field]=value}) end
     function W.engrave_hall() W.engraved = {['43,26,27'] = true} end
@@ -321,11 +329,15 @@ def _():
     assert dry.ok and dry.marked == 4 and w.writes == 0 and m.load() is None
     w.skip_x = 43
     result = m.preserve(candidate, 50, False)
-    assert result.ok and result.marked == 3 and m.load().bar_floor == 50 and w.writes == 1
+    assert result.ok is False and result.reserved is True and result.marked == 3
+    assert m.load().bar_floor == 50 and w.writes == 1
+    assert [p.x for p in m.load().tiles.values()] == [43, 44, 45, 46]
     assert m.live_lookup()(43, 25, 27) == m.REFUSAL
     assert m.live_report().remaining_unsmoothed and m.live_report().active
     w.skip_x = None
-    assert m.preserve(candidate, 50, False).marked == 1 and w.writes == 1
+    retry = m.preserve(candidate, 50, False)
+    assert retry.ok is True and retry.reserved is True and retry.marked == 1 and w.writes == 1
+    assert w.D.tile(43, 25, 27).smoothing is True
     assert all(w.D.tile(x, 25, 27).dig == 0 for x in range(43, 47))
     for x in range(43, 47):
         w.set(x, 25, 27, "smoothing", False)
@@ -339,6 +351,95 @@ def _():
     assert m.set_on(False, True).ok and w.settings.ore_monument_on is True
     assert m.set_on(False, False).ok and w.settings.ore_monument_on is False
     assert m.live_lookup() is None
+
+
+@test("a finishing job cannot hide a channel on or above a reserved wall in either order")
+def _():
+    for z in (27, 28):
+        for finish in (2, 3):
+            for reverse in (False, True):
+                w = world()
+                m = w.module()
+                w.hall(m)
+                w.record.bar_floor = 50
+                assert m.reserve(w.record, w.authorize) is True
+                jobs = [(27, finish), (z, 1)]
+                for level, kind in jobs[::-1] if reverse else jobs:
+                    w.start_job(44, 25, level, kind)
+                    if kind == finish and not reverse:
+                        assert m.preserve(w.record, 50, True).marked == 3
+                assert m.live_report().eligible is False
+                assert m.preserve(w.record, 50, False).rejected is True and w.writes == 1
+
+
+@test("a civic zone permits walking the hall but never claiming its ore wall")
+def _():
+    w = world()
+    m = w.module()
+    w.hall(m)
+    w.zone(44, 26, 27)
+    row = m.live_report()
+    assert row.eligible and len(row.candidate.tiles) == 4
+    w.zone(44, 25, 27)
+    assert m.live_report().eligible is False
+    assert m.preserve(row.candidate, 50, False).rejected is True and w.writes == 0
+
+
+@test("a legacy vein resumes its own unfinished walls without locking ordinary mining")
+def _():
+    w = world()
+    m = w.module()
+    w.hall(m)
+    assert m.reserve(w.record, w.authorize) is True
+    w.set(44, 25, 27, "smoothed", True)
+    row = m.live_report()
+    assert row.active and row.eligible and row.remaining_unsmoothed
+    assert m.live_lookup() is None and w.writes == 1
+    result = m.preserve(row.candidate, 50, False)
+    assert result.ok and result.marked == 3 and m.load().bar_floor == 50
+    assert m.live_lookup()(44, 25, 27) == m.REFUSAL and w.writes == 2
+
+
+@test("zero marks remove a new reservation or restore the previous bar floor")
+def _():
+    for previous in (None, 40):
+        w = world()
+        m = w.module()
+        w.hall(m)
+        if previous is not None:
+            w.record.bar_floor = previous
+            assert m.reserve(w.record, w.authorize) is True
+        w.skip_all = True
+        result = m.preserve(w.record, 50, False)
+        assert result.ok is False and result.marked == 0
+        assert result.error == "the game marked none of the vein"
+        assert result.reserved is (previous is not None)
+        if previous is None:
+            assert m.load() is None and m.live_lookup() is None
+        else:
+            assert m.load().bar_floor == previous
+            assert m.live_lookup()(43, 25, 27) == m.REFUSAL
+        w.skip_all = False
+        retry = m.preserve(w.record, 50, False)
+        assert retry.ok and retry.marked == 4 and m.load().bar_floor == 50
+
+
+@test("a legacy vein survives a failed read and reconciles a confirmed loss once")
+def _():
+    w = world()
+    m = w.module()
+    w.hall(m)
+    assert m.reserve(w.record, w.authorize) is True
+    w.set(43, 25, 27, "missing", True)
+    m.reconcile()
+    assert m.load() is not None and w.announcements == 0
+    assert m.live_lookup() is None
+    w.set(43, 25, 27, "missing", False)
+    assert m.live_report().eligible
+    w.set(43, 25, 27, "vein", w.D.ADAM)
+    m.reconcile()
+    m.reconcile()
+    assert m.load() is None and w.announcements == 1
 
 
 @test("monument engraving shares the hall's rule for nearby assigned beds")

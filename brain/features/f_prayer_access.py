@@ -2,6 +2,8 @@ from digest import _d
 
 
 def protect_approach(s, ctx, proposals, notes):
+    if ctx.cfg.get("prayer_access_on", True) is False:
+        return
     if not _d(_d(s.get("shrines")).get("home_route")):
         return
     for p in proposals:

@@ -86,7 +86,9 @@ def _():
         }
         assert(load(..., 'ai-apron-canopy', 't', env))()
         local root, calm = env.GAME.live(tree.pos), true
-        local state = {pending = root}
+        local now = 100
+        local state = {pending = root, next_at = now + 3600}
+        env.GAME.tick = function() return now end
         env.GAME.load = function() return state end
         env.GAME.save = function(r) state = r; return true end
         env.GAME.quiet = function() return calm end
@@ -100,6 +102,11 @@ def _():
         state.pending, calm, link.next = root, true, {item = a}
         assert(env.step{stop = true, dry_run = true}.ok and state.pending and #removed == 1)
         assert(env.step{stop = true}.ok and not state.pending and #removed == 2 and removed[2] == a.id)
+
+        state.pending, link.next = root, {item = a}
+        tree.tree_info.dim_x, a.pos.x = 5, 6
+        assert(not env.guard() and not state.pending, 'growth invalidates the saved footprint')
+        assert(#removed == 3 and removed[3] == a.id and link.item == b, 'use the live footprint to cancel')
     """, source)
 
 
@@ -158,6 +165,85 @@ def _():
         assert(env.GAME.clear(root) and reads == 1)
         fresh = true
         assert(not env.GAME.clear(root) and reads == 2)
+    """, source)
+
+
+@test("only the assigned cutter doing this job at ground level may occupy the pending footprint")
+def _():
+    lua = LuaRuntime()
+    source = (ROOT / "lua/ai-apron-canopy.lua").read_text(encoding="utf-8")
+    lua.execute(r"""
+        local root = {x = 8, y = 9, z = 3, rx = 1, ry = 1, height = 4}
+        local cut = {id = 21, job_type = 1, pos = root}
+        local worker = {id = 7, pos = {x = 9, y = 9, z = 3}, job = {current_job = cut}}
+        local active = {worker}
+        local world = {jobs = {list = {next = {item = cut}}}, units = {active = active}}
+        local scripts = {
+            ['ai-forestry'] = {grove_rect = function() end},
+            ['ai-wagon-way'] = {claim_reader = function() return function() return false end end},
+            ['ai-dry-front-claims'] = {load = function() return nil, true end},
+        }
+        local env = setmetatable({
+            df = {global = {world = world}, job_type = {FellTree = 1, Sleep = 2}},
+            dfhack = {units = {isDead = function() return false end},
+                      job = {getWorker = function(j) assert(j == cut); return worker end}},
+            reqscript = function(n) return assert(scripts[n], n) end,
+        }, {__index = _G})
+        assert(load(..., 'ai-apron-canopy', 't', env))()
+        assert(not env.GAME.clear(root), 'no exception before designation')
+        assert(env.GAME.clear(root, true))
+        active[2] = {id = 8, pos = worker.pos, job = {current_job = cut}}
+        assert(not env.GAME.clear(root, true), 'bystander at the trunk')
+        active[2] = nil
+        worker.job.current_job = {id = 22, job_type = 1}
+        assert(not env.GAME.clear(root, true), 'different job')
+        worker.job.current_job, worker.pos.z = cut, 4
+        assert(not env.GAME.clear(root, true), 'cutter above the trunk')
+    """, source)
+
+
+@test("pending canopy work expires and an unreadable clock cannot keep a mark alive")
+def _():
+    lua = LuaRuntime()
+    source = (ROOT / "lua/ai-apron-canopy.lua").read_text(encoding="utf-8")
+    lua.execute(r"""
+        local env = setmetatable({}, {__index = _G})
+        assert(load(..., 'ai-apron-canopy', 't', env))()
+        local root = {x = 8, y = 9, z = 3, mat = 5, rx = 1, ry = 1, height = 4}
+        local state, now, marked = {}, 100, false
+        local g = env.GAME
+        g.load = function() return state end
+        g.save = function(s) state = s; return true end
+        g.tick = function() return now end
+        g.live = function() return root end
+        g.marked = function() return marked end
+        g.unmark = function(p) assert(p == root); marked = false; return true end
+        g.quiet = function() return true end
+        g.clear = function() return true end
+        g.walls = function() return {} end
+        g.count = function() return 0 end
+        local function arm(deadline)
+            state.pending, state.next_at, marked = root, deadline, true
+        end
+        local function canceled()
+            assert(not env.guard() and not state.pending and not marked)
+        end
+        arm(now + 3600)
+        assert(env.guard() and state.pending and marked)
+        now = state.next_at
+        canceled()
+        arm(now + 3601)
+        canceled()
+        arm(nil)
+        canceled()
+        arm('unreadable')
+        canceled()
+        assert(env.step{count = 1}.error == 'no saved gate wall flanks', 'ordinary sweeps resume')
+        arm(now + 100)
+        g.tick = function() error('clock read failed') end
+        canceled()
+        arm(now + 100)
+        assert(env.step{stop = true}.ok and not state.pending and not marked)
     """, source)
 
 
