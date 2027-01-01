@@ -98,7 +98,7 @@ local function fits(zone)
         and zone.y1 <= zone.y2 and zone.y2 - zone.y1 < 64
 end
 
-local function look(zone, max)
+local function look(zone, max, chair_floor)
     local x1, y1, x2, y2, z = zone.x1, zone.y1, zone.x2, zone.y2, zone.z
     local left, top = x1 - 2, y1 - 2
     local width = x2 - x1 + 5
@@ -172,7 +172,7 @@ local function look(zone, max)
     end
     audit.coming = audit.seats - audit.built
 
-    local spots, none = SEATS.mend(tables, chairs, free, starts, max or 4)
+    local spots, none = SEATS.mend(tables, chairs, free, starts, max or 4, chair_floor)
     return audit, spots, none
 end
 
@@ -274,7 +274,17 @@ local function seats_mend(a)
     local dry, placed = a.dry_run == true, {}
     for _, zone in ipairs(GAME.zones() or {}) do
         if fits(zone) and zone.id == a.zone then
-            local _, spots = look(zone, max)
+            local chair_floor
+            if a.dance_floor == true then
+                local read, floors = pcall(function() return reqscript('ai-feat-taverns').dance_floors(zone.z) end)
+                if not read then return reject('the tavern floor could not be read') end
+                local W = reqscript('ai-working-halls')
+                chair_floor = function(x, y)
+                    for _, floor in ipairs(floors) do if W.in_dance(floor, x, y, zone.z) then return false end end
+                    return true
+                end
+            end
+            local _, spots = look(zone, max, chair_floor)
             for _, spot in ipairs(spots) do
                 local x, y = spot[1], spot[2]
                 local ok, tile = pcall(GAME.tile, x, y, zone.z)

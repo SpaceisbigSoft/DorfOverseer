@@ -606,6 +606,10 @@ function act_start_project(a)
     local style, err = parse_style(a.style)
     if err then return reject(err) end
     p.style = style
+    if a.kind == 'tavern' and a.dance_floor == true then
+        p.style = p.style or {}
+        p.style.dance_floor = true
+    end
     local plan, perr = parse_plan(a.plan)
     if perr then return reject(perr) end
     p.plan = plan

@@ -52,6 +52,17 @@ local function taverns()
     return out
 end
 
+function dance_floors(z)
+    local out, W = {}, reqscript('ai-working-halls')
+    for _, t in ipairs(taverns()) do for _, zone in ipairs(t.zones) do
+        if zone.z == z then
+            local floor = W.live_dance(zone)
+            if floor then out[#out + 1] = floor end
+        end
+    end end
+    return out
+end
+
 local function within(box, z)
     local x, y = (z.x1 + z.x2) // 2, (z.y1 + z.y2) // 2
     return z.z == box.z and x >= box.x1 and x <= box.x2 and y >= box.y1 and y <= box.y2
@@ -192,7 +203,7 @@ function public_tavern(a)
         return {kind = 'tavern', tables = tables, floor = false, join = false, max_elev = hi,
                 urgent = a.urgent == true or nil,
                 plan = clean_plan(a.plan, lo, hi),
-                style = {spacing = type(a.style) == 'table' and int(a.style.spacing) or nil}}
+                style = {spacing = type(a.style) == 'table' and int(a.style.spacing) or nil, dance_floor = a.dance_floor == true or nil}}
     end
     local day = today()
     local dry = B().start_project(params(), day, true)
@@ -287,12 +298,15 @@ local function free(x, y, z)
 end
 
 -- a 3x2 of free floor in the zone, away from its middle row, where they stand and dance
-local function corner(zone)
+local function corner(zone, reserve)
     local mid = (zone.y1 + zone.y2) // 2
     local best, far
     for y = zone.y1, zone.y2 - 1 do for x = zone.x1, zone.x2 - 2 do
         local good = true
-        for dy = 0, 1 do for dx = 0, 2 do good = good and free(x + dx, y + dy, zone.z) end end
+        for dy = 0, 1 do for dx = 0, 2 do
+            local xx, yy = x + dx, y + dy
+            good = good and free(xx, yy, zone.z) and (not reserve or reserve(xx, yy))
+        end end
         local d = math.abs(y - mid) + math.abs(x - (zone.x1 + zone.x2) // 2)
         if good and (not far or d > far) then best, far = {x = x, y = y}, d end
     end end
@@ -307,7 +321,18 @@ function tavern_drink(a)
     local sp, placed = pile_in(lv.zone), false
     if sp and drink_only(sp) then return no('its drink pile stands') end
     if not sp then
-        local at = corner(lv.zone)
+        local reserve
+        if a.dance_floor == true then
+            local ok, W, floor = pcall(function()
+                local halls = reqscript('ai-working-halls')
+                return halls, halls.live_dance(lv.zone)
+            end)
+            if not ok then return no('the tavern floor could not be read') end
+            if floor then reserve = function(x, y)
+                return dfhack.buildings.containsTile(lv.zone, x, y) and not W.in_dance(floor, x, y, lv.zone.z)
+            end end
+        end
+        local at = corner(lv.zone, reserve)
         if not at then return {ok = false, room = false, error = 'no free floor in the tavern for a drink pile'} end
         local good = B().qf_try('place', {{x = 0, y = 0, text = ('f{name="%s"}(3x2)'):format(PILE_NAME)}}, lv.z, at.x, at.y, a.dry_run == true)
         if not good then return {ok = false, error = 'the game refused the drink pile'} end

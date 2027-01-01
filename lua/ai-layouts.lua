@@ -87,6 +87,7 @@ local function style_of(p)
             -- (dev109) a ruler's charter only (ai-layouts-rooms): how rooms stand, the motif in the floors
             rooms = type(ROOM_PLANS) == 'table' and ROOM_PLANS[st.rooms] and st.rooms or nil,
             inlay = st.inlay == true or nil,
+            dance_floor = st.dance_floor == true or nil,
             seats = st.seats == true or nil,                     -- (0.120, 5b) every table its chair, every chair a way to it (ai-seats)
             bays = math.tointeger(tonumber(st.bays))}            -- (0.120, mends) a big hall in bays (hall_bays)
 end
@@ -781,6 +782,10 @@ function orient_layout(L, o)
         end
     end
     L.tiles = turn_set(o, L.tiles)
+    if L.dance_floor then
+        local x, y = turn_rect(o, L.dance_floor.x1, L.dance_floor.y1, 5, 5)
+        L.dance_floor = {x1 = x, y1 = y, x2 = x + 4, y2 = y + 4}
+    end
     for _, c in ipairs(L.summary.memorial_recesses or {}) do c.x, c.y = turn_rect(o, c.x, c.y, 1, 1) end
     if L.soil then L.soil = turn_set(o, L.soil) end
     set_bounds(L)

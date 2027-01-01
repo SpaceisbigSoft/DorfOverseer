@@ -6,6 +6,7 @@ import planner_openfort as _o
 import planner_petition_code as _pc
 import planner_study as _s
 import planner_taverns as _t
+from planner_working_halls import dance_layout
 from planner_core import MULTI_PER_CYCLE
 
 MULTI_PER_CYCLE.add("taverns_doors")        # shut one kind and open another in the same cycle
@@ -36,7 +37,8 @@ FEATURE = {
     "name": "taverns",
     "config": {**_t.CONFIG, **_s.CONFIG, **_o.CONFIG, **_pc.CONFIG},
     "rules": [("needs", _t.door_rule), ("needs", _o.hospital_rule), ("needs", _o.asks_rule), ("needs", _o.rooms_rule),
-              ("needs", _o.marked_note), ("works", _s.study_rule), ("works", _t.public_rule), ("filter", _t.private_deep)],
+              ("needs", _o.marked_note), ("works", _s.study_rule), ("works", _t.public_rule),
+              ("filter", _t.private_deep), ("filter", dance_layout)],
     "classes": {"taverns_doors": "survival", "taverns_public": "expansion", "taverns_drink": "expansion",
                 "taverns_goblets": "expansion", "public_tavern": "expansion", "tavern_drink": "expansion",
                 "taverns_study": "expansion", "study_term": "expansion", "taverns_hospital": "survival", "taverns_asks": "expansion",

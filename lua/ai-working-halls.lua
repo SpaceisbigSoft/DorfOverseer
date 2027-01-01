@@ -46,8 +46,8 @@ GAME.kind_of, GAME.construction = kind_of, construction
 function GAME.alarm() return reqscript('ai-core').GAME.alarm() end
 
 function GAME.reachable(row)
-    local inside = reqscript('ai-gates').GATES.inside
-    return inside and inside[key(row.x, row.y, row.z)] == true
+    local gates = reqscript('ai-gates').GATES
+    return gates.scanned == true and gates.inside and gates.inside[key(row.x, row.y, row.z)] == true
 end
 
 function GAME.release(j)
@@ -156,7 +156,8 @@ local function sources_of(wanted, buildings, farms, protected, pass, late, core)
         if late() then return end
         local flags = pile.settings.flags
         local relevant = flags[PILE_FLAG[wanted]] or (wanted == 'bars' or wanted == 'ore') and flags.bars_blocks
-        if relevant and not core.owns_store(pile.name) and not in_boxes(protected, pile.centerx, pile.centery, pile.z) then
+        local size = (pile.x2 - pile.x1 + 1) * (pile.y2 - pile.y1 + 1)
+        if relevant and size <= 256 and not core.owns_store(pile.name) and not in_boxes(protected, pile.centerx, pile.centery, pile.z) then
             local n = 0
             local function consider(it, x, y, z, in_pile_container)
                 if not item_free(it, in_pile_container) then return end
@@ -237,7 +238,7 @@ end
 
 function GAME.scene(kind, _, _, gates, late)
     local B, core = reqscript('ai-builder'), reqscript('ai-core')
-    if GAME.alarm() ~= false then return end
+    if GAME.alarm() ~= false or gates.GATES.scanned ~= true then return end
     local protected, civic, zones, claims, standing, plots, piles, loc_kind = {}, {}, {}, {}, {}, {}, {}, {}
     local ground = {}
     B.add_work_boxes(ground)

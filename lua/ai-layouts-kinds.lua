@@ -841,6 +841,14 @@ function tavern(p)
     hall_close(L, H)
     add(L, 'zone', 2, H.y, ('m{location=tavern}(%dx%d)'):format(width, H.h))
     L.summary = {tavern_tables = placed}
+    if L.style.dance_floor then
+        pcall(function()
+            local used = {}
+            for _, c in ipairs(L.build) do used[c.x .. ':' .. c.y] = true end
+            L.dance_floor = reqscript('ai-working-halls').dance_floor({x1 = 2, y1 = H.y, x2 = width + 1, y2 = H.y + H.h - 1},
+                function(x, y) return not used[x .. ':' .. y] and L.tiles[x] and L.tiles[x][y] == true end)
+        end)
+    end
     return finish(L)
 end
 

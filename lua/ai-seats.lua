@@ -228,7 +228,7 @@ local function keeps_pairs(before, paired)
     return true
 end
 
-function mend(tables, chairs, free, starts, max)
+function mend(tables, chairs, free, starts, max, chair_floor)
     local limit = max == nil and 4 or (integer(max) or 0)
     local added = {}
     tables, chairs = points(tables), points(chairs)
@@ -239,7 +239,7 @@ function mend(tables, chairs, free, starts, max)
         if #added >= limit then break end
         if not get(paired, p[1], p[2]) then
             for _, side in ipairs(sides(p)) do
-                if get(before.reach, side[1], side[2]) then
+                if get(before.reach, side[1], side[2]) and (not chair_floor or chair_floor(side[1], side[2])) then
                     chairs[#chairs + 1] = side
                     local after = audit(tables, chairs, free, starts)
                     local after_pairs = pair_indexes(after)
@@ -322,6 +322,14 @@ function fit(L)
     end
 
     local extra
+    local dance = rawget(L, 'dance_floor')
+    if type(dance) ~= 'table' or not (integer(dance.x1) and integer(dance.x2) and integer(dance.y1) and integer(dance.y2)) then
+        dance = nil
+    end
+
+    local function chair_floor(x, y)
+        return not dance or x < dance.x1 or x > dance.x2 or y < dance.y1 or y > dance.y2
+    end
     local function dug(x, y)
         return get(tiles, x, y) == true or (extra and x == extra[1] and y == extra[2])
     end
@@ -451,7 +459,7 @@ function fit(L)
     local function try_chair(before)
         if #before.lone == 0 then return end
         local groups = furnishings()
-        local suggestions = mend(groups.t, groups.c, free, starts(), 1)
+        local suggestions = mend(groups.t, groups.c, free, starts(), 1, chair_floor)
         local p = suggestions[1]
         if not p then return end
 

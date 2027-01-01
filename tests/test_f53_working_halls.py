@@ -9,6 +9,7 @@ from lupa.lua53 import LuaRuntime
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'brain'), str(ROOT / 'tests')]
 from harness import finish, test  # noqa: E402
+from lua_modules_util import module_src  # noqa: E402
 
 
 def scene(base_check: str):
@@ -35,6 +36,7 @@ def scene(base_check: str):
         local S = script('ai-siege')
         local W = script('ai-working-halls')
         local D = script('ai-feat-decor')
+        local native = W.GAME and W.GAME.scene
         local inside, shapes, rooms, placed = {}, {}, {}, {}
         local key = function(x,y,z) return (z*4096+y)*4096+x end
         local function put(x,y,z, shape)
@@ -51,7 +53,7 @@ def scene(base_check: str):
         for x=6,20 do put(x,8,5) end
         put(21,8,5)
         put(22,8,5)
-        local land = {inside = inside}
+        local land = {inside = inside, scanned = true}
         local state = {pending=false, blocked={}, supplies={stone={{x=20,y=8,z=5}}},
                        civic={{x=22,y=8,z=5}}, blocked_fit={}, alarm=false}
         local job, building = {id=99,flags={suspend=false},worker=true}, {id=27}
@@ -83,7 +85,8 @@ def scene(base_check: str):
             W.GAME.release = function(j) j.worker = false end
             W.GAME.reachable = function() return not state.unreachable end
         end
-        local E = setmetatable({D=D,W=W,state=state,placed=placed,put=put,room=room,key=key,job=job,saved=saved}, {__index=_G})
+        local E = setmetatable({D=D,W=W,S=S,rooms=rooms,modules=modules,native=native,state=state,
+            placed=placed,put=put,room=room,key=key,job=job,saved=saved}, {__index=_G})
         assert(load(check, 'check', 't', E))()
     ''', lua.table_from(scripts), base_check)
 
@@ -205,6 +208,88 @@ def _():
     assert ask({'working_halls_on': False}, {'industriousness': 80}) == legacy
     assert 'working_hall' not in ask({}, {'industriousness': 80}, ruler=True)
     assert 'working_hall' not in ask({}, {'industriousness': 80}, mood=True)
+
+
+@test('A real furnished tavern template keeps 25 floor tiles open through seat fitting and rotation')
+def _():
+    lua = LuaRuntime()
+    lua.execute('''
+        local layout, halls, seats = ...
+        local modules = {}
+        local function load_module(src, name)
+            local env = setmetatable({reqscript=function(n) return modules[n] end}, {__index=_G})
+            modules[name]=env
+            assert(load(src, name, 't', env))()
+            return env
+        end
+        load_module(halls,'ai-working-halls')
+        load_module(seats,'ai-seats')
+        local L=load_module(layout,'ai-layouts')
+        for o=0,3 do
+            local plan=L.make('tavern',{tables=4,style={dance_floor=true,seats=true,orient=o}})
+            local b=assert(plan.dance_floor)
+            for x=b.x1,b.x2 do for y=b.y1,b.y2 do assert(plan.tiles[x][y]) end end
+            for _, c in ipairs(plan.build) do
+                assert(c.x < b.x1 or c.x > b.x2 or c.y < b.y1 or c.y > b.y2)
+            end
+            assert(b.x2-b.x1==4 and b.y2-b.y1==4)
+        end
+        local legacy=L.make('tavern',{tables=4,style={seats=true}})
+        assert(not legacy.dance_floor)
+    ''', module_src('ai-layouts.lua'), (ROOT / 'lua' / 'ai-working-halls.lua').read_text(encoding='utf-8'),
+        (ROOT / 'lua' / 'ai-seats.lua').read_text(encoding='utf-8'))
+
+
+@test('The live reader distinguishes farm-grown cookable inputs, ore, bars, fuel and protected stock')
+def _():
+    scene('''
+        local function box(kind,x,y)
+            return {x1=x,x2=x,y1=y,y2=y,centerx=x,centery=y,z=5,
+                getType=function() return kind end,getBuildStage=function() return 1 end,getMaxBuildStage=function() return 1 end}
+        end
+        local function item(kind,x,raw,flags)
+            return {x=x,raw=raw,flags=flags or {},getType=function() return kind end,getSubtype=function() return -1 end,
+                getActualMaterial=function() return 419 end,getActualMaterialIndex=function() return 4 end}
+        end
+        local plot, food, metal = box('FarmPlot',10,8), box('Stockpile',20,8), box('Stockpile',21,8)
+        plot.plant_id={4,4,4,4}
+        food.settings={flags={food=true}}
+        metal.settings={flags={stone=true,bars_blocks=true}}
+        food.items={item('PLANT',20,{material={flags={EDIBLE_COOKED=true}}})}
+        local function rock(ore)
+            return {material={flags={IS_STONE=true}}, inorganic={metal_ore={mat_index=ore and {1} or {}}}}
+        end
+        metal.items={item('BOULDER',21,rock(false)), item('BOULDER',21,rock(true),{in_job=true}),
+            item('BAR',21,{material={flags={IS_METAL=true}},getToken=function() return 'INORGANIC:IRON' end}),
+            item('BAR',21,{material={flags={}},getToken=function() return 'COAL:CHARCOAL' end})}
+        local enum=setmetatable({}, {__index=function(_,k) return k end})
+        W.df={item_type=enum,building_type=enum,global={world={buildings={all={plot,food,metal}}}}}
+        W.dfhack={buildings={findAtTile=function() end,containsTile=function(b,x,y) return b.x1==x and b.y1==y end,
+                getStockpileContents=function(b) return b.items end},
+            items={getContainedItems=function() return {} end}, matinfo={decode=function(it) return it.raw end},
+            kitchen={findExclusion=function() return state.ban and 0 or -1 end},
+            world={getCurrentSite=function() return {buildings={}} end}}
+        W.xyz2pos=function(x,y,z) return {x=x,y=y,z=z} end
+        modules['ai-util'].item_pos=function(it) return it.x,8,5 end
+        modules['ai-core']={owns_store=function(name) return name=='refuge' end}
+        for _, name in ipairs({'ai-wagon-way','ai-feat-taverns','ai-receiving'}) do
+            modules[name]={boxes=function() return {} end}
+        end
+        modules['ai-builder']={add_work_boxes=function() end,projects_read_only=function() return {list={}} end}
+        local read=function(k) return native(k,{},nil,S.gates(),function() return false end).sources end
+        local kitchen=read('Kitchen')
+        assert(kitchen.food[1].x==20 and kitchen.farms[1].x==10)
+        state.ban=true
+        assert(#read('Kitchen').food==0)
+        assert(#read('Smelter').ore==0)
+        metal.items[2].flags.in_job=false
+        local ore=read('Smelter')
+        assert(ore.ore[1].x==21 and ore.fuel[1].x==21)
+        local forge=read('MetalsmithsForge')
+        assert(forge.bars[1].x==21 and forge.fuel[1].x==21)
+        metal.name='refuge'
+        assert(#read('MetalsmithsForge').bars==0)
+    ''')
 
 
 if __name__ == '__main__':
