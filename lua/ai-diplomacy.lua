@@ -767,75 +767,71 @@ local function click_found(hits, len)
     click(w)
     return w
 end
-function press_named(name, btn)
-    local b = btn and btn[name]
-    if b then click(b); return 'button', b end
-    local ok, hits = pcall(function() return reqscript('ai-meeting-open').find_word(name) end)
-    if ok and type(hits) == 'table' and #hits == 1 then
-        return 'word', click_found(hits, #name)
+-- (1 Jan 2027, nights 7 and 8) What the screen shows now comes before the place kept from an earlier meeting: a text longer
+-- by a line moves Okay, and the kept place was pressed twice a year without effect in every fort (the diplomat left unhappy),
+-- or held it for good. One way a call; asked again on the same date after a press that did nothing, the ways not yet
+-- tried follow one another, each only while the screen still stands. `moved()`: did the screen change since the call began?
+local PRESS_TRIED = {}
+function press_named(name, btn, moved)
+    local find = function(w)
+        local ok, hits = pcall(function() return reqscript('ai-meeting-open').find_word(w) end)
+        return ok and type(hits) == 'table' and #hits == 1 and hits or nil
     end
-    -- (0.105.50) a reply line: exactly one of the answer's lines on the screen
-    -- (never two: then it isn't certain which topic it answers)
-    local found = {}
-    for _, line in ipairs(REPLY_LINES[name] or {}) do
-        local okl, h = pcall(function() return reqscript('ai-meeting-open').find_word(line) end)
-        if okl and type(h) == 'table' and #h == 1 then table.insert(found, {line, h}) end
-    end
-    if #found == 1 then
-        return 'line', click_found(found[1][2], #found[1][1])
-    end
-    -- (0.105.52) a topic with no choice to make (the liaison's WorldStatus,
-    -- "There is much to share..."): its only button is Okay, which is the yes
-    if name == 'Yes' and #found == 0 then
-        local oko, ho = pcall(function() return reqscript('ai-meeting-open').find_word('Okay') end)
-        if oko and type(ho) == 'table' and #ho == 1 then
-            return 'okay', click_found(ho, #'Okay')
-        end
-    end
-    local key = KEY_FOR[name]
-    if key then
-        pcall(function() require('gui').simulateInput(dfhack.gui.getDFViewscreen(true), key) end)
-        return 'key', nil
-    end
-    return nil
-end
-
--- (1 Jan 2027, night 7) Done on the Requests screen: the live word first, then the place shown or kept, then DF's key.
--- One way a call; asked again on the same date (the first did nothing) the ways not yet tried follow one another,
--- each only while the screen still stands. Twice the same stale place froze four forts.
-local DONE_TRIED = {}
-function press_done(btn, moved)
-    local date = ('%s/%s'):format(df.global.cur_year, df.global.cur_year_tick)
-    if DONE_TRIED.date ~= date then DONE_TRIED = {date = date, ways = {}} end
     local ways = {
         {'word', function()
-            local ok, hits = pcall(function() return reqscript('ai-meeting-open').find_word('Done') end)
-            if ok and type(hits) == 'table' and #hits == 1 then return click_found(hits, #'Done'), true end
+            local hits = find(name)
+            if hits then return true, click_found(hits, #name) end
         end},
-        {'button', function() if btn and btn.Done then click(btn.Done); return btn.Done, true end end},
+        -- (0.105.50) a reply line: exactly one of the answer's lines on the screen
+        -- (never two: then it isn't certain which topic it answers)
+        {'line', function()
+            local found = {}
+            for _, line in ipairs(REPLY_LINES[name] or {}) do
+                local hits = find(line)
+                if hits then table.insert(found, {line, hits}) end
+            end
+            if #found == 1 then return true, click_found(found[1][2], #found[1][1]) end
+            return nil, nil, #found > 1
+        end},
+        -- (0.105.52) a topic with no choice to make (the liaison's WorldStatus,
+        -- "There is much to share..."): its only button is Okay, which is the yes
+        {'okay', function(unsure)
+            local hits = name == 'Yes' and not unsure and find('Okay')
+            if hits then return true, click_found(hits, #'Okay') end
+        end},
+        {'button', function()
+            local b = btn and btn[name]
+            if b then click(b); return true, b end
+        end},
         {'key', function()
-            pcall(function() require('gui').simulateInput(dfhack.gui.getDFViewscreen(true), KEY_FOR.Done) end)
-            return nil, true
+            local key = KEY_FOR[name]
+            if not key then return end
+            pcall(function() require('gui').simulateInput(dfhack.gui.getDFViewscreen(true), key) end)
+            return true, nil
         end},
     }
-    local again, how, place = next(DONE_TRIED.ways) ~= nil, nil, nil
+    local date = ('%s/%s'):format(df.global.cur_year, df.global.cur_year_tick)
+    local mine = PRESS_TRIED[name]
+    if not mine or mine.date ~= date then mine = {date = date, ways = {}}; PRESS_TRIED[name] = mine end
+    local again, how, place, unsure = next(mine.ways) ~= nil, nil, nil, nil
     for _, w in ipairs(ways) do
-        if not DONE_TRIED.ways[w[1]] then
-            local at, pressed = w[2]()
+        if not mine.ways[w[1]] then
+            local pressed, at, two = w[2](unsure)
+            unsure = unsure or two
             if pressed then
-                DONE_TRIED.ways[w[1]] = true
                 how, place = w[1], at
-                if not again or moved() then return how, place end
+                if not moved or moved() then PRESS_TRIED[name] = nil; return how, place end
+                mine.ways[w[1]] = true
+                if not again then return how, place end
             end
         end
     end
-    if how == nil then                     -- all tried: the key once more, and the next call begins anew
-        ways[3][2]()
-        DONE_TRIED = {date = date, ways = {}}
-        return 'key', nil
-    end
+    if again then PRESS_TRIED[name] = nil end              -- all tried: the next call begins anew
+    if how == nil then return nil end
     return how, place
 end
+
+function press_done(btn, moved) return press_named('Done', btn, moved) end
 
 -- (0.105.47) a place found by its word that worked: kept for every save
 local function keep_found(name, how, place)
@@ -980,7 +976,7 @@ function answer_meeting(a, txt)
         out.answer, out.why = 'continue', 'no topic is left open: the text stepped on'
         if a.dry_run then out.ok = true; return out end
         local before = fingerprint()
-        local how, place = press_named('Okay', btn)
+        local how, place = press_named('Okay', btn, function() return fingerprint() ~= before end)
         out.pressed, out.via = 'continue', how or 'key'
         out.ok = fingerprint() ~= before
         if out.ok then keep_found('Okay', how, place) end
@@ -1017,7 +1013,7 @@ function answer_meeting(a, txt)
     local name = answer == 'yes' and 'Yes' or 'No'
     local before = fingerprint()
     -- (0.105.47) shown, else found by its word, else (Yes) DF's confirm key
-    local how, place = press_named(name, btn)
+    local how, place = press_named(name, btn, function() return fingerprint() ~= before end)
     if not how then
         out.ok, out.needs_button = false, name
         out.error = 'the AI doesn\'t know where the ' .. name .. ' button is yet: python brain\\probe_meeting.py --here ' .. name

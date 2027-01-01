@@ -151,6 +151,26 @@ def _():
     assert env.press_done(btn, still)[0] == "button"
 
 
+@lua_test("Okay, night 8: the word on the screen before the place kept last year; the same again for each text of one date; kept only when unreadable")
+def _():
+    import test_world as TW
+    env, G = TW.world(TW.MEETING + "\nG.focus = 'dwarfmode/Diplomacy/Default'\n")
+    TW.LUA.execute("""local env = ...
+        local real = env.reqscript
+        env.WORDS = true
+        env.reqscript = function(n)
+            if n == 'ai-meeting-open' then return {find_word = function(w) return env.WORDS and w == 'Okay' and {{9, 12}} or {} end} end
+            return real(n)
+        end""", env)
+    kept = TW.LUA.eval("{Okay = {dx = 5, dy = 5, x = 5, y = 5}, Yes = {dx = 5, dy = 5, x = 5, y = 5}}")
+    yes, no = (lambda: True), (lambda: False)
+    assert [env.press_named("Okay", kept, yes)[0] for _ in range(3)] == ["word"] * 3      # three texts, one after another
+    assert env.press_named("Yes", kept, yes)[0] == "okay"                                 # WorldStatus: its Okay is the yes
+    assert env.press_named("Okay", kept, no)[0] == "word" and env.press_named("Okay", kept, no)[0] == "key"     # the rest tried in one go
+    env.WORDS = False
+    assert env.press_named("Okay", kept, yes)[0] == "button"
+
+
 @lua_test("a meeting open behind another name is still a meeting; the bridge's look and its steps")
 def _():
     import test_bridge_memory as BM
