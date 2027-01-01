@@ -34,7 +34,8 @@ TRIALS = (
     ("ram", "observe a native ram or sapper at the bend with its actual route",
      {"invader_moves": 1, "bend_seen": 1, "wagon_clear": 1, "lost_egress": 0}),
     ("kit", "observe the exact weapon and torso layers before readiness, with mobility and the control kit retained",
-     {"exact_weapon": 1, "layered": 1, "mobile": 1, "worn_first": 1, "confirmed": 1, "ready_lost": 0, "lost_egress": 0}),
+     {"exact_weapon": 1, "layered": 1, "mobile": 1, "worn_first": 1, "confirmed": 1,
+      "early_ready": 0, "ready_lost": 0, "reload": 1, "lost_egress": 0}),
     ("range", "observe the same practice bolt one level down and carried back",
      {"practice": 1, "bolt_landed": 1, "bolt_retrieved": 1, "lost_egress": 0}),
     ("watchdog", "attribute a thief sighting to the posted watchdog",
@@ -47,7 +48,7 @@ SCENARIOS = {
     f"p5_{trial}": {
         "about": title, "probe_code": f"P5.{i}", "stage": (KIND, {"trial": trial}),
         "when": {"day": 0}, "days": 4, "ask": {KIND: True},
-        "rule": {"kind": KIND, "trial": trial, "needs": needs}, "reload_probe": trial == "cut_reload",
+        "rule": {"kind": KIND, "trial": trial, "needs": needs}, "reload_probe": trial in ("cut_reload", "kit"),
         "auto_survey": trial in SURVEYED_TRIALS,
     }
     for i, (trial, title, needs) in enumerate(TRIALS, 1)
@@ -62,10 +63,16 @@ def checkpoint_error(report, staged, load):
     state, identity = _d(report.get(KIND)), _d(staged.get("identity"))
     if report.get("ok") is not True or state.get("void") or state.get("read_error"):
         return state.get("void") or state.get("read_error") or report.get("error") or "the checkpoint read failed"
-    if (state.get("trial") != "cut_reload" or state.get("checkpoint_pending") is not True or state.get("samples") != 0
+    if (state.get("trial") != ("kit" if staged.get("kit_unit") is not None else "cut_reload")
+            or state.get("checkpoint_pending") is not True or state.get("samples") != 0
             or state.get("load") != load or load == identity.get("load")
-            or any(identity.get(k) is None or state.get(k) != identity[k] for k in ("run", "site", "start"))
-            or any(staged.get(k) is None or state.get(k) != staged[k] for k in ("job", "worker", "target"))):
+            or any(identity.get(k) is None or state.get(k) != identity[k] for k in ("run", "site", "start"))):
+        return "the first read did not verify the paused checkpoint on the same run and site"
+    if state.get("trial") == "kit":
+        fit = _d(staged.get("kit_identity"))
+        if not fit or state.get("kit_identity") != fit or fit.get("unit") != staged.get("kit_unit"):
+            return "the paused checkpoint did not contain the same pending kit and learner"
+    elif any(staged.get(k) is None or state.get(k) != staged[k] for k in ("job", "worker", "target")):
         return "the first read did not verify the staged cut job, worker and tile on the paused checkpoint"
     return None
 
@@ -79,9 +86,11 @@ def judge(tr, rule, final):
         return ("void", ["no native ground observation"]) if final else None
     if state.get("trial") != rule["trial"] or not staged or any(state.get(k) != staged.get(k) for k in ("run", "site", "start")):
         return "void", ["the observation did not match the staged trial, fort and start tick"]
-    if rule["trial"] == "cut_reload":
+    if rule["trial"] in ("cut_reload", "kit"):
         if state.get("checkpoint_pending") is not True or state.get("load") != tr.staged_reply.get("checkpoint_load"):
-            return "void", ["the observation did not come from the verified pending-cut checkpoint"]
+            return "void", ["the observation did not come from the verified pending checkpoint"]
+        if rule["trial"] == "kit" and state.get("kit_identity") != tr.staged_reply.get("kit_identity"):
+            return "void", ["the reloaded kit did not match the captured learner and item IDs"]
     elif state.get("load") != staged.get("load"):
         return "void", ["the observation came from a different load"]
     if not state.get("samples") or not _numeric(state.get("now")) or state["now"] <= staged.get("start", state["now"]):
@@ -122,6 +131,8 @@ def stamp(out, sc, state=None):
 
 FAKE_CUT = {"job": 51, "worker": 9, "target": {"x": 7, "y": 5, "z": 4}}
 FAKE_CUT_LOAD = "fake pending-cut checkpoint"
+FAKE_KIT = {"unit": 12, "squad": 21, "at": 2000, "weapon": 71, "mail": 72, "plate": 73}
+FAKE_KIT_LOAD = "fake pending-kit checkpoint"
 
 
 def fake_stage(slot, dry):
@@ -132,7 +143,7 @@ def fake_stage(slot, dry):
     slot.calls.append(KIND)
     slot.stage_at = slot.abs()
     slot.ground_id = {"run": "fake", "site": 7, "start": slot.stage_at, "load": "B copy"}
-    cut = FAKE_CUT if slot.name == "p5_cut_reload" else {}
+    cut = FAKE_CUT if slot.name == "p5_cut_reload" else {"kit_unit": FAKE_KIT["unit"]} if slot.name == "p5_kit" else {}
     return {"ok": True, "what": KIND, "identity": slot.ground_id, **cut}
 
 
@@ -143,6 +154,13 @@ def fake_facts(slot):
     state = {**slot.ground_id, "trial": rule["trial"], "now": slot.abs(), "fps": 80}
     if rule["trial"] == "cut_reload" and slot.info.get("reloads"):
         state.update(FAKE_CUT, load=FAKE_CUT_LOAD, checkpoint_pending=True)
+        if slot.abs() == slot.stage_at:
+            return {**state, "samples": 0}
+    if rule["trial"] == "kit":
+        state.update(kit_checkpoint=True, kit_identity=FAKE_KIT)
+        if not slot.info.get("reloads"):
+            return {**state, "samples": 1}
+        state.update(load=FAKE_KIT_LOAD, checkpoint_pending=True)
         if slot.abs() == slot.stage_at:
             return {**state, "samples": 0}
     if slot.abs() - slot.stage_at < 1200:

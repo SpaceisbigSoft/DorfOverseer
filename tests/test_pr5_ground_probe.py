@@ -36,6 +36,9 @@ def _():
                 assert "ground fixture precondition" in result["probe_line"]
             if name == "p5_cut_reload" and play != "void":
                 assert result["pending_checkpoint"] and result["reloads"] == 1
+            if name == "p5_kit" and play != "void":
+                assert result["pending_checkpoint"] and result["reloads"] == 1
+                assert result["probe_facts"]["kit_identity"]["unit"] == result["staged"]["kit_unit"]
 
 
 @test("an unstageable P5 trial leaves its own VOID while the batch starts a separate next copy")
@@ -199,7 +202,7 @@ def _():
 
     source = (ROOT / "lua/ai-scenario-pr5-defence.lua").read_text(encoding="utf-8")
     LuaRuntime().execute(r"""
-        local t, stock_on, done, changed, layered = 100, false, nil, false, false
+        local t, stock_on, done, changed, layered, eligible = 100, false, nil, false, false, false
         local u = {id = 1, military = {squad_id = 10}}
         local r = {id = 2, military = {squad_id = 20}}
         local weapon = 'ITEM_WEAPON_HAMMER_WAR'
@@ -217,7 +220,7 @@ def _():
         end
         function K.fitting_witness()
             if stock_on then
-                return {weapon = weapon, at = 105, done_at = done, worn = true,
+                return {weapon = weapon, at = 105, done_at = done, worn = true, eligible = eligible,
                         rows = {{unit = 1, weapon = 51, mail = 52, plate = 53}}}
             end
         end
@@ -237,10 +240,16 @@ def _():
         t, layered, changed = 115, true, false
         local pending = assert(env.sample('kit', a, st, R))
         assert(pending.layered == 1 and pending.worn_first == 0 and pending.confirmed == 0)
-        t, done = 130, 120
+        t, done, eligible = 130, 120, true
         local fitted = assert(env.sample('kit', a, st, R))
         assert(fitted.exact_weapon == 1 and fitted.layered == 1 and fitted.worn_first == 1 and fitted.confirmed == 1)
         assert(fitted.ready_lost == 1)
+        local early = {start = 100, numbers = {}}
+        t, done, layered = 110, nil, false
+        assert(env.sample('kit', a, early, R).early_ready == 1)
+        t, done, layered = 130, 120, true
+        local late = assert(env.sample('kit', a, early, R))
+        assert(late.early_ready == 1 and late.worn_first == 0 and late.confirmed == 1)
     """, source)
 
 

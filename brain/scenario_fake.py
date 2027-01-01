@@ -137,7 +137,7 @@ class FakeSlot:
 
     def save_now(self, label):
         self._do(f"save {label}")
-        return "fake pending-cut checkpoint"
+        return "fake pending-kit checkpoint" if label == "p5-pending-kit" else "fake pending-cut checkpoint"
 
     def reload(self, folder, step=None):
         self._do(f"reload {folder}")

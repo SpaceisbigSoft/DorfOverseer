@@ -1,4 +1,4 @@
-local src = ...
+local src, uniform_src = ...
 local function clone(v)
     if type(v) ~= 'table' then return v end
     local out = {}
@@ -59,12 +59,19 @@ end
 local function yes() return true end
 local function no() return false end
 local now, saved = 1000, {}
-local refuse_save = false
+local refuse_save, fail_undo, mission = false, false, {}
 local U = {site_get = function() return clone(saved) end,
-           site_put = function(_, b) if refuse_save then return false end; saved = clone(b); return true end,
+           site_put = function(_, b)
+               if refuse_save and b.pending and b.pending.phase == 'issued' then
+                   if fail_undo then eq.items_assigned.WEAPON.fail_erase = true end
+                   return false
+               end
+               saved = clone(b)
+               return true
+           end,
            abs_tick = function() return now end, report_units = function() return units end, report_citizens = function() return units end,
-           fort_id = function() return 'test' end, fort_entity = function() return {squads = {10, 20}} end,
-           item_free = yes, item_pos = function() return 1, 1, 1 end}
+           fort_id = function() return 'test' end, fort_entity = function() return {squads = {10, 20}, uniforms = vec()} end,
+           item_free = function(it) return not it.flags.forbid end, item_pos = function() return 1, 1, 1 end}
 local M = {fort_squad = function(i) return squads[i] end, routine_names = function() return {'Off duty', 'Ready'} end,
            ai_uniforms = function() return {['10'] = 'Metal', ['20'] = 'Metal'} end,
            squad_is_ranged = no, station_marks = function() return {} end}
@@ -79,9 +86,11 @@ local req = {['ai-util'] = U, ['ai-military'] = M, ['ai-military-gear'] = {
                     eq.items_assigned[ty]:insert('#', it.id)
                 end},
              ['ai-bridge'] = {citizen_anchor = function() return units[1].pos end},
-             ['ai-army'] = {on_mission = no}, ['ai-training-squad'] = {marks = function() return {} end},
+             ['ai-army'] = {on_mission = function(sq) if mission[sq.id] == 'unread' then return nil end; return mission[sq.id] == true end},
+             ['ai-training-squad'] = {marks = function() return {} end},
              ['ai-feat-muster'] = {soldier_state = function(u) return {ready = u.id ~= 1, ranged = false, bolts = 0} end}}
-local df = {global = {plotinfo = {race_id = 7, alerts = {civ_alert_idx = 0}, equipment = eq}},
+local df = {global = {plotinfo = {race_id = 7, alerts = {civ_alert_idx = 0}, equipment = eq},
+                      world = {raws = {itemdefs = {weapons = vec({{id = weapon, subtype = 51}})}}}},
             item = {find = function(id) return stock[id] end}, unit = {find = function(id) return units[id] end},
             historical_figure = {find = function(id) return {unit_id = id} end},
             uniform_category = {weapon = 0, body = 1, _last_item = 1},
@@ -99,16 +108,27 @@ local function kit()
     return env
 end
 local K = kit()
-local a = {mode = 'issue', squad_id = 10, weapon = weapon, plate = true, members = 1, control = 20, seen = now,
+local a = {mode = 'issue', squad_id = 10, weapon = weapon, plate = true, members = 1, controls = {20}, minimum = 3, required = 3, seen = now,
            dry_run = true, signature = 'test fitting'}
 local v, b = squads[10].positions[0].equipment.uniform[0], squads[10].positions[0].equipment.uniform[1]
 assert(K.report().free[weapon] == 1)
+stock[51].flags.melt = true
+assert(K.report().free[weapon] == 0 and not K.act(a).ok)
+stock[51].flags.melt = false
+mission[20] = true
+assert(not K.act(a).ok)
+mission[10], mission[20] = 'unread', nil
+assert(not K.act(a).ok)
+mission[10] = nil
+a.required = 4
+assert(not K.act(a).ok)
+a.required = 3
 eq.items_unassigned.ARMOR = vec({52})
 assert(not K.act(a).ok and v[0].item == -1 and #b == 0)
 eq.items_unassigned.ARMOR = vec({52, 53})
 assert(K.act(a).ok and v[0].item == -1 and #b == 0 and not next(saved))
 a.dry_run, b.fail = false, true
-assert(not K.act(a).ok and v[0].item == -1 and #b == 0 and not next(saved))
+assert(not K.act(a).ok and v[0].item == -1 and #b == 0 and not saved.pending)
 b.fail = nil
 local candidate = squads[10].positions[0]
 eq.items_assigned.WEAPON:insert('#', 50)
@@ -119,6 +139,23 @@ refuse_save = true
 assert(not K.act(a).ok and v[0].item == 50 and v[0].assigned[0] == 50 and #b == 0)
 assert(eq.items_assigned.WEAPON[0] == 50 and eq.items_unassigned.WEAPON[0] == 51)
 refuse_save = false
+-- A second persistence failure plus a failed vector undo must survive a Lua reload.
+refuse_save, fail_undo = true, true
+local torn = K.act(a)
+assert(not torn.ok and not torn.restored and saved.pending.phase == 'prepared')
+eq.items_assigned.WEAPON.fail_erase, refuse_save, fail_undo = false, false, false
+K = kit()
+assert(K.report().pending.phase == 'prepared' and not K.act(a).ok)
+assert(K.act({squad_id = 10, mode = 'cancel', at = 1000}).restored)
+assert(not saved.pending and v[0].item == 50 and #eq.items_assigned.WEAPON == 1 and eq.items_assigned.WEAPON[0] == 50)
+-- A forbidden retained hammer must neither count as assigned stock nor pass the issue preflight.
+v[0].assigned.data, v[0].item, candidate.equipment.assigned_items.data = {51}, 51, {51}
+eq.items_assigned.WEAPON.data, eq.items_unassigned.WEAPON.data = {51}, {50}
+stock[51].flags.forbid = true
+assert(not (K.report().assigned['10'] or {})[weapon] and not K.act(a).ok)
+stock[51].flags.forbid = false
+v[0].assigned.data, v[0].item, candidate.equipment.assigned_items.data = {50}, 50, {50}
+eq.items_assigned.WEAPON.data, eq.items_unassigned.WEAPON.data = {50}, {51}
 assert(K.act(a).ok and K.act(a).replayed and v[0].item == 51 and eq.items_unassigned.WEAPON[0] == 50)
 assert(K.act({squad_id = 10, mode = 'cancel', at = 1000}).restored)
 assert(v[0].item == 50 and v[0].assigned[0] == 50 and #b == 0 and eq.items_assigned.WEAPON[0] == 50)
@@ -146,3 +183,13 @@ assert(K.act({squad_id = 10, mode = 'finish', at = 1000}).ok)
 K, now = kit(), 1200
 assert(K.report().pending == nil and K.report().done['10'].rows[1].weapon == 51)
 assert(squads[20].positions[0].equipment.uniform[0][0].item == -1)
+local E = setmetatable({MILITARY_PART_LOCALS = {U = U}, fort_squad = M.fort_squad, ai_uniforms = M.ai_uniforms,
+                        df = df, dfhack = hack, ipairs = items,
+                        reqscript = function() return K end}, {__index = _G})
+assert(load(uniform_src, 'uniforms', 't', E))()
+assert(E.set_uniform(10, 'metal', true).error == 'the squad has its own counter-kit')
+assert(E.set_uniform_weapon(10, weapon, true).error == 'the squad has its own counter-kit')
+assert(K.act({mode = 'retire'}).ok and not K.protected(10))
+assert(E.set_uniform(10, 'metal', true).error:find('no uniform templates', 1, true))
+assert(E.set_uniform_weapon(10, weapon, true).ok)
+assert(v[0].item == 51 and v[0].assigned[0] == 51 and b[1].item == 53)

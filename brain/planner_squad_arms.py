@@ -127,7 +127,7 @@ def squad_kinds(s, ctx, proposals, notes) -> None:
         return                                       # the army shrinks: the greenest squad may be the next to go home
     mine = ai_squad_ids(memory, squads)
     from planner_counter_kit import protected
-    own = [q for q in squads if q["id"] in mine and q.get("ai_uniform") and not q.get("orders") and not protected(s, q["id"])]
+    own = [q for q in squads if q["id"] in mine and q.get("ai_uniform") and not q.get("orders") and not protected(s, q["id"], cfg)]
     each = max(1, int(cfg.get("gear_kinds_squads", 4)))
     if len(kinds) >= min(2, len(squads) // each) or any(_bare(q) for q in squads):
         return

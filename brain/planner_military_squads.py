@@ -660,7 +660,7 @@ def _uniform_weapon_rule(s: dict, g: dict, squads: list, rules_: dict, proposals
     from planner_counter_kit import protected
     kinds = own_kinds(memory, cfg or {}, squads)
     for q in squads:
-        if q.get("id") in kinds or protected(s, q.get("id")):
+        if q.get("id") in kinds or protected(s, q.get("id"), cfg or {}):
             continue
         ai = str(q.get("ai_uniform") or "")
         n = int(q.get("members") or 0)

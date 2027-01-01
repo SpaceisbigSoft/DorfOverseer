@@ -274,8 +274,10 @@ def note_deaths(memory, events) -> None:
                     f["dead"].append(e["unit_id"])
                     f["by_fort"] += e.get("killer_kind") == "citizen"
                     if e.get("killer_kind") == "citizen" and str(e["unit_id"]) in _d(f.get("counter_kit")):
-                        f.setdefault("counter_kills", []).append(e["unit_id"])
+                        f.setdefault("counter_contact", []).append(e["unit_id"])
             elif e.get("killer_id") in f["ids"] and not e.get("animal") and not e.get("hostile"):
+                if e.get("cause") != "VANISH" and str(e["killer_id"]) in _d(f.get("counter_kit")):
+                    f.setdefault("counter_contact", []).append(e["killer_id"])
                 # (0.111) alone outside, of a squad not sent; (0.118y) sent after all since then: one of theirs
                 if e.get("unit_id") in _ids(f.get("apart")) and _d(f.get("apart_of")).get(str(e["unit_id"])) not in f["sq"]:
                     f["lone"] = int(f.get("lone") or 0) + 1
@@ -343,7 +345,7 @@ def closed(s: dict, memory) -> list[dict]:
             r[0], r[1] = r[0] + won, r[1] + 1
             line["judged"] = {k: list(v) for k, v in led.items()}
         cfg = _d(_NOW.get("cfg"))
-        if f.get("counter_kills"):
+        if f.get("counter_contact") or f.get("counter_kills"):
             from planner_counter_kit import enabled, note_fight
             if enabled(cfg):
                 note_fight(memory, f, now)

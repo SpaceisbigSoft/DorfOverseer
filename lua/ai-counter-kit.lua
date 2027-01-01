@@ -9,12 +9,14 @@ local ITEM_TYPE = {[HAMMER] = 'WEAPON', [SPEAR] = 'WEAPON', [MAIL] = 'ARMOR', [P
 local GRADE = {STEEL = true, IRON = true, BRONZE = true, BISMUTH_BRONZE = true, COPPER = true}
 local FIELDS = {'item', 'item_type', 'item_subtype', 'material_class', 'mattype', 'matindex', 'color', 'choice'}
 local SCAN_S, LIVE_S = 0.15, 0.9
+local extra_guard
 
 local function reject(why) return {ok = false, rejected = true, error = why} end
 
 local function load_state()
     local b = U.site_get(KEY, {})
     b.done = b.done or {}
+    if b.policy == nil then b.policy = next(b.done) ~= nil or b.pending ~= nil end
     return b
 end
 
@@ -161,7 +163,7 @@ local function occupied(G, deadline)
 end
 
 local function available(it, G, claimed)
-    if not it or claimed[it.id] or not U.item_free(it) or not GRADE[G.metal_token(it)] then return nil end
+    if not it or claimed[it.id] or it.flags.melt or not U.item_free(it) or not GRADE[G.metal_token(it)] then return nil end
     if it.flags.in_inventory and dfhack.items.getHolderUnit(it) then return nil end
     local x, y, z = U.item_pos(it)
     if x then return xyz2pos(x, y, z) end
@@ -251,16 +253,32 @@ local function has(v, id)
 end
 
 local function available_to_rebind(it)
-    if not it or not U.item_free(it) or it.flags.in_job then return false end
+    if not it or it.flags.melt or not U.item_free(it) or it.flags.in_job then return false end
     if not it.flags.in_inventory then return true end
     local ok, holder = pcall(dfhack.items.getHolderUnit, it)
     return ok and holder == nil
 end
 
+local function usable(G, it, token, u, inv)
+    if not it or it.flags.melt or subtype(it) ~= token or not GRADE[G.metal_token(it)]
+        or not U.item_free(it, {held = true}) then return false end
+    local armour = ITEM_TYPE[token] == 'ARMOR'
+    if armour and it.maker_race ~= u.race then return false end
+    if not armour and it.subtype.minimum_size > u.body.size_info.size_cur then return false end
+    local id = tostring(it.id)
+    if inv.core[id] == token or inv.weapon[id] == token then return true end
+    local p = available(it, G, {})
+    return p and dfhack.maps.canWalkBetween(u.pos, p) or false
+end
+
+local function healthy(u)
+    return u.health == nil or u.health.flags.needs_healthcare == false
+end
+
 local function fit_row(m, G, eq, a, claimed, taken, deadline, off)
     local u, p = m.unit, m.pos
     local old = inventory(u)
-    if u.job.current_job or (u.health and u.health.flags.needs_healthcare) or next(old.weapon) then return nil end
+    if u.job.current_job or not healthy(u) or next(old.weapon) then return nil end
     local row = {unit = u.id, slot = m.slot, speed = mobility(u), weapon_changes = {}, body_changes = {}}
     if a.plate and not row.speed then return nil end
     local v, body = p.equipment.uniform[df.uniform_category.weapon], p.equipment.uniform[df.uniform_category.body]
@@ -279,7 +297,7 @@ local function fit_row(m, G, eq, a, claimed, taken, deadline, off)
         end
         local keep = previous and subtype(previous) == token
         local it = keep and previous or fit_stock(G, eq, token, u, claimed, taken, deadline)
-        if not it or (ty == 'ARMOR' and it.maker_race ~= u.race) or (not keep and has(eq.items_assigned[ty], it.id)) then return nil end
+        if not usable(G, it, token, u, old) or (not keep and has(eq.items_assigned[ty], it.id)) then return nil end
         changes[#changes + 1] = {index = idx, before = sp and spec_state(sp), after = exact_spec(it),
                                 bind = not keep, previous = not keep and previous and previous.id or nil}
         return it.id
@@ -355,7 +373,7 @@ local function transaction(sq, rec, eq, reverse, save)
         end
     end
     local function binding(p, sp, id, ty, yes)
-        toggle(sp.assigned, id, yes)
+        if sp then toggle(sp.assigned, id, yes) end
         toggle(p.equipment.assigned_items, id, yes)
         toggle(eq.items_assigned[ty], id, yes)
         toggle(eq.items_unassigned[ty], id, not yes)
@@ -370,7 +388,7 @@ local function transaction(sq, rec, eq, reverse, save)
                 if reverse then
                     if e.bind then binding(p, sp, e.after.item, ty, false) end
                     if e.previous then binding(p, sp, e.previous, ty, true) end
-                    if e.before then write_spec(sp, e.before) else
+                    if e.before then write_spec(sp, e.before) elseif sp then
                         revert(function() if at >= #v or v[at] ~= sp then v:insert(at, sp) end end)
                         v:erase(at)
                         discard[#discard + 1] = sp
@@ -426,9 +444,64 @@ end
 
 function protected(sid)
     local b, M = load_state(), reqscript('ai-military')
-    local rec = b.done[tostring(sid)] or (b.pending and b.pending.squad == sid and b.pending)
+    local rec = b.pending and b.pending.squad == sid and b.pending
+    if rec and rec.phase == 'prepared' then return true end
+    rec = rec or (b.policy and b.done[tostring(sid)])
     local sq = rec and M.fort_squad(sid)
     return sq and still_owned(rec, M, sq) or false
+end
+
+local function baseline(sq, rec, eq)
+    return changes(sq, rec, function(v, edits, row)
+        if not unit_of(sq, row) then return false end
+        local original, p = 0, position(sq, row)
+        for _, e in ipairs(edits) do
+            local sp = e.index < #v and v[e.index] or nil
+            if not same_spec(sp, e.before) then return false end
+            if e.before then original = original + 1 end
+            local ty, id = df.item_type[e.after.item_type], e.after.item
+            if e.bind and (has(eq.items_assigned[ty], id) or not has(eq.items_unassigned[ty], id)
+                or has(p.equipment.assigned_items, id) or sp and has(sp.assigned, id)) then return false end
+            local was = e.previous or (not e.bind and id)
+            if was and (not sp or #sp.assigned ~= 1 or sp.assigned[0] ~= was
+                or not has(p.equipment.assigned_items, was) or not has(eq.items_assigned[ty], was)
+                or has(eq.items_unassigned[ty], was)) then return false end
+        end
+        return #v == original
+    end)
+end
+
+local function recoverable(sq, rec, eq, M, deadline)
+    local claims = eq and occupied(M, deadline)
+    if not claims then return false end
+    local blank = df.squad_uniform_spec:new()
+    local defaults = spec_state(blank)
+    blank:delete()
+    return changes(sq, rec, function(v, edits, row)
+        local u, p = unit_of(sq, row), position(sq, row)
+        if not u or u.job.current_job or #v > #edits then return false end
+        local inv = inventory(u)
+        for _, e in ipairs(edits) do
+            local sp = e.index < #v and v[e.index] or nil
+            if e.before and not sp then return false end
+            if sp then
+                local state, before = spec_state(sp), e.before or defaults
+                for _, key in ipairs(FIELDS) do
+                    if state[key] ~= before[key] and state[key] ~= e.after[key] then return false end
+                end
+                for _, id in ipairs(sp.assigned) do
+                    if id ~= e.previous and id ~= e.after.item then return false end
+                end
+            end
+            if e.bind then
+                local id, old = e.after.item, e.previous
+                if (claims[id] and claims[id] ~= p) or not available_to_rebind(df.item.find(id))
+                    or inv.weapon[tostring(id)] or inv.worn[tostring(id)] then return false end
+                if old and ((claims[old] and claims[old] ~= p) or not available_to_rebind(df.item.find(old))) then return false end
+            end
+        end
+        return true
+    end)
 end
 
 local function may_rollback(sq, rec, eq, M, deadline)
@@ -460,16 +533,26 @@ end
 local function view(rec)
     local rows = {}
     for _, r in ipairs(rec.rows) do rows[#rows + 1] = {unit = r.unit, weapon = r.weapon, mail = r.mail, plate = r.plate, speed = r.speed} end
-    return {squad = rec.squad, weapon = rec.weapon, rows = rows, at = rec.at, done_at = rec.done_at, signature = rec.signature}
+    return {squad = rec.squad, weapon = rec.weapon, rows = rows, at = rec.at, done_at = rec.done_at,
+            signature = rec.signature, phase = rec.phase or 'issued'}
 end
 
 function fitting_witness(sid)
     local b, M = load_state(), reqscript('ai-military')
     local rec = b.done[tostring(sid)] or (b.pending and b.pending.squad == sid and b.pending)
     local sq = rec and M.fort_squad(sid)
-    if not sq or not still_owned(rec, M, sq) then return nil end
+    if not sq or rec.phase == 'prepared' or not still_owned(rec, M, sq) then return nil end
     local seen = view(rec)
-    seen.worn = U.abs_tick() > rec.at and all_worn(sq, rec)
+    local now, deadline = U.abs_tick(), os.clock() + SCAN_S
+    seen.worn = now > rec.at and all_worn(sq, rec)
+    local n, mu = 0, reqscript('ai-feat-muster')
+    for _, m in ipairs(members(sq) or {}) do
+        if mu.soldier_state(m.unit).ready then n = n + 1 end
+    end
+    local guards = {squad_id = sid, controls = rec.controls, required = rec.required, minimum = rec.minimum}
+    local held = not rec.done_at and b.policy and #sq.orders == 0
+        and now - rec.at <= 8400 and quiet(deadline) and extra_guard(M, guards, deadline)
+    seen.eligible = n >= (rec.minimum or 3) and not held
     return seen
 end
 
@@ -483,17 +566,16 @@ local function existing_kits(M, G, eq, claims, deadline)
             for _, m in ipairs(members(sq) or {}) do
                 if os.clock() > deadline then return out end
                 local p, u, seen = m.pos, m.unit, {}
+                local inv = inventory(u)
                 for _, k in ipairs({'weapon', 'body'}) do
                     for _, sp in ipairs(p.equipment.uniform[df.uniform_category[k]]) do
                         local id = #sp.assigned == 1 and sp.assigned[0]
                         local it = id and claims[id] == p and df.item.find(id)
                         local tok = subtype(it)
-                        if tok and ITEM_TYPE[tok] and not seen[tok] and GRADE[G.metal_token(it)] then
+                        if tok and ITEM_TYPE[tok] and not seen[tok] and usable(G, it, tok, u, inv) then
                             local ty = ITEM_TYPE[tok]
-                            local x, y, z = U.item_pos(it)
-                            if x and dfhack.maps.canWalkBetween(u.pos, xyz2pos(x, y, z))
-                                and (ty == 'WEAPON' or u.race == it.maker_race)
-                                and has(p.equipment.assigned_items, id) and has(eq.items_assigned[ty], id) then
+                            if has(p.equipment.assigned_items, id) and has(eq.items_assigned[ty], id)
+                                and not has(eq.items_unassigned[ty], id) then
                                 counts[tok] = (counts[tok] or 0) + 1
                                 seen[tok] = true
                             end
@@ -524,7 +606,7 @@ function report()
     local b, now = load_state(), U.abs_tick()
     local eq = G.equipment_lists()
     local ok, free, claims = pcall(function() if eq then return scan_stock(M, G, eq, now) end end)
-    local out = {ok = false, done = {}}
+    local out = {ok = false, done = {}, policy = b.policy == true}
     if not ok then scan = nil end
     if ok and free then
         local assigned_ok, assigned = pcall(existing_kits, M, G, eq, claims, os.clock() + SCAN_S)
@@ -532,10 +614,10 @@ function report()
         local smiths_ok, smiths = pcall(idle_smiths)
         if smiths_ok then out.smiths = smiths end
     end
-    for k, rec in pairs(b.done) do
+    for k, rec in pairs(b.policy and b.done or {}) do
         local sq = M.fort_squad(rec.squad)
         local read, owns = false, false
-        if sq then read, owns = pcall(still_owned, rec, M, sq) end
+        if sq and rec.phase ~= 'prepared' then read, owns = pcall(still_owned, rec, M, sq) end
         if read and owns then out.done[k] = view(rec) end
     end
     local rec = b.pending
@@ -543,7 +625,7 @@ function report()
         local sq = M.fort_squad(rec.squad)
         out.pending = view(rec)
         local read, owns = false, false
-        if sq then read, owns = pcall(still_owned, rec, M, sq) end
+        if sq and rec.phase ~= 'prepared' then read, owns = pcall(still_owned, rec, M, sq) end
         out.pending.owns = read and owns
         local checked, worn = false, false
         if out.pending.owns and now > rec.at then checked, worn = pcall(all_worn, sq, rec) end
@@ -556,6 +638,26 @@ local function finish(a, b, M, sq, now, deadline)
     local rec = b.pending
     if not rec or rec.squad ~= a.squad_id then return {ok = true, noop = true} end
     if a.at ~= rec.at then return reject('the fitting attempt changed') end
+    if rec.phase == 'prepared' then
+        local eq = reqscript('ai-military-gear').equipment_lists()
+        if a.mode ~= 'cancel' or not (sq and eq and #sq.orders == 0 and quiet(deadline)) then
+            return reject('the prepared fitting still needs recovery')
+        end
+        local clean = baseline(sq, rec, eq)
+        if not clean and not recoverable(sq, rec, eq, M, deadline) then return reject('the prepared bindings cannot be recovered safely') end
+        if a.dry_run then return {ok = true, dry_run = true} end
+        b.pending = nil
+        if a.retire then b.policy, b.done = false, {} end
+        local function save()
+            assert(baseline(sq, rec, eq), 'original equipment could not be verified')
+            assert(U.site_put(KEY, b), 'could not close the prepared fitting')
+        end
+        if clean then return U.site_put(KEY, b) and {ok = true} or reject('could not close the prepared fitting') end
+        local ok = transaction(sq, rec, eq, true, save)
+        if not ok then return reject('could not restore the prepared fitting') end
+        dirty(sq)
+        return {ok = true, restored = true}
+    end
     local own = sq and still_owned(rec, M, sq)
     local calm = quiet(deadline)
     if a.mode == 'finish' and not (own and calm and now > rec.at and all_worn(sq, rec)) then
@@ -563,6 +665,7 @@ local function finish(a, b, M, sq, now, deadline)
     end
     if a.dry_run then return {ok = true, dry_run = true} end
     b.pending = nil
+    if a.retire then b.policy, b.done = false, {} end
     local function save() assert(U.site_put(KEY, b), 'could not save the fitting') end
     if a.mode == 'finish' then
         rec.done_at = now
@@ -587,19 +690,38 @@ local function finish(a, b, M, sq, now, deadline)
     return U.site_put(KEY, b) and {ok = true} or reject('the fitting record could not be saved')
 end
 
-local function extra_guard(M, a)
-    local sq = M.fort_squad(a.control)
-    if not sq or a.control == a.squad_id or routine(M, sq):find('off duty', 1, true) then return false end
-    local mu, n = reqscript('ai-feat-muster'), 0
-    for _, m in ipairs(members(sq) or {}) do
-        if mu.soldier_state(m.unit).ready then n = n + 1 end
+extra_guard = function(M, a, deadline)
+    local minimum, required = math.tointeger(a.minimum), math.tointeger(a.required)
+    if not minimum or minimum < 3 or not required or required < minimum or type(a.controls) ~= 'table' then return false end
+    local mu, army = reqscript('ai-feat-muster'), reqscript('ai-army')
+    local total, seen = 0, {}
+    for _, sid in ipairs(a.controls) do
+        local sq = math.tointeger(sid) and M.fort_squad(sid)
+        if not sq or sid == a.squad_id or seen[sid] or #sq.orders ~= 0 or army.on_mission(sq) ~= false
+            or reqscript('ai-training-squad').marks()[tostring(sid)] then return false end
+        local r = routine(M, sq)
+        if r == '' or r:find('off duty', 1, true) or r:find('staggered', 1, true) then return false end
+        local n = 0
+        for _, m in ipairs(members(sq) or {}) do
+            if os.clock() > deadline or not healthy(m.unit) then return false end
+            local state = mu.soldier_state(m.unit)
+            if state.ready and not state.ranged then n = n + 1 end
+        end
+        if n < minimum then return false end
+        seen[sid], total = true, total + n
     end
-    return n >= 3
+    return total >= required
 end
 
 function act(a)
     local M, G = reqscript('ai-military'), reqscript('ai-military-gear')
     local deadline, now, b = os.clock() + LIVE_S, U.abs_tick(), load_state()
+    if a.mode == 'retire' then
+        if b.pending then return reject('cancel the pending fitting before retiring ownership') end
+        if a.dry_run then return {ok = true, dry_run = true} end
+        b.policy, b.done = false, {}
+        return U.site_put(KEY, b) and {ok = true} or reject('could not retire the counter-kit ownership')
+    end
     if not math.tointeger(a.squad_id) then return reject('a squad id is needed') end
     local sq = M.fort_squad(a.squad_id)
     if a.mode == 'finish' or a.mode == 'cancel' then return finish(a, b, M, sq, now, deadline) end
@@ -607,14 +729,14 @@ function act(a)
         return reject('a fitting needs a weapon and torso kit')
     end
     if b.pending then
-        if sq and a.signature and b.pending.squad == sq.id and b.pending.signature == a.signature
+        if sq and b.pending.phase ~= 'prepared' and a.signature and b.pending.squad == sq.id and b.pending.signature == a.signature
             and still_owned(b.pending, M, sq) then
             return {ok = true, dry_run = a.dry_run or nil, replayed = true, kit = view(b.pending)}
         end
         return reject('a fitting is already open')
     end
     if not sq or #sq.orders ~= 0 or b.done[tostring(sq.id)] or not quiet(deadline)
-        or not extra_guard(M, a) or reqscript('ai-army').on_mission(sq) then return reject('no safe fitting window') end
+        or not extra_guard(M, a, deadline) or reqscript('ai-army').on_mission(sq) ~= false then return reject('no safe fitting window') end
     if not math.tointeger(a.seen) or now < a.seen or now - a.seen > 300 then return reject('the report has aged') end
     local r = routine(M, sq)
     local off = r:find('off duty', 1, true) ~= nil
@@ -636,16 +758,34 @@ function act(a)
         rows[#rows + 1] = row
     end
     if a.dry_run then return {ok = true, dry_run = true, kit = view({squad = sq.id, rows = rows, weapon = a.weapon, at = now})} end
-    if os.clock() > deadline or df.global.plotinfo.alerts.civ_alert_idx ~= 0 or #sq.orders ~= 0 then
+    if os.clock() > deadline or not quiet(deadline) or #sq.orders ~= 0 or routine(M, sq) ~= r
+        or reqscript('ai-army').on_mission(sq) ~= false or not extra_guard(M, a, deadline) then
         return reject('the fitting window closed')
     end
-    local rec = {squad = sq.id, rows = rows, weapon = a.weapon, uniform = own, at = now,
+    local fresh = members(sq)
+    if not fresh or #fresh ~= #rows or M.ai_uniforms()[tostring(sq.id)] ~= own then return reject('the roster changed') end
+    for i, m in ipairs(fresh) do
+        if m.unit.id ~= rows[i].unit or not healthy(m.unit) or m.unit.job.current_job or next(inventory(m.unit).weapon) then
+            return reject('a candidate became unavailable')
+        end
+    end
+    local rec = {squad = sq.id, rows = rows, weapon = a.weapon, uniform = own, at = now, phase = 'prepared',
+                 controls = a.controls, required = a.required, minimum = a.minimum,
                  signature = type(a.signature) == 'string' and a.signature:sub(1, 160) or nil}
     b.pending = rec
-    local ok, err, restored = transaction(sq, rec, eq, false, function() assert(U.site_put(KEY, b), 'could not save the fitting') end)
+    if not U.site_put(KEY, b) then return reject('could not prepare the fitting') end
+    local ok, err, restored = transaction(sq, rec, eq, false, function()
+        rec.phase, b.policy = 'issued', true
+        assert(U.site_put(KEY, b), 'could not save the fitting')
+    end)
     if not ok then
         local failed = reject('the uniform change failed: ' .. err:sub(1, 120))
-        failed.restored = restored
+        failed.restored = restored and baseline(sq, rec, eq)
+        if failed.restored then
+            local prepared = load_state()
+            prepared.pending = nil
+            U.site_put(KEY, prepared)
+        end
         return failed
     end
     dirty(sq)

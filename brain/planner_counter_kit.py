@@ -1,7 +1,7 @@
 """Prepare one melee counter-kit after repeated confirmed fights."""
 
 from digest import _d, _l
-from planner_core import GEAR_METALS, Proposal, TICKS_PER_DAY, abs_tick, is_ranged, queued
+from planner_core import GEAR_METALS, Proposal, TICKS_PER_DAY, abs_tick, is_ranged
 from util import int_or_none as _int
 
 KEY = "counter_kit"
@@ -46,14 +46,14 @@ def classify(t):
 
 def note_fight(memory, fight, now):
     targets = _d(fight.get(KEY))
-    classified_kills = _l(fight.get("counter_kills"))
-    have = {targets.get(str(i)) for i in classified_kills} & set(WEAPON)
+    contact = dict.fromkeys(_l(fight.get("counter_contact")) + _l(fight.get("counter_kills")))
+    have = {targets.get(str(i)) for i in contact} & set(WEAPON)
     if not have:
         return
     b = _book(memory)
     old = _l(b.get("fights"))
     by_id = {i for r in old for i in _l(_d(r).get("ids")) if (_int(_d(r).get("at")) or now) <= now}
-    ids = [i for i in classified_kills if i not in by_id and targets.get(str(i)) in have]
+    ids = [i for i in contact if i not in by_id and targets.get(str(i)) in have]
     kinds = sorted({targets[str(i)] for i in ids})
     if kinds:
         b["fights"] = [*old[-(MAX_FIGHTS - 1):], {"at": now, "ids": ids[:24], "kinds": kinds}]
@@ -110,12 +110,18 @@ def _control(s, cfg, memory, pair, exclude=None):
     from planner_defence_floor import defence_floor
     from planner_gear_state import in_uniform
 
+    minimum = max(cfg.get("min_squad_to_fight", 3), 3)
     guard = [q for q, a in pair if q["id"] != exclude and _present(q, a) and not q.get("training") and in_uniform(q)
-             and not q.get("sheltering") and not is_ranged(q) and held_weapons(q) is not None and can_fight(q, cfg)]
+             and q.get("orders") == 0 and not q.get("ai_orders") and not q.get("sheltering") and not is_ranged(q)
+             and not _d(q.get("power")).get("wounded") and (held_weapons(q) or 0) >= minimum and can_fight(q, cfg)]
     floor = defence_floor(s, memory, cfg)
-    need = max(cfg.get("min_squad_to_fight", 3), _int(floor.get("soldiers")) or 0, 3)
-    if guard and sum(held_weapons(q) for q in guard) >= need:
-        return max(guard, key=held_weapons)["id"]
+    need = max(minimum, _int(floor.get("soldiers")) or 0)
+    chosen, total = [], 0
+    for q in sorted(guard, key=lambda q: (-held_weapons(q), q["id"])):
+        chosen.append(q["id"])
+        total += held_weapons(q)
+        if total >= need:
+            return {"controls": chosen, "required": need, "minimum": minimum}
     return None
 
 
@@ -127,7 +133,6 @@ def _candidate(s, cfg, memory, now):
     off = off_squads(s, cfg)
     b = _read(memory)
     made = _d(b.get("new"))
-    protected = _d(_d(s.get(KEY)).get("done"))
     pair = _pairs(s)
     if _control(s, cfg, memory, pair) is None:
         return None
@@ -144,7 +149,7 @@ def _candidate(s, cfg, memory, now):
                 or any(q.get(k) for k in ("training", "sheltering", "guarding", "stationed", "kill_ids", "hunting"))
                 or any(a.get(k) for k in ("vets", "mission", "away")) or held_weapons(q) != 0
                 or any((_int(_d(v).get("sum")) or 0) >= 5 for v in _d(a.get("arms")).values())
-                or _d(q.get("power")).get("wounded") or str(sid) in protected):
+                or _d(q.get("power")).get("wounded") or protected(s, sid, cfg)):
             continue
         choices.append((not new, sid, q))
     return min(choices)[2] if choices else None
@@ -255,7 +260,7 @@ def stock_rule(s, ctx, proposals, notes):
     n = q["members"]
     for item in (WEAPON[kind], MAIL, PLATE):
         recipe = RECIPE[item]
-        missing = n - available[item] - queued(s, {recipe})
+        missing = n - available[item] - _live_queue(s, ctx.memory, recipe)
         if missing <= 0:
             if available[item] < n:       # work in progress still has first claim on this plan
                 return
@@ -266,6 +271,37 @@ def stock_rule(s, ctx, proposals, notes):
         return
 
 
+def _live_queue(s, memory, recipe):
+    """Only active, supported batches can satisfy an equipment deficit."""
+    total = 0
+    now = abs_tick(s)
+    orders = _d(_d(_d(getattr(memory, "ext", None)).get("order_life")).get("open"))
+    stalled = _d(getattr(memory, "stuck_cancelled", None))
+    for o in map(_d, _l(s.get("orders"))):
+        qty = _int(o.get("amount_left"))
+        if o.get("recipe") != recipe or not qty or qty < 0:
+            continue
+        mat = o.get("material")
+        if not isinstance(mat, str) or not mat.startswith("INORGANIC:") or mat[10:] not in GEAR_METALS:
+            continue
+        jobs = _d(o.get("jobs"))
+        n, suspended = _int(jobs.get("n")) or 0, _int(jobs.get("suspended")) or 0
+        if n and suspended >= n or o.get("stalled") or o.get("suspended"):
+            continue
+        remembered = _d(orders.get(str(o.get("id"))))
+        at, moved = _int(remembered.get("at")), _int(remembered.get("moved"))
+        awaiting = (o.get("by_ai") is True and o.get("repeats") is False and not o.get("item_conditions")
+                    and not o.get("order_conditions") and at is not None and 0 <= now - at < TICKS_PER_DAY)
+        active = o.get("active") is True and o.get("validated") is True
+        if not (active or awaiting):
+            continue
+        if not (_int(jobs.get("working")) or 0) and (recipe in stalled or o.get("blocked")
+                or moved is not None and now - moved > 7 * TICKS_PER_DAY):
+            continue
+        total += max(0, qty - suspended)
+    return total
+
+
 def _available_kit(s, sid, include_free=True):
     report = _d(s.get(KEY))
     owned = _d(_d(report.get("assigned")).get(str(sid)))
@@ -273,11 +309,12 @@ def _available_kit(s, sid, include_free=True):
     return {k: max(0, _int(owned.get(k)) or 0) + max(0, _int(free.get(k)) or 0) for k in RECIPE}
 
 
-def protected(s, sid):
+def protected(s, sid, cfg):
     """A live specialized kit, pending or confirmed. Keep it through ordinary equipment passes."""
     report = _d(s.get(KEY))
     pending = _d(report.get("pending"))
-    return str(sid) in _d(report.get("done")) or (pending.get("squad") == sid and pending.get("owns") is True)
+    return (fitting(cfg) and str(sid) in _d(report.get("done"))) or (
+        pending.get("squad") == sid and (pending.get("owns") is True or pending.get("phase") == "prepared"))
 
 
 def mark_pending(s, ctx, proposals, notes):
@@ -288,7 +325,7 @@ def mark_pending(s, ctx, proposals, notes):
         return
     pair = _pairs(s)
     until = (_int(p.get("at")) or 0) + 7 * TICKS_PER_DAY
-    if ctx.now <= until and not p.get("worn") and _control(s, ctx.cfg, ctx.memory, pair, p.get("squad")) is not None:
+    if ctx.now <= until and _control(s, ctx.cfg, ctx.memory, pair, p.get("squad")) is not None:
         for q, _ in pair:
             if q["id"] == p.get("squad") and not (q.get("orders") or q.get("ai_orders")):
                 q["_counter_kit_fitting"] = True
@@ -300,7 +337,8 @@ def clear_pending_view(s, ctx, proposals, notes):
 
 
 def _fit_action(proposals, mode, sid, why, **data):
-    proposals.append(Proposal(FIT, {"type": FIT, "mode": mode, "kind": mode, "squad_id": sid, **data}, why, 6))
+    priority = 1 if mode == "retire" or data.get("retire") else 6
+    proposals.append(Proposal(FIT, {"type": FIT, "mode": mode, "kind": mode, "squad_id": sid, **data}, why, priority))
 
 
 def _pending(s, ctx, proposals, turned_off=False):
@@ -310,9 +348,11 @@ def _pending(s, ctx, proposals, turned_off=False):
         return False
     calm = _safe(s, ctx.cfg, ctx.traits, stock=False)
     q = next((q for q, _ in _pairs(s) if q["id"] == sid), {})
-    if (turned_off or not calm or not p.get("owns") or not q or q.get("orders") or q.get("members") != len(_l(p.get("rows")))
+    if (p.get("phase") == "prepared" or turned_off or not calm or not p.get("owns") or not q
+            or q.get("orders") or q.get("members") != len(_l(p.get("rows")))
             or _control(s, ctx.cfg, ctx.memory, _pairs(s), sid) is None or not 0 <= ctx.now - at <= 7 * TICKS_PER_DAY):
-        _fit_action(proposals, "cancel", sid, "end the pending counter-kit fitting", at=at, signature=p.get("signature"))
+        _fit_action(proposals, "cancel", sid, "end the pending counter-kit fitting", at=at,
+                    signature=p.get("signature"), retire=turned_off)
     elif p.get("worn") is True and ctx.now > at:
         _fit_action(proposals, "finish", sid, "the whole counter-kit is on this squad", at=at)
     return True
@@ -320,12 +360,16 @@ def _pending(s, ctx, proposals, turned_off=False):
 
 def off(s, ctx, proposals, notes):
     clear_pending_view(s, ctx, proposals, notes)
-    _pending(s, ctx, proposals, turned_off=True)
+    if not _pending(s, ctx, proposals, turned_off=True) and _d(s.get(KEY)).get("policy") is True:
+        _fit_action(proposals, "retire", -1, "retire counter-kit ownership while fitting is off")
 
 
 def fit_rule(s, ctx, proposals, notes):
     trial = fitting(ctx.cfg)
-    if _pending(s, ctx, proposals, turned_off=not trial) or not trial:
+    if not trial:
+        off(s, ctx, proposals, notes)
+        return
+    if _pending(s, ctx, proposals):
         return
     plan = _stock_plan(s, ctx, proposals)
     if not plan:
@@ -343,7 +387,7 @@ def fit_rule(s, ctx, proposals, notes):
            and (not new or "training" not in str(p.action.get("routine")).lower())) for p in proposals):
         return
     plated = have[PLATE] >= members
-    if not plated and (queued(s, {RECIPE[PLATE]}) or _work_order(s, ctx.cfg, gear, RECIPE[PLATE], members - have[PLATE])):
+    if not plated and (_live_queue(s, ctx.memory, RECIPE[PLATE]) or _work_order(s, ctx.cfg, gear, RECIPE[PLATE], members - have[PLATE])):
         return
     control = _control(s, ctx.cfg, ctx.memory, _pairs(s), sid)
     if control is None:
@@ -354,7 +398,7 @@ def fit_rule(s, ctx, proposals, notes):
     if r.get("sig") == sig and (r.get("tries", 0) > len(RETRY_DAYS) or ctx.now < r.get("until", 0)):
         return
     _fit_action(proposals, "issue", sid, f"fit the {kind} kit to a squad in a quiet fitting window",
-                members=members, weapon=weapon, plate=plated, control=control, seen=ctx.now, created=made if new else None, signature=sig)
+                members=members, weapon=weapon, plate=plated, **control, seen=ctx.now, created=made if new else None, signature=sig)
 
 
 def keep_stock(s, ctx):

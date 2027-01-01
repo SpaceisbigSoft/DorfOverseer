@@ -95,6 +95,22 @@ local function sample(st)
     if not nums then st.read_error = why; return end
     st.now, st.samples, st.read_error = now, st.samples + 1, why
     nums.lost_egress = e and (st.numbers.lost_egress or 0) or 1
+    if st.trial == 'kit' then
+        nums.reload = st.checkpoint_pending and 1 or 0
+        local signature = table.concat({st.kit_identity and st.kit_identity.at or 0, st.kit_wear and st.kit_wear.at or 0,
+                                        nums.early_ready, nums.ready_lost, nums.lost_egress}, ':')
+        if st.kit_identity and signature ~= st.kit_saved then
+            local saved = U().site_get(KEY, {})
+            if not saved.id or saved.id.run ~= st.run or saved.id.start ~= st.start then
+                st.read_error = 'the kit checkpoint belongs to another run'
+                return
+            end
+            saved.kit = {identity = st.kit_identity, wear = st.kit_wear, early = st.kit_early_ready,
+                         ready_lost = nums.ready_lost, lost_egress = nums.lost_egress}
+            if not U().site_put(KEY, saved) then st.read_error = 'could not save the kit witness'; return end
+            st.kit_saved = signature
+        end
+    end
     if st.trial == 'bearing' or st.trial == 'rim_roof' or st.trial == 'cut_reload' then
         local known = cave_ins(st.start, st.anchor.p)
         if known == nil then st.read_error = 'the cave-in announcement window was incomplete'; return end
@@ -113,12 +129,21 @@ local function timer_beat()
     timer = dfhack.timeout(BEAT, 'ticks', timer_beat)
 end
 
-local function confirm_checkpoint(st)
-    if df.global.pause_state ~= true then return 'the pending-cut checkpoint was not paused on its first read' end
-    local ok, pending, why = pcall(function() return reader(st.trial).pending_cut(st.anchor, _ENV) end)
-    if not ok then return 'the pending-cut checkpoint could not be read: ' .. tostring(pending):sub(1, 140) end
-    if pending ~= true then return why or 'the staged cut could not be verified on reload' end
+local function confirm_checkpoint(st, saved)
+    if df.global.pause_state ~= true then return 'the checkpoint was not paused on its first read' end
+    local ok, pending, why = pcall(function()
+        local r = reader(st.trial)
+        if st.trial == 'kit' then return saved.kit and r.pending_kit(st.anchor, saved.kit.identity) end
+        return r.pending_cut(st.anchor, _ENV)
+    end)
+    if not ok then return 'the checkpoint could not be read: ' .. tostring(pending):sub(1, 140) end
+    if pending ~= true then return why or 'the pending trial could not be verified on reload' end
     st.checkpoint_pending = true
+    if st.trial == 'kit' then
+        local k = saved.kit
+        st.kit_identity, st.kit_wear, st.kit_early_ready, st.kit_ready_lost = k.identity, k.wear, k.early, k.ready_lost
+        st.numbers.lost_egress = k.lost_egress
+    end
 end
 
 local function resume(saved, now)
@@ -126,7 +151,7 @@ local function resume(saved, now)
         trial = saved.trial, run = saved.id.run, site = saved.id.site, start = saved.id.start, load = now.load,
         now = now.start, anchor = saved.anchor, samples = 0, numbers = {},
     }
-    if saved.id.load ~= now.load then watch.checkpoint_error = confirm_checkpoint(watch) end
+    if saved.id.load ~= now.load then watch.checkpoint_error = confirm_checkpoint(watch, saved) end
     if not timer and not watch.checkpoint_error then timer = dfhack.timeout(BEAT, 'ticks', timer_beat) end
 end
 
@@ -158,7 +183,7 @@ function stage(a, dry, run)
         if not U().site_put(KEY, saved) then return refused('could not save the native probe baseline') end
         resume(saved, id)
     end
-    return {ok = true, what = trial, dry_run = dry or nil, identity = id, target = anchor.p,
+    return {ok = true, what = trial, dry_run = dry or nil, identity = id, target = anchor.p, kit_unit = trial == 'kit' and anchor.unit or nil,
             job = anchor.job, worker = anchor.worker, survey = targets}
 end
 
@@ -167,7 +192,7 @@ function facts(run)
     if not watch or watch.run ~= run or watch.site ~= current.site or watch.load ~= current.load then
         local saved = U().site_get(KEY, {})
         if not saved.id or saved.id.run ~= run or saved.id.site ~= current.site then return end
-        if saved.id.load ~= current.load and saved.trial ~= 'cut_reload' then return {void = 'the trial load changed'} end
+        if saved.id.load ~= current.load and saved.trial ~= 'cut_reload' and saved.trial ~= 'kit' then return {void = 'the trial load changed'} end
         resume(saved, current)
     end
     if watch.checkpoint_error then return {void = watch.checkpoint_error} end
@@ -175,6 +200,7 @@ function facts(run)
     if not ok then watch.read_error = 'native observation failed: ' .. tostring(why):sub(1, 140) end
     return {trial = watch.trial, run = watch.run, site = watch.site, start = watch.start, load = watch.load,
             now = watch.now, samples = watch.samples, numbers = watch.numbers, read_error = watch.read_error,
-            checkpoint_pending = watch.checkpoint_pending,
+            checkpoint_pending = watch.checkpoint_pending, kit_checkpoint = watch.kit_identity ~= nil
+                and (watch.kit_saved ~= nil or watch.checkpoint_pending == true) or nil, kit_identity = watch.kit_identity,
             fps = df.global.enabler.calculated_fps, target = watch.anchor.p, job = watch.anchor.job, worker = watch.anchor.worker}
 end

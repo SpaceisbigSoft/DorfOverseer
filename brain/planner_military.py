@@ -573,7 +573,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         core_bars = sum(int(cfg["gear_bars"][k]) for k in ("body", "helms")) if gear_switch(cfg, "gear_core_metal_on") else 0
         from planner_counter_kit import protected
         for q in squads:
-            if protected(s, q.get("id")):
+            if protected(s, q.get("id"), cfg):
                 continue
             n = int(q.get("members") or 0)
             # metal once the armour is there, or once there are bars enough to

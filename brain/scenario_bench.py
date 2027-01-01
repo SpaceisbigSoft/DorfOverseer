@@ -959,20 +959,32 @@ class Play:
         if transition is not None and isinstance(staged, dict):
             staged["checkpoint_transition"] = transition(f)
         if self.sc.get("reload_probe"):
-            saved = self.slot.save_now("p5-pending-cut")
+            trial = self.sc["rule"]["trial"]
+            label = "pending-kit" if trial == "kit" else "pending-cut"
+            if trial == "kit":
+                end = self.clock() + 180
+                while self.clock() < end:
+                    seen = self.slot.ask("watch", probe_ground=True).get("probe_ground") or {}
+                    if seen.get("kit_checkpoint") and not seen.get("read_error"):
+                        staged["kit_identity"] = seen["kit_identity"]
+                        break
+                    self.sleep(1)
+                else:
+                    raise Void("no pending-kit checkpoint: the named fitting did not start in the observation window")
+            saved = self.slot.save_now(f"p5-{label}")
             if not saved:
-                raise Void(f"no pending-cut checkpoint: {self.slot.info.get('not_saved') or 'save unavailable'}")
+                raise Void(f"no {label} checkpoint: {self.slot.info.get('not_saved') or 'save unavailable'}")
             load = Path(saved).name
 
-            def confirm_cut():
+            def confirm_probe():
                 report = self.slot.ask("watch", probe_ground=True)
                 why = scenario_probe_ground.checkpoint_error(report, staged, load)
                 if why:
-                    raise Void(f"no pending-cut checkpoint: {why}")
+                    raise Void(f"no {label} checkpoint: {why}")
                 staged["checkpoint_load"] = load
                 self.slot.info.update(pending_checkpoint=str(saved), pending_checkpoint_facts=report["probe_ground"])
 
-            self.slot.reload(saved, step=confirm_cut)
+            self.slot.reload(saved, step=confirm_probe)
             self.tick = self.moved_at = self.good_at = None
             f = self.first_cycle()
         base_ai["cycles"] = base_ai["cycles"] if self.cycles_then is None else self.cycles_then

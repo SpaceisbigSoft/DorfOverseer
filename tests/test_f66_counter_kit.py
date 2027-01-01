@@ -61,7 +61,7 @@ def bench():
     return s, m
 
 
-def encounter(base, m, eid, kind, tick, cfg=CFG, killed=True):
+def encounter(base, m, eid, kind, tick, cfg=CFG, killed=True, lost=False):
     def report(at, targets):
         s = deepcopy(base)
         s["date"]["tick"] = at
@@ -76,6 +76,8 @@ def encounter(base, m, eid, kind, tick, cfg=CFG, killed=True):
     features.record({"type": "squad_orders", "squad_id": sid, "kill": [eid]}, {"ok": True}, m, abs_tick(s), cfg)
     if killed:
         note_deaths(m, [{"kind": "death", "unit_id": eid, "killer_kind": "citizen", "hostile": True}])
+    if lost:
+        note_deaths(m, [{"kind": "death", "unit_id": 9000 + eid, "killer_id": eid, "hostile": False}])
     s = report(tick + DAY, [])
     return features.journal(s, m, cfg)
 
@@ -106,7 +108,8 @@ def _():
     learned(s, m, "ForgottenBeast")
     s["counter_kit"]["free"][SPEAR] = 1
     s["military"]["gear"]["bars"] = {"BRONZE": 60}
-    s["orders"] = [{"id": 1, "recipe": "metal_spear", "amount_left": 1, "material": "INORGANIC:BRONZE", "by_ai": True}]
+    s["orders"] = [{"id": 1, "recipe": "metal_spear", "amount_left": 1, "material": "INORGANIC:BRONZE",
+                    "by_ai": True, "validated": True, "active": True}]
     assert kit_orders(s, m) == [{"type": "work_order", "recipe": "metal_spear", "amount": 1, "material": "INORGANIC:BRONZE"}]
     for patch in ({"civ_alert": True}, {"counter_kit": {}}, {"order_desk": {"workshops": []}}, {"supplies": {"fuel": 0}}):
         assert kit_orders({**s, **patch}, m) == [], patch
@@ -144,7 +147,7 @@ def _():
     ss.pop("counter_kit")
     after = [(p.rule, p.priority, p.action) for p in plan(ss, Memory.from_dict(old), off)[0]]
     assert before == after
-    s["orders"] = [{**go[0], "id": 2137, "by_ai": True, "amount_left": go[0]["amount"]}]
+    s["orders"] = [{**go[0], "id": 2137, "by_ai": True, "amount_left": go[0]["amount"], "validated": True, "active": True}]
     m = Memory.from_dict(json.loads(json.dumps(m.to_dict())))
     assert not kit_orders(s, m)
 
@@ -190,7 +193,7 @@ def _():
                 if p.rule == "counter_kit_fit" and p.action["mode"] == "issue"]
 
     [a] = issue(s)
-    assert a["squad_id"] == sid and a["control"] != sid and a["weapon"] == HAMMER and a["plate"] is True
+    assert a["squad_id"] == sid and sid not in a["controls"] and a["weapon"] == HAMMER and a["plate"] is True
     for patch in ({"routine": "Ready"}, {"orders": 1}, {"training": True}, {"ai_uniform": None}):
         ss = deepcopy(s)
         ss["military"]["squads"][0].update(patch)
@@ -199,6 +202,38 @@ def _():
     assert not issue(s)
     s["date"]["tick"] += DAY
     assert len(issue(s, Memory.from_dict(json.loads(json.dumps(m.to_dict()))))) == 1
+
+
+@test("actual casualties teach a losing fight; unsupported, inactive and suspended orders do not cover its deficit")
+def _():
+    s, m = bench()
+    s["counter_kit"]["free"][SPEAR] = 1
+    for i in (1, 3):
+        encounter(s, m, 80 + i, "ForgottenBeast", i * DAY, killed=False, lost=True)
+    assert len(m.ext["counter_kit"]["fights"]) == 2
+    baseline = kit_orders(s, m)
+    assert baseline and baseline[0]["recipe"] == "metal_spear"
+    order = {"id": 70, "recipe": "metal_spear", "amount_left": 2, "material": "INORGANIC:STEEL",
+             "active": True, "validated": True, "by_ai": True}
+    for patch in ({"material": "INORGANIC:SILVER"}, {"active": False, "repeats": True}, {"jobs": {"n": 2, "suspended": 2}}):
+        assert kit_orders({**s, "orders": [{**order, **patch}]}, m) == baseline
+    assert not kit_orders({**s, "orders": [order]}, m)
+
+
+@test("both off switches release a confirmed claim and leave the normal uniform choice alone")
+def _():
+    s, m = bench()
+    sid = s["military"]["squads"][0]["id"]
+    s["counter_kit"].update(policy=True, done={str(sid): {"at": abs_tick(s) - DAY}})
+    for key in ("counter_kit_on", "counter_kit_fit_on"):
+        cfg = {**CFG, "counter_kit_fit_on": True, key: False}
+        def proposals(state):
+            return [p.action for p in plan(deepcopy(state), Memory.from_dict(m.to_dict()), cfg)[0]]
+        received = proposals(s)
+        assert any(p.get("mode") == "retire" for p in received)
+        plain = deepcopy(s)
+        plain["counter_kit"].update(policy=False, done={})
+        assert [p for p in received if p.get("type") != "counter_kit_fit"] == proposals(plain)
 
 
 @test("the melt reserve keeps one counter-kit and yields when the ordinary torso slots are short")
@@ -222,7 +257,8 @@ def _():
     rt = LuaRuntime()
     source = (ROOT / "lua/ai-counter-kit.lua").read_text(encoding="utf-8")
     fixture = (ROOT / "tests/fixtures/f66_counter_kit.lua").read_text(encoding="utf-8")
-    rt.execute(fixture, source)
+    uniform = (ROOT / "lua/ai-military-uniforms.lua").read_text(encoding="utf-8")
+    rt.execute(fixture, source, uniform)
 
 
 if __name__ == "__main__":
