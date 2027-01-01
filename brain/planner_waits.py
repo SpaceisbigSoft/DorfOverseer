@@ -427,6 +427,7 @@ WAITS = {
     "walled_yards_mode": ("occasion", "a switch toggle after a yard claims ground", "f2_walled_yards"),
     "flush_roof": ("character", "a recessed gated opening with ground-level support and free wagon clearance", "f3_flush_roof"),
     "apron_canopy": ("occasion", "a live branch crossing with a reachable trunk and room in the felling budget", "apron_canopy"),
+    "apron_canopy_off": ("occasion", "the canopy switch changes with an owned cut waiting", "apron_canopy"),
     "preserve_ore_monument": ("character", "a dry exposed vein by a used hall with bars to spare", "120_ore_monument"),
     "ore_monument_mode": ("occasion", "the ore monument switch changes", "120_ore_monument"),
     "dry_front": ("occasion", "standing wing walls and clear approach, bypass, support and working ground for the apron", "dry_front"),

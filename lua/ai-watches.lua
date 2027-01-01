@@ -96,6 +96,8 @@ LIST = {
     {file = 'ai-scenario-siege', timers = 2, every = 100, bench = true}, {file = 'ai-scenario-orders', timers = 2, every = 50, bench = true},
     {file = 'ai-scenario-people', timers = 3, every = 10, bench = true}, {file = 'ai-scenario-scenes', timers = 3, every = 25, bench = true},
     {file = 'ai-scenario-prey', timers = 2, every = 5, bench = true},
+    {file = 'ai-scenario-pr5', timers = 2, every = 25, bench = true},
+    {file = 'ai-scenario-probe-services', timers = 2, every = 25, bench = true},
 }
 
 -- The features looked after every 300 frames (ai-bridge-features features_dog_beat), with nobody at the wheel too:
