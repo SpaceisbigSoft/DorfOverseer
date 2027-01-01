@@ -553,11 +553,12 @@ function guard_gate(squad_ids, x, y, z, radius, dry_run)
                                  .. (restored and '' or '; the previous mask could not be restored'))
         end
     end
-    local sent, unknown = {}, false
+    local sent, cleanup_errors, unknown = {}, {}, false
     for _, sid in ipairs(able) do
         local placed, r = pcall(M.defend, sid, b.id)
         if placed and r and r.ok then
             table.insert(sent, sid)
+            if r.cleanup_error then table.insert(cleanup_errors, sid .. ': ' .. tostring(r.cleanup_error):sub(1, 120)) end
         else
             if placed and r and r.guard_order_unverified then unknown = true end
             table.insert(refused, sid .. ': ' .. tostring(placed and r and r.error or r))
@@ -570,7 +571,9 @@ function guard_gate(squad_ids, x, y, z, radius, dry_run)
                              .. (restored and '' or '; the previous mask could not be restored'))
     end
     local okh, home = pcall(function() return reqscript('ai-gate-call').send_home(sent) end)      -- (0.109)
-    return {ok = true, burrow_id = b.id, tiles = #tiles, back = far and least or nil, squads = sent, sent_home = okh and home > 0 and home or nil, refused = #refused > 0 and refused or nil}
+    return {ok = true, burrow_id = b.id, tiles = #tiles, back = far and least or nil, squads = sent,
+            sent_home = okh and home > 0 and home or nil, refused = #refused > 0 and refused or nil,
+            cleanup_errors = #cleanup_errors > 0 and cleanup_errors or nil}
 end
 
 -- (0.104.83) War dogs at the gate: the war-trained animals put in the gate

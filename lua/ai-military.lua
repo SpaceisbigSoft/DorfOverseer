@@ -303,7 +303,7 @@ local function clear_position_orders(sq, removed, sigs)
                     local o = po[j]
                     local mine = false
                     for _, r in ipairs(removed) do if same_order_object(o, r) then mine = 'same' end end
-                    if not mine and sigs then
+                    if not mine then
                         local s = order_sig(o)
                         if s and sigs[s] then mine = 'copy' end
                     end
@@ -321,23 +321,58 @@ local function clear_position_orders(sq, removed, sigs)
     return n
 end
 
+local function unlink_exact_position_order(sq, order)
+    local removed = 0
+    for i = 0, #sq.positions - 1 do
+        local pos = assert(sq.positions[i], 'a soldier position could not be read')
+        local orders = pos.orders
+        if orders then
+            local size = #orders
+            for j = size - 1, 0, -1 do
+                if assert(orders[j], 'a soldier order could not be read') == order then
+                    assert(orders:erase(j) ~= false and #orders == size - 1, 'a soldier order could not be unlinked')
+                    size, removed = size - 1, removed + 1
+                end
+            end
+            for j = 0, size - 1 do
+                local remaining = assert(orders[j], 'a soldier order could not be read back')
+                assert(remaining ~= order, 'a soldier still holds the old order')
+            end
+        end
+    end
+    return removed
+end
+
 -- Takes the squad's orders that `pick(o)` says off it, off its soldiers'
 -- own lists too, then deletes them. Returns removed, members' orders cleared.
 -- Exact position cleanup leaves separate orders with the same targets alone.
 function drop_orders(sq, pick, exact_positions)
-    local removed, sigs = {}, not exact_positions and {} or nil
+    local removed, sigs = {}, {}
+    local exact_removed, member = 0, 0
     for i = #sq.orders - 1, 0, -1 do
         local o = sq.orders[i]
         if pick(o) then
-            sq.orders:erase(i)
-            table.insert(removed, o)
-            if sigs then
+            if exact_positions then
+                -- Keep the squad entry until every member unlink has been verified.
+                member = member + unlink_exact_position_order(sq, o)
+                local size = #sq.orders
+                assert(sq.orders:erase(i) ~= false and #sq.orders == size - 1, 'the old squad order could not be unlinked')
+                for j = 0, size - 2 do
+                    local remaining = assert(sq.orders[j], 'a squad order could not be read back')
+                    assert(remaining ~= o, 'the squad still holds the old order')
+                end
+                o:delete()
+                exact_removed = exact_removed + 1
+            else
+                sq.orders:erase(i)
+                table.insert(removed, o)
                 local s = order_sig(o)
                 if s then sigs[s] = true end
             end
         end
     end
-    local member = #removed > 0 and clear_position_orders(sq, removed, sigs) or 0
+    if exact_positions then return exact_removed, member end
+    member = #removed > 0 and clear_position_orders(sq, removed, sigs) or 0
     for _, o in ipairs(removed) do pcall(function() o:delete() end) end
     return #removed, member
 end

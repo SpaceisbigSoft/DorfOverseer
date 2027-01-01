@@ -134,6 +134,18 @@ return {
         sq.positions[0].orders = vector(sq, owned, separate)
         return owned, separate
     end,
+    fail_member_unlink = function(sid, how)
+        local sq = raw.squad.find(sid)
+        local orders = sq.positions[0].orders
+        local mt = getmetatable(orders)
+        setmetatable(orders, {__len = function(self)
+            if how == 'read' and #sq.orders > 1 then error('member order vector unreadable') end
+            return mt.__len(self)
+        end, __index = setmetatable({erase = function(self, at)
+            if how == 'throw' then error('native member erase refused') end
+            if how ~= 'ignore' then mt.__index.erase(self, at) end
+        end}, {__index = mt.__index})})
+    end,
     fail_insert = function(sid)
         local orders = raw.squad.find(sid).orders
         local mt = getmetatable(orders)
@@ -272,6 +284,20 @@ def _():
     r = dispatch(lua, w, {"type": "guard_gate", "x": 8, "y": 3, "z": 10, "squads": [7], "radius": 2})
     assert r.get("squads") == [7] and w.count(7) == 1 and owned.deleted, r
     assert w.position_has(7, 0, separate) and not separate.deleted
+
+
+@test("an unread or failed member unlink keeps the old squad order and reports the cleanup failure")
+def _():
+    for how in ("throw", "ignore", "read"):
+        lua, w = world()
+        owned, separate = w.linked_and_separate_kills(7)
+        w.fail_member_unlink(7, how)
+        r = dispatch(lua, w, {"type": "guard_gate", "x": 8, "y": 3, "z": 10, "squads": [7], "radius": 2})
+        assert r.get("squads") == [7], (how, r)
+        assert w.still_has(7, owned) and w.count(7) == 2, (how, r)
+        assert w.position_has(7, 0, owned) and not owned.deleted, how
+        assert w.position_has(7, 1, separate) and not separate.deleted, how
+        assert "7: " in r["cleanup_errors"][1], (how, r)
 
 
 @test("a blocked breach keeps the ordinary proposal that can join the current guard")
