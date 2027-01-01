@@ -69,15 +69,16 @@ local function occupied(deadline)
     return out
 end
 
-local function blocked_building(x, y, z)
+local function blocked_building(x, y, z, dynamic)
     local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z))
-    if not b then return false end
+    if not b then return dynamic end
     local kind = b:getType()
     if kind == df.building_type.Door then
         local f = b.door_flags
-        return f.forbidden ~= false or f.operated_by_mechanisms ~= false and f.closed ~= false
+        return not (f and f.forbidden == false
+            and (f.operated_by_mechanisms == false or f.operated_by_mechanisms == true and f.closed == false))
     end
-    return kind ~= df.building_type.Bed and kind ~= df.building_type.Chair
+    return dynamic or kind ~= df.building_type.Bed and kind ~= df.building_type.Chair
 end
 
 local function walkable(G, gt)
@@ -95,7 +96,9 @@ local function walkable(G, gt)
         if clear then
             local _, occ = dfhack.maps.getTileFlags(x, y, z)
             local B = df.tile_building_occ
-            clear = occ and (occ.building == B.None or occ.building == B.Passable) and not blocked_building(x, y, z)
+            local kind = occ and occ.building
+            local dynamic = kind == B.Dynamic
+            clear = kind ~= nil and (kind == B.None or kind == B.Passable or dynamic) and not blocked_building(x, y, z, dynamic)
         end
         cache[k] = clear == true
         return cache[k]

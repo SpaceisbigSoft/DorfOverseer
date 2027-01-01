@@ -11,6 +11,7 @@
 --   suite_give         {unit_id, project_id}: its four rooms the noble's. The old bedroom is let go at once (one bed a
 --                      head); another old room only when the new one is worth as much, so call it again later.
 --   royal_zones()      {[zone id] = true}: the rooms of a royal suite nobody has yet: no other noble's, no home
+--   royal_zones(true)  nil when the reservation could not be read
 
 local U = reqscript('ai-util')
 pcall(function() require('dfhack.buildings') end)
@@ -61,7 +62,14 @@ end
 GAME.build = function(what, it, x, y, z)
     return dfhack.buildings.constructBuilding({type = df.building_type[what], pos = xyz2pos(x, y, z), items = {it}})
 end
-GAME.projects = function() return (B().projects_read_only or B().load_projects)().list or {} end      -- (read only)
+GAME.projects = function(checked)
+    if checked then
+        local data, read = B().projects_read_only(true)
+        assert(read == true and type(data.list) == 'table', 'royal projects unreadable')
+        return data.list
+    end
+    return (B().projects_read_only or B().load_projects)().list or {}
+end
 GAME.unit = function(id) return df.unit.find(id) end
 GAME.gone = function(u) return dfhack.units.isDead(u) end                        -- (0.112)
 GAME.tick = function() return reqscript('ai-util').abs_tick() end                 -- (0.112)
@@ -258,9 +266,9 @@ end
 -- --- the royal suite ------------------------------------------------------------------------
 
 -- the latest one: its project, its zones {office = z, ...} and how many
-local function latest()
+local function latest(checked)
     local best
-    for _, p in ipairs(GAME.projects()) do
+    for _, p in ipairs(GAME.projects(checked)) do
         if type(p.summary) == 'table' and p.summary.royal and p.phase ~= 'cancelled' and type(p.area) == 'table'
                 and (not best or p.id > best.id) then best = p end
     end
@@ -268,6 +276,7 @@ local function latest()
     local zones, n = {}, 0
     for _, z in ipairs(GAME.zones_in(best.area)) do
         local ok, zk = pcall(GAME.kind_of, z)
+        assert(not checked or ok and type(zk) == 'string', 'royal zone type unreadable')
         for k, name in pairs(ZONES) do
             if ok and zk == name and not zones[k] then zones[k] = z; n = n + 1 end
         end
@@ -285,11 +294,13 @@ function suite_ids()
 end
 
 -- (0.112) whose a room is: the id of a living unit, or nil (nobody's, or a dead one's name still on it)
-local function whose(z)
+local function whose(z, checked)
     local id = z.assigned_unit_id
+    assert(not checked or type(id) == 'number', 'royal zone owner unreadable')
     if id == -1 then return nil end
     local u = GAME.unit(id)
     local ok, gone = pcall(GAME.gone, u)
+    assert(not checked or not u or ok and type(gone) == 'boolean', 'royal zone owner unreadable')
     if not u or ok and gone then return nil end
     return id
 end
@@ -298,27 +309,31 @@ end
 -- asked for it. The rooms nobody has are anybody's then: another noble's, a household's. (The first of them given away
 -- after that year holds the other three for nobody: whoever has it, the date alone decides.)
 KEPT_DAYS = 336
-local function let_out(p, zones)
+local function let_out(p, zones, checked)
     local one
     for _, z in pairs(zones or {}) do
-        local id = whose(z)
+        local id = whose(z, checked)
         if id and one and id ~= one then return true end
         one = one or id
     end
     local f = p and p.furnish_started
     local ok, now = pcall(GAME.tick)
+    if checked and type(f) == 'table' and tonumber(f.year) then
+        assert(ok and type(now) == 'number', 'royal reservation date unreadable')
+    end
     if not ok or type(f) ~= 'table' or not tonumber(f.year) then return false end
     return now - (f.year * 403200 + (tonumber(f.tick) or 0)) >= KEPT_DAYS * 1200
 end
 
-function royal_zones()
+function royal_zones(checked)
     local ok, out = pcall(function()
-        local ids, p, zones = {}, latest()
-        if let_out(p, zones) then return ids end
+        local ids, p, zones = {}, latest(checked)
+        if let_out(p, zones, checked) then return ids end
         for _, z in pairs(zones or {}) do if z.assigned_unit_id == -1 then ids[z.id] = true end end
         return ids
     end)
-    return ok and out or {}
+    if ok then return out end
+    if not checked then return {} end
 end
 
 local function older(u, zones, kind)

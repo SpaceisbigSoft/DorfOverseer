@@ -734,6 +734,8 @@ end
 -- (0.110) lua/ai-action-book.lua
 local function run_numbered(a)
     if type(a) ~= 'table' or not (a._n or a._v) then return run_action(a) end
+    -- This read must see current alarm, ownership and map state on every attempt.
+    if a.type == 'house_dwarves' and a.recovery_preview == true and a.dry_run == true then a._n = nil end
     return reqscript('ai-action-book').once(a, run_action, BRIDGE_VERSION)
 end
 

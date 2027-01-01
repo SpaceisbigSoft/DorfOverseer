@@ -1,11 +1,13 @@
 """Read-only recovery-bedroom preview through the normal housing action."""
 from __future__ import annotations
 
+import re
+
 from harness import ROOT, finish, need_lua, test
 from lua_modules_util import module_src
 
 WORLD = r"""
-local civic, homes, recovery = ...
+local civic, homes, recovery, court = ...
 local function pos(x, y, z) return {x = x, y = y, z = z} end
 local W = {welfare = 50, writes = 0, blocked = {}}
 local BT = {Bed = 1, Chair = 2, Civzone = 3, Statue = 4, Door = 5}
@@ -20,10 +22,14 @@ local rooms = {zone(10, 3, 3, 1, BT.Bed), zone(11, 12, 3, 1, BT.Bed),
     zone(15, 6, 2, 1, BT.Bed), zone(16, 7, 2, 1, BT.Bed, nil, false), zone(17, 2, 2, 1, BT.Bed)}
 local ward, dining = zone(20, 4, 3, 0, BT.Bed), zone(21, 6, 3, 2, BT.Chair)
 local drink = {pos = pos(7, 3, 1), flags = {}, stack_size = 4}
-local site = {buildings = {{getContents = function() return {building_ids = {15, 20}} end}}}
+local site = {buildings = {{getContents = function()
+    if W.unread_location then error('location unread') end
+    return {building_ids = W.empty_locations and {} or {15, 20}}
+end}}}
 local function key(x, y, z) return (z * 4096 + y) * 4096 + x end
 local gates = {GATES = {scanned = true, inside = {}, entrances = {{porch = {[key(2, 2, 1)] = true}}}}, key = key}
 for x = 1, 16 do for y = 1, 5 do gates.GATES.inside[key(x, y, 1)] = true end end
+local scanned_gates = gates.GATES
 gates.tile = function(x, y, z)
     if W.unread == x or z ~= 1 or not gates.GATES.inside[key(x, y, z)] then return nil end
     return {shape = 'FLOOR', walk = true, liquid = W.blocked[x] == true, outside = false,
@@ -35,34 +41,48 @@ local df = {global = {plotinfo = {alerts = alert}, world = {
     buildings = {other = {ZONE_BEDROOM = rooms, ZONE_DINING_HALL = {dining}}, all = rooms},
     items = {other = {DRINK = {drink}}}}},
     building_type = BT, civzone_type = {[1] = 'Bedroom', [2] = 'DiningHall'},
-    tile_building_occ = {None = 0, Passable = 1}}
+    tile_building_occ = {None = 0, Passable = 2, Dynamic = 7}}
 local function read_only() W.writes = W.writes + 1; error('mutation during preview') end
+local function site_data(key, default)
+    if W.unread_key == key then error('site data unread') end
+    return W[key] or default
+end
 local dfhack = {
     isMapLoaded = function() return true end,
     world = {getCurrentSite = function() return site end},
-    persistent = {getSiteData = function(_, default) return default end, saveSiteData = read_only},
+    persistent = {getSiteData = site_data, saveSiteData = read_only},
     buildings = {containsTile = function(z, x, y) return x == z.x1 and y == z.y1 end,
         findAtTile = function(p) if p.x == 8 then return W.door end end,
         findCivzonesAt = function(p)
             local found = {}
             for _, z in ipairs(rooms) do if p.x == z.x1 and p.y == z.y1 and p.z == z.z then found[#found + 1] = z end end
-            return found
+            return #found > 0 and found or nil
         end,
         isActive = function() return true end, markedForRemoval = function() return false end, setOwner = read_only},
-    maps = {getTileFlags = function() return {}, {building = 0} end, canWalkBetween = function() return true end},
+    maps = {getTileFlags = function(x) return {}, {building = W.dynamic and x == 8 and 7 or 0} end,
+        canWalkBetween = function() return true end},
     items = {getContainer = function(it) return it.container end, getHolderUnit = function(it) return it.holder end},
-    units = {getPosition = function(u) return u.pos.x, u.pos.y, u.pos.z end, teleport = read_only},
+    units = {getPosition = function(u) if not W.unread_occupants then return u.pos.x, u.pos.y, u.pos.z end end,
+        teleport = read_only},
 }
 local mods = {}
 mods['ai-gates'] = gates
 mods['ai-util'] = {item_free = function(it) return not it.flags.forbid and not it.flags.trader end,
-    item_pos = function(it) return it.pos.x, it.pos.y, it.pos.z end}
+    item_pos = function(it) return it.pos.x, it.pos.y, it.pos.z end,
+    site_get_status = function(key, default)
+        local ok, value = pcall(site_data, key, default)
+        return ok and value or default, ok
+    end}
 mods['ai-overseer-settings'] = {load_settings = function() return {} end,
     for_ai = function() return {traits = {welfare = W.welfare}} end}
 mods['ai-society'] = {hospital_zones = function() return {ward} end}
-mods['ai-threats'] = {load_state = function() return {cells = {}} end}
-mods['ai-killers'] = {state = function() return {cells = {}} end}
-mods['ai-court-rooms'] = {royal_zones = function() return {[14] = true} end}
+mods['ai-threats'] = {STATE_KEY = 'threats', load_state = function() return {cells = {}} end}
+mods['ai-killers'] = {SITE_KEY = 'killers', state = function() return {cells = {}} end}
+mods['ai-builder'] = {projects_read_only = function(checked)
+    if W.unread_projects then return {list = {}}, false end
+    local suite = {id = 1, summary = {royal = true}, area = {}}
+    return {list = W.empty_royal and {} or {suite}}, checked and true or nil
+end}
 local env = setmetatable({df = df, dfhack = dfhack, xyz2pos = pos, BRIDGE_VERSION = '0.110.0',
     ACTIONS_PART_LOCALS = {}, txt = tostring, int_in = function(n) return n end,
     reject = function(error) return {ok = false, rejected = true, error = error} end,
@@ -74,6 +94,11 @@ local function load_module(src, name)
     return script
 end
 load_module(recovery, 'ai-recovery-rooms')
+local royals = load_module(court, 'ai-court-rooms')
+royals.GAME.zones_in = function()
+    if W.unread_royal then error('royal suite unread') end
+    return {rooms[5]}
+end
 local h = load_module(homes, 'ai-homes')
 local bridge = load_module(civic, 'civic')
 W.ask = bridge.act_house_dwarves
@@ -81,26 +106,34 @@ W.preview = function() return W.ask{recovery_preview = true, dry_run = true} end
 W.live = function() return W.ask{recovery_preview = true, house = 1} end
 W.invalid = function() return W.ask{recovery_preview = 'true', house = 1} end
 W.rooms, W.alert, W.drink, W.gates = rooms, alert, drink, gates.GATES
+W.homes, W.royal_zones = h, royals.royal_zones
+W.reset_gates = function() gates.GATES = {scanned = false} end
+W.rescan = function() gates.GATES = scanned_gates end
+W.reservations = function(group, field, id) return {[group] = {{[field] = id}}} end
 W.ordinary = function(dry)
-    h.house = function(n, upgrade, dry, _, _, place) return {n = n, upgrade = upgrade, dry_run = dry, place = place} end
+    h.house = function(n, upgrade, dry, _, _, place)
+        return {ok = true, n = n, upgrade = upgrade, dry_run = dry, place = place}
+    end
     return W.ask{house = 2, upgrade = 1, dry_run = dry, place = true}
 end
-W.lock_door = function(locked)
+W.lock_door = function(locked, mechanism, closed)
+    W.dynamic = true
     W.door = {getType = function() return BT.Door end,
-        door_flags = {forbidden = locked, operated_by_mechanisms = false, closed = true}}
+        door_flags = {forbidden = locked, operated_by_mechanisms = mechanism == true, closed = closed ~= false}}
 end
 return W
 """
 
 
-def world():
+def world(lua=None):
     need_lua()
     from lupa.lua53 import LuaRuntime
 
     recovery = ROOT / "lua/ai-recovery-rooms.lua"
-    return LuaRuntime(unpack_returned_tuples=True).execute(
+    lua = lua or LuaRuntime(unpack_returned_tuples=True)
+    return lua.execute(
         WORLD, module_src("ai-bridge-actions-civic.lua"), module_src("ai-homes.lua"),
-        recovery.read_text(encoding="utf-8") if recovery.is_file() else "",
+        recovery.read_text(encoding="utf-8") if recovery.is_file() else "", module_src("ai-court-rooms.lua"),
     )
 
 
@@ -118,6 +151,16 @@ def _():
     assert [room.id for room in w.preview().rooms.values()] == [10]
     w.lock_door(False)
     assert [room.id for room in w.preview().rooms.values()] == [10, 11]
+    w.lock_door(False, True)
+    assert [room.id for room in w.preview().rooms.values()] == [10]
+    w.lock_door(False, True, False)
+    assert [room.id for room in w.preview().rooms.values()] == [10, 11]
+    w.door.door_flags.operated_by_mechanisms = None
+    assert [room.id for room in w.preview().rooms.values()] == [10]
+    w.door.door_flags = None
+    assert [room.id for room in w.preview().rooms.values()] == [10]
+    w.door = None
+    assert [room.id for room in w.preview().rooms.values()] == [10]
     w.unread = 5
     assert not list(w.preview().rooms.values())
     assert w.writes == 0 and w.rooms[4].assigned_unit_id == 9
@@ -151,6 +194,81 @@ def _():
         ordinary = w.ordinary(dry)
         assert (ordinary.n, ordinary.upgrade, ordinary.dry_run, ordinary.place) == (2, 1, dry, True)
     assert w.writes == 0
+
+
+@test("preview refuses unread exclusions and distinguishes valid empty exclusions")
+def _():
+    for unread in ("unread_location", "unread_royal", "unread_projects", "unread_occupants"):
+        w = world()
+        w[unread] = True
+        refusal = w.preview()
+        assert refusal.rejected, (unread, dict(refusal))
+        assert w.writes == 0
+    for key in ("ai-overseer/calm-burrow", "threats", "killers"):
+        w = world()
+        w.unread_key = key
+        refusal = w.preview()
+        assert refusal.rejected, (key, dict(refusal))
+        assert w.homes.held_rooms()[14] is True and w.writes == 0
+    w = world()
+    w.unread_location = True
+    assert not list(w.homes.PART_LOCALS.location_zone_ids().values())
+    w.unread_location = False
+    w.unread_royal = True
+    assert not list(w.royal_zones().values()) and not list(w.homes.held_rooms().values())
+    w.unread_royal = False
+    w.empty_royal = w.empty_locations = True
+    assert set(room.id for room in w.preview().rooms.values()) == {10, 11, 14, 15}
+    for key, group, member in (("ai-overseer/calm-burrow", "members", "room"),
+                               ("threats", "cells", "zone"), ("killers", "cells", "zone")):
+        w[key] = w.reservations(group, member, w.rooms[1].id)
+        assert set(room.id for room in w.preview().rooms.values()) == {11, 14, 15}
+        w[key] = None
+    assert w.writes == 0
+
+
+@test("numbered act and batch read the preview again after alarm, unload, and assignment")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    w = world(lua)
+    lua_dir = ROOT / "lua"
+    hygiene = (ROOT / "tests/test_hygiene_bridge.py").read_text(encoding="utf-8")
+    harness = re.search(r'HARNESS = r"""(.*?)"""', hygiene, re.S).group(1)
+    h = lua.execute(harness, module_src("ai-bridge.lua"), str(lua_dir))
+    h.scripts["ai-homes"] = w.homes
+    h.scripts["ai-action-book"] = lua.execute("""local src = ...
+        local e = setmetatable({}, {__index = _G})
+        assert(load(src, 'ai-action-book', 't', e))()
+        return e""", module_src("ai-action-book.lua"))
+    bridge = h.module()
+
+    def ask(batch=False, version=bridge.BRIDGE_VERSION, **fields):
+        a = lua.table_from({"type": "house_dwarves", "_n": "preview-1", "_v": version,
+                            "recovery_preview": True, "dry_run": True, **fields})
+        if batch:
+            h.action = lua.table(a)
+            return bridge.cmd_batch(lua.table("[]")).results[1]
+        return h.act(bridge, a)
+
+    assert [room.id for room in ask().rooms.values()] == [10, 11]
+    w.alert.civ_alert_idx = 1
+    assert ask(batch=True).rejected
+    w.alert.civ_alert_idx = 0
+    w.reset_gates()
+    assert ask().rejected
+    w.rescan()
+    w.rooms[2].assigned_unit_id = 77
+    latest = ask(batch=True)
+    assert [room.id for room in latest.rooms.values()] == [10] and not latest.again
+    assert ask(version="old").other_version and ask(batch=True, version="old").other_version
+    w.ordinary(False)
+    first = ask(recovery_preview=False, dry_run=False, house=2)
+    again = ask(batch=True, recovery_preview=False, dry_run=False, house=5)
+    assert first.n == again.n == 2 and again.again
+    assert w.writes == 0 and w.rooms[2].assigned_unit_id == 77
 
 
 if __name__ == "__main__":

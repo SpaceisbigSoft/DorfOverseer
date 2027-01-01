@@ -88,15 +88,27 @@ local function bedroom_zones()
     return out
 end
 
+local function read_exclusions(checked, read)
+    if checked then read() else pcall(read) end
+end
+
+local function exclusion_vector(checked, rows)
+    assert(not checked or type(rows) == 'userdata' or type(rows) == 'table', 'location exclusions unreadable')
+    return rows
+end
+
 -- (0.105.33, L6) The zones of the fort's locations (a tavern's guest rooms,
 -- a temple's): id -> true. Never a citizen's home, never counted free (the
 -- calm burrows leave them out too).
-local function location_zone_ids()
+local function location_zone_ids(checked)
     local ids = {}
-    pcall(function()
-        for _, l in ipairs(dfhack.world.getCurrentSite().buildings) do
-            pcall(function()
-                for _, bid in ipairs(l:getContents().building_ids) do ids[bid] = true end
+    read_exclusions(checked, function()
+        for _, l in ipairs(exclusion_vector(checked, dfhack.world.getCurrentSite().buildings)) do
+            read_exclusions(checked, function()
+                for _, bid in ipairs(exclusion_vector(checked, l:getContents().building_ids)) do
+                    assert(not checked or type(bid) == 'number', 'location zone unreadable')
+                    ids[bid] = true
+                end
             end)
         end
     end)
@@ -312,9 +324,11 @@ end
 
 -- The free bedrooms no one may be given: {[zone id] = true} (0.109: the census counts none of them either;
 -- were_inside, 23 Dec: "1 with no bedroom and 2 free", both cells, asked and refused four times)
-function held_rooms()
-    local calm = other_rooms()
-    pcall(function() for id in pairs(reqscript('ai-court-rooms').royal_zones()) do calm[id] = true end end)   -- (0.111) a royal suite waiting
+function held_rooms(checked)
+    local calm = other_rooms(checked)
+    read_exclusions(checked, function()
+        for id in pairs(reqscript('ai-court-rooms').royal_zones(checked)) do calm[id] = true end
+    end)
     return calm
 end
 -- (0.112) whoever the AI keeps in a cell for good wants no bedroom: the vampire of 25 Dec 2026, taken back in for a
@@ -332,28 +346,50 @@ function held_people()
     return out
 end
 
-function other_rooms()
+local function reservation_data(key)
+    assert(type(key) == 'string', 'reservation key unreadable')
+    local data, read = U.site_get_status(key, {})
+    assert(read == true and type(data) == 'table', 'room reservations unreadable')
+    return data
+end
+
+local function cell_rooms(calm, cells, checked)
+    assert(not checked or cells == nil or type(cells) == 'table', 'cell reservations unreadable')
+    for _, c in pairs(cells or {}) do
+        local id = type(c) == 'table' and tonumber(c.zone)
+        assert(not checked or id or type(c) == 'table' and c.kind == 'vault', 'cell reservation unreadable')
+        if id then calm[id] = true end
+    end
+end
+
+function other_rooms(checked)
     -- (0.104.169) never a room an AI calm burrow holds now (a dwarf in a
     -- tantrum kept there: lua/ai-society.lua, the calm-down burrows)
     local calm = {}
-    pcall(function()
-        local d = dfhack.persistent.getSiteData('ai-overseer/calm-burrow', {})
-        for _, m in pairs(type(d) == 'table' and type(d.members) == 'table' and d.members or {}) do
+    read_exclusions(checked, function()
+        local key = 'ai-overseer/calm-burrow'
+        local d = checked and reservation_data(key) or dfhack.persistent.getSiteData(key, {})
+        local members = type(d) == 'table' and d.members
+        assert(not checked or members == nil or type(members) == 'table', 'calm room reservations unreadable')
+        for _, m in pairs(type(members) == 'table' and members or {}) do
+            assert(not checked or type(m) == 'table' and tonumber(m.room), 'calm room reservation unreadable')
             if type(m) == 'table' and m.room then calm[tonumber(m.room)] = true end
         end
     end)
     -- (0.105.115 item18) never a room a werebeast's moon cell or a killer's
     -- cell holds (E, 25 Nov 07:31:56: a free bedroom held as a cell was handed
     -- out as a better room the cycle the cell was locked)
-    pcall(function()
-        for _, c in pairs(reqscript('ai-threats').load_state().cells or {}) do
-            if type(c) == 'table' and tonumber(c.zone) then calm[tonumber(c.zone)] = true end
-        end
+    read_exclusions(checked, function()
+        local cells
+        if checked then cells = reservation_data(reqscript('ai-threats').STATE_KEY).cells
+        else cells = reqscript('ai-threats').load_state().cells end
+        cell_rooms(calm, cells, checked)
     end)
-    pcall(function()
-        for _, c in pairs(reqscript('ai-killers').state().cells or {}) do
-            if type(c) == 'table' and tonumber(c.zone) then calm[tonumber(c.zone)] = true end
-        end
+    read_exclusions(checked, function()
+        local cells
+        if checked then cells = reservation_data(reqscript('ai-killers').SITE_KEY).cells
+        else cells = reqscript('ai-killers').state().cells end
+        cell_rooms(calm, cells, checked)
     end)
     return calm
 end
@@ -895,7 +931,7 @@ end
 
 function recovery_preview()
     local ok, row = pcall(function()
-        return reqscript('ai-recovery-rooms').preview(bedroom_zones(), held_rooms(), location_zone_ids())
+        return reqscript('ai-recovery-rooms').preview(bedroom_zones(), held_rooms(true), location_zone_ids(true))
     end)
     if ok then return row end
     return {ok = false, rejected = true, error = 'recovery rooms could not be read'}
