@@ -14,11 +14,21 @@ def point(value):
     return isinstance(value, dict) and all(type(value.get(axis)) is int and value[axis] >= 0 for axis in "xyz")
 
 
+def _state(facts):
+    # The native positions are retained at each transition. A wagon moving one tile is not a new phase.
+    traffic = facts.get("traffic")
+    if not isinstance(traffic, list):
+        return facts
+    return {**facts, "traffic": [{k: v for k, v in row.items() if k != "position"} for row in traffic]}
+
+
 def sample(tr, state):
     base, read = tr.staged_reply.get("probe"), state.get("probe")
     if not isinstance(base, dict) or not isinstance(read, dict) or not isinstance(read.get("facts"), dict):
         return
     if not all(read.get(key) == base.get(key) and base.get(key) is not None for key in ("trial", "run", "save", "staged_at")):
+        return
+    if read.get("targets") != base.get("targets") or read.get("site_id") != base.get("site_id"):
         return
     if (read.get("tick") != tr.now or read.get("trial") != tr.rule.get("trial") or type(base["staged_at"]) is not int
             or tr.now <= base["staged_at"]):
@@ -27,7 +37,7 @@ def sample(tr, state):
     samples = getattr(tr, "probe_samples", None)
     if samples is None:
         samples = tr.probe_samples = []
-    if samples and (samples[-1]["tick"] >= tr.now or samples[-1]["facts"] == read["facts"]):
+    if samples and (samples[-1]["tick"] >= tr.now or _state(samples[-1]["facts"]) == _state(read["facts"])):
         return
     samples.append(read)
     if len(samples) > SAMPLE_LIMIT:

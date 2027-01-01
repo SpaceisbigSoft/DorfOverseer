@@ -266,10 +266,13 @@ class FakeSlot:
 
     def probe_reading(self) -> dict:
         import scenario_p3
+        import scenario_p4
         from scenario_probe_trade import envelope
 
-        facts = scenario_p3.fake(self.name, self.play, self.stage_at != self.abs())
-        return envelope(self.name, self.stage_at, self.abs(), facts)
+        at = self.abs()
+        age = at - self.stage_at
+        facts = scenario_p3.fake(self.name, self.play, age > 0) if self.kind == "p3" else scenario_p4.fake(self.name, self.play, age)
+        return envelope(self.name, self.stage_at, at, facts)
 
     def watch(self) -> dict:
         if self.past("blind"):

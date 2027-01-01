@@ -700,6 +700,8 @@ class Play:
             self.sc = scenario_firsts.FO.for_days(self.sc, days)
         self.days = days or self.sc["days"]
         self.args = {**(self.sc["stage"][1] if self.sc["stage"] else {}), **(args or {})}
+        if self.sc.get("probe_code"):
+            self.args["trial"] = name
         self.clock, self.sleep, self.log = clock, sleep, log
         self.track: Track | None = None
         self.second: Track | None = None          # (0.107.1) the entry's "then", once staged
@@ -1442,7 +1444,11 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
         for s, out, proc, log in runs:
             stop.wait(proc)
             log.close()
-            rows.append(result_row(a.scenario, s, out))
+            row = result_row(a.scenario, s, out)
+            if SCENARIOS[a.scenario].get("probe_code"):
+                scenario_probe.tell(row, SCENARIOS[a.scenario])
+                say(row["probe_line"])
+            rows.append(row)
         rows += [{"scenario": a.scenario, "slot_dir": s["slot_dir"], "outcome": "not run", "deaths": None,
                   "reasons": ["stopped by hand"]} for s in slots[len(runs):]]
         return batch_end(rows, out_dir, {"scenario": a.scenario}, "slot_dir")

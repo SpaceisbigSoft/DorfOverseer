@@ -86,6 +86,7 @@ def checked(names) -> list[str]:
     # (0.118v) their recorder, their ruler or a game without the overseer is set up by a run of their own alone: here such a one
     # waited all its days, twice, and was void
     alone = [n for n in names if scene(n) in SCENARIOS and (SCENARIOS[scene(n)].get("solo") or SCENARIOS[scene(n)].get("ruler")
+                                                             or (SCENARIOS[scene(n)].get("probe_code") and SCENARIOS[scene(n)]["rule"]["kind"] != "probe_services")
                                                              or SCENARIOS[scene(n)]["rule"]["kind"] == "first")]
     if alone:
         raise ValueError(f"only a run of its own can play {', '.join(alone)} (scenario_bench.py run or batch)")

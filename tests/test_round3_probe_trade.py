@@ -36,17 +36,18 @@ def _():
                 assert row['probe_samples'] and row['staged']['probe']['trial'] == name
 
 
-@test('P3 bench batch makes an independent copy for each trial and continues after refusal')
+@test('P3 and P4 bench batch makes an independent copy for each trial and continues after refusal')
 def _():
     import scenario_bench as bench
     from scenario_fake import FakeSlot
 
     events = []
+    names = ['p3_inflow', 'p3_feed', 'p4_refit', 'p4_wagon']
 
     def fake_command(cmd):
         name = cmd[cmd.index('--scenario') + 1]
         path = Path(cmd[cmd.index('--out') + 1])
-        slot = FakeSlot(name, 'void' if not events else 'pass')
+        slot = FakeSlot(name, 'void' if name in ('p3_inflow', 'p4_refit') else 'pass')
         slot.info.update(dry_run=True, copy=f'copy-{name}')
         for step in ('prepare', 'launch', 'load', 'ready', 'start_ai'):
             native = getattr(slot, step)
@@ -71,13 +72,14 @@ def _():
     with tempfile.TemporaryDirectory() as d:
         args = SimpleNamespace(slot_dir=d, game_dir=str(Path(d) / 'game'), save='region-b', out_dir=d, args=None, days=None)
         with patch.object(bench, 'say'):
-            bench.one_slot(args, ['p3_inflow', 'p3_feed'], fake_command)
+            bench.one_slot(args, names, fake_command)
         res = json.loads(next(Path(d).glob('*/batch.json')).read_text(encoding='utf-8'))['runs']
-    assert [r['outcome'] for r in res] == ['void', 'pass']
+    assert [r['outcome'] for r in res] == ['void', 'pass', 'void', 'pass']
     assert res[0]['probe_line'].startswith('P3.2 VOID: ') and 'unavailable' in res[0]['probe_line']
     assert res[1]['probe_line'].startswith('P3.1 SHOWN: ')
+    assert res[2]['probe_line'].startswith('P4.5 VOID: ') and res[3]['probe_line'].startswith('P4.1 SHOWN: ')
     assert all(r['dry_run'] for r in res)
-    assert events == [(n, step) for n in ('p3_inflow', 'p3_feed') for step in ('prepare', 'launch', 'load', 'ready', 'start_ai')]
+    assert events == [(n, step) for n in names for step in ('prepare', 'launch', 'load', 'ready', 'start_ai')]
 
 
 @test('P3 native feed and mist stages read real target flags before setting up a trial')
@@ -124,6 +126,122 @@ def _():
       return after.facts.gate, after.facts.gate2, after.facts.fall_depth, after.facts.walk_group
     ''', src)
     assert result == ('closed', 'closed', 0, 66865)
+
+
+@test('P4 wagon travel has a numbered verdict and cannot pass on access or unload count alone')
+def _():
+    from scenario_defs import SCENARIOS
+    from scenario_fake import play
+
+    assert SCENARIOS['p4_wagon']['probe_code'] == 'P4.1'
+    for mode, word in (('pass', 'SHOWN'), ('fail', 'NOT SHOWN'), ('void', 'VOID')):
+        row = play('p4_wagon', mode, log=lambda _: None)
+        assert row['dry_run'] is True and row['probe_line'].startswith(f'P4.1 {word}: '), row
+
+
+@test('P4 all nine normal bench entries emit the correct SHOWN, NOT SHOWN and VOID lines')
+def _():
+    from scenario_p4 import SCENARIOS
+    from scenario_fake import play
+
+    for name, scene in SCENARIOS.items():
+        for mode, word in (('pass', 'SHOWN'), ('fail', 'NOT SHOWN'), ('void', 'VOID')):
+            row = play(name, mode, log=lambda _: None)
+            assert row['outcome'] == mode and row['probe_line'].startswith(f'{scene["probe_code"]} {word}: '), (name, row)
+            assert row['dry_run'] is True
+
+
+@test('P4 a native unload count, unmatched identities and an early handoff do not prove wagon travel')
+def _():
+    from scenario_p4 import fake, trip
+
+    before = fake('p4_wagon', 'pass', 0)
+    assert trip(before, [{**before, 'unloaded': 1}], 'wagon') is None
+    rows = [fake('p4_wagon', 'pass', i * 300) for i in range(1, 6)]
+    for r in rows[1:]:
+        r['traffic'][0]['id'] = 99
+    assert trip(before, rows, 'wagon')[0] == 'void'
+    before = fake('p4_refit', 'pass', 0)
+    old_gone = {**fake('p4_refit', 'pass', 900), 'old_present': False}
+    assert trip(before, [old_gone], 'wagon', True)[0] == 'fail'
+
+
+@test('numbered probes pin their stage type, reject changed native targets, and require a checkpoint runner')
+def _():
+    from types import SimpleNamespace
+
+    import scenario_bench as bench
+    import scenario_gauntlet
+    from scenario_probe_trade import sample
+
+    assert bench.Play(None, 'p3_feed', args={'trial': 'p3_mist'}).args['trial'] == 'p3_feed'
+    base = {'trial': 'p4_wagon', 'run': 'r', 'save': 'copy', 'staged_at': 104, 'targets': {'depot': 22}}
+    track = SimpleNamespace(staged_reply={'probe': base}, rule={'trial': 'p4_wagon'}, now=109)
+    read = {**base, 'targets': {'depot': 23}, 'tick': 109, 'facts': {'depot_id': 23}}
+    sample(track, {'probe': read})
+    assert not hasattr(track, 'probe_samples')
+    read['targets'], read['facts'] = base['targets'], {'depot_id': 22}
+    sample(track, {'probe': read})
+    assert track.probe_samples == [read]
+    try:
+        scenario_gauntlet.checked(['p4_wagon'])
+    except ValueError as e:
+        assert 'scenario_bench.py run or batch' in str(e)
+    else:
+        assert False, 'the ordinary gauntlet admitted a checkpoint probe'
+    from scenario_cli import result_row
+
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / 'result.json'
+        f.write_text('null', encoding='utf-8')
+        assert result_row('p4_wagon', {'slot_dir': d, 'save': 'B'}, f)['outcome'] == 'void'
+
+
+@test('P4 native caravan stage uses the existing home event and records the identified wagon and depot')
+def _():
+    from lupa.lua53 import LuaRuntime
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    source = (ROOT / 'lua/ai-scenario-p4.lua').read_text(encoding='utf-8')
+    actual = lua.execute('''local src = ...
+      local depot = {id = 9, x1 = 6, x2 = 10, y1 = 8, y2 = 12, z = 5, times_wagon_completed_dropoff = 0,
+                     getType = function() return 10 end, getBuildStage = function() return 3 end,
+                     getMaxBuildStage = function() return 3 end}
+      local wagon = {id = 126, civ_id = 41, race = 7, flags1 = {merchant = true, inactive = false, left = false},
+                     pos = {x = 1, y = 9, z = 5}, relationship_ids = {[1] = -1}}
+      local state = {cur_year = 250, cur_year_tick = 32, plotinfo = {civ_id = 41, caravans = {}},
+          world = {cur_savegame = {save_dir = 'copy-B'}, units = {active = {}}, buildings = {other = {TRADE_DEPOT = {depot}}}}}
+      local df = {global = state, building_type = {[10] = 'TradeDepot'}, caravan_state = {T_trade_state = {[1] = 'AtDepot'}},
+          unit_relationship_type = {RiderMount = 1}, building = {find = function(n) if n == depot.id then return depot end end},
+          unit = {find = function(n) if n == wagon.id then return wagon end end},
+          creature_raw = {find = function(n) if n == 7 then return {creature_id = 'EQUIPMENT_WAGON'} end end}}
+      local dfhack = {units = {isDead = function() return false end}}
+      local scripts = {['ai-builder'] = {map_size = function() return 40, 40 end},
+                       ['ai-feat-depot'] = {wagons_come = function() return true end}}
+      local e = setmetatable({df = df, dfhack = dfhack, reqscript = function(n) return assert(scripts[n], n) end}, {__index = _G})
+      assert(load(src, 'p4', 't', e))()
+      local calls = 0
+      local function force(_, dry)
+          if not dry then calls = calls + 1 end
+          return {ok = true, what = 'caravan'}
+      end
+      local dry = e.stage({trial = 'p4_wagon'}, true, 'run', force)
+      assert(dry.ok and dry.dry_run and calls == 0)
+      local start = e.stage({trial = 'p4_wagon'}, false, 'run', force)
+      assert(start.ok and calls == 1 and start.caravan_called and start.probe.facts.depot_id == 9)
+      state.world.units.active = {wagon}
+      state.cur_year_tick = 40
+      local entry = e.facts('p4_wagon', 'run')
+      assert(entry.facts.traffic[1].edge and entry.facts.traffic[1].id == 126)
+      wagon.pos.x, state.cur_year_tick, depot.times_wagon_completed_dropoff = 8, 85, 1
+      local at = e.facts('p4_wagon', 'run')
+      assert(at.facts.traffic[1].depot and at.facts.unloaded == 1)
+      state.world.units.active, wagon.flags1.left = {}, true
+      local exit = e.facts('p4_wagon', 'run')
+      assert(e.facts('p4_pack', 'run') == nil and e.facts('p4_wagon', 'different') == nil)
+      return exit.facts.traffic[1].id, exit.facts.traffic[1].left, exit.save
+    ''', source)
+    assert actual == (126, True, 'copy-B')
 
 
 if __name__ == '__main__':

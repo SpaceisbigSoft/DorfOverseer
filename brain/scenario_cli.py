@@ -104,6 +104,8 @@ def result_row(scenario: str, s: dict, out: Path) -> dict:
         r = json.loads(out.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         r = {"reasons": [f"no result was written ({type(e).__name__})"]}
+    if not isinstance(r, dict):
+        r = {"reasons": ["the result file did not contain a result object"]}
     if r.get("outcome") not in EXIT:
         r["outcome"] = "void"
     probe_line = r.get("probe_line")
@@ -115,7 +117,7 @@ def result_row(scenario: str, s: dict, out: Path) -> dict:
             "outcome": r["outcome"], "reasons": r.get("reasons") or [], "chain": r.get("chain"),
             "played_days": r.get("played_days"), "minutes": r.get("minutes"), "deaths": len(r.get("deaths") or []),
             "deaths_by_cause": r.get("deaths_by_cause"), "copy": r.get("copy"),
-            **({"probe_code": probe_line.split()[0], "probe_line": probe_line} if probe_line else {}),
+            **({"probe_code": probe_line.split()[0], "probe_line": probe_line} if isinstance(probe_line, str) and probe_line.strip() else {}),
             **({"dry_run": True} if r.get("dry_run") is True else {}),
             **({"processes": r["processes"]} if r.get("processes") else {})}
 

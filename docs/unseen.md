@@ -4,6 +4,8 @@ Each game costs about 80 seconds to load, whatever it proves. So: one game, many
 shows them. All commands below are the bench's `gauntlet` (docs/gauntlet.md); only the switches of that one game are changed
 (`--switches-on`, or the scene's own), never a fort's `config.json`.
 
+Round 3 P3 and P4 use the [numbered checkpoint probes](round3-probe-trade.md) for native water, power, trade and visitor evidence.
+
 Seen on 25 Dec 2026 (four games, copies of fort B): goblins, two shut out, the walking dead, a surface fire, the snatcher, the patient, a soldier
 wounded outside, bodies, the killed overseer, the killed keeper: passed. The vampire: failed in both its games, and alone (sent away, never went; then taken back for a cell). `breach`
 and `thief_night`: void twice each by their staging, mended in 0.112: the scene shuts the gates itself once the fort's watch has the goblins, and

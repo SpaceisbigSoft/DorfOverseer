@@ -46,6 +46,7 @@ import scenario_waited as SWA   # (0.118) switches that waited for luck: a stair
 import scenario_works as SWO     # (0.111) a water or magma work to its end, a leak forced
 import scenario_pr1 as SP1
 import scenario_p3 as SP3
+import scenario_p4 as SP4
 import scenario_probe_trade
 import scenario_pr6 as SP6
 
@@ -139,6 +140,7 @@ SCENARIOS: dict[str, dict] = {
     **SP1.SCENARIOS,
     **SP2.SCENARIOS,
     **SP3.SCENARIOS,
+    **SP4.SCENARIOS,
     **SP6.SCENARIOS,
     **SP7.SCENARIOS,
 }
@@ -643,7 +645,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
          **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **STH.KINDS, **SAR.KINDS, **SBR.KINDS, **SFE.KINDS, **SDR.KINDS, **SSH.KINDS, **SLN.KINDS, **SST.KINDS, **SWO.KINDS,
-         **SP1.KINDS, **SP.KINDS, **SP3.KINDS}
+         **SP1.KINDS, **SP.KINDS, **SP3.KINDS, **SP4.KINDS}
 
 
 def missing_evidence(tr: Track, evidence: dict) -> list[str]:

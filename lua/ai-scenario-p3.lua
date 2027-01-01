@@ -295,7 +295,8 @@ end
 
 local function envelope(run, facts)
     return {trial = run.args.trial, run = run.mark, save = run.save, staged_at = run.at, tick = tick(), facts = facts,
-        targets = run.args, fps = df.global.enabler and df.global.enabler.calculated_fps}
+        targets = run.args, site_id = df.global.plotinfo and df.global.plotinfo.site_id,
+        fps = df.global.enabler and df.global.enabler.calculated_fps}
 end
 
 function stage(args, dry, mark)
