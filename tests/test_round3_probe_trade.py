@@ -294,6 +294,25 @@ def _():
     assert actual == (126, True, 'copy-B')
 
 
+def p4_ban_track(initial=None):
+    from scenario_defs import Track
+    from scenario_p4 import SCENARIOS, fake
+
+    trial = 'p4_ban'
+    stage = {'trial': trial, 'run': 'marked', 'save': 'copy', 'staged_at': 3000, 'tick': 3000,
+             'targets': {'depot': 31, 'bin': 50}, 'site_id': 3,
+             'facts': initial if initial is not None else fake(trial, 'pass', 0, 3000)}
+    track = Track(SCENARIOS[trial], {'probe': stage}, {'year': 0, 'tick': 3000})
+
+    def watch(tick, row):
+        read = {'year': 0, 'tick': tick}
+        if row is not None:
+            read['probe'] = {**stage, 'tick': tick, 'facts': row}
+        track.update(read)
+
+    return track, watch
+
+
 @test('P4.3 needs the guarded click tied to the staged depot, caravan and exact legal child')
 def _():
     from scenario_p4 import SCENARIOS, check, fake
@@ -301,15 +320,15 @@ def _():
     trial = 'p4_ban'
     assert SCENARIOS[trial]['config'] == {'trade_live_bans_on': True, 'trade_mixed_bin_on': True}
     staged_at = 3000
-    stage = {'staged_at': staged_at, 'facts': fake(trial, 'pass', 0, staged_at)}
+    initial = fake(trial, 'pass', 0, staged_at)
     late = fake(trial, 'pass', 300, staged_at)
     sold = fake(trial, 'pass', 600, staged_at)
-    rule = {'trial': trial}
 
     def verdict(*rows):
-        track = SimpleNamespace(staged_reply={'probe': stage}, now=3600, probe_last_tick=3600,
-                                probe_samples=[{'facts': row} for row in rows])
-        return check(track, rule, True)[0]
+        track, watch = p4_ban_track(initial)
+        for i, row in enumerate(rows, 1):
+            watch(staged_at + 300 * i, row)
+        return check(track, track.rule, True)[0]
 
     assert verdict(late, sold) == 'pass'
     press = sold['press']
@@ -317,17 +336,57 @@ def _():
     for patch in ({'depot_id': 11}, {'civ': 12}, {'tick': 2999}, {'selected_from_bin': [52, 51]}):
         assert verdict(late, {**sold, 'press': {**press, **patch}}) == 'fail'
     assert verdict(late, {**sold, 'banned_sold': True}) == 'fail'
-    stage['facts']['bin_at_depot'] = False
+    initial['bin_at_depot'] = False
     assert verdict(late, sold) == 'void'
 
 
-@test('P4.3 native reader records only the named guarded transfer from the same staged depot and visit')
+@test('P4.3 absence needs a fresh watch from its original depot and caravan')
 def _():
+    from scenario_p4 import check, fake
+
+    first = fake('p4_ban', 'fail', 300, 3000)
+    replacement = {**first, 'same_visit': False}
+    for final in (replacement, {**replacement, 'banned_sold': True}, {**first, 'bin_at_depot': False}, None):
+        track, watch = p4_ban_track()
+        watch(3300, first)
+        watch(3600, final)
+        assert check(track, track.rule, True)[0] == 'void'
+
+    track, watch = p4_ban_track()
+    watch(3300, first)
+    watch(3600, first)  # The normal collector drops this duplicate but still sees a fresh watch.
+    assert len(track.probe_samples) == 1
+    assert check(track, track.rule, True)[0] == 'fail'
+    watch(3600, None)  # A same-tick reload can leave the previous freshness stamp unchanged.
+    assert check(track, track.rule, True)[0] == 'void'
+
+
+@test('P4.3 receipts must already exist at their own watch tick')
+def _():
+    from scenario_p4 import check, fake
+
+    first = fake('p4_ban', 'fail', 300, 3000)
+    sold = fake('p4_ban', 'pass', 600, 3000)
+    track, watch = p4_ban_track()
+    watch(3300, first)
+    watch(3600, {**sold, 'press': {**sold['press'], 'tick': 3800}})
+    watch(3900, {**sold, 'press': None})
+    assert check(track, track.rule, True)[0] == 'fail'
+
+    for decisive, outcome in ((sold, 'pass'), ({**first, 'banned_sold': True}, 'fail')):
+        track, watch = p4_ban_track()
+        watch(3300, first)
+        watch(3600, decisive)
+        watch(3900, {**first, 'same_visit': False})
+        assert check(track, track.rule, True)[0] == outcome
+
+
+def native_ban_witness(boundary=None):
     from lupa.lua53 import LuaRuntime
 
     lua = LuaRuntime(unpack_returned_tuples=True)
-    paths = [ROOT / 'lua' / name for name in ('ai-scenario-p4.lua', 'ai-bans.lua')]
-    witnessed = lua.execute('''local source, bans = ...
+    paths = [ROOT / 'lua' / name for name in ('ai-scenario-p4.lua', 'ai-bans.lua', 'ai-scenario-probe.lua')]
+    return lua.execute('''local source, bans, probe, boundary = ...
         local depot = {id = 9, getType = function() return 10 end, getBuildStage = function() return 3 end,
             getMaxBuildStage = function() return 3 end, contained_items = {}}
         local visit = {entity = 41, trade_state = 1, time_remaining = 200}
@@ -346,13 +405,23 @@ def _():
             item_type = {BIN = 5}, general_ref_type = {ENTITY_ITEMOWNER = 1},
             building = {find = function(n) if n == depot.id then return depot end end},
             item = {find = function(n) return items[n] end}}
-        local dfhack = {items = {getContainedItems = function(it) return it.inside or {} end,
+        local dfhack = {onStateChange = {}, items = {getContainedItems = function(it) return it.inside or {} end,
             getContainer = function(it) return it.parent end}}
         local lib = setmetatable({df = df, dfhack = dfhack}, {__index = _G})
         assert(load(bans, 'ai-bans', 't', lib))()
-        local e = setmetatable({df = df, dfhack = dfhack,
+        local e = setmetatable({df = df, dfhack = dfhack, SC_MAP_LOADED = 1, SC_MAP_UNLOADED = 2,
             reqscript = function(n) if n == 'ai-bans' then return lib end error(n) end}, {__index = _G})
         assert(load(source, 'p4', 't', e))()
+        local watch_env = setmetatable({reqscript = function(n) assert(n == 'ai-scenario-p4') return e end}, {__index = _G})
+        assert(load(probe, 'watch', 't', watch_env))()
+        local function watch()
+            local r = {}
+            watch_env.watch_details(r, {p4 = 'p4_ban', run = 'test'}, function(f) return f() end)
+            return r.probe
+        end
+        local function emit(sc)
+            for _, f in pairs(dfhack.onStateChange) do f(sc) end
+        end
         local args = {trial = 'p4_ban', depot = 9, bin = 80, legal = 81, banned = 82}
         assert(not e.stage(args, false, 'test').ok)
         depot.contained_items = {{item = bin, use_mode = 0}}
@@ -382,15 +451,44 @@ def _():
         complete()
         assert(e.facts('p4_ban', 'test').facts.press == nil)
         local bought = assert(e.watch_ban_press(trade))
+        if boundary == 'captured' then
+            emit(e.SC_MAP_UNLOADED)
+            emit(e.SC_MAP_LOADED)
+        elseif boundary == 'site' then
+            state.plotinfo.site_id = 4
+            assert(e.watch_ban_press(trade) == nil)
+        end
         legal.flags.trader, legal.parent, bin.inside = true, nil, {held}
         legal.general_refs = {{getType = function() return 1 end, entity_id = 41}}
         complete()
-        assert(e.facts('p4_ban', 'test').facts.press == nil)
+        if not boundary then assert(e.facts('p4_ban', 'test').facts.press == nil) end
         bought()
+        if boundary == 'load' or boundary == 'unload' then
+            assert(watch().facts.press ~= nil)
+            state.cur_year_tick = 42
+            emit(boundary == 'load' and e.SC_MAP_LOADED or e.SC_MAP_UNLOADED)
+        end
+        if boundary then return watch() == nil and e.watch_ban_press(trade) == nil end
         local facts = e.facts('p4_ban', 'test').facts
         return facts.press.depot_id, facts.press.selected_from_bin[1], facts.legal_owner, facts.banned_inside
-    ''', *(path.read_text(encoding='utf-8') for path in paths))
-    assert witnessed == (9, 81, 41, True)
+    ''', *(path.read_text(encoding='utf-8') for path in paths), boundary)
+
+
+@test('P4.3 native reader records only the named guarded transfer from the same staged depot and visit')
+def _():
+    assert native_ban_witness() == (9, 81, 41, True)
+
+
+@test('P4.3 normal watch discards a receipt on either same-copy map event')
+def _():
+    assert native_ban_witness('load')
+    assert native_ban_witness('unload')
+
+
+@test('P4.3 a captured click callback cannot write evidence after reload or site change')
+def _():
+    assert native_ban_witness('captured')
+    assert native_ban_witness('site')
 
 
 if __name__ == '__main__':

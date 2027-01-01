@@ -2,6 +2,12 @@
 VERSION_MARK = '0.110.0'
 
 local RUN
+if dfhack and dfhack.onStateChange then
+    dfhack.onStateChange['ai-scenario-p4-ban'] = function(sc)
+        if (sc == SC_MAP_UNLOADED or sc == SC_MAP_LOADED) and RUN and RUN.args.trial == 'p4_ban' then RUN = nil end
+    end
+end
+
 local function B() return reqscript('ai-builder') end
 local function D() return reqscript('ai-feat-depot') end
 local function G() return reqscript('ai-gates') end
@@ -160,13 +166,17 @@ function READ.p4_ban(a, tracked)
         legal_sold = own, legal_owner = owner, banned_sold = sale(held), bin_sold = sale(bin)}
 end
 
+local function active_ban_run(run)
+    return run and RUN == run and run.args.trial == 'p4_ban' and run.at <= tick()
+        and run.save == df.global.world.cur_savegame.save_dir and run.tracked.site == df.global.plotinfo.site_id
+end
+
 -- Record an exact transfer in the same callback as the verified automated click.
 function watch_ban_press(trade)
     local run = RUN
+    if not active_ban_run(run) then return nil end
     local depot = trade.bld
-    if not (run and run.args.trial == 'p4_ban' and depot and depot.id == run.args.depot
-            and run.tracked.visit == trade.mer and run.at <= tick()
-            and run.save == df.global.world.cur_savegame.save_dir) then return nil end
+    if not (depot and depot.id == run.args.depot and run.tracked.visit == trade.mer) then return nil end
     local a = run.args
     local before = READ.p4_ban(a, run.tracked)
     if not (before and before.same_visit and before.bin_at_depot and before.ban and not before.legal_banned
@@ -194,8 +204,9 @@ function watch_ban_press(trade)
     if not legal_selected then return nil end
     local completed = false
     return function()
-        if completed or RUN ~= run then return end
+        if completed then return end
         completed = true
+        if not active_ban_run(run) then return end
         local after = READ.p4_ban(a, run.tracked)
         if after and after.same_visit and after.bin_at_depot and after.ban and after.legal_sold
                 and after.legal_owner == before.civ and not after.legal_banned and not after.legal_inside
@@ -363,7 +374,8 @@ end
 
 local function reading(run, facts)
     return {trial = run.args.trial, run = run.mark, save = run.save, staged_at = run.at, tick = tick(), facts = facts,
-        targets = run.args, site_id = df.global.plotinfo.site_id, fps = df.global.enabler and df.global.enabler.calculated_fps}
+        targets = run.args, site_id = run.args.trial == 'p4_ban' and run.tracked.site or df.global.plotinfo.site_id,
+        fps = df.global.enabler and df.global.enabler.calculated_fps}
 end
 
 function stage(args, dry, mark, force_home)
@@ -373,6 +385,10 @@ function stage(args, dry, mark, force_home)
     local a = args_of(args)
     defaults(a)
     local tracked = {}
+    if a.trial == 'p4_ban' then
+        tracked.site = id(df.global.plotinfo.site_id)
+        if not tracked.site then return reject('the staged trade site could not be read') end
+    end
     local f, why = READ[a.trial](a, tracked)
     if not f then return reject(why) end
     if not ready(a, f) then return reject('the native starting condition for ' .. a.trial .. ' is absent') end
@@ -392,6 +408,7 @@ function stage(args, dry, mark, force_home)
 end
 
 function facts(trial, mark)
+    if trial == 'p4_ban' and not active_ban_run(RUN) then return nil end
     local run = RUN
     if not (run and run.args.trial == trial and run.mark == mark and run.at <= tick()
             and run.save == df.global.world.cur_savegame.save_dir) then return nil end

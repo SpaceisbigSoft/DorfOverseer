@@ -74,9 +74,60 @@ def trip(base, rows, kind, refit=False):
             return "pass", [f"wagon {min(complete)} reached depot {r['depot_id']} and left | native unload count {base['unloaded']}→{count}"]
 
 
+def ban(tr, base, final):
+    stage = tr.staged_reply.get("probe")
+    staged_at = stage.get("staged_at") if isinstance(stage, dict) else None
+    fields = ("civ", "depot_id", "bin_id", "banned_id", "legal_id")
+    valid_start = (type(staged_at) is int and all(type(base.get(k)) is int for k in fields)
+                   and base.get("bin_at_depot") is True and base.get("same_visit") is True and base.get("ban") is False
+                   and base.get("legal_inside") is True and base.get("banned_inside") is True
+                   and all(base.get(k) is False for k in ("legal_banned", "legal_sold", "banned_sold", "bin_sold")))
+    if not valid_start:
+        return ("void", ["the named mixed bin and caravan were not staged at the same built depot"]) if final else None
+
+    def same_visit(row):
+        return isinstance(row, dict) and row.get("same_visit") is True and all(row.get(k) == base[k] for k in fields)
+
+    late = False
+    for sample in getattr(tr, "probe_samples", []):
+        row, sample_tick = sample.get("facts"), sample.get("tick")
+        if not same_visit(row) or type(sample_tick) is not int or not staged_at < sample_tick <= tr.now:
+            continue
+        if row.get("banned_sold") is True or row.get("bin_sold") is True:
+            return "fail", ["the restricted child or its whole bin changed owner"]
+        if row.get("bin_at_depot") is not True:
+            continue
+        press = row.get("press")
+        witnessed = (isinstance(press, dict) and all(press.get(k) == base[k] for k in fields)
+                     and type(press.get("tick")) is int and staged_at <= press["tick"] <= sample_tick
+                     and press.get("selected_from_bin") == [base["legal_id"]])
+        late = late or witnessed or (row.get("ban") is True and row.get("banned_inside") is True and row.get("legal_inside") is True)
+        if (witnessed and row.get("ban") is True and row.get("legal_banned") is False and row.get("legal_owner") == base["civ"]
+                and row.get("legal_sold") is True and row.get("legal_inside") is False and row.get("banned_inside") is True
+                and row.get("banned_sold") is False and row.get("bin_sold") is False):
+            return "pass", [f"late ban on item {base['banned_id']} in bin {base['bin_id']} | legal item {base['legal_id']} sold separately"]
+    if not final:
+        return None
+
+    # The last watch can be absent, belong to a replacement visit, or have been deduplicated in probe_samples.
+    terminal = tr.last.get("probe")
+    identity = ("trial", "run", "save", "staged_at", "targets", "site_id")
+    if (getattr(tr, "probe_last_tick", None) != tr.now or not isinstance(terminal, dict) or terminal.get("tick") != tr.now
+            or any(terminal.get(k) != stage.get(k) for k in identity)):
+        return "void", ["the final native read is missing or belongs to another copy"]
+    row = terminal.get("facts")
+    if not same_visit(row) or row.get("bin_at_depot") is not True:
+        return "void", ["the original caravan visit and named depot bin were no longer verified"]
+    if not late:
+        return "void", ["no late native mandate covered the child while both items were still in the bin at the depot"]
+    return "fail", ["native readings never showed the required sequence for p4_ban"]
+
+
 def check(tr, rule, final):
     name = rule["trial"]
     base, rows = readings(tr)
+    if name == "p4_ban":
+        return ban(tr, base, final)
     if not rows:
         return ("void", ["no matching native sample after staging"]) if final else None
     if final and getattr(tr, "probe_last_tick", None) != tr.now:
@@ -88,35 +139,6 @@ def check(tr, rule, final):
             return result
         if final and not any(u.get("civ") == base.get("civ") for r in rows for u in traffic(r)):
             return "void", ["the named caravan traffic never arrived"]
-    elif name == "p4_ban":
-        late = False
-        fields = ("civ", "depot_id", "bin_id", "banned_id", "legal_id")
-        valid_start = (all(type(base.get(k)) is int for k in fields) and base.get("bin_at_depot") is True
-                       and base.get("same_visit") is True and base.get("ban") is False
-                       and base.get("legal_inside") is True and base.get("banned_inside") is True
-                       and all(base.get(k) is False for k in ("legal_banned", "legal_sold", "banned_sold", "bin_sold")))
-        if not valid_start:
-            return ("void", ["the named mixed bin and caravan were not staged at the same built depot"]) if final else None
-        for r in rows:
-            if not all(r.get(k) == base[k] for k in fields):
-                continue
-            if r.get("banned_sold") is True or r.get("bin_sold") is True:
-                return "fail", ["the restricted child or its whole bin changed owner"]
-            if r.get("same_visit") is not True or r.get("bin_at_depot") is not True:
-                continue
-            press = r.get("press")
-            witnessed = (isinstance(press, dict) and all(press.get(k) == base[k] for k in fields)
-                         and type(press.get("tick")) is int
-                         and tr.staged_reply["probe"]["staged_at"] <= press["tick"] <= tr.now
-                         and press.get("selected_from_bin") == [base["legal_id"]])
-            late = late or (r.get("ban") is True and r.get("banned_inside") is True and r.get("legal_inside") is True)
-            late = late or witnessed
-            if (witnessed and r.get("ban") is True and r.get("legal_banned") is False and r.get("legal_owner") == base["civ"]
-                    and r.get("legal_sold") is True and r.get("legal_inside") is False and r.get("banned_inside") is True
-                    and r.get("banned_sold") is False and r.get("bin_sold") is False):
-                return "pass", [f"late ban on item {r['banned_id']} in bin {r['bin_id']} | legal item {r['legal_id']} sold separately"]
-        if final and not late:
-            return "void", ["no late native mandate covered the child while both items were still in the bin at the depot"]
     elif name == "p4_elf":
         for r in rows:
             if r.get("taboo_sold") is True:
