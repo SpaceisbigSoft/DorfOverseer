@@ -80,20 +80,15 @@ def guard(w, x, y, z):
     part = re.search(r"(?ms)^GUARD_NAME = .*?^function guard_gate\(.*?^end$", src).group(0)
     run = w.lua.eval("""function(src, W, SW)
       local got = {}
-      local function key(p) return ('%d,%d,%d'):format(p.x, p.y, p.z) end
       local env = setmetatable({
         xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end,
         find_burrow = function() return {id = 5} end,
         dfhack = {maps = {getTileFlags = function(p) return {outside = p.x < 20, flow_size = 0} end,
                           getWalkableGroup = function(p) return W.group(p.x, p.y, p.z) end},
-                  burrows = {listBlocks = function() return {} end,
-                             setAssignedTile = function(_, p) table.insert(got, key(p)) end,
-                             isAssignedTile = function(_, p) return key(p) == got[#got] end}},
+                  burrows = {clearTiles = function() got = {} end, setAssignedTile = function(_, p) table.insert(got, ('%d,%d,%d'):format(p.x, p.y, p.z)) end}},
         reqscript = function(n)
-          if n == 'ai-gates' then return {GATES = {scanned = true, entrances = {}}} end
           if n == 'ai-siege-way' then return SW end
-          if n == 'ai-military' then return {gate_guard_check = function(ids) return ids, {} end,
-                                             defend = function() return {ok = true} end} end
+          if n == 'ai-military' then return {defend = function() return {ok = true} end} end
           return {send_home = function() return 0 end}
         end}, {__index = _G})
       assert(load(src, 'guard', 't', env))()

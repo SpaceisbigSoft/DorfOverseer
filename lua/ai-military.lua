@@ -127,10 +127,9 @@ end
 
 GUARD_BURROW_NAME = 'AI gate guard'      -- (0.104.83) the burrow the squads hold at the gate
 
-function guard_burrow_id()
-    local burrows = df.global.plotinfo.burrows
-    for _, b in ipairs(burrows and burrows.list or {}) do
-        if tostring(b.name):lower() == GUARD_BURROW_NAME:lower() then return b.id end
+local function guard_burrow_id()
+    for _, b in ipairs(df.global.plotinfo.burrows.list) do
+        if b.name == GUARD_BURROW_NAME then return b.id end
     end
     return nil
 end
@@ -138,9 +137,8 @@ end
 -- (item5) the archer post behind an entrance's fortifications (lua/ai-siege.lua):
 -- a defend order on it is the AI's too, held like the gate guard's
 ARCHER_POST_NAME = 'AI archer post'
-function archer_post_id()
-    local burrows = df.global.plotinfo.burrows
-    for _, b in ipairs(burrows and burrows.list or {}) do
+local function archer_post_id()
+    for _, b in ipairs(df.global.plotinfo.burrows.list) do
         if b.name == ARCHER_POST_NAME then return b.id end
     end
     return nil
@@ -213,28 +211,20 @@ function prune_shelter_marks()
     return changed
 end
 
-function defend_uses_burrow(o, id)
-    if id == nil or not df.squad_order_defend_burrowsst:is_instance(o) then return false end
-    for _, bid in ipairs(o.burrows) do if bid == id then return true end end
-    return false
-end
-
-local function guard_order_kind(o)
-    local okd, kind = pcall(function()
-        if not df.squad_order_defend_burrowsst:is_instance(o) then return nil end
-        if defend_uses_burrow(o, guard_burrow_id()) then return 'gate' end
-        local pid = archer_post_id()
-        if pid ~= nil and #o.burrows == 1 and o.burrows[0] == pid then return 'archer' end
+-- (0.104.83) a defend order has no title: the AI's names only the gate guard burrow
+local function is_guard_order(o)
+    local okd, mine = pcall(function()
+        if not df.squad_order_defend_burrowsst:is_instance(o) then return false end
+        if #o.burrows ~= 1 then return false end
+        local gid = guard_burrow_id()
+        if gid ~= nil and o.burrows[0] == gid then return true end
+        local pid = archer_post_id()           -- (item5) the archer post
+        return pid ~= nil and o.burrows[0] == pid
     end)
-    return okd and kind or nil
+    return okd and mine == true
 end
-
-local function is_guard_order(o) return guard_order_kind(o) ~= nil end
 
 local function is_ai_order(o, squad_id)
-    -- Native gate defend orders carry no reliable ownership mark.
-    local guard = guard_order_kind(o)
-    if guard == 'gate' then return false end
     local ok, title = pcall(function() return o.title end)
     if ok and title == AI_ORDER_TITLE then return true end
     if squad_id ~= nil and is_shelter_order(o, squad_id) then return true end   -- (0.105.0; review: marked only)
@@ -245,7 +235,7 @@ local function is_ai_order(o, squad_id)
         local oks, st = pcall(station_of, o, squad_id)
         if oks and st then return true end
     end
-    return guard == 'archer'
+    return is_guard_order(o)
 end
 
 -- (0.105.45) is_ai_order for other modules (lua/ai-hunt.lua: a squad on the
@@ -262,7 +252,7 @@ function ai_order(o, squad_id) return is_ai_order(o, squad_id) end
 -- Now, as DF's own "cancel orders" does, an order taken off the squad is taken
 -- off every position too (the same object, or a copy: the same kind naming
 -- the same burrows or targets) before it is deleted, each step in a pcall.
-function same_order_object(a, b)
+local function same_obj(a, b)
     if rawequal(a, b) then return true end
     local ok, eq = pcall(function() return a == b end)
     if ok and eq == true then return true end
@@ -302,7 +292,7 @@ local function clear_position_orders(sq, removed, sigs)
                 for j = #po - 1, 0, -1 do
                     local o = po[j]
                     local mine = false
-                    for _, r in ipairs(removed) do if same_order_object(o, r) then mine = 'same' end end
+                    for _, r in ipairs(removed) do if same_obj(o, r) then mine = 'same' end end
                     if not mine then
                         local s = order_sig(o)
                         if s and sigs[s] then mine = 'copy' end
@@ -321,58 +311,20 @@ local function clear_position_orders(sq, removed, sigs)
     return n
 end
 
-local function unlink_exact_position_order(sq, order)
-    local removed = 0
-    for i = 0, #sq.positions - 1 do
-        local pos = assert(sq.positions[i], 'a soldier position could not be read')
-        local orders = pos.orders
-        if orders then
-            local size = #orders
-            for j = size - 1, 0, -1 do
-                if assert(orders[j], 'a soldier order could not be read') == order then
-                    assert(orders:erase(j) ~= false and #orders == size - 1, 'a soldier order could not be unlinked')
-                    size, removed = size - 1, removed + 1
-                end
-            end
-            for j = 0, size - 1 do
-                local remaining = assert(orders[j], 'a soldier order could not be read back')
-                assert(remaining ~= order, 'a soldier still holds the old order')
-            end
-        end
-    end
-    return removed
-end
-
 -- Takes the squad's orders that `pick(o)` says off it, off its soldiers'
 -- own lists too, then deletes them. Returns removed, members' orders cleared.
--- Exact position cleanup leaves separate orders with the same targets alone.
-function drop_orders(sq, pick, exact_positions)
+function drop_orders(sq, pick)
     local removed, sigs = {}, {}
-    local exact_removed, member = 0, 0
     for i = #sq.orders - 1, 0, -1 do
         local o = sq.orders[i]
         if pick(o) then
-            if exact_positions then
-                -- Keep the squad entry until every member unlink has been verified.
-                member = member + unlink_exact_position_order(sq, o)
-                local size = #sq.orders
-                assert(sq.orders:erase(i) ~= false and #sq.orders == size - 1, 'the old squad order could not be unlinked')
-                for j = 0, size - 2 do
-                    local remaining = assert(sq.orders[j], 'a squad order could not be read back')
-                    assert(remaining ~= o, 'the squad still holds the old order')
-                end
-                o:delete()
-                exact_removed = exact_removed + 1
-            else
-                sq.orders:erase(i)
-                table.insert(removed, o)
-                local s = order_sig(o)
-                if s then sigs[s] = true end
-            end
+            sq.orders:erase(i)
+            table.insert(removed, o)
+            local s = order_sig(o)
+            if s then sigs[s] = true end
         end
     end
-    if exact_positions then return exact_removed, member end
-    member = #removed > 0 and clear_position_orders(sq, removed, sigs) or 0
+    local member = #removed > 0 and clear_position_orders(sq, removed, sigs) or 0
     for _, o in ipairs(removed) do pcall(function() o:delete() end) end
     return #removed, member
 end
@@ -686,7 +638,6 @@ function report(txt)
     PART_MS = ms
     pcall(prune_shelter_marks)          -- (0.105.0 review) the shelter orders gone: unmarked
     local fort = U.fort_entity()
-    local posts_read, gate_burrow, archer_burrow = pcall(function() return guard_burrow_id(), archer_post_id() end)
     local ai_names = ai_uniform_names(txt)      -- (13c) read once, not once a squad
     -- (0.105.47) the training squad's (lua/ai-training-squad.lua): never the fort's soldiers
     local okt, TS = pcall(reqscript, 'ai-training-squad')
@@ -703,7 +654,6 @@ function report(txt)
                 local kill_ids, sheltering, kill_spared, kill_dead = nil, nil, nil, nil
                 local stationed = nil                -- (0.105.45) {x, y, z} of the AI's station order
                 for _, o in ipairs(sq.orders) do
-                    if is_guard_order(o) then guarding = true end
                     if is_ai_order(o, sid) then
                         ai_orders = ai_orders + 1
                         -- (0.104.140) who the AI's kill order names: a second wave
@@ -731,6 +681,9 @@ function report(txt)
                                 end
                             end
                         end)
+                        -- (0.104.83) holding the gate rather than out to kill
+                        -- (0.105.0 review: the gate guard burrow only, not the shelter)
+                        if is_guard_order(o) then guarding = true end
                         -- (0.105.0) in the shelter with the civilians (the AI hides)
                         if is_shelter_order(o, sid) then sheltering = true end
                         -- (0.105.45) or standing between the threat and the shelter: a
@@ -742,11 +695,6 @@ function report(txt)
                 local ok, idx = pcall(function() return sq.cur_routine_idx end)
                 -- (0.105.24) soldiers thirsty or hungry (a sheltered squad is let out)
                 local okm, ms = pcall(members_state, sq)
-                local read, at_gate, at_archer
-                if posts_read then read, at_gate, at_archer = pcall(guard_post_use, sq, gate_burrow, archer_burrow) end
-                guarding = guarding or not read or at_gate or at_archer
-                local guard_used
-                if read and gate_burrow ~= nil then guard_used = at_gate end
                 local ammo_ok, ammo
                 table.insert(out.squads, {
                     parched = okm and ms and ms.parched or nil,
@@ -755,7 +703,6 @@ function report(txt)
                     leader = #sq.positions > 0 and sq.positions[0].occupant ~= -1,
                     routine = ok and routines[idx + 1] or nil,
                     orders = #sq.orders, ai_orders = ai_orders, guarding = guarding or nil, kill_ids = kill_ids,
-                    gate_guard_used = guard_used,
                     kill_spared = kill_spared,       -- (0.105.119 item32)
                     kill_dead = kill_dead,           -- (0.105.120) targets dead or off the map
                     sheltering = sheltering,         -- (0.105.0)

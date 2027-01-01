@@ -462,7 +462,7 @@ def _gate_guard_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     # (0.109 canfight) never one with no weapon on anybody. Sent into the shelter bare (planner_military_few
     # bare_in) and armed there since, it comes to the gate: the shelter's order alone kept it in
     able = [q for q in squads if can_post(q, cfg) and (
-        not q.get("ai_orders") and not (q.get("orders") or 0) and not q.get("guarding")
+        not q.get("ai_orders") and not (q.get("orders") or 0)
         or cfg.get("gear_fight_in_hand_on", True) and q.get("sheltering") and can_fight(q, cfg)
         and not (q.get("stationed") or q.get("guarding") or q.get("kill_ids") or int(q.get("parched") or 0))
         and int(q.get("orders") or 0) <= int(q.get("ai_orders") or 0))]

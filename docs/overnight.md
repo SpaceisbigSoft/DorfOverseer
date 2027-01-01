@@ -438,7 +438,7 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
   `ai-scenario-pr5-defence.lua`, `ai-scenario-pr5-ground.lua`, `ai-scenario-pr5.lua`, `ai-scenario-pr6.lua`,
   `ai-scenario-pr7-ground.lua`, `ai-scenario-pr7-read.lua`, `ai-scenario-pr7-views.lua`, `ai-scenario-pr7.lua`,
   `ai-scenario-probe-services.lua`, `ai-scenario-probe.lua`.
-- A3 and Night 6 `tests`: `test_a3_pr6_custody.py`, `test_night6_guard_fixed.py`.
+- A3 `tests`: `test_a3_pr6_custody.py`.
 - Round 2 `tests`: `test_blueprint_preview.py`, `test_dry_front_claims.py`, `test_dry_front_plan.py`, `test_event_atlas.py`,
   `test_m2_gear_inventory.py`, `test_m3_report_ammo.py`, `test_preflight.py`, `test_round2_announcement_tail.py`,
   `test_round2_bird_citizens.py`, `test_round2_bone_counts.py`, `test_round2_bridge_logging.py`, `test_round2_ghost_reader.py`,

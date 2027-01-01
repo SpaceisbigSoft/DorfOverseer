@@ -552,11 +552,6 @@ def breach_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     man_the_hole(s, ctx, proposals, o, f"a hole into the fort at {where} and {len(inv)} invader(s) about")
 
 
-def _breach_guard_key(post: dict, squads: list) -> str:
-    ids = ",".join(str(i) for i in sorted(i for i in squads if _is_int(i)))
-    return f"{post.get('x')},{post.get('y')},{post.get('z')}/{ids}"
-
-
 def man_the_hole(s: dict, ctx, proposals: list, o: dict, why: str) -> None:
     """The free squads at the inner side of a hole that is there or (0.112, planner_siegecraft) being cut."""
     from planner_core import player_rules
@@ -566,42 +561,36 @@ def man_the_hole(s: dict, ctx, proposals: list, o: dict, why: str) -> None:
     # a kill order, keeps it)
     busy = {q for p in proposals if p.rule != "gate_guard" for q in _l(_d(p.action).get("squads")) + [_d(p.action).get("squad_id")]
             if _is_int(q)}
-    rows = {q["id"]: q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and _is_int(q.get("id"))}
-    able = [sid for sid, q in rows.items() if sid not in busy and can_post(q, ctx.cfg) and not q.get("kill_ids")
-            and int(q.get("orders") or 0) == 0 and not q.get("guarding")]
-    if not able:
-        return
-    key = _breach_guard_key(o, able)
-    waits = _d(_d(ctx.memory.ext.get("defence")).get("blocked_guards"))
-    blocked = _d(waits.get(key))
-    if blocked:
-        blocker = _d(rows.get(blocked.get("blocker")))
-        used = blocker.get("gate_guard_used")
-        if used is True or (used is None and 0 <= ctx.now - (blocked.get("t") or 0) < TICKS_PER_DAY):
-            return
-        waits.pop(key, None)
-    proposals[:] = [p for p in proposals if p.rule != "gate_guard"]
-    proposals.append(Proposal("defence_breach", {"type": "guard_gate", "x": o["x"], "y": o["y"], "z": o["z"], "squads": able},
-                              f"{why}: {len(able)} free squad(s) hold it from inside", 0))
+    able = [q["id"] for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") is not None
+            and q["id"] not in busy and can_post(q, ctx.cfg) and not q.get("kill_ids")
+            and (int(q.get("orders") or 0) == 0 or bool(q.get("guarding")))]
+    # (0.112) those already sent to this very place (posted, below), and guarding, are not sent again each cycle
+    m = ctx.memory.ext.setdefault("defence", {})
+    spot, was = f"{o['x']},{o['y']},{o['z']}", _d(m.get("manned"))
+    if ctx.cfg.get("defence_craft_on", True):
+        there = set(_l(was.get("squads"))) if was.get("spot") == spot and 0 <= ctx.now - (was.get("t") or 0) < TICKS_PER_DAY else set()
+        stay = {q["id"] for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") in there and q.get("guarding")}
+        new = [i for i in able if i not in stay]
+        if able and not new:
+            proposals[:] = [p for p in proposals if p.rule != "gate_guard"]
+        able = new
+    if able:
+        proposals[:] = [p for p in proposals if p.rule != "gate_guard"]
+        proposals.append(Proposal("defence_breach", {"type": "guard_gate", "x": o["x"], "y": o["y"], "z": o["z"], "squads": able},
+                                  f"{why}: {len(able)} free squad(s) hold it from inside", 0))
 
 
 def posted(action: dict, reply: dict, memory, now: int) -> None:
-    """Hold an exact breach request refused by a native user of the shared post."""
-    if action.get("type") != "guard_gate" or reply.get("dry_run") or reply.get("_rule", "defence_breach") != "defence_breach":
-        return
-    blocker = reply.get("guard_blocker")
-    if not _is_int(blocker) and reply.get("ok") is not True:
+    """(0.112 review) Who the game took to which place, once it did: written as asked, a guard order that was not carried
+    out left squads that guard some other gate counted as standing at the hole for a day. All guard one burrow
+    (ai-society), so an order for another place takes everybody there."""
+    if action.get("type") != "guard_gate" or reply.get("ok") is not True or reply.get("dry_run"):
         return
     m = memory.ext.setdefault("defence", {})
-    key = _breach_guard_key(action, _l(action.get("squads")))
-    waits = _d(m.get("blocked_guards"))
-    if reply.get("ok") is True:
-        waits.pop(key, None)
-        return
-    waits[key] = {"blocker": blocker, "t": now}
-    if len(waits) > 8:
-        waits.pop(min(waits, key=lambda k: waits[k]["t"]))
-    m["blocked_guards"] = waits
+    spot, was = f"{action.get('x')},{action.get('y')},{action.get('z')}", _d(m.get("manned"))
+    sent = reply["squads"] if isinstance(reply.get("squads"), list) else _l(action.get("squads"))
+    same = was.get("spot") == spot and 0 <= now - (was.get("t") or 0) < TICKS_PER_DAY
+    m["manned"] = {"spot": spot, "t": was["t"] if same else now, "squads": sorted({*(_l(was.get("squads")) if same else ()), *sent})}
 
 
 def breach_filter(s: dict, ctx, proposals: list, notes: list) -> None:

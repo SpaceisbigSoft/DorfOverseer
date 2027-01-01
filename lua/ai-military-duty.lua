@@ -218,77 +218,29 @@ function orders(squad_id, kill, clear, stay_at)
             stay = stays and stays.n or nil, stay_error = stay_error}
 end
 
-local function defend_refusal(sq)
-    if not sq then return 'no such squad in this fort' end
-    local read, at_gate, at_archer = pcall(function() return guard_post_use(sq, guard_burrow_id(), archer_post_id()) end)
-    if not read then return 'the squad guard and archer orders could not be read' end
-    if at_gate or at_archer then return 'the squad already holds the gate or archer post' end
-    for _, o in ipairs(sq.orders) do
-        if is_guard_order(o) then return 'the squad already holds the gate or archer post' end
-        if not is_ai_order(o, sq.id) then return 'the squad is on your orders' end
-    end
-end
-
-function guard_post_use(sq, gate_id, archer_id)
-    if gate_id == nil and archer_id == nil then return false, false end
-    local at_gate, at_archer = false, false
-    local function check(o)
-        assert(o, 'a guard order could not be read')
-        at_gate = at_gate or defend_uses_burrow(o, gate_id)
-        at_archer = at_archer or defend_uses_burrow(o, archer_id)
-    end
-    for _, o in ipairs(sq.orders) do check(o) end
-    for _, pos in ipairs(sq.positions) do
-        for _, o in ipairs(pos.orders or {}) do check(o) end
-    end
-    for _, routine in ipairs(sq.schedule and sq.schedule.routine or {}) do
-        for m = 0, 11 do
-            local month = routine.month[m]
-            for _, row in ipairs(month and month.orders or {}) do check(row.order) end
-        end
-    end
-    return at_gate, at_archer
-end
-
-function gate_guard_check(ids, id, moving)
-    local able, refused, seen = {}, {}, {}
-    for _, sid in ipairs(ids) do
-        if not seen[sid] then
-            local why = defend_refusal(fort_squad(sid))
-            if why then table.insert(refused, sid .. ': ' .. why) else table.insert(able, sid) end
-            seen[sid] = true
-        end
-    end
-    if #able > 0 and id and moving then
-        for _, sid in ipairs(U.fort_entity().squads) do
-            local sq = assert(df.squad.find(sid), 'a squad could not be read')
-            if guard_post_use(sq, id) then return able, refused, sid end
-        end
-    end
-    return able, refused
-end
-
--- Install the new defend order before replacing any of the squad's own AI orders.
+-- (0.104.83) Hold the gate: the AI's orders on the squad replaced by one
+-- order to defend the gate guard burrow (the soldiers wait there and fight
+-- what comes in). The player's own orders are kept.
 function defend(squad_id, burrow_id)
     local sq = fort_squad(squad_id)
-    local why = defend_refusal(sq)
-    if why then return {ok = false, rejected = true, error = why} end
+    if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
+    for _, o in ipairs(sq.orders) do
+        if not is_ai_order(o, squad_id) then return {ok = false, rejected = true, error = 'the squad is on your orders'} end
+    end
+    for _, o in ipairs(sq.orders) do
+        -- (0.105.33 review) a shelter order is a defend order too: only the
+        -- gate guard order means the squad already holds the gate
+        if is_ai_order(o, squad_id) and is_guard_order(o) then
+            return {ok = false, rejected = true, error = 'the squad already holds the gate'}
+        end
+    end
+    -- (0.105.24) off the soldiers' own order lists too (drop_orders)
+    local removed = drop_orders(sq, function(o) return is_ai_order(o, squad_id) end)
     local o = df.squad_order_defend_burrowsst:new()
     o.burrows:insert('#', burrow_id)
     pcall(function() o.year = df.global.cur_year; o.year_tick = df.global.cur_year_tick end)
-    local index = #sq.orders
-    local placed, err = pcall(function() sq.orders:insert('#', o) end)
-    local read, installed = pcall(function() return same_order_object(sq.orders[index], o) end)
-    if not read or not installed then
-        if read then o:delete() end
-        return {ok = false, rejected = true, guard_order_unverified = not read or nil,
-                error = placed and 'the new defend order could not be verified' or tostring(err)}
-    end
-    local cleaned, removed = pcall(drop_orders, sq, function(old)
-        return not same_order_object(old, o) and is_ai_order(old, squad_id)
-    end, true)
-    return {ok = true, burrow_id = burrow_id, replaced = cleaned and removed or nil,
-            cleanup_error = not cleaned and tostring(removed) or nil}
+    sq.orders:insert('#', o)
+    return {ok = true, burrow_id = burrow_id, replaced = removed}
 end
 
 -- --- barracks -------------------------------------------------------------------
