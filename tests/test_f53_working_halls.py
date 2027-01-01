@@ -213,6 +213,12 @@ def _():
 
 @test('A real furnished tavern template keeps 25 floor tiles open through seat fitting and rotation')
 def _():
+    from planner_bays import sent
+
+    a = {'type': 'start_project', 'kind': 'tavern', 'tables': 4}
+    assert sent(a, {}, {})['dance_floor'] is True
+    assert 'dance_floor' not in sent(a, {}, {'working_halls_on': False})
+    assert 'dance_floor' not in a
     lua = LuaRuntime()
     lua.execute('''
         local layout, halls, seats = ...

@@ -76,6 +76,8 @@ def sent(action, s, cfg):
         action = send(action, s, cfg, _traits(s) if isinstance(settings, dict) else {})
         if cfg.get("seats_on", True) is True and action.get("kind") in ("dining", "tavern", "library"):      # (0.120, 5b) ai-seats
             action = {**action, "style": {**(action.get("style") or {}), "seats": True}}
+        if action.get("kind") == "tavern" and cfg.get("working_halls_on", True):
+            action = {**action, "dance_floor": True}
         if cfg.get("giveway_on", True) is False and "giveway" not in action:
             action = {**action, "giveway": False}
     except Exception:  # noqa: BLE001  (the order as it was)

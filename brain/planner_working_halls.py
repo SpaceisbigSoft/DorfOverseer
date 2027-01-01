@@ -38,6 +38,5 @@ def dance_layout(s, ctx, proposals, notes) -> None:
         return
     for proposal in proposals:
         a = proposal.action
-        if a.get("type") in {"public_tavern", "tavern_drink", "seats_mend"} \
-                or a.get("type") == "start_project" and a.get("kind") == "tavern":
+        if a.get("type") in {"public_tavern", "tavern_drink", "seats_mend"}:
             proposal.action = dict(a, dance_floor=True)
