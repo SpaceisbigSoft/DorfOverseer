@@ -42,11 +42,12 @@ def _():
     assert door.forbidden is False and not cell().get("locked"), "he walked out: the cell action has him back"
 
 
-@test("squads that guard a gate are at the hole only once the game took the order there; an order for another gate takes them off it")
+@test("the breach asks free squads and leaves fixed gate guards and archers at their posts")
 def _():
     c = S.Ctx()
     s = S.dug()
-    s["military"]["squads"] = [S.squad(i, orders=1, ai_orders=1, guarding=True) for i in (3, 4)]
+    first, second = S.squad(3), S.squad(4)
+    s["military"]["squads"] = [first, second, S.squad(5, orders=1, ai_orders=1, guarding=True)]
 
     def ask(t):
         s["date"]["tick"] = t
@@ -62,13 +63,14 @@ def _():
     answer(a, {"ok": False, "error": "no inside floor"})
     assert ask(1200) == [a], "refused: asked again"
     answer(a, {"ok": True, "squads": [3]})
+    first.update(orders=1, guarding=True, gate_guard_used=True)
     assert [x["squads"] for x in ask(1300)] == [[4]], "one took it"
     answer(dict(a, squads=[4]), {"ok": True, "squads": [4]})
+    second.update(orders=1, guarding=True, gate_guard_used=True)
     assert ask(1400) == []
-    answer(dict(a, x=60, squads=[3]), {"ok": True, "squads": [3]})
-    assert ask(1500) == [a], "the guards' burrow lies at another gate now"
-    answer(a, {"ok": True, "squads": [3, 4]})
-    assert ask(1600) == [] and ask(1500 + DAY) == [a]
+    assert ask(1500 + DAY) == [], "both still hold their fixed post"
+    first.update(orders=0, guarding=False, gate_guard_used=False)
+    assert [x["squads"] for x in ask(1600 + DAY)] == [[3]], "one guard was released"
 
 
 @test("lua: a tunnel eleven tiles long, its mouth through and mapped at once: the last tile is news within 400 ticks, not a day")
