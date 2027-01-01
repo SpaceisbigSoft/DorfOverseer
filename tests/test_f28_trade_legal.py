@@ -143,14 +143,25 @@ def _():
     assert not any(flags[i + 1].selected for i in range(6))
 
 
-@test('F28: unload clears pending authority and a fresh deal reads the changed native state')
+@test('F28: save and reload clears pending authority and a fresh deal reads the changed native state')
 def _():
+    lua, env, trade, flags, clicks = screen()
+    feat = terms(lua, env)
+    opts = lua.table_from({'trade_live_bans_on': True})
+    wants = lua.eval("{{key = 'BAR:STEEL', count = 1}}")
+    assert env.deal(wants, 1.2, False, None, None, None, opts).ok
+    saved = {side: [trade.goodflag[side][i].selected for i in range(len(trade.good[side]))] for side in (0, 1)}
+    feat.FEATURE.on_unload()
+    assert env.LAST_DEAL is None
+
     lua, env, trade, flags, clicks = screen()
     opts = lua.table_from({'trade_live_bans_on': True})
     wants = lua.eval("{{key = 'BAR:STEEL', count = 1}}")
+    for side, selections in saved.items():
+        for i, selected in enumerate(selections):
+            trade.goodflag[side][i].selected = selected
+    trade.good[1][1].id = 210
     trade.good[1][4].value = 60
-    assert env.deal(wants, 1.2, False, None, None, None, opts).ok
-    env.forget()
     ban(lua, env, trade.good[1][1])
     p = env.press('Trade', None, opts)
     assert p.legal_hold and trade_clicks(clicks) == 0, dict(p)
