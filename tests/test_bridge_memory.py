@@ -676,6 +676,7 @@ def _():
     assert act(t({"entrance_id": 2, "kind": "weapon", "count": 3})).ok
     assert calls[-1] == (2, "weapon", 3, False), calls
     assert act(t({"entrance_id": 2, "dry_run": True})).ok and calls[-1] == (2, "cage", 4, True), calls
+    assert act(t({"entrance_id": 2, "reinforce": True})).ok and calls[-1] == (2, "cage", 4, False, None, True), calls
 
 
 @test("petition orders (0.87): set only from 0/1 to 0/1; refused when any reads otherwise; dry run says what")
