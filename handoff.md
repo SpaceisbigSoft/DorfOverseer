@@ -1,6 +1,6 @@
 # DF AI Overseer: Handoff
 
-v0.119 (built), 31 Dec 2026 (14:45), layout update: waves 0 to 4 built · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
+v0.119 (built), 31 Dec 2026 (20:55), layout update: waves 0 to 4 and Codex's rounds 2, 3 built · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
 
 ## Standing instructions
 
@@ -156,10 +156,10 @@ In the local log folder (`C:\Users\skulr\Documents\Claude Project Creation Logs\
 Inside the project folder: `DF-AI\docs\` (code-level design notes: building, military, culture, controls, testing, local-planner) and `DF-AI\logs\` (run logs, season reports, soak report).
 
 ## Starting the next step
-**START HERE (31 Dec, 14:45). Codex's weekend is read, checked, mended and pushed: `wave3-main` = 2c416bee (full suite on his PC green). It holds waves 3 and 4; no game has seen either.**
+**START HERE (31 Dec, 20:55). Codex goes on alone (the owner, 20:35: Claude's tokens run out): `Work\codex-solo`. Read there first, in this order: `answers\CLAUDE.md`, `PROGRESS.md`, `REPORT.md`; then check its commits (branch `solo`, never pushed by it), push, update this note.**
 
-1. **First: night 7.** `Work\Start night 7.bat` (`next_night7_0119.py`) plays four new forts, four years each, about 6 hours: Merchant city, Deep mine, War-hold, Garden fort; the code `Work\code-0.119-2c416bee.zip`. He starts it. Read first: does each fort live (food, water, farm), do its gates open again; then each new work.
-2. **Codex (138 commits, 30 Dec 16:23 to 31 Dec 12:01) with Agy (53 reviews, 67 faults, mended):** wave 3 finished (cistern overflow, second gate, wells, gaps for links), **wave 4 built** (packages 9 to 12). Its own account: `Work\codex-weekend\PROGRESS.md`, `answers\`. **Read after it by Codex and Agy again and mended (31 Dec, #28568):** one lever for two bridges, unread claims of roof, deck and yards, halls given up; ten new tests. The answers: `Work\check-codex-1231`.
+1. **The base: `round3-joined` on GitHub = 09cf210d**, unplayed: waves 3 and 4 (`wave3-main` 2c416bee) + Codex's rounds 2 and 3 (F01, F03-F13, D1, D2; speed; 65 probe trials, `tools/probe_game.py`) + 96 edits after five Codex readers. Full suite green (21:02). Not joined to `wave3-main`.
+2. **Codex's plan:** lanes of sub-chats that report to its main chat, features F14-F70; what rests on an unseen game fact ships in `TRIAL` (`WAITS-FOR-GAME.md`). It makes night packages in `codex-solo\night`; the owner starts them. **No game has seen waves 3, 4 or later: night 7 comes first** (`Start night 7.bat`, four forts, about 6 hours). Agy is nearly used up. Reviews: `Work\check-codex-1231` (#28568).
 3. **Half done:** A5, G1 (two bedroom-route losses in `volcano1` Garden seed 2 and `region4` War-hold seed 2; no safe water work was ever finished in 48 drawings), Z3.8, Z3.9 (two speed patches held back: they changed later choices). **Left on purpose:** `ai-mine-recall-game` `restore` without the watcher looks at no water (nobody calls it so); with `mine_breach_on` switched off in the middle of a breach its marks stay recalled; a shared lever whose two bridges stand opposite.
    **Night 6 (code a57ab00a, wave 2 only): 2 passed, 1 failed, 4 no verdict.** Gates shut first 37 of ours dead, late 60; night 5 was 49 against 16: **not settled, `gates_first_on` stays.** `open_lane*` and `thrower_fire*` never got staged: mend the staging before they play again. Research (550 files), audits, prototypes: `RESEARCH-MASTER-INDEX.md`; nothing of it is decided. **For his OK:** the test runner's mend (#28544). **DF and DFHack 53.18: a step of its own (Steam: press nothing).**
 4. **Night 4:** the archive, 29 Dec 22:10 and 30 Dec 10:48; still to see played: `cavern_fetch*`, `gates_hidden_were_on`.
