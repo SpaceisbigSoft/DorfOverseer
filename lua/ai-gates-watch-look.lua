@@ -979,6 +979,49 @@ function gate_wagon_claimed(x, y, z)
     return ok and claimed == true
 end
 
+function gatehouse_wagon_overlap(plan)
+    local b = plan.bridge
+    if gate_wagon_claimed(b.x, b.y, b.z) then return true end
+    for _, k in ipairs(plan.walls) do
+        if gate_wagon_claimed(unkey(k)) then return true end
+    end
+    return false
+end
+
+local function gatehouse_candidate(e, h, keep_wagon)
+    local plan, why, conflict = plan_gatehouse(e, h, nil, keep_wagon)
+    if plan then return plan end
+    local ok, wplan, _, wconflict = pcall(plan_gatehouse, e, h, true, keep_wagon)
+    return nil, why, ok and wplan and wplan.wagons and wplan or nil, conflict or (ok and wconflict)
+end
+
+local function refresh_gatehouse_wagon()
+    pcall(function() reqscript('ai-wagon-way').forget() end)
+end
+
+function gatehouse_siting(e, h, reinforce)
+    if reinforce then refresh_gatehouse_wagon() end
+    local plan, why, wplan = gatehouse_candidate(e, h, reinforce)
+    if not reinforce or plan or wplan then return plan, why, wplan, reinforce end
+    -- The plain plan can share empty approach space, while its pieces and traps stay off the road.
+    local plain, refused, wagon, conflict = gatehouse_candidate(e, h, 'pieces')
+    if plain then
+        local corridor = {}
+        for _, k in ipairs(plain.corridor) do
+            if not gate_wagon_claimed(unkey(k)) then corridor[#corridor + 1] = k end
+        end
+        plain.corridor = corridor
+    end
+    return plain, refused, wagon, false, conflict
+end
+
+function gatehouse_wagon_conflict(e, h, plain)
+    refresh_gatehouse_wagon()
+    if not gatehouse_wagon_overlap(plain) then return nil end
+    local plan, _, wplan = gatehouse_candidate(e, h, 'pieces')
+    return not plan and not wplan or nil
+end
+
 function gate_front_claim()
     local ok, claims = pcall(reqscript, 'ai-dry-front-claims')
     if ok and claims then return claims.blocker() end

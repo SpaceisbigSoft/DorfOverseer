@@ -420,6 +420,7 @@ function summary()
                             closed_near = GATES.closed and GATES.closed[e.id] and GATES.close_near and GATES.close_near[e.id] or nil,
                             -- (0.105.23) the founding stair's lid, a gatehouse in front of it
                             lid = e.lid, gatehouse = e.gatehouse, gatehouse_why = e.gatehouse_why,
+                            gatehouse_wagon_conflict = e.gatehouse_wagon_conflict,
                             wings = e.wing_pieces and 'standing' or nil,   -- (0.105.30 seams) recorded wing walls
                             deep_road = e.deep_road,        -- (0.105.30) the depot's wagon road: a drawbridge only
                             second_way = e.second_way,      -- (secondway) the project that dug it

@@ -1763,5 +1763,38 @@ def _():
         M.GATES = LUA.table_from({"scanned": False})
 
 
+@test("an elective gatehouse falls back to plain walls when only its approach overlaps the wagon claim")
+def _():
+    s0 = shaft_world()
+    W.buildings = LUA.table_from({1: LUA.table_from(hatch_b())})
+    es, _, _ = M.find_entrances(s0, W.buildings)
+    M.GATES = LUA.table_from({"entrances": es})
+    old_claim = M.gate_wagon_claimed
+    placed = []
+    M.place_hook = lambda text, pos: placed.append((text, pos.x, pos.y, pos.z)) or True
+    try:
+        # Every direction overlaps the hatch. The north corridor has a second claimed floor.
+        M.gate_wagon_claimed = lambda x, y, z: (x, z) == (10, 1) and y in (7, 8)
+        assert es[1].gatehouse == "possible"
+        preview = M.build_gatehouse(es[1].id, "cage", 4, True, s0, True)
+        assert preview.ok and preview.walls == 15 and preview.traps == 3 and not preview.reinforced and not placed, dict(preview)
+        result = M.build_gatehouse(es[1].id, "cage", 4, False, s0, True)
+        assert result.ok and result.traps == 3 and not result.reinforced and placed[1][0] == "Cw", (dict(result), placed)
+        assert {(x, y, z) for kind, x, y, z in placed if kind == "Tc"} == {(10, y, 1) for y in (4, 5, 6)}
+        placed.clear()
+        M.gate_wagon_claimed = lambda x, y, z: z == 1
+        result = M.build_gatehouse(es[1].id, "cage", 0, False, s0, True)
+        assert not result.ok and result.wagon_conflict and not placed, dict(result)
+        es, _, _ = M.find_entrances(s0, W.buildings)
+        assert es[1].gatehouse == "possible" and es[1].gatehouse_wagon_conflict, dict(es[1])
+        M.GATES = LUA.table_from({"entrances": es})
+        preview = M.build_gatehouse(es[1].id, "cage", 0, True, s0, False)
+        assert preview.ok and preview.walls == 15 and not placed, dict(preview)
+    finally:
+        M.gate_wagon_claimed = old_claim
+        M.place_hook = None
+        M.GATES = LUA.table_from({"scanned": False})
+
+
 if __name__ == "__main__":
     finish()

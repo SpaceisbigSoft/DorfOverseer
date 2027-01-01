@@ -182,6 +182,29 @@ def _():
     assert not PG.gatehouse_wanted(s, m, CFG, s["entrances"]["entrances"][0], abs_tick(s) + 1200)
 
 
+@test("a wagon claim keeps elective reinforcement waiting and leaves the destroyer gatehouse eligible")
+def _():
+    s, m = fort([dict(A_TWO, gatehouse_wagon_conflict=True)], [BEAST]), a_memory()
+    s["entrances"]["free_mechanisms"] = 10
+    now = abs_tick(s)
+    e, = s["entrances"]["entrances"]
+    p = Proposal("gatehouse", {"type": "build_gatehouse", "entrance_id": 2, "reinforce": True}, "x", 6)
+    reply = {"ok": False, "waiting": True, "wagon_conflict": True, "error": "the wagon road is in the way"}
+    record([(p, reply)], s, m)
+    assert "gatehouse:88,153,168" not in m.gate_failures
+    traits = {"fortification": CFG["gatehouse_fortification"]}
+    props = []
+    PG._gatehouse_rule(s, m, dict(CFG, gate_reinforcement_on=True), [e], now, traits, props)
+    assert not props
+    PG._gatehouse_rule(s, m, dict(CFG, gate_reinforcement_on=False), [e], now, traits, props)
+    assert kinds(props) == [("build_gatehouse", 2)] and "reinforce" not in props[0].action
+    m.gate_failures["gatehouse:88,153,168"] = "no room for a gatehouse round the hatch: west: x88 y153 is on the wagon road"
+    m.gate_failure_ticks["gatehouse:88,153,168"] = now
+    props = []
+    HF._destroyer_gate_rule(s, CFG, props, [], m)
+    assert kinds(props) == [("build_gatehouse", 2)] and "reinforce" not in props[0].action
+
+
 # --- the bridge (lua) ----------------------------------------------------------------------
 
 WAGON_HARNESS = r"""

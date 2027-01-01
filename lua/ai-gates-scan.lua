@@ -519,14 +519,14 @@ local function gatehouse_layout(h, d, len, wagons_ok, roof, keep_wagon, reserved
     for u = -1, len + 1 do table.insert(wall_uv, {u, -1}); table.insert(wall_uv, {u, 1}) end
     -- (0.105.30) nothing of it on the depot's wagon road or in front of its mouth
     local road = deep_road_keys(true)
-    if reserved or keep_wagon or next(road) then
+    if reserved or keep_wagon == true or next(road) then
         for u = -1, len + 3 do
             for v = -1, 1 do
                 local x, y = at(u, v)
                 if road[key(x, y, h.z)] then
                     return nil, ('x%d y%d is the underground depot\'s wagon road'):format(x, y)
                 end
-                if keep_wagon and gate_wagon_claimed(x, y, h.z) then
+                if keep_wagon == true and gate_wagon_claimed(x, y, h.z) then
                     return nil, ('x%d y%d is on the wagon road'):format(x, y)
                 end
                 if reserved and reserved(x, y, h.z) then return nil, 'the dry front claims the gatehouse apron' end
@@ -561,6 +561,7 @@ local function gatehouse_layout(h, d, len, wagons_ok, roof, keep_wagon, reserved
     end
     local bx, by = at(len + 1, 0)
     plan.bridge = {x = bx, y = by, z = h.z, dir = BRIDGE_DIR[d[1] .. ',' .. d[2]]}
+    if keep_wagon == 'pieces' and gatehouse_wagon_overlap(plan) then return nil, 'the wagon road is in the way', true end
     plan.hatch = {x = h.x, y = h.y, z = h.z}
     if wg and next(wg) then plan.wagons = wg end
     return plan
@@ -581,13 +582,14 @@ function plan_gatehouse(e, h, wagons_ok, keep_wagon)
         table.insert(dirs, {d = d, edge = edge, i = i})
     end
     table.sort(dirs, function(a, b) return a.edge < b.edge or (a.edge == b.edge and a.i < b.i) end)
-    local whys, seen, roof = {}, {}, roof_ground()
+    local whys, seen, roof, conflict = {}, {}, roof_ground(), nil
     local reserved = gate_front_claim and gate_front_claim()
     local names = {['1,0'] = 'east', ['-1,0'] = 'west', ['0,1'] = 'south', ['0,-1'] = 'north'}
     for _, len in ipairs(GATEHOUSE_LENGTHS) do
         for _, dd in ipairs(dirs) do
-            local plan, w = gatehouse_layout(h, dd.d, len, wagons_ok, roof, keep_wagon, reserved)
+            local plan, w, blocked = gatehouse_layout(h, dd.d, len, wagons_ok, roof, keep_wagon, reserved)
             if plan then return plan end
+            conflict = conflict or blocked
             -- (0.105.47) every way out's own reason (only the first was told)
             local nm = names[dd.d[1] .. ',' .. dd.d[2]] or '?'
             if w and not seen[nm] then
@@ -596,18 +598,11 @@ function plan_gatehouse(e, h, wagons_ok, keep_wagon)
             end
         end
     end
-    return nil, 'no room for a gatehouse round the hatch: ' .. table.concat(whys, '; ')
+    return nil, 'no room for a gatehouse round the hatch: ' .. table.concat(whys, '; '), conflict
 end
 
--- (0.105.30, deep depot) The underground trade depot's wagon road: its dug
--- tiles and the ground in front of its mouth (key -> true), from the
--- builder's save; empty when there is none. Wagons pass no door and no
--- hatch on a ramp (the wiki's "Wagon"; DFHack's pathable plugin), so no
--- door goes on it, a gate there is a 3-wide drawbridge (lowered, wagons roll
--- over it), and no gatehouse wall goes in front of it. with_mouth: the
--- ground in front of the mouth too (for walls; an entrance is the road's
--- only by its dug tiles: the fort's own way in may be a few tiles off the
--- mouth). Tests replace this.
+-- The deep depot's dug wagon road, plus the mouth when with_mouth is true.
+-- Wagons need a three-wide drawbridge, clear of doors and walls. Tests replace this.
 function deep_road_keys(with_mouth)
     local out = {}
     pcall(function()
@@ -861,13 +856,16 @@ function find_entrances(starts, buildings, now_tick, wait_since)
                     if okw and wp then e.wing_pieces = wp end
                 else
                     local okp, plan, why = pcall(plan_gatehouse, e, h)
-                    if okp and plan then e.gatehouse = 'possible'
+                    if okp and plan then
+                        e.gatehouse = 'possible'
+                        e.gatehouse_wagon_conflict = gatehouse_wagon_conflict(e, h, plan)
                     else
                         e.gatehouse, e.gatehouse_why = 'none', okp and why or tostring(plan)
                         -- (0.105.51) only the embark wagon in the way: it goes first
                         local okw, wplan = pcall(plan_gatehouse, e, h, true)
                         if okw and wplan and wplan.wagons then
                             e.gatehouse = 'wagon'
+                            e.gatehouse_wagon_conflict = gatehouse_wagon_conflict(e, h, wplan)
                             e.gatehouse_why = 'the embark wagon stands where its walls go (it is taken down first)'
                         end
                     end

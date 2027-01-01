@@ -1094,18 +1094,8 @@ function place_traps(id, kind, n, starts)
             failed = #failed > 0 and table.concat(failed, '; '):sub(1, 200) or nil}
 end
 
--- (0.105.23, 14.1 step 4a) Build the gatehouse in front of an entrance's lid
--- hatch (plan_gatehouse): the drawbridge first (refused, nothing else is
--- placed), named "AI gatehouse bridge" so the scan knows it; then the walls,
--- the corridor's traps in the fort's style, and a lever where the dwarves
--- are (unless an AI lever stands unlinked: that one is linked instead). The
--- gate rule links the lever to the bridge once both are built.
--- (0.105.51) The embark wagon taken down (a dwarf's job: its logs come
--- back). Tests replace this.
--- (G3) A's wagon stood 250 years: build_gatehouse, the only caller, was
--- never sent there again. Now a removal already ordered is not ordered
--- twice (a suspended one is let go on), and the answer says which:
--- 'queued' (a dwarf's job) or 'gone' (taken down at once).
+-- (G3) An embark wagon in the way is taken down first. Resume an existing
+-- removal job. Tests replace this.
 function take_down_wagon(b)
     for _, j in ipairs(b.jobs or {}) do
         if j.job_type == df.job_type.DestroyBuilding then
@@ -1129,12 +1119,9 @@ function build_gatehouse(id, kind, n, dry_run, starts, reinforce)
         return {ok = false, rejected = true, error = 'a gatehouse goes in front of a hatch over the founding stair'}
     end
     cache, edge_cache = {}, {}            -- the map may have changed since the scan
-    local plan, why = plan_gatehouse(e, h, nil, reinforce)
+    local plan, why, wplan, strong, conflict = gatehouse_siting(e, h, reinforce)
     if not plan then
-        -- (0.105.51) only the embark wagon in the way: it is taken down
-        -- first (a dwarf's job); the gatehouse is asked again once it is gone
-        local okw, wplan = pcall(plan_gatehouse, e, h, true, reinforce)
-        if okw and wplan and wplan.wagons then
+        if wplan then
             local n_w, failed_w = 0, {}
             if not dry_run then
                 for _, w in pairs(wplan.wagons) do
@@ -1151,7 +1138,8 @@ function build_gatehouse(id, kind, n, dry_run, starts, reinforce)
                             or (n_w > 0 and 'it is being taken down; the gatehouse follows once it is gone'
                                 or ('it could not be taken down (' .. table.concat(failed_w, '; '):sub(1, 120) .. ')')))}
         end
-        return {ok = false, error = why}
+        if conflict and not dry_run then GATES.rescan = true end
+        return {ok = false, error = why, wagon_conflict = conflict or nil, waiting = conflict or nil}
     end
     plan.corridor = off_wagon_traps(plan.corridor)
     n = math.max(0, math.min(#plan.corridor, math.floor(tonumber(n) or #plan.corridor)))
@@ -1160,7 +1148,7 @@ function build_gatehouse(id, kind, n, dry_run, starts, reinforce)
                  walls = 0, natural_walls = plan.natural, traps = 0, kind = kind or 'cage', pieces = {}}
     if dry_run then
         out.dry_run, out.walls, out.traps = true, #plan.walls, n
-        if gate_wall_key(plan.walls, reinforce) == 'CW' then out.reinforced = #plan.walls end
+        if gate_wall_key(plan.walls, strong) == 'CW' then out.reinforced = #plan.walls end
         return out
     end
     local okb, whyb = place(('%s(1x1)'):format(br.dir), {x = br.x, y = br.y, z = br.z})
@@ -1168,7 +1156,7 @@ function build_gatehouse(id, kind, n, dry_run, starts, reinforce)
     name_at({x = br.x, y = br.y, z = br.z}, GATEHOUSE_NAME)
     table.insert(out.pieces, ('%d,%d,%d'):format(br.x, br.y, br.z))
     local failed = {}
-    local wall_key = gate_wall_key(plan.walls, reinforce)
+    local wall_key = gate_wall_key(plan.walls, strong)
     for _, k in ipairs(plan.walls) do
         local x, y, z = unkey(k)
         local ok, w, strong = place_gate_wall(wall_key, {x = x, y = y, z = z})

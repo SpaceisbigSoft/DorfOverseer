@@ -666,13 +666,15 @@ def destroyer_gate_due(s: dict, memory, cfg: dict) -> str | None:
     return None
 
 
-def gatehouse_wanted(s: dict, memory, cfg: dict, e: dict, now: int) -> bool:
+def gatehouse_wanted(s: dict, memory, cfg: dict, e: dict, now: int, *, reinforced: bool = False) -> bool:
     """(0.105.51) May a gatehouse be asked for at this entrance now? The
     founding stair's lid with room for one (or room once the embark wagon is
     gone), none built there, no refusal waiting gate_retry_ticks (one that
     only waited for the wagon: `gatehouse_wagon_retry_ticks`, or at once when
     the wagon is gone)."""
     if not (e.get("sealed") and e.get("kind") == "surface" and e.get("gatehouse") in ("possible", "wagon")):
+        return False
+    if reinforced and e.get("gatehouse_wagon_conflict") is True:
         return False
     spot = f"{e.get('x')},{e.get('y')},{e.get('z')}"
     rec = _near_spot(e, getattr(memory, "gatehouses", None) or {}, value=True)
@@ -684,6 +686,8 @@ def gatehouse_wanted(s: dict, memory, cfg: dict, e: dict, now: int) -> bool:
             return False
     why, when = memory.gate_failures.get("gatehouse:" + spot), memory.gate_failure_ticks.get("gatehouse:" + spot)
     if why and isinstance(when, int) and now >= when:
+        if str(why).startswith("no room for a gatehouse round the hatch:") and " is on the wagon road" in str(why):
+            return True  # Old elective refusal. The live scan now reads the wagon claim on its own.
         if str(why).startswith(GATEHOUSE_WAGON):
             if e.get("gatehouse") == "wagon" and now - when < cfg.get("gatehouse_wagon_retry_ticks", 3 * 1200):
                 return False
@@ -718,8 +722,9 @@ def _gatehouse_rule(s: dict, memory, cfg: dict, es: list, now: int, traits: dict
     ent = _d(s.get("entrances"))
     off = _d(s.get("map")).get("elevation_offset")
     off = off if isinstance(off, int) else 0
+    reinforced = war and reinforce_gate(cfg)
     for e in es:
-        if not gatehouse_wanted(s, memory, cfg, e, now):
+        if not gatehouse_wanted(s, memory, cfg, e, now, reinforced=reinforced):
             continue
         where = f"the founding stair at elevation {(e.get('z') or 0) + off + 1} (x{e.get('x')} y{e.get('y')})"
         wagon = " (the embark wagon in its way is taken down first)" if e.get("gatehouse") == "wagon" else ""
@@ -738,7 +743,7 @@ def _gatehouse_rule(s: dict, memory, cfg: dict, es: list, now: int, traits: dict
         # (the plain one is defence, as destroyer_gate's: no hold on new works keeps it back)
         act = {"type": "build_gatehouse", "entrance_id": e["id"], "kind": kind, "count": n}
         if war:
-            if reinforce_gate(cfg):
+            if reinforced:
                 act["reinforce"] = True
             proposals.append(Proposal("gatehouse", act, why, 6))
         else:

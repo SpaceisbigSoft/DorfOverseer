@@ -218,7 +218,7 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
             memory.gatehouses[spot] = {"tick": now, "bridge": r.get("bridge"), "dir": r.get("dir"), "builds": n + 1}
             memory.gate_failures.pop("gatehouse:" + spot, None)
             memory.gate_failure_ticks.pop("gatehouse:" + spot, None)
-        elif spot:
+        elif spot and not (a.get("reinforce") is True and r.get("wagon_conflict") is True):
             err = str(r.get("error") or "no answer from the game")
             if r.get("wagon") and not err.startswith("the embark wagon"):
                 err = "the embark wagon: " + err      # (0.105.51) asked again once the wagon is gone
