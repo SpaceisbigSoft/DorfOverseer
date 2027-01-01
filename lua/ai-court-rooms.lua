@@ -265,12 +265,20 @@ end
 
 -- --- the royal suite ------------------------------------------------------------------------
 
+local function royal_area_readable(a)
+    return type(a) == 'table' and type(a.z) == 'number'
+        and type(a.x1) == 'number' and type(a.x2) == 'number' and a.x1 <= a.x2
+        and type(a.y1) == 'number' and type(a.y2) == 'number' and a.y1 <= a.y2
+end
+
 -- the latest one: its project, its zones {office = z, ...} and how many
 local function latest(checked)
     local best
     for _, p in ipairs(GAME.projects(checked)) do
-        if type(p.summary) == 'table' and p.summary.royal and p.phase ~= 'cancelled' and type(p.area) == 'table'
-                and (not best or p.id > best.id) then best = p end
+        if type(p.summary) == 'table' and p.summary.royal and p.phase ~= 'cancelled' then
+            assert(not checked or royal_area_readable(p.area), 'royal project area unreadable')
+            if type(p.area) == 'table' and (not best or p.id > best.id) then best = p end
+        end
     end
     if not best then return nil end
     local zones, n = {}, 0

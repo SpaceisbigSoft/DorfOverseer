@@ -7,7 +7,7 @@ from harness import ROOT, finish, need_lua, test
 from lua_modules_util import module_src
 
 WORLD = r"""
-local civic, homes, recovery, court = ...
+local civic, homes, recovery, court, projects = ...
 local function pos(x, y, z) return {x = x, y = y, z = z} end
 local W = {welfare = 50, writes = 0, blocked = {}}
 local BT = {Bed = 1, Chair = 2, Civzone = 3, Statue = 4, Door = 5}
@@ -50,7 +50,8 @@ end
 local dfhack = {
     isMapLoaded = function() return true end,
     world = {getCurrentSite = function() return site end},
-    persistent = {getSiteData = site_data, saveSiteData = read_only},
+    persistent = {getSiteData = site_data, saveSiteData = read_only,
+        getSiteDataString = function(key) if key == 'projects' then return W.project_raw end end},
     buildings = {containsTile = function(z, x, y) return x == z.x1 and y == z.y1 end,
         findAtTile = function(p) if p.x == 8 then return W.door end end,
         findCivzonesAt = function(p)
@@ -78,11 +79,6 @@ mods['ai-overseer-settings'] = {load_settings = function() return {} end,
 mods['ai-society'] = {hospital_zones = function() return {ward} end}
 mods['ai-threats'] = {STATE_KEY = 'threats', load_state = function() return {cells = {}} end}
 mods['ai-killers'] = {SITE_KEY = 'killers', state = function() return {cells = {}} end}
-mods['ai-builder'] = {projects_read_only = function(checked)
-    if W.unread_projects then return {list = {}}, false end
-    local suite = {id = 1, summary = {royal = true}, area = {}}
-    return {list = W.empty_royal and {} or {suite}}, checked and true or nil
-end}
 local env = setmetatable({df = df, dfhack = dfhack, xyz2pos = pos, BRIDGE_VERSION = '0.110.0',
     ACTIONS_PART_LOCALS = {}, txt = tostring, int_in = function(n) return n end,
     reject = function(error) return {ok = false, rejected = true, error = error} end,
@@ -93,11 +89,30 @@ local function load_module(src, name)
     mods[name] = script
     return script
 end
+local builder = load_module(projects, 'ai-builder')
+local builder_util = {deep_copy = function(d) return d end}
+builder.PROJECTS_KEY = 'projects'
+builder.util_module = function() return builder_util end
+builder.site_get = function(key)
+    assert(key == 'projects')
+    if W.unread_projects then return {}, false end
+    if W.absent_projects then return {}, true end
+    if W.legacy_projects then return {next_id = 2}, true end
+    if W.malformed_list ~= nil then return {list = W.malformed_list}, true end
+    local area = {x1 = 5, x2 = 5, y1 = 2, y2 = 2, z = 1}
+    if W.bad_area == 'missing' then area = nil end
+    if W.bad_area == 'scalar' then area = 'unknown' end
+    if W.bad_area == 'partial' then area.z = nil end
+    if W.bad_area == 'reversed' then area.x1 = 6 end
+    local suite = {id = 1, summary = {royal = true}, area = area, phase = W.royal_phase or 'done'}
+    return {list = W.empty_royal and {} or {suite}}, true
+end
 load_module(recovery, 'ai-recovery-rooms')
 local royals = load_module(court, 'ai-court-rooms')
-royals.GAME.zones_in = function()
+local suite_zones = royals.GAME.zones_in
+royals.GAME.zones_in = function(area)
     if W.unread_royal then error('royal suite unread') end
-    return {rooms[5]}
+    return suite_zones(area)
 end
 local h = load_module(homes, 'ai-homes')
 local bridge = load_module(civic, 'civic')
@@ -107,6 +122,9 @@ W.live = function() return W.ask{recovery_preview = true, house = 1} end
 W.invalid = function() return W.ask{recovery_preview = 'true', house = 1} end
 W.rooms, W.alert, W.drink, W.gates = rooms, alert, drink, gates.GATES
 W.homes, W.royal_zones = h, royals.royal_zones
+W.builder = builder
+W.report_context = function() builder_util.REPORT_CTX = {} end
+W.seed_unchecked_cache = function(raw) builder.PROJECTS_RAW_CACHE = {raw = raw, data = {list = {}}} end
 W.reset_gates = function() gates.GATES = {scanned = false} end
 W.rescan = function() gates.GATES = scanned_gates end
 W.reservations = function(group, field, id) return {[group] = {{[field] = id}}} end
@@ -134,6 +152,7 @@ def world(lua=None):
     return lua.execute(
         WORLD, module_src("ai-bridge-actions-civic.lua"), module_src("ai-homes.lua"),
         recovery.read_text(encoding="utf-8") if recovery.is_file() else "", module_src("ai-court-rooms.lua"),
+        (ROOT / "lua/ai-builder-projects.lua").read_text(encoding="utf-8"),
     )
 
 
@@ -269,6 +288,44 @@ def _():
     again = ask(batch=True, recovery_preview=False, dry_run=False, house=5)
     assert first.n == again.n == 2 and again.again
     assert w.writes == 0 and w.rooms[2].assigned_unit_id == 77
+
+
+@test("malformed saved project lists stay unreadable through cached and ordinary reads")
+def _():
+    for malformed in ("undecoded project list", False):
+        w = world()
+        w.malformed_list = malformed
+        w.project_raw = "saved malformed list"
+        w.seed_unchecked_cache(w.project_raw)
+        assert not list(w.builder.load_projects().list.values())
+        result = w.preview()
+        assert result.rejected, (malformed, [r.id for r in result.rooms.values()])
+        w.report_context()
+        assert not list(w.builder.projects_read_only().list.values())
+        data, read = w.builder.projects_read_only(True)
+        assert read is False and not list(data.list.values())
+        assert w.preview().rejected and w.writes == 0
+
+
+@test("active royal projects need valid areas, while absent and empty records permit previews")
+def _():
+    for malformed in ("missing", "scalar", "partial", "reversed"):
+        w = world()
+        w.bad_area = malformed
+        result = w.preview()
+        assert result.rejected, (malformed, [r.id for r in result.rooms.values()])
+        assert not list(w.royal_zones().values()) and w.writes == 0
+    for empty in ("absent_projects", "legacy_projects", "empty_royal"):
+        w = world()
+        w[empty] = True
+        data, read = w.builder.projects_read_only(True)
+        assert read is True and not list(data.list.values())
+        assert set(room.id for room in w.preview().rooms.values()) == {10, 11, 14}
+    w = world()
+    w.bad_area = "missing"
+    w.royal_phase = "cancelled"
+    assert set(room.id for room in w.preview().rooms.values()) == {10, 11, 14}
+    assert w.writes == 0
 
 
 if __name__ == "__main__":

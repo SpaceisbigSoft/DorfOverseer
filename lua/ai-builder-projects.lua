@@ -50,14 +50,17 @@ end
 local function decode_projects()
     local raw = not projects_held() and raw_projects() or nil
     local c = PROJECTS_RAW_CACHE
-    if raw and type(c) == 'table' and c.raw == raw and type(c.data) == 'table' then
-        return copy_tree(c.data), true
+    if raw and type(c) == 'table' and c.raw == raw and type(c.data) == 'table' and type(c.list_readable) == 'boolean' then
+        return copy_tree(c.data), c.list_readable
     end
     -- (0.105.33, L8) through ai-util's site_get: a value that isn't a table reads as none
     local data, read = site_get(PROJECTS_KEY, true)
+    -- Ordinary readers keep the empty fallback. Checked reads distinguish a malformed list from a missing one.
+    local list_readable = data.list == nil or type(data.list) == 'table'
     data.next_id = math.tointeger(data.next_id) or 1
     data.list = type(data.list) == 'table' and data.list or {}
-    PROJECTS_RAW_CACHE = raw and read ~= false and {raw = raw, data = copy_tree(data)} or nil
+    PROJECTS_RAW_CACHE = raw and read ~= false and {raw = raw, data = copy_tree(data), list_readable = list_readable} or nil
+    if not list_readable then read = false end
     return data, read
 end
 
