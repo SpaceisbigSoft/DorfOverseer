@@ -188,9 +188,16 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
             if TERMS.enabled(cfg) and civ is not None:
                 margin = TERMS.civ_margin(memory, civ, margin, cfg)     # (0.106) learned from this civ's refusals
                 margin = TERMS.WIDE.first_margin(memory, civ, margin, cfg)          # (0.110 4.2)
+            legal = bool(TERMS.conf(cfg, "trade_live_bans_on"))
+            legal_terms = {"trade_live_bans_on": legal}
+            if legal:
+                legal_terms.update(trade_mixed_bin_on=bool(TERMS.conf(cfg, "trade_mixed_bin_on")),
+                                   keep_treasures=keeps_treasures(traits or _traits(s), memory),
+                                   keep_trinkets=keep_trinkets, keep_cups=cups)
             proposals.append(Proposal("trade_deal", {"type": "trade_deal", "wants": wants,
                                                      "margin": margin,
                                                      "press": True, "close": True}
+                                       | legal_terms
                                       | ({"civ": civ} if civ is not None and TERMS.enabled(cfg) else {})
                                       | ({"extra": extra} if extra else {}),
                                       "the trade screen is open and the merchants are ready: buy "

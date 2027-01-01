@@ -34,6 +34,8 @@ __all__ = ["DEFAULTS", "conf", "enabled", "ext", "civ_margin", "record_trade", "
 
 DEFAULTS = {
     "trade_on": True,
+    "trade_live_bans_on": True,
+    "trade_mixed_bin_on": False,
     "trade_retries": 2,                 # offers made again after a refusal, in the same visit (1.5, then 2.0)
     "trade_margin_cap": 2.0,            # never more than this many times what is bought
     "trade_margin_wins": 3,             # deals in a row closed at the first offer before a civ's margin comes down...

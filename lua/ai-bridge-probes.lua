@@ -191,7 +191,7 @@ end
 function cmd_trade_press()
     if not in_fort() then return NOT_IN_FORT end
     if reqscript('ai-status').is_halted() then return {ok = false, error = 'the AI is halted in the game'} end
-    local r = reqscript('ai-trade').press('Trade', txt)
+    local r = reqscript('ai-trade').press('Trade', txt, {trade_live_bans_on = true, manual = true})
     if r.ok == false and r.rejected then r.ok = true; r.refused = r.error; r.error = nil end
     return r
 end

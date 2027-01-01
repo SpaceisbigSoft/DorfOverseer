@@ -112,6 +112,62 @@ function item_key(item)
     return ok and k or nil
 end
 
+local MATCH_FIELDS = {'item_type', 'item_subtype', 'mat_type', 'mat_index'}
+
+function sale_key(item)
+    local key = item_key(item)
+    if not key then return nil end
+    for _, field in ipairs(MATCH_FIELDS) do
+        if math.type(key[field]) ~= 'integer' then return nil end
+    end
+    return key
+end
+
+-- An empty result is evidence only after reading the whole native vector.
+function sale_bans()
+    local ok, bans = pcall(function()
+        local export = df.mandate_type.Export
+        assert(math.type(export) == 'integer')
+        local list = df.global.world.mandates.all
+        local out = {}
+        for _, m in ipairs(list) do
+            local mode = m.mode
+            assert(math.type(mode) == 'integer')
+            if mode == export then
+                local timed, active = pcall(function()
+                    local counter, limit = m.timeout_counter, m.timeout_limit
+                    assert(math.type(counter) == 'integer' and math.type(limit) == 'integer')
+                    return in_force({mode = mode, timeout_counter = counter, timeout_limit = limit}, export)
+                end)
+                if not timed or active then
+                    local row = {}
+                    for _, field in ipairs(MATCH_FIELDS) do
+                        local value = m[field]
+                        assert(math.type(value) == 'integer')
+                        row[field] = value
+                    end
+                    out[#out + 1] = row
+                end
+            end
+        end
+        return out
+    end)
+    return ok and bans or nil
+end
+
+-- Optional native-game helper. A present helper with an unread result is different from an absent one.
+function sale_risk()
+    local ok, common = pcall(reqscript, 'internal/caravan/common')
+    if not ok or not common then return nil end
+    local read, risky = pcall(function() return common.get_risky_items(common.get_banned_items()) end)
+    return function(item)
+        if not read or risky == nil then return nil end
+        local scanned, banned, risk = pcall(common.scan_banned, item, risky)
+        if not scanned then return nil end
+        return not not (banned or risk)
+    end
+end
+
 -- DFHack's own ban check (internal/caravan/common), or nil without it.
 local function dfhack_check()
     local ok, common = pcall(reqscript, 'internal/caravan/common')

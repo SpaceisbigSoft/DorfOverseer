@@ -52,7 +52,10 @@ function act_trade_deal(a)
     if not a.dry_run and a.force ~= true and not T.opened_by_ai() then
         return reject('the player opened this trade screen: the AI leaves the deal to them')
     end
-    local r = T.deal(wants, margin, a.dry_run == true, txt, #extra > 0 and extra or nil)
+    local opts = {trade_live_bans_on = a.trade_live_bans_on == true, trade_mixed_bin_on = a.trade_mixed_bin_on == true,
+        keep_treasures = a.keep_treasures == true, keep_trinkets = a.keep_trinkets == true,
+        keep_cups = math.max(0, math.floor(tonumber(a.keep_cups) or 0))}
+    local r = T.deal(wants, margin, a.dry_run == true, txt, #extra > 0 and extra or nil, nil, opts)
     -- nothing to buy (or turned down before): the screen closed, if asked
     if r.rejected and a.close == true and not a.dry_run and T.opened_by_ai() then
         local c = T.close_screen()
@@ -66,9 +69,9 @@ function act_trade_deal(a)
         r.ok, r.error = false, 'no Trade button known and the screen\'s text can\'t be read: the screen closed'
         r.closed = T.close_screen().closed
     elseif press and (r.calibrated or r.can_search) then
-        local p = T.press('Trade', txt)
+        local p = T.press('Trade', txt, opts)
         -- (0.105.113 item10) "we can't carry that": ticked again lighter, pressed again
-        if p.too_heavy then r, p = T.press_lighter(r, p, wants, margin, txt, #extra > 0 and extra or nil) end
+        if p.too_heavy then r, p = T.press_lighter(r, p, wants, margin, txt, #extra > 0 and extra or nil, opts) end
         r.press = p
         r.answer, r.traded, r.counter, r.closed = p.answer, p.traded, p.counter, p.closed
         -- (0.118) a gift's or a seize's answer, (0.118t) no button found, or a press that made no deal (elves, 26 Dec: "AnimalReject"

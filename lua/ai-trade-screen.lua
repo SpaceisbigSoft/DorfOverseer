@@ -265,7 +265,42 @@ end
 -- merchants' answer (DF's talk line) and whether the ticked goods left.
 -- (0.106) With trade terms set, an offer the merchants refuse is made again at
 -- a better margin (press_again below): `hold` keeps the screen open for it.
-local function press_once(name, txt, hold)
+function legal_context(trade, opts)
+    if not (opts and opts.trade_live_bans_on == true) then return nil end
+    local ok, lib, ctx, why = pcall(function()
+        local L = reqscript('ai-trade-legal')
+        local policy = L.policy(trade, opts, trade_terms(), PART_LOCALS.sale_helpers)
+        local context, reason = L.context(trade, opts, policy)
+        return L, context, reason
+    end)
+    if not ok or not ctx then return nil, why or 'unread trade eligibility' end
+    return {lib = lib, ctx = ctx}
+end
+
+local function legal_press(trade, opts, plan, counter)
+    if not (opts and opts.trade_live_bans_on == true) then return nil end
+    local ok, why = pcall(function()
+        if trade_screen() ~= trade or not trade.open or not live_mer(trade)
+                or trade.havetalker ~= 1 or trade.stillunloading ~= 0 then return 'trade screen changed' end
+        local L = reqscript('ai-trade-legal')
+        if not opts.manual and not L.same_screen(plan, trade) then return 'trade selection is stale' end
+        local policy, allowance
+        if not opts.manual then policy, allowance = L.policy(trade, opts, trade_terms(), PART_LOCALS.sale_helpers) end
+        return L.selected(trade, opts, plan, counter, policy, allowance)
+    end)
+    if not ok then return 'unread trade eligibility' end
+    return why
+end
+
+local function legal_refusal(trade, plan, why, replan)
+    local ok, same = pcall(function()
+        return plan and trade_screen() == trade and trade == plan.trade and live_mer(trade) == plan.mer
+    end)
+    if ok and same then pcall(clear, trade) end
+    return {ok = false, rejected = true, legal_hold = true, error = why, replan = replan and same or nil}
+end
+
+local function press_once(name, txt, hold, opts, plan)
     name = name or 'Trade'
     local trade = trade_screen()
     if not trade.open then return {ok = false, rejected = true, error = 'the trade screen is not open'} end
@@ -320,6 +355,8 @@ local function press_once(name, txt, hold)
     local fort_before = ticked_set(trade, FORT)
     local mer_owners, fort_owners = ticked_owners(trade, MERCHANT), ticked_owners(trade, FORT)
     local talk_before = df.talk_line_type[trade.talkline] or tostring(trade.talkline)
+    local why = legal_press(trade, opts, plan, false)
+    if why then return legal_refusal(trade, plan, why, true) end
     local okk, err = without_confirm('trade-confirm-trade', click, x, y)
     if not okk then return {ok = false, error = 'the click failed: ' .. tostring(err):sub(1, 200)} end
     local talk = df.talk_line_type[trade.talkline] or tostring(trade.talkline)
@@ -329,9 +366,11 @@ local function press_once(name, txt, hold)
     -- next time. Else unticked and left to the player.
     local counter
     if talk == 'CounterOffer' or trade.counter_offer then
+        local legal_why = legal_press(trade, opts, plan, true)
+        if legal_why then return legal_refusal(trade, plan, legal_why) end
         local mer, extra, value, only_crafts = trade.mer, {}, 0, true
         local F = trade_terms()
-        local banned = F and ban_check()
+        local banned = F and not (opts and opts.trade_live_bans_on) and ban_check()
         for i = 0, #trade.goodflag[FORT] - 1 do
             if trade.goodflag[FORT][i].selected and not fort_before[i] then
                 local it = trade.good[FORT][i]
@@ -341,7 +380,8 @@ local function press_once(name, txt, hold)
                 -- (0.106) nor a banned good, nor wood to elves
                 if F then
                     local bad = F.objects_to(mer)
-                    ours = (ours and F.may_give(it, ours, bad) or GOOD_TYPE[it:getType()] and F.other_craft(it, bad) or false) and not banned(it)
+                    ours = (ours and F.may_give(it, ours, bad) or GOOD_TYPE[it:getType()] and F.other_craft(it, bad) or false)
+                        and not (banned and banned(it))
                 end
                 if not ours or is_artifact(it) then
                     only_crafts = false     -- (0.100) an artifact asked for: the counter-offer isn't taken
@@ -352,9 +392,15 @@ local function press_once(name, txt, hold)
         counter = {items = #extra, value = value, only_crafts = only_crafts, buy = buy, give = give}
         if #extra > 0 and only_crafts and value <= buy / 2 + 30
                 and (not F or (buy > 0 and F.fair(give + value, buy, F.TERMS.cap))) then
-            if buy > 0 and not trade_terms() then save_margin((give + value) / buy * 1.05) end   -- (0.106) else the brain's
+            legal_why = legal_press(trade, opts, plan, true)
+            if legal_why then return legal_refusal(trade, plan, legal_why) end
+            if not (opts and opts.trade_live_bans_on) and buy > 0 and not F then save_margin((give + value) / buy * 1.05) end
             pcall(function() trade.counter_offer = false end)
-            without_confirm('trade-confirm-trade', click, x, y)
+            local accepted = without_confirm('trade-confirm-trade', click, x, y)
+            if opts and opts.trade_live_bans_on and not accepted then
+                return legal_refusal(trade, plan, 'counteroffer click failed')
+            end
+            if opts and opts.trade_live_bans_on and buy > 0 and not F then save_margin((give + value) / buy * 1.05) end
             talk = df.talk_line_type[trade.talkline] or tostring(trade.talkline)
             counter.accepted = true
         else
@@ -432,13 +478,33 @@ end
 -- table deal() gave, LAST_DEAL.r) is kept up to date: what was ticked last,
 -- `tries` (each refused offer), and ok = false with `refused` when the
 -- merchants took none of them. Without terms: one press, as before.
-function press(name, txt)
+function press(name, txt, opts, no_rebuild)
     local F, d = trade_terms(), LAST_DEAL
     LAST_DEAL = nil                          -- only the deal just ticked, never an older one
-    if not F or not d then return press_once(name, txt) end
-    local left, tries = F.TERMS.retries, d.r.tries or {}
-    local function hold() return left > 0 and F.next_margin(d.r.margin, F.TERMS.cap) ~= nil end
-    local p = press_once(name, txt, hold())
+    opts = opts or d and d.opts
+    if opts and opts.manual then d = nil end
+    local left, tries = F and F.TERMS.retries or 0, d and d.r.tries or {}
+    local function hold() return F and d and left > 0 and F.next_margin(d.r.margin, F.TERMS.cap) ~= nil end
+    local function replace(margin)
+        local r = deal(d.wants, margin, false, txt, d.extra, d.max_weight, opts)
+        if not r.ok or r.waiting then return nil, r.error end
+        d.plan = LAST_DEAL and LAST_DEAL.plan
+        LAST_DEAL = nil
+        for k in pairs(d.r) do d.r[k] = nil end
+        for k, v in pairs(r) do d.r[k] = v end
+        if #tries > 0 then d.r.tries = tries end
+        return true
+    end
+    local function attempt()
+        local p = press_once(name, txt, hold(), opts, d and d.plan)
+        if p.replan and d and not no_rebuild then
+            no_rebuild = true
+            if replace(d.r.margin) then p = press_once(name, txt, hold(), opts, d.plan) end
+        end
+        return p
+    end
+    local p = attempt()
+    if not F or not d then return p end
     while p.refused do
         local okh, fails = pcall(function() return trade_screen().mer.haggle_fail_count end)
         fails = okh and tonumber(fails) or 0
@@ -447,17 +513,13 @@ function press(name, txt)
         d.r.tries = tries
         if not p.held or fails >= F.HAGGLE_MAX then break end
         clear(trade_screen())
-        local r2 = deal(d.wants, F.next_margin(d.r.margin, F.TERMS.cap), false, txt, d.extra, d.max_weight)
-        if not r2.ok or r2.waiting then
-            tries[#tries].next_error = r2.error
+        local replaced, error = replace(F.next_margin(d.r.margin, F.TERMS.cap))
+        if not replaced then
+            tries[#tries].next_error = error
             break
         end
-        for k in pairs(d.r) do d.r[k] = nil end
-        for k, v in pairs(r2) do d.r[k] = v end
-        d.r.tries = tries
-        LAST_DEAL = nil
         left = left - 1
-        p = press_once(name, txt, hold())
+        p = attempt()
     end
     if p.held and p.refused then p.closed = close_screen().closed end     -- marks the caravan done
     p.held = nil
@@ -513,7 +575,7 @@ end
 -- valuable for their weight first), pressed again, up to WEIGHT_RETRIES times; still
 -- too heavy, or nothing lighter to give: the screen closed, the caravan done.
 -- Returns the last deal and press, with the tries.
-function press_lighter(r, p, wants, margin, txt, extra)
+function press_lighter(r, p, wants, margin, txt, extra, opts)
     local tries, step = {}, 0
     while p and p.too_heavy and #tries < WEIGHT_RETRIES do
         local net = (r.give_weight or 0) - (r.buy_weight or 0)
@@ -528,13 +590,13 @@ function press_lighter(r, p, wants, margin, txt, extra)
         -- (0.118n) never the room just refused again: the weights are told to a hundredth, and `net` may lie that much over it
         local most = room_in(r.carts, r.max_weight and math.min(net, r.max_weight) or net)
         if not most then step = step + 1; most = net * (WEIGHT_STEPS[step] or 0.5) end
-        local r2 = deal(wants, margin, false, txt, extra, most)
+        local r2 = deal(wants, margin, false, txt, extra, most, opts)
         if not r2.ok or r2.rejected or r2.waiting then
             tries[#tries].next_error = r2.error
             break
         end
         r = r2
-        p = press('Trade', txt)
+        p = press('Trade', txt, opts, true)
     end
     if p and p.too_heavy then
         local c = close_screen()          -- marks the caravan done
@@ -642,6 +704,7 @@ function forget_gone()
     if #keep < #list then U.site_put(DONE_KEY, keep) end
 end
 function forget()
+    LAST_DEAL = nil
     DONE, TRIES, LOAD_WATCH, UNREADABLE, OPEN_AFTER, LAST_OPEN, OPENED_FOR, OPEN_CLICKED_AT, CHOOSER, FILLING, PICKS = {}, {}, {}, nil, nil, nil, nil, nil, nil, nil, {}
 end
 function is_done(c)

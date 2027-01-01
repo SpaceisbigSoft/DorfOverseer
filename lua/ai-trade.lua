@@ -218,11 +218,11 @@ local function ban_checker()
 end
 
 -- (0.109) The `n` cups that stay: those on a stockpile first (dwarves drink only from these).
-function home_cups(n)
+function home_cups(n, eligible)
     local piled, rest = {}, {}
     if (n or 0) < 1 then return piled end
     for _, item in ipairs(df.global.world.items.other.GOBLET or {}) do
-        if U.item_free(item, HELD_OK) and sellable(item) then
+        if (eligible and eligible(item)) or (not eligible and U.item_free(item, HELD_OK) and sellable(item)) then
             local ok, pile = pcall(function()
                 local x, y, z = dfhack.items.getPosition(item)
                 local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z))
@@ -945,11 +945,11 @@ local function fibre_of(item)
     return ok and k or nil
 end
 
-local function sides(trade, txt)
+local function sides(trade, txt, sale)
     local mer = trade.mer
     DF_WEIGHTS = all_weighed(trade)
     if trade_terms() then trade_terms().KINDS = nil end        -- (0.110 4.2) the fort's kinds read afresh
-    local banned = ban_check()
+    local banned = not sale and ban_check()
     local cands, offers = {}, {}
     -- merchants: loose goods, goods in a bin one by one, a barrel or bag whole
     local parent_ok = false
@@ -994,19 +994,27 @@ local function sides(trade, txt)
     local left = {}                          -- what the terms still let go of each kind
     for k, v in pairs(F and F.TERMS or {}) do left[k] = v end
     for i, item in ipairs(trade.good[FORT]) do
-        local craft = GOOD_TYPE[item:getType()] and trade_material(item) or false
-        if F then craft = F.may_give(item, craft, bad, GOOD_TYPE[item:getType()] == true) end
-        craft = craft and not is_container(item) and not banned(item) and not is_artifact(item)
+        local shape = sale and sale.lib.check(sale.ctx, item, true)
+        if sale and not shape then goto next_offer end
+        local craft = true
+        if not sale then
+            craft = GOOD_TYPE[item:getType()] and trade_material(item) or false
+            if F then craft = F.may_give(item, craft, bad, GOOD_TYPE[item:getType()] == true) end
+            craft = craft and not is_container(item) and not banned(item) and not is_artifact(item)
+        end
         local kind = craft and F and F.sold_as(item) or nil
         if kind then
             local n = kind == 'meals' and stack(item) or 1
             if n <= (left[kind] or 0) then left[kind] = left[kind] - n else craft = false end
         end
         if craft then
-            table.insert(offers, {idx = i, value = perceived(item, mer), weight = weight_of(item),
+            table.insert(offers, {idx = i, id = sale and item.id or nil, shape = shape,
+                                  value = sale and dfhack.items.getValue(item, mer) or perceived(item, mer), weight = weight_of(item),
                                   name = (txt or tostring)(dfhack.items.getDescription(item, 0, true))})
         end
+        ::next_offer::
     end
+    if sale then for _, c in ipairs(cands) do c.id = trade.good[MERCHANT][c.idx].id end end
     return cands, offers
 end
 
@@ -1066,7 +1074,7 @@ end
 -- need. Returns what was ticked; dry_run ticks nothing. (0.105.113 item10)
 -- max_weight: the most the fort's goods may outweigh the bought ones (after
 -- a Weight1/Weight2 answer, press_lighter)
-function deal(wants, margin, dry_run, txt, extra, max_weight)
+function deal(wants, margin, dry_run, txt, extra, max_weight, opts)
     local trade = trade_screen()
     if not trade.open then return {ok = true, waiting = true, error = 'the trade screen is not open'} end
     if not ready(trade) then
@@ -1079,7 +1087,9 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
     local F = trade_terms()                  -- (0.106) the brain learns the margin, by civilisation
     margin = math.max(margin or MARGIN, F and 0 or learned_margin())
     if F then margin = math.min(margin, F.TERMS.cap) end
-    local cands, offers = sides(trade, txt)
+    local sale, why = legal_context(trade, opts)
+    if why then return {ok = false, rejected = true, error = why} end
+    local cands, offers = sides(trade, txt, sale)
     local have = 0
     for _, o in ipairs(offers) do have = have + o.value end
     local whole = have
@@ -1130,6 +1140,8 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
     local bought, given = {}, {}
     for _, b in ipairs(buys) do table.insert(bought, ('%s (%s x%d, %d)'):format(b.name, b.cat, b.n, b.value)) end
     for _, o in ipairs(pays) do table.insert(given, o.name) end
+    local plan = sale and sale.lib.record(trade, buys, pays)
+    if sale and not plan then return {ok = false, rejected = true, error = 'trade rows changed'} end
     if not dry_run then
         clear(trade)
         for _, b in ipairs(buys) do trade.goodflag[MERCHANT][b.idx].selected = true end
@@ -1143,27 +1155,15 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
             calibrated = buttons().Trade ~= nil,
             can_search = UNREADABLE ~= true}      -- (r2 h5) the Trade button looked for by its word
     -- (0.106) kept for press(): a refused offer made again at a better margin
-    if not dry_run then LAST_DEAL = {r = r, wants = wants, extra = extra, max_weight = max_weight} end
+    if not dry_run then LAST_DEAL = {r = r, wants = wants, extra = extra, max_weight = max_weight, opts = opts, plan = plan} end
     return r
 end
 
--- (r9) this file's locals the later parts use (each takes back the ones it
--- uses as locals of its own): all functions and fixed values, set once here
 PART_LOCALS = {U = U, translate = translate, report_units = report_units, depot = depot, caravans = caravans, GOOD_TYPE = GOOD_TYPE, is_artifact = is_artifact, goods = goods, ban_check = ban_check, trade_screen = trade_screen, perceived = perceived, sides = sides, ready = ready, clear = clear}
+PART_LOCALS.sale_helpers = {U = U, GOOD_TYPE = GOOD_TYPE, TRINKET_TYPES = TRINKET_TYPES, home_cups = home_cups,
+                           treasure = treasure, trade_material = trade_material, stack = stack}
 
----------------------------------------------------------------------------
--- (r9) The rest of the trade lives in parts beside this file
--- (ai-trade-<part>.lua): unload (0.105.119: the fort's goods out of the
--- depot, a done caravan's goods cleared; first, where they stood), screen (pressing the trade screen's buttons, the
--- caravans done, opening the trade screen), choose (two caravans: one picked by its line) and depot (someone called to
--- the depot to trade, the probe of the screen). Each runs in this module's
--- own environment, so its names stay reqscript('ai-trade').name for the
--- bridge and the other modules, and a test's swap (T.press = ...) reaches
--- every part. They load in this order. DFHack reloads a module when its own
--- file changes: a change to a part alone is picked up once ai-trade.lua is
--- touched too, or the game restarts.
----------------------------------------------------------------------------
-
+-- The parts share this module's environment. DFHack reloads them with the hub.
 PARTS = {'unload', 'screen', 'choose', 'depot'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
