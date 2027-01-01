@@ -944,9 +944,11 @@ end
 for _, op in ipairs({'tree_up', 'seal_door', 'lost_below'}) do      -- (0.118) switches that waited for luck
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-waited').stage(op, a, dry, TOOLS) end
 end
+for op, m in pairs({thrower = 'ai-scenario-thrower', archers = 'ai-archers', brook = 'ai-scenario-brook', works = 'ai-scenario-works', fetch = 'ai-scenario-fetch', dry_gate = 'ai-scenario-dry', short_siege = 'ai-scenario-short', stair_trolls = 'ai-scenario-stair'}) do
+    STAGE[op] = function(a, dry) return reqscript(m).stage(a, dry, TOOLS) end
+end
 for op, m in pairs({round3_probe = 'ai-scenario-probe', probe_services = 'ai-scenario-probe-services',
-                         hurry = 'ai-scenario-hurry', hatch = 'ai-scenario-hatch',
-                         thrower = 'ai-scenario-thrower', archers = 'ai-archers', brook = 'ai-scenario-brook', works = 'ai-scenario-works', fetch = 'ai-scenario-fetch', dry_gate = 'ai-scenario-dry', short_siege = 'ai-scenario-short', stair_trolls = 'ai-scenario-stair'}) do
+                    hurry = 'ai-scenario-hurry', hatch = 'ai-scenario-hatch'}) do
     STAGE[op] = function(a, dry) return reqscript(m).stage(a, dry, TOOLS) end
 end
 STAGE.open_lane = function(a, dry)
@@ -975,7 +977,7 @@ function record(q, r)
     r.recorded = pcall(U.site_put, STAGED_KEY, {op = q.op, units = r.units, tick = try(U.abs_tick)})
 end
 
-local WATCH_ROWS = {{'orders'}, {'siege'}, {'dangers', 'dangers_told'}, {'scenes', 'scene'}, {'works'}, {'how'}}
+local WATCH_ROWS = {{'orders'}, {'siege'}, {'dangers', 'dangers_told'}, {'scenes', 'scene'}, {'how'}}
 
 -- one request {op, run, args, dry, units, ids}. Never throws.
 function handle(q)
@@ -991,12 +993,13 @@ function handle(q)
         if ok and (q.probe_ground or q.probe_services or q.p3 or q.p4) then
             pcall(function() reqscript('ai-scenario-probe').watch_details(r, q, try) end)
         end
-        if ok and (q.orders or q.siege or q.dangers or q.scenes or q.works or q.how) then
+        if ok and (q.orders or q.siege or q.dangers or q.scenes or q.how) then
             for _, row in ipairs(WATCH_ROWS) do
                 local key = row[1]
                 if q[key] then r[row[2] or key] = try(function() return reqscript('ai-scenario-' .. key).facts() end) end
             end
         end
+        if ok and q.works then r.works_told = try(function() return reqscript('ai-scenario-works').facts() end) end
         if ok and q.firsts then r.names = try(function() return reqscript('ai-scenario-firsts').names() end) end
     elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)
     elseif q.op == 'guard' then ok, r = pcall(guard, a, dry)

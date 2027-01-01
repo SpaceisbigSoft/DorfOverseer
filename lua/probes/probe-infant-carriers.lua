@@ -1,6 +1,7 @@
 -- Read-only observations to check an infant's live carrying relation in DF 53.17.
 local json = require('json')
-local out = {probe = 'infant-carriers', script_version = '0.110.0', read_only = true, infants = {}}
+VERSION_MARK = '0.110.0'
+local out = {probe = 'infant-carriers', script_version = VERSION_MARK, read_only = true, infants = {}}
 if not dfhack.isMapLoaded() then
     out.error = 'no fortress map is loaded'
     print(json.encode(out))
