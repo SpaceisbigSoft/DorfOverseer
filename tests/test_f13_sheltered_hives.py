@@ -42,6 +42,9 @@ end}
 hack.maps = {canWalkBetween = function() return true end}
 hack.buildings.findCivzonesAt = function(p)
     if p.x == 57 and p.y == 47 then return {zone, pen} end
+    if w.zone_read == 'none' then return nil end
+    if w.zone_read == 'throws' then error('could not read civic zones') end
+    if w.zone_read == 'malformed' then return false end
     if p.x > 56 and p.x < 64 and p.y > 46 and p.y < 54 then return {zone} end
     return {}
 end
@@ -113,6 +116,28 @@ def _():
             w[fault] = True
         result = act(lua, w, "bees", "bees_place", "{sheltered=true}")
         assert not result.ok and not len(w.bld), (fault, dict(result))
+
+
+@test("a native nil zone read allows a free flank in preview and placement")
+def _():
+    lua, w = surface()
+    w.zone_read = "none"
+    preview = act(lua, w, "bees", "bees_place", "{sheltered=true, dry_run=true}")
+    assert preview.ok and not len(w.bld), dict(preview)
+    assert (preview.x, preview.y) != (57, 47)
+    placed = act(lua, w, "bees", "bees_place", "{sheltered=true}")
+    assert placed.ok and placed.shelter == "garden court", dict(placed)
+    assert (placed.x, placed.y, placed.z) == (preview.x, preview.y, preview.z)
+
+
+@test("an unreadable native zone result refuses sheltered placement")
+def _():
+    for problem in ("throws", "malformed"):
+        lua, w = surface()
+        w.zone_read = problem
+        result = act(lua, w, "bees", "bees_place", "{sheltered=true}")
+        assert result.rejected and not len(w.bld), dict(result)
+        assert result.error == "the sheltered hive ground could not be read", dict(result)
 
 
 @test("a nearby unsafe colony holds gathering and recall clears only owned hive work")
