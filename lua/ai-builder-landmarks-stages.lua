@@ -545,7 +545,7 @@ function landmark_step(id, dry_run)
         if opening_stage(rec, data) == 'open' and rock_status(rec, data) ~= 'dropped' then
             local r, why, hold = open_step(rec, data, dry_run)
             if not r then
-                return out({ok = false, stage = 'open', error = why, waiting = hold and true,
+                return out({ok = false, stage = 'open', error = why, waiting = hold == 'live_rock' or nil,
                             live_rock = hold == 'live_rock' or nil, searching = hold == 'searching' or nil})
             end
             if not dry_run then rec.stage = 'open' save_landmarks(d) end
@@ -611,15 +611,15 @@ function landmark_step(id, dry_run)
         if stages_on('live_rock') then
             plan, why, skipped = live_rock_furniture(rec.surface)
             if not plan then return out({ok = false, waiting = true, live_rock = true, stage = rec.stage, error = why}) end
-            if not dry_run then
-                for i, l in ipairs(rec.surface) do
-                    if #plan[i] > 0 and not qf_try('build', plan[i], l.z, 0, 0, true, #plan[i]) then
-                        return out({ok = false, waiting = true, error = 'the game would not place all the landmark\'s furniture'})
-                    end
-                    if #l.place > 0 and not qf_try('place', l.place, l.z, 0, 0, true, #l.place) then
-                        return out({ok = false, waiting = true, error = 'the game would not place all the landmark\'s stockpiles'})
-                    end
+            for i, l in ipairs(rec.surface) do
+                local failed
+                if #plan[i] > 0 and not qf_try('build', plan[i], l.z, 0, 0, true, #plan[i]) then
+                    failed = 'furniture'
+                elseif #l.place > 0 and not qf_try('place', l.place, l.z, 0, 0, true, #l.place) then
+                    failed = 'stockpiles'
                 end
+                if failed then return out({ok = false, waiting = true, live_rock = true, stage = rec.stage,
+                    error = 'the game would not place all the landmark\'s ' .. failed}) end
             end
         end
         local placed = 0

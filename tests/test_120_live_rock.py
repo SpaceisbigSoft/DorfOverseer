@@ -74,6 +74,20 @@ def _():
     assert result.ok and result.cut == 1 and fort.W.peek(x, y, z).designated, dict(result)
 
 
+@test("an unfinished opening search resumes on the short search retry")
+def _():
+    ready_cut()
+    cells, refusal = fort.B.stage_cells, fort.B.stage_refusal
+    fort.B.stage_cells = fort.LUA.eval("function(_, cells) return cells end")
+    fort.B.stage_refusal = fort.LUA.eval("function() return {searching = true, error = 'looking for a safe route'} end")
+    try:
+        result = fort.B.landmark_step(1, False)
+        assert result.searching and not result.waiting and not result.live_rock, dict(result)
+    finally:
+        fort.B.stage_cells, fort.B.stage_refusal = cells, refusal
+    assert fort.B.landmark_step(1, False).cut == 1
+
+
 def ready_furniture(*, required=False, legacy=False):
     furniture = [{"x": 21, "y": 21, "text": "s"}, {"x": 21, "y": 23, "text": "s"}]
     floors = [{"z": 80, "walls": [], "floor": [], "furnish": furniture, "place": [], "zone": []}]
@@ -86,6 +100,25 @@ def ready_furniture(*, required=False, legacy=False):
     else:
         record.update({"steps": [], "step": 0})
     fort.B.site_put("ai-overseer/landmarks", fort.lt({"next": 2, "list": [record]}))
+
+
+@test("full-batch furnishing refusals hold the same stage in preview and in a live write")
+def _():
+    ready_furniture(required=True)
+    old = fort.B.qf_try
+    refuse = fort.LUA.eval("""function(old, mode_to_refuse) return function(mode, cells, z, x, y, dry, need)
+        if mode == mode_to_refuse and dry and need then return false, 'dry' end
+        return old(mode, cells, z, x, y, dry, need)
+    end end""")
+    try:
+        for mode in ("build", "place"):
+            fort.B.qf_try = refuse(old, mode)
+            for dry in (True, False):
+                result = fort.B.landmark_step(1, dry)
+                assert not result.ok and result.waiting and result.live_rock and result.stage == "floor", dict(result)
+                assert len(fort.W.placed) == 0
+    finally:
+        fort.B.qf_try = old
 
 
 @test("a late wagon shoulder claim omits one statue and keeps the flank")
