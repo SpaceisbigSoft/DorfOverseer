@@ -430,6 +430,8 @@ WAITS = {
     "apron_canopy_off": ("occasion", "the canopy switch changes with an owned cut waiting", "apron_canopy"),
     "preserve_ore_monument": ("character", "a dry exposed vein by a used hall with bars to spare", "120_ore_monument"),
     "ore_monument_mode": ("occasion", "the ore monument switch changes", "120_ore_monument"),
+    "counter_kit_stock": ("occasion", "two fights with the undead or with beasts, a resting squad without hammers or spears, and metal to spare", "f66_counter_kit"),
+    "counter_kit_fit": ("gated", "counter_kit_fit_on, on trial: an off-duty squad dressed for the fights it had", "f66_counter_kit"),
     "dry_front": ("occasion", "standing wing walls and clear approach, bypass, support and working ground for the apron", "dry_front"),
     "dry_front_mode": ("occasion", "the dry-front switch changes while an apron is open", "planner_dry_front"),
     "receiving": ("occasion", "a fort whose depot inside is joined, with Outsiders, Surface and Trade over -40; never played", "120_receiving_brain"),

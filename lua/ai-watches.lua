@@ -103,6 +103,7 @@ LIST = {
 -- The features looked after every 300 frames (ai-bridge-features features_dog_beat), with nobody at the wheel too:
 -- what ends what they hold.
 ENSURE = {
+    decor = 'a pending shop of the working halls: held a day at most, an alarm aside',
     bench_crew = 'halted, or the overseer away: all back', dig_crew = 'halted, or the overseer away: all back',
     built = 'reads what is owed', defence = 'starts refuge_bridges, breach, thrower_fire and bolt_store', depot = 'starts depot_passage',
     donow = 'each mark has a term', finished = 'its marks have a term (ai-build-hours)', freetime = 'halted, or not asked for 7 days', gear = 'starts gear_far',
