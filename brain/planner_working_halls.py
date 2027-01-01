@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from design_rules import mix_of, nearest_preset
 from digest import _d
+from planner_config_base import PART as BASE_CONFIG
 
 CLEAN = frozenset({"Kitchen", "Craftsdwarfs"})
 INDUSTRIAL = frozenset({"Smelter", "MetalsmithsForge"})
@@ -30,6 +31,9 @@ def hint(s: dict, cfg: dict, action: dict, shops: list[str]) -> dict:
     out = {"civic": civic, "stack": stack}
     if type(work.get("level")) in (int, float):
         out["level"] = work["level"]
+    scan_ticks = cfg.get("entrance_scan_ticks")
+    if type(scan_ticks) is int and scan_ticks > 0 and scan_ticks != BASE_CONFIG["entrance_scan_ticks"]:
+        out["scan_ticks"] = scan_ticks
     return out
 
 

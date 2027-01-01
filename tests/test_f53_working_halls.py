@@ -55,8 +55,8 @@ def scene(base_check: str):
         for x=6,20 do put(x,8,5) end
         put(21,8,5)
         put(22,8,5)
-        local land = {inside = inside, scanned = true}
-        local state = {pending=false, blocked={}, supplies={stone={{x=20,y=8,z=5}}},
+        local land = {inside = inside, scanned = true, scanned_tick = 1200}
+        local state = {tick=1200,pending=false, blocked={}, supplies={stone={{x=20,y=8,z=5}}},
                        civic={{x=22,y=8,z=5}}, blocked_fit={}, alarm=false}
         local job, building = {id=99,flags={suspend=false},worker=true}, {id=27}
         S.tile = function(x,y,z)
@@ -87,6 +87,7 @@ def scene(base_check: str):
             W.GAME.kind_of = function(b) return b.kind end
             W.GAME.construction = function() return job end
             W.GAME.alarm = function() return state.alarm end
+            W.GAME.tick = function() return state.tick end
             W.GAME.release = function(j) j.worker = false end
             W.GAME.reachable = function() return not state.unreachable end
         end
@@ -227,6 +228,45 @@ def _():
     ''')
 
 
+@test('A gate scan stale by age blocks new placement and suspends pending work through reload')
+def _():
+    scene('''
+        local a={shops={'Craftsdwarfs'},working_hall={civic=true},dry_run=true}
+        state.tick=9599
+        assert(D.shop_in_hall(a).placed[1].x==20, 'the scan expired before the weekly limit')
+        a.dry_run=nil
+        assert(D.shop_in_hall(a).placed[1].x==20)
+        modules['ai-gates']=S.gates()
+        W.GAME.reachable=native_reachable
+        state.tick=9600
+        D.FEATURE.ensure()
+        assert(job.flags.suspend and not job.worker, 'age alone left job 99 active')
+        D.FEATURE.on_load()
+        D.FEATURE.ensure()
+        assert(job.flags.suspend, 'reload resumed on the same stale scan')
+        land.scanned_tick=state.tick+1
+        D.FEATURE.ensure()
+        assert(job.flags.suspend, 'a scan in the future resumed work')
+        land.scanned_tick=nil
+        D.FEATURE.ensure()
+        assert(job.flags.suspend, 'a scan without a timestamp resumed work')
+        land.scanned_tick=state.tick
+        D.FEATURE.ensure()
+        assert(not job.flags.suspend)
+        state.pending=false
+        a.dry_run=true
+        state.tick=18000
+        assert(D.shop_in_hall(a).placed[1].x==6, 'stale scan selected a new preferred shop')
+        land.scanned_tick=state.tick
+        a.dry_run,a.working_hall.scan_ticks=nil,1200
+        assert(D.shop_in_hall(a).placed[1].x==20 and saved.book.Craftsdwarfs.route.scan_ticks==1200)
+        state.tick=19200
+        D.FEATURE.on_load()
+        D.FEATURE.ensure()
+        assert(job.flags.suspend, 'reload lost the configured scan age')
+    ''')
+
+
 @test('Stack eligibility cannot replace a live Kitchen meal destination or a same-level civic hint')
 def _():
     scene('''
@@ -296,6 +336,7 @@ def _():
     legacy = {'type': 'shop_in_hall', 'shops': ['Kitchen']}
     assert PLANNER_CONFIG['working_halls_on'] is True
     assert ask({}, {'industriousness': 80})['working_hall']['civic']
+    assert ask({'entrance_scan_ticks': 3600}, {'industriousness': 80})['working_hall']['scan_ticks'] == 3600
     assert ask({}, {'verticality': 80})['working_hall']['stack']
     assert ask({'working_halls_on': False}, {'industriousness': 80}) == legacy
     assert 'working_hall' not in ask({}, {'industriousness': 80}, ruler=True)
@@ -447,15 +488,90 @@ def _():
 @test('An exterior tile cannot credit a civic goal through its locked door')
 def _():
     native_scene('''
-        put(23,8,5)
+        for x=23,25 do put(x,8,5) end
         local zone, door=box('Civzone',23,8),box('Door',23,8)
+        local fitting=box('Table',25,8)
+        zone.x2=25
         zone.type,zone.assigned_unit_id,zone.id='DiningHall',-1,815
         door.door_flags={forbidden=true,closed=true}
         table.insert(W.df.global.world.buildings.all,zone)
-        W.dfhack.buildings.findAtTile=function(p) if p.x==23 and p.y==8 then return door end end
+        table.insert(W.df.global.world.buildings.all,fitting)
+        W.dfhack.buildings.containsTile=function(b,x,y) return x>=b.x1 and x<=b.x2 and y==b.y1 end
+        W.dfhack.buildings.findAtTile=function(p)
+            if p.y~=8 then return end
+            if p.x==23 then return door end
+            if p.x==25 then return fitting end
+        end
         assert(#map('Kitchen').civic==0, 'the outside of a forbidden door counted as a destination')
         door.door_flags.forbidden,door.door_flags.operated_by_mechanisms=false,false
         assert(#map('Kitchen').civic>0, 'an openable civic entrance did not count')
+    ''')
+
+
+@test('A passable civic threshold needs a live interior route to a finished table')
+def _():
+    native_scene('''
+        for x=23,25 do put(x,8,5) end
+        local zone, door, fitting=box('Civzone',23,8),box('Door',24,8),box('Table',25,8)
+        zone.type,zone.assigned_unit_id,zone.id,zone.x2='DiningHall',-1,815,25
+        door.door_flags={forbidden=true,closed=true,operated_by_mechanisms=false}
+        table.insert(W.df.global.world.buildings.all,zone)
+        table.insert(W.df.global.world.buildings.all,fitting)
+        W.dfhack.buildings.containsTile=function(b,x,y) return x>=b.x1 and x<=b.x2 and y==b.y1 end
+        W.dfhack.buildings.findAtTile=function(p)
+            if p.y~=8 then return end
+            if p.x==24 then return door end
+            if p.x==25 then return fitting end
+        end
+        assert(#map('Kitchen').civic==0, 'the open threshold credited a table behind a locked interior door')
+        door.door_flags.forbidden=false
+        local goals=map('Kitchen').civic
+        assert(#goals==1 and goals[1].x==22 and goals[1].inside_steps==2)
+        fitting.getBuildStage=function() return 0 end
+        assert(#map('Kitchen').civic==0, 'an unfinished serving fitting counted')
+    ''')
+
+
+@test('A replacement dance floor retires only a definitively lost overlapping native owner')
+def _():
+    scene('''
+        local function zone(id,venue)
+            return {id=id,location_id=venue,x1=2,y1=2,x2=8,y2=8,z=5}
+        end
+        local function venue(id,zid)
+            return {id=id,flags={DOES_NOT_EXIST=false},getType=function() return 'INN_TAVERN' end,
+                getContents=function() return {building_ids={zid}} end}
+        end
+        local a,b=zone(13,41),zone(14,42)
+        local va,vb=venue(41,13),venue(42,14)
+        local zones,site,unread={[13]=a,[14]=b},{buildings={va,vb}},false
+        W.df={building={find=function(id) if unread and id==13 then error('unread old owner') end; return zones[id] end},
+            abstract_building_type={INN_TAVERN='INN_TAVERN'}}
+        W.dfhack={buildings={containsTile=function(z,x,y) return x>=z.x1 and x<=z.x2 and y>=z.y1 and y<=z.y2 end,
+            findCivzonesAt=function() return {a,b} end}, maps={getTileFlags=function() return {} end},
+            world={getCurrentSite=function() return site end}}
+        local function project(id)
+            return {id=id,kind='tavern',phase='done',dance_floor={x1=3,y1=3,x2=7,y2=7,z=5}}
+        end
+        local p,q=project(99),project(100)
+        modules['ai-builder']={tile_info=function() return {shape='FLOOR'} end,
+            projects_read_only=function() return {list={p,q}} end}
+        assert(W.bind_dance(p,13,14))
+        assert(W.bind_dance(q,14,15))
+        W.reset()
+        local floor, uncertain=W.live_dance(b,42)
+        assert(not floor and uncertain, 'a live competing owner must keep the overlap blocked')
+        zones[13],site.buildings=nil,{vb}
+        unread=true
+        floor,uncertain=W.live_dance(b,42)
+        assert(not floor and uncertain, 'an unread competing owner must keep the overlap blocked')
+        unread=false
+        W.reset()
+        floor,uncertain=W.live_dance(b,42)
+        assert(floor and floor.project==100 and floor.zone==14 and not uncertain, 'the extinct native pair blocked its replacement')
+        q=project(100)
+        assert(W.bind_dance(q,14,15))
+        assert(not saved.book['99'] and saved.book['100'].zone==14, 'the next bind retained the definitively lost overlapping entry')
     ''')
 
 

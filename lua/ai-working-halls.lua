@@ -3,6 +3,7 @@ PART_VERSION = '0.110.0'
 
 local MAX_WALK, MAX_TILES, CIVIC_REACH, GAIN = 72, 3000, 12, 3 -- Guesses for a short local trip.
 local LIMIT, PILE_ITEMS = 0.8, 6 -- Leave time for the ordinary placement and its reply.
+local SCAN_TICKS = 7 * 1200 -- The gate planner's default entrance_scan_ticks.
 local CIVIC = {Kitchen = true, Craftsdwarfs = true}
 local INPUT = {Kitchen = 'food', Craftsdwarfs = 'stone', Smelter = 'ore', MetalsmithsForge = 'bars'}
 local PILE_FLAG = {food = 'food', stone = 'stone', ore = 'stone', bars = 'bars_blocks', fuel = 'bars_blocks'}
@@ -45,10 +46,17 @@ function GAME.find(id) return df.building.find(id) end
 GAME.kind_of, GAME.construction = kind_of, construction
 
 function GAME.alarm() return reqscript('ai-core').GAME.alarm() end
+function GAME.tick() return reqscript('ai-util').abs_tick() end
 
-local function fresh(gates)
+local function fresh(gates, scan_ticks)
     local map = gates.GATES
-    return map and map.scanned == true and not map.rescan and type(map.inside) == 'table'
+    if not map or map.scanned ~= true or map.rescan or type(map.inside) ~= 'table' then return false end
+    scan_ticks = math.tointeger(scan_ticks)
+    if not scan_ticks or scan_ticks <= 0 then scan_ticks = SCAN_TICKS end
+    local scanned = type(map.scanned_tick) == 'number' and math.tointeger(map.scanned_tick) or nil
+    local ok, now = pcall(GAME.tick)
+    now = ok and type(now) == 'number' and math.tointeger(now) or nil
+    return scanned ~= nil and now ~= nil and now >= scanned and now - scanned < scan_ticks
 end
 
 function GAME.release(j)
@@ -218,34 +226,70 @@ local function building_pass(b, occupied)
     return not occupied or t == 'Trap'
 end
 
-local function civic_goals(zones, pass, walk, late)
-    local out, seen = {}, {}
-    for _, b in ipairs(zones) do for _, d in ipairs(SIDE) do
-        -- Walk the outside edge of the mask. End the haul estimate at the civic door.
-        local fixed = d[1] ~= 0
-        local edge = fixed and (d[1] > 0 and b.x2 or b.x1) or (d[2] > 0 and b.y2 or b.y1)
-        for i = fixed and b.y1 or b.x1, fixed and b.y2 or b.x2 do
-            if late() then return end
-            local x, y = fixed and edge or i, fixed and i or edge
-            if dfhack.buildings.containsTile(b, x, y) and walk(x, y, b.z, b) then
-                local xx, yy = x + d[1], y + d[2]
-                local id = key(xx, yy, b.z)
-                if not seen[id] and pass(xx, yy, b.z) then
+local function serving_paths(zone, walk, fittings, late)
+    local z = zone.z
+    local function inside(x, y, zz)
+        return in_box(zone, x, y, zz) and dfhack.buildings.containsTile(zone, x, y) and walk(x, y, zz, zone)
+    end
+    local starts, seen = {}, {}
+    for _, f in ipairs(fittings) do
+        if late() then return end
+        if in_box(zone, f.x, f.y, z) and dfhack.buildings.containsTile(zone, f.x, f.y) then
+            for _, d in ipairs(SIDE) do
+                local x, y = f.x + d[1], f.y + d[2]
+                local id = key(x, y, z)
+                if not seen[id] and inside(x, y, z) then
                     seen[id] = true
-                    out[#out + 1] = pos(xx, yy, b.z)
-                    if #out >= 48 then return out end
+                    starts[#starts + 1] = pos(x, y, z)
                 end
             end
         end
-    end end
+    end
+    if #starts == 0 then return end
+    local at, _, complete = reqscript('ai-worksteps').flood(starts, {pass = inside},
+        {orthogonal = true, max = MAX_WALK, tiles = MAX_TILES, late = late})
+    if complete then return at end
+end
+
+local function civic_goals(zones, pass, walk, late, fittings)
+    local out, seen = {}, {}
+    for _, b in ipairs(zones) do
+        local at = fittings and serving_paths(b, walk, fittings[b.z] or {}, late)
+        for _, d in ipairs(SIDE) do
+            local fixed = d[1] ~= 0
+            local edge = fixed and (d[1] > 0 and b.x2 or b.x1) or (d[2] > 0 and b.y2 or b.y1)
+            for i = fixed and b.y1 or b.x1, fixed and b.y2 or b.x2 do
+                if late() then return end
+                local x, y = fixed and edge or i, fixed and i or edge
+                local local_steps = at and at(x, y, b.z)
+                if (not fittings or local_steps ~= nil) and dfhack.buildings.containsTile(b, x, y) and walk(x, y, b.z, b) then
+                    local xx, yy = x + d[1], y + d[2]
+                    local id = key(xx, yy, b.z)
+                    if pass(xx, yy, b.z) then
+                        local steps = local_steps and local_steps + 1
+                        local old = seen[id]
+                        if not old then
+                            local goal = pos(xx, yy, b.z)
+                            goal.inside_steps = steps
+                            seen[id], out[#out + 1] = goal, goal
+                            if #out >= 48 then return out end
+                        elseif steps and steps < old.inside_steps then
+                            old.inside_steps = steps
+                        end
+                    end
+                end
+            end
+        end
+    end
     return out
 end
 
-function GAME.ground(gates, late)
-    if not fresh(gates) or late() then return end
+function GAME.ground(gates, late, scan_ticks, kind)
+    if not fresh(gates, scan_ticks) or late() then return end
     local B = reqscript('ai-builder')
     local protected, civic, zones, claims, standing, plots, piles, loc_kind, meeting = {}, {}, {}, {}, {}, {}, {}, {}, {}
     local deep_tiles = {}
+    local fittings = CIVIC[kind] and {} or nil
     local ground = {}
     B.add_work_boxes(ground)
     for _, owner in ipairs({'ai-receiving', 'ai-wagon-way', 'ai-feat-taverns'}) do
@@ -273,7 +317,7 @@ function GAME.ground(gates, late)
         if t == 'Civzone' then
             zones[#zones + 1] = b
             if df.civzone_type[b.type] == 'MeetingHall' and not loc_kind[b.id] then meeting[#meeting + 1] = b end
-            if loc_kind[b.id] == 'GUILDHALL' or df.civzone_type[b.type] == 'DiningHall'
+            if kind ~= 'Kitchen' and loc_kind[b.id] == 'GUILDHALL' or df.civzone_type[b.type] == 'DiningHall'
                     and b.assigned_unit_id == -1 and not loc_kind[b.id] then civic[#civic + 1] = b end
         elseif t == 'FarmPlot' then
             if b:getBuildStage() >= b:getMaxBuildStage() then plots[#plots + 1] = b end
@@ -281,6 +325,10 @@ function GAME.ground(gates, late)
             piles[#piles + 1] = b
         elseif t == 'TradeDepot' then
             protected[#protected + 1] = b
+        elseif fittings and (t == 'Table' or kind ~= 'Kitchen' and t == 'Chair') and b:getBuildStage() >= b:getMaxBuildStage() then
+            local floor = fittings[b.z] or {}
+            floor[#floor + 1] = pos(b.centerx, b.centery, b.z)
+            fittings[b.z] = floor
         end
     end
     for _, p in ipairs(B.projects_read_only().list) do
@@ -333,16 +381,16 @@ function GAME.ground(gates, late)
         return in_boxes(standing, x, y, z) and not in_boxes(ground, x, y, z) and not claims[key(x, y, z)] and pass(x, y, z)
     end
     return {pass = pass, walk = walk, shape = shape, allowed = allowed, protected = protected,
-            civic = civic, piles = piles, plots = plots, meeting = meeting}
+            civic = civic, piles = piles, plots = plots, meeting = meeting, fittings = fittings}
 end
 
-function GAME.scene(kind, _, ctx, gates, late)
+function GAME.scene(kind, hint, ctx, gates, late)
     if GAME.alarm() ~= false then return end
-    local scene = GAME.ground(gates, late)
+    local scene = GAME.ground(gates, late, hint.scan_ticks, kind)
     if not scene then return end
     local core = reqscript('ai-core')
     local sources = sources_of(INPUT[kind], scene.piles, scene.plots, scene.protected, scene.pass, late, core)
-    local goals = civic_goals(scene.civic, scene.pass, scene.walk, late)
+    local goals = civic_goals(scene.civic, scene.pass, scene.walk, late, scene.fittings)
     local exits = civic_goals(scene.meeting, scene.pass, scene.walk, late)
     if not sources or not goals or not exits or late() then return end
     local starts = {}
@@ -426,8 +474,9 @@ end
 function GAME.reachable(row, cache, late)
     local route = row.route
     local gates = reqscript('ai-gates')
-    if late() or not fresh(gates) then return false end
-    if cache.ground == nil then cache.ground = GAME.ground(gates, late) or false end
+    local scan_ticks = type(route) == 'table' and route.scan_ticks or nil
+    if late() or not fresh(gates, scan_ticks) then return false end
+    if cache.ground == nil then cache.ground = GAME.ground(gates, late, scan_ticks) or false end
     local scene = cache.ground
     if scene and not route then
         -- Older pending records can be checked against a current fort start and the live shop edge.
@@ -460,10 +509,11 @@ local function score(kind, p, seed, home, scene, ask, want_civic, late)
     if kind == 'Kitchen' then goals[#goals + 1] = goal(scene.sources.farms) end
     local at = route_walk(p, seed, scene, ask.level, goals, late)
     if not at or at(home.x, home.y, home.z) == nil then return end
-    local function nearest(tiles, check)
+    local function nearest(tiles, check, to_fitting)
         local best
         for _, q in ipairs(tiles or {}) do
             local d = at(q.x, q.y, q.z)
+            if d and to_fitting then d = d + (q.inside_steps or 0) end
             if d and (not check or check(q)) and (not best or d < best) then best = d end
         end
         return best
@@ -477,7 +527,7 @@ local function score(kind, p, seed, home, scene, ask, want_civic, late)
         if not fuel then return math.huge end
     end
     local civic = fuelled and #halls > 0 and 0 or nearest(scene.civic, nearby)
-    local serving = kind == 'Kitchen' and nearest(scene.civic) or nil
+    local serving = kind == 'Kitchen' and nearest(scene.civic, nil, true) or nil
     if kind == 'Kitchen' and not serving then return math.huge end
     -- Loaded and empty visits use the same reversible route from the shop. Fuel
     -- and kitchen serving are a guess of one trip each per two primary inputs.
@@ -485,7 +535,7 @@ local function score(kind, p, seed, home, scene, ask, want_civic, late)
 end
 
 function choose(kind, hint, ctx, gates, first, candidates, dry, deadline)
-    if not fresh(gates) or not INPUT[kind] or not (hint.stack == true or CIVIC[kind] and hint.civic == true) then return end
+    if not fresh(gates, hint.scan_ticks) or not INPUT[kind] or not (hint.stack == true or CIVIC[kind] and hint.civic == true) then return end
     deadline = deadline or GAME.clock() + LIMIT
     local function late() return GAME.clock() >= deadline end
     local id = key(first.x, first.y, first.z)
@@ -525,7 +575,7 @@ function choose(kind, hint, ctx, gates, first, candidates, dry, deadline)
                 or dz == 1 and (CIVIC[kind] or not civic or civic > CIVIC_REACH)
             if suitable and s and s < baseline - GAIN and s < cost then
                 best, cost = p, s
-                proof = {home = home, side = seed, level = ask.level}
+                proof = {home = home, side = seed, level = ask.level, scan_ticks = hint.scan_ticks}
             end
         end
     end
@@ -586,14 +636,33 @@ local function dance_mask(b, zone, free)
     return true
 end
 
+local function native_venue(venue)
+    for _, loc in ipairs(dfhack.world.getCurrentSite().buildings) do
+        if loc.id == venue then return loc end
+    end
+end
+
 local function venue_owns(venue, zone)
     if zone.location_id ~= venue then return false end
-    for _, loc in ipairs(dfhack.world.getCurrentSite().buildings) do
-        if loc.id == venue and not loc.flags.DOES_NOT_EXIST and df.abstract_building_type[loc:getType()] == 'INN_TAVERN' then
-            for _, id in ipairs(loc:getContents().building_ids) do if id == zone.id then return true end end
-        end
+    local loc = native_venue(venue)
+    if loc and not loc.flags.DOES_NOT_EXIST and df.abstract_building_type[loc:getType()] == 'INN_TAVERN' then
+        for _, id in ipairs(loc:getContents().building_ids) do if id == zone.id then return true end end
     end
     return false
+end
+
+local function overlaps(a, b)
+    return a.z == b.z and a.x1 <= b.x2 and b.x1 <= a.x2 and a.y1 <= b.y2 and b.y1 <= a.y2
+end
+
+local function owner_gone(b)
+    if type(b.zone) ~= 'number' or type(b.venue) ~= 'number' then return false end
+    local ok, gone = pcall(function()
+        local zone = df.building.find(b.zone)
+        local loc = native_venue(b.venue)
+        return zone == nil or loc == nil or loc.flags.DOES_NOT_EXIST == true
+    end)
+    return ok and gone == true
 end
 
 function bind_dance(p, first, after)
@@ -614,12 +683,11 @@ function bind_dance(p, first, after)
     b.project, b.venue, b.zone = p.id, winner.location_id, winner.id
     local U = reqscript('ai-util')
     local d = U.site_get(DANCE_KEY, {})
+    for id, old in pairs(d) do
+        if old.project ~= p.id and overlaps(old, b) and owner_gone(old) then d[id] = nil end
+    end
     d[tostring(p.id)] = b
     return U.site_put(DANCE_KEY, d, true)
-end
-
-local function overlaps(a, b)
-    return a.z == b.z and a.x1 <= b.x2 and b.x1 <= a.x2 and a.y1 <= b.y2 and b.y1 <= a.y2
 end
 
 function live_dance(zone, venue)
@@ -636,7 +704,7 @@ function live_dance(zone, venue)
                 conflict = true
             end
             planned = b
-        elseif b.zone == zone.id or overlaps(b, zone) then
+        elseif (b.zone == zone.id or overlaps(b, zone)) and not owner_gone(b) then
             conflict = true
         end
     end
