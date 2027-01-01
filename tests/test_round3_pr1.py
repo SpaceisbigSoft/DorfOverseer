@@ -104,7 +104,7 @@ def native_world(mark='r1', parts=('probe-services', 'pr1')):
         end
         return mods
     end''')()
-    resources = [f'ai-scenario-{n}\n' + (ROOT / 'lua' / f'ai-scenario-{n}.lua').read_text(encoding='utf-8') for n in parts]
+    resources = [f'ai-scenario-{n}\n' + (ROOT / 'lua' / f'ai-scenario-{n}.lua').read_text(encoding='utf-8') for n in ('probe', *parts)]
     mods = bootstrap(env, w, *resources)
     return ask, w, env, back, mods
 

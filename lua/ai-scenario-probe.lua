@@ -46,3 +46,10 @@ function stage(a, dry, T)
     if trial.stop then run.unmake = function() trial.stop(anchor) end end
     return {ok = true, what = a.trial, witness = anchor.witness}
 end
+
+function watch_details(r, q, try)
+    if q.probe_ground then r.probe_ground = try(function() return reqscript('ai-scenario-pr5').facts(q.run) end) end
+    if q.probe_services then r.probe_services = try(function() return reqscript('ai-scenario-probe-services').facts() end) end
+    if q.p3 then r.probe = try(function() return reqscript('ai-scenario-p3').facts(q.p3, q.run) end) end
+    if q.p4 then r.probe = try(function() return reqscript('ai-scenario-p4').facts(q.p4, q.run) end) end
+end
