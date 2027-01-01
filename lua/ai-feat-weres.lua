@@ -365,56 +365,15 @@ function wall_down(v, why)
     return false
 end
 
--- Verify the exact native drop inside the vault control call. The old job pointer may be freed.
-local function haul_released(u, id)
-    local current = u.job.current_job
-    if current and current.id == id then return nil end
-    local node = df.global.world.jobs.list.next
-    while node do
-        local j = node.item
-        if j and j.id == id then
-            local worker = dfhack.job.getWorker(j)
-            return (not worker or worker.id ~= u.id) and 'released' or nil
-        end
-        node = node.next
-    end
-    return 'cancelled'
-end
-
 -- the unit teleported, its job and path dropped, looked at again
-local function move(u, p, keep_job, admitting)
-    local probe
-    if not keep_job then
-        local watching = admitting and watch().probe_haul
-        if watching and watching.unit == u.id and not watching.receipt then
-            local read, matches = pcall(function()
-                local j = u.job.current_job
-                if not j or j.id ~= watching.job or df.job_type.attrs[j.job_type].type ~= df.job_type_class.Hauling then return false end
-                local worker = dfhack.job.getWorker(j)
-                return worker and worker.id == u.id
-            end)
-            if read and matches then probe = watching end
-        end
-        local ok, dropped = pcall(function() return U().drop_job(u, true) end)
-        if probe and ok and dropped == true then
-            local read, release = pcall(haul_released, u, probe.job)
-            if read and release then probe.receipt = {job = probe.job, unit = u.id, release = release} end
-        end
-    end
+local function move(u, p, keep_job)
+    local read, dropped
+    if not keep_job then read, dropped = pcall(function() return U().drop_job(u, true) end) end
     local ok, done = pcall(GAME.teleport, u, p)
     if not ok or done == false then return false, 'the move was refused: ' .. tostring(done):sub(1, 60) end
     pcall(function() T().drop_path(u) end)
     if not at(u, p) then return false, 'the move left them where they were' end
-    if probe and probe.receipt then
-        local receipt = probe.receipt
-        local read, phase, tick = pcall(function() return phase_now(), GAME.tick() end)
-        if read then
-            receipt.arrived, receipt.phase, receipt.tick = {x = p.x, y = p.y, z = p.z}, phase, tick
-        else
-            receipt.unread = true
-        end
-    end
-    return true
+    return true, nil, read and dropped == true
 end
 
 -- hunger and thirst far on: set back, as the insane guard does
@@ -586,7 +545,7 @@ function enter(d, uid, u, key, list, t, mad, pen)
     end
     pcall(function() if u.military.squad_id ~= -1 then dfhack.military.removeFromSquad(u.id) end end)
     feed(u)
-    local ok, err = move(u, v, nil, true)
+    local ok, err = admit_move(u, v)
     if not ok then
         d.inside[uid] = nil
         save_state(d)

@@ -196,13 +196,13 @@ def _():
     E.dfhack.job.getWorker=function(job) return job.worker end
     local utility=E.reqscript('ai-util')
     utility.drop_job=function(worker) assert(worker==u); u.job.current_job=nil; j.worker=nil; return true end
-    local move, dst=F.WERES_PART_LOCALS.move,{x=25,y=51,z=10}
+    local move, dst=F.admit_move,{x=25,y=51,z=10}
     local book=F.watch()
     book.probe_haul={unit=u.id,job=41}
-    assert(move(u,dst,nil,true) and not book.probe_haul.receipt)
+    assert(move(u,dst) and not book.probe_haul.receipt)
     j.worker=u; u.job.current_job=j
     book.probe_haul={unit=u.id,job=42}
-    assert(move(u,dst,nil,true))
+    assert(move(u,dst))
     local witness=assert(book.probe_haul.receipt)
     assert(witness.release=='released' and witness.unit==u.id and witness.job==j.id and witness.arrived.x==25 and witness.phase~=nil)
     """)

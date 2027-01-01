@@ -9,6 +9,45 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-weres-vaults'] = '0.110.0
 
 local W, T, U, is, say, unit_name, user_of, at, move = WERES_PART_LOCALS.W, WERES_PART_LOCALS.T, WERES_PART_LOCALS.U, WERES_PART_LOCALS.is, WERES_PART_LOCALS.say, WERES_PART_LOCALS.unit_name, WERES_PART_LOCALS.user_of, WERES_PART_LOCALS.at, WERES_PART_LOCALS.move   -- the locals of ai-feat-weres
 
+-- Verify the exact native drop inside the vault control call. The old job pointer may be freed.
+local function haul_released(u, id)
+    local current = u.job.current_job
+    if current and current.id == id then return nil end
+    local node = df.global.world.jobs.list.next
+    while node do
+        local j = node.item
+        if j and j.id == id then
+            local worker = dfhack.job.getWorker(j)
+            return (not worker or worker.id ~= u.id) and 'released' or nil
+        end
+        node = node.next
+    end
+    return 'cancelled'
+end
+
+function admit_move(u, p)
+    local probe = watch().probe_haul
+    local matches = false
+    if probe and probe.unit == u.id and not probe.receipt then
+        local read, match = pcall(function()
+            local j = u.job.current_job
+            if not j or j.id ~= probe.job or df.job_type.attrs[j.job_type].type ~= df.job_type_class.Hauling then return false end
+            local worker = dfhack.job.getWorker(j)
+            return worker and worker.id == u.id
+        end)
+        matches = read and match
+    end
+    local moved, why, dropped = move(u, p)
+    if matches and moved and dropped then
+        local read, release, phase, tick = pcall(function() return haul_released(u, probe.job), phase_now(), GAME.tick() end)
+        if read and release then
+            probe.receipt = {job = probe.job, unit = u.id, release = release, phase = phase, tick = tick,
+                             arrived = {x = p.x, y = p.y, z = p.z}}
+        end
+    end
+    return moved, why
+end
+
 local function new_site(d, list, near)
     local taken = {}
     for _, v in pairs(d.vaults) do taken[W().side_key(v)] = true end
