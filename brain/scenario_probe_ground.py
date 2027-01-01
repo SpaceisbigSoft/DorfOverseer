@@ -35,7 +35,7 @@ TRIALS = (
      {"invader_moves": 1, "bend_seen": 1, "wagon_clear": 1, "lost_egress": 0}),
     ("kit", "observe the exact weapon and torso layers before readiness, with mobility and the control kit retained",
      {"exact_weapon": 1, "layered": 1, "mobile": 1, "worn_first": 1, "confirmed": 1,
-      "early_ready": 0, "ready_lost": 0, "reload": 1, "lost_egress": 0}),
+      "dispatch_before": 1, "dispatch_after": 1, "early_ready": 0, "ready_lost": 0, "reload": 1, "lost_egress": 0}),
     ("range", "observe the same practice bolt one level down and carried back",
      {"practice": 1, "bolt_landed": 1, "bolt_retrieved": 1, "lost_egress": 0}),
     ("watchdog", "attribute a thief sighting to the posted watchdog",
@@ -98,6 +98,9 @@ def judge(tr, rule, final):
     if state.get("read_error"):
         return ("void", [str(state["read_error"])]) if final else None
     numbers = _d(state.get("numbers"))
+    if rule["trial"] == "kit" and final and not numbers.get("early_ready") and (
+            not numbers.get("dispatch_before") or not numbers.get("dispatch_after") or not numbers.get("confirmed")):
+        return "void", ["the completed planner dispatch sequence was not readable on both sides of the checkpoint"]
     missing = [k for k in rule["needs"] if not _numeric(numbers.get(k))]
     if missing:
         return ("void", [state.get("read_error") or "unread native evidence: " + ", ".join(missing)]) if final else None

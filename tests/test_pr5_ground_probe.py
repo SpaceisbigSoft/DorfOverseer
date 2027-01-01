@@ -202,7 +202,7 @@ def _():
 
     source = (ROOT / "lua/ai-scenario-pr5-defence.lua").read_text(encoding="utf-8")
     LuaRuntime().execute(r"""
-        local t, stock_on, done, changed, layered, eligible = 100, false, nil, false, false, false
+        local t, stock_on, done, changed, layered, proof = 100, false, nil, false, false, nil
         local u = {id = 1, military = {squad_id = 10}}
         local r = {id = 2, military = {squad_id = 20}}
         local weapon = 'ITEM_WEAPON_HAMMER_WAR'
@@ -220,10 +220,11 @@ def _():
         end
         function K.fitting_witness()
             if stock_on then
-                return {weapon = weapon, at = 105, done_at = done, worn = true, eligible = eligible,
+                return {weapon = weapon, at = 105, done_at = done, worn = true,
                         rows = {{unit = 1, weapon = 51, mail = 52, plate = 53}}}
             end
         end
+        function K.dispatch_witness() return proof end
         local function yes() return true end
         local env = setmetatable({
             df = {unit = {find = function(id) return id == 1 and u or id == 2 and r or nil end}},
@@ -233,23 +234,31 @@ def _():
         assert(load(..., 'defence', 't', env))()
         local R = {point = function() return nil end}
         local a = assert(env.anchor('kit', {unit = 1, ready = 2, weapon = 'hammer'}, {}, R))
-        local st = {start = t, numbers = {}}
+        local st = {start = t, run = 'r', numbers = {}}
         t, stock_on, changed = 110, true, true
+        proof = {before = 110}
         local unrelated = assert(env.sample('kit', a, st, R))
         assert(unrelated.exact_weapon == 1 and unrelated.layered == 0 and unrelated.worn_first == 0 and unrelated.ready_lost == 1)
         t, layered, changed = 115, true, false
+        st.checkpoint_pending = true
+        proof.worn_after = 115
         local pending = assert(env.sample('kit', a, st, R))
         assert(pending.layered == 1 and pending.worn_first == 0 and pending.confirmed == 0)
-        t, done, eligible = 130, 120, true
+        t, done, proof.first_eligible = 130, 120, 130
         local fitted = assert(env.sample('kit', a, st, R))
         assert(fitted.exact_weapon == 1 and fitted.layered == 1 and fitted.worn_first == 1 and fitted.confirmed == 1)
         assert(fitted.ready_lost == 1)
-        local early = {start = 100, numbers = {}}
+        local early = {start = 100, run = 'r', checkpoint_pending = true, numbers = {}}
         t, done, layered = 110, nil, false
+        proof = {before = 109, early = true, first_eligible = 110}
         assert(env.sample('kit', a, early, R).early_ready == 1)
         t, done, layered = 130, 120, true
+        proof.worn_after = 115
         local late = assert(env.sample('kit', a, early, R))
         assert(late.early_ready == 1 and late.worn_first == 0 and late.confirmed == 1)
+        proof = nil
+        local unknown = assert(env.sample('kit', a, {start = 100, run = 'r', checkpoint_pending = true}, R))
+        assert(unknown.dispatch_before == 0 and unknown.dispatch_after == 0 and unknown.worn_first == 0 and unknown.confirmed == 0)
     """, source)
 
 

@@ -52,6 +52,9 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
 
     # Squads at threats: kill orders the AI gives, and clears again.
     able = [q for q in squads if can_send(s, q, cfg, reach)]
+    if _d(s.get("counter_kit")).get("probe"):
+        from planner_counter_kit import note_dispatch
+        note_dispatch(s, memory, squads, able)
     policy = rules_["attack_policy"]
     # (0.105.40b) a fire breather is no melee squad's target, great or not
     # (planner_firebreath: crossbows from inside only, and the note why)

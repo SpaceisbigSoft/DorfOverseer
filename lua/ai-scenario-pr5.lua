@@ -97,15 +97,15 @@ local function sample(st)
     nums.lost_egress = e and (st.numbers.lost_egress or 0) or 1
     if st.trial == 'kit' then
         nums.reload = st.checkpoint_pending and 1 or 0
-        local signature = table.concat({st.kit_identity and st.kit_identity.at or 0, st.kit_wear and st.kit_wear.at or 0,
-                                        nums.early_ready, nums.ready_lost, nums.lost_egress}, ':')
+        local signature = table.concat({st.kit_identity and st.kit_identity.at or 0, nums.early_ready,
+                                        nums.ready_lost, nums.lost_egress}, ':')
         if st.kit_identity and signature ~= st.kit_saved then
             local saved = U().site_get(KEY, {})
             if not saved.id or saved.id.run ~= st.run or saved.id.start ~= st.start then
                 st.read_error = 'the kit checkpoint belongs to another run'
                 return
             end
-            saved.kit = {identity = st.kit_identity, wear = st.kit_wear, early = st.kit_early_ready,
+            saved.kit = {identity = st.kit_identity, early = st.kit_early_ready,
                          ready_lost = nums.ready_lost, lost_egress = nums.lost_egress}
             if not U().site_put(KEY, saved) then st.read_error = 'could not save the kit witness'; return end
             st.kit_saved = signature
@@ -133,7 +133,7 @@ local function confirm_checkpoint(st, saved)
     if df.global.pause_state ~= true then return 'the checkpoint was not paused on its first read' end
     local ok, pending, why = pcall(function()
         local r = reader(st.trial)
-        if st.trial == 'kit' then return saved.kit and r.pending_kit(st.anchor, saved.kit.identity) end
+        if st.trial == 'kit' then return saved.kit and r.pending_kit(st.anchor, saved.kit.identity, st.run) end
         return r.pending_cut(st.anchor, _ENV)
     end)
     if not ok then return 'the checkpoint could not be read: ' .. tostring(pending):sub(1, 140) end
@@ -141,7 +141,7 @@ local function confirm_checkpoint(st, saved)
     st.checkpoint_pending = true
     if st.trial == 'kit' then
         local k = saved.kit
-        st.kit_identity, st.kit_wear, st.kit_early_ready, st.kit_ready_lost = k.identity, k.wear, k.early, k.ready_lost
+        st.kit_identity, st.kit_early_ready, st.kit_ready_lost = k.identity, k.early, k.ready_lost
         st.numbers.lost_egress = k.lost_egress
     end
 end
@@ -157,6 +157,14 @@ end
 
 local function refused(why)
     return {ok = false, rejected = true, never = true, error = why or 'the required native ground is absent'}
+end
+
+function kit_watch()
+    if not watch or watch.trial ~= 'kit' or watch.checkpoint_error then return nil end
+    local id = identity(watch.run)
+    if id.site == watch.site and id.load == watch.load and id.start >= watch.start then
+        return {run = watch.run, squad = watch.anchor.squad, start = watch.start, reloaded = watch.checkpoint_pending == true}
+    end
 end
 
 function stage(a, dry, run)

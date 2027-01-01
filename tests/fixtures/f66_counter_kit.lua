@@ -75,6 +75,7 @@ local U = {site_get = function() return clone(saved) end,
 local M = {fort_squad = function(i) return squads[i] end, routine_names = function() return {'Off duty', 'Ready'} end,
            ai_uniforms = function() return {['10'] = 'Metal', ['20'] = 'Metal'} end,
            squad_is_ranged = no, station_marks = function() return {} end}
+local marked
 local req = {['ai-util'] = U, ['ai-military'] = M, ['ai-military-gear'] = {
                 equipment_lists = function() return eq end, metal_token = function() return 'IRON' end,
                 put_piece = function(eq, p, sp, it)
@@ -86,6 +87,7 @@ local req = {['ai-util'] = U, ['ai-military'] = M, ['ai-military-gear'] = {
                     eq.items_assigned[ty]:insert('#', it.id)
                 end},
              ['ai-bridge'] = {citizen_anchor = function() return units[1].pos end},
+             ['ai-scenario-pr5'] = {kit_watch = function() return marked and clone(marked) end},
              ['ai-army'] = {on_mission = function(sq) if mission[sq.id] == 'unread' then return nil end; return mission[sq.id] == true end},
              ['ai-training-squad'] = {marks = function() return {} end},
              ['ai-feat-muster'] = {soldier_state = function(u) return {ready = u.id ~= 1, ranged = false, bolts = 0} end}}
@@ -148,6 +150,42 @@ K = kit()
 assert(K.report().pending.phase == 'prepared' and not K.act(a).ok)
 assert(K.act({squad_id = 10, mode = 'cancel', at = 1000}).restored)
 assert(not saved.pending and v[0].item == 50 and #eq.items_assigned.WEAPON == 1 and eq.items_assigned.WEAPON[0] == 50)
+
+local function torn_write()
+    refuse_save, fail_undo, a.seen = true, true, now
+    local r = K.act(a)
+    assert(not r.ok and not r.restored and saved.pending.phase == 'prepared')
+    eq.items_assigned.WEAPON.fail_erase, refuse_save, fail_undo = false, false, false
+end
+
+-- A vacancy independently proves that the old roster no longer owns the slot.
+torn_write()
+local started = now
+candidate.occupant, now, K = -1, now + 18000, kit()
+assert(K.report().pending.lost and not K.protected(10))
+assert(K.act({squad_id = 10, mode = 'cancel', at = started, retire = true}).abandoned)
+assert(not saved.pending and not saved.orphans and not K.protected(10) and not saved.policy)
+assert(eq.items_assigned.WEAPON[0] == 50 and #eq.items_assigned.WEAPON == 1 and eq.items_unassigned.WEAPON[0] == 51)
+candidate.occupant = 1
+
+-- A successor can legitimately claim one of the torn IDs. Leave its kit and that binding to the ordinary owner.
+torn_write()
+local successor = position(9)
+successor.equipment.uniform[0][0].item = 51
+successor.equipment.uniform[0][0].assigned.data = {51}
+successor.equipment.assigned_items.data = {51}
+squads[10].positions.data[1] = successor
+started, now, K = now, now + 18000, kit()
+assert(K.report().pending.lost and not K.protected(10))
+assert(K.act({squad_id = 10, mode = 'cancel', at = started, retire = true}).abandoned)
+assert(not saved.pending and not K.protected(10) and #saved.orphans == 1 and saved.orphans[1].id == 51)
+assert(K.act({mode = 'retire'}).ok and successor.equipment.uniform[0][0].item == 51)
+assert(successor.equipment.assigned_items[0] == 51 and successor.equipment.uniform[0][0].assigned[0] == 51)
+eq.items_unassigned.WEAPON.data, now = {}, now + 8400
+assert(K.act({mode = 'orphans'}).ok and not saved.orphans)
+squads[10].positions.data[1] = candidate
+a.seen = now
+
 -- A forbidden retained hammer must neither count as assigned stock nor pass the issue preflight.
 v[0].assigned.data, v[0].item, candidate.equipment.assigned_items.data = {51}, 51, {51}
 eq.items_assigned.WEAPON.data, eq.items_unassigned.WEAPON.data = {51}, {50}
@@ -157,11 +195,11 @@ stock[51].flags.forbid = false
 v[0].assigned.data, v[0].item, candidate.equipment.assigned_items.data = {50}, 50, {50}
 eq.items_assigned.WEAPON.data, eq.items_unassigned.WEAPON.data = {50}, {51}
 assert(K.act(a).ok and K.act(a).replayed and v[0].item == 51 and eq.items_unassigned.WEAPON[0] == 50)
-assert(K.act({squad_id = 10, mode = 'cancel', at = 1000}).restored)
+assert(K.act({squad_id = 10, mode = 'cancel', at = now}).restored)
 assert(v[0].item == 50 and v[0].assigned[0] == 50 and #b == 0 and eq.items_assigned.WEAPON[0] == 50)
 assert(K.act(a).ok)
 b.fail_erase = true
-local cancel = K.act({squad_id = 10, mode = 'cancel', at = 1000})
+local cancel = K.act({squad_id = 10, mode = 'cancel', at = now})
 assert(cancel.ok and cancel.restored == false and not saved.pending)
 assert(v[0].item == 51 and v[0].assigned[0] == 51 and b[0].item == 52 and b[1].item == 53)
 b.fail_erase = nil
@@ -171,7 +209,8 @@ candidate.equipment.assigned_items.data = {50}
 eq.items_assigned.WEAPON.data, eq.items_unassigned.WEAPON.data = {50}, {51}
 eq.items_assigned.ARMOR.data, eq.items_unassigned.ARMOR.data = {}, {52, 53}
 assert(K.act(a).ok and v[0].item == 51 and b[0].item == 52 and b[1].item == 53)
-K, now = kit(), 1100
+started = now
+K, now = kit(), now + 100
 assert(K.report().pending.worn == false and K.report().assigned['10'][weapon] == 1 and K.protected(10) and not K.protected(20))
 local u = units[1]
 u.inventory = {{item = stock[51], mode = 4}, {item = stock[52], mode = 2, body_part_id = 0},
@@ -179,8 +218,29 @@ u.inventory = {{item = stock[51], mode = 4}, {item = stock[52], mode = 2, body_p
 assert(K.report().pending.worn == false)
 u.inventory[1].mode = 1
 assert(K.report().pending.worn == true)
-assert(K.act({squad_id = 10, mode = 'finish', at = 1000}).ok)
-K, now = kit(), 1200
+local finish = {squad_id = 10, mode = 'finish', at = started, controls = {20}, minimum = 3, required = 3}
+mission[20] = true
+assert(not K.act(finish).ok and saved.pending and not saved.done['10'])
+mission[20], mission[10] = nil, 'unread'
+assert(not K.act(finish).ok and saved.pending and not saved.done['10'])
+mission[10] = nil
+marked = {run = 'probe', squad = 10, start = started - 1, reloaded = false}
+local kit_receipt = K.report().pending.receipt
+local decision = {run = 'probe', squad = 10, at = started, seen = now, receipt = kit_receipt, worn = true, eligible = false}
+local wrong = clone(decision)
+wrong.receipt = 'another kit'
+assert(not K.act({mode = 'observe', squad_id = 10, at = started, dispatch = wrong}).ok)
+assert(K.act({mode = 'observe', squad_id = 10, at = started, dispatch = decision}).ok)
+assert(K.dispatch_witness('probe', 10, started, kit_receipt).before == now)
+assert(not K.act(finish).ok and saved.pending)
+marked.reloaded, now = true, now + 100
+decision.seen, finish.dispatch = now, decision
+assert(K.act(finish).ok)
+K, now = kit(), now + 100
+assert(K.dispatch_witness('probe', 10, started, kit_receipt).worn_after == now - 100)
+decision.seen, decision.eligible = now, true
+assert(K.act({mode = 'observe', squad_id = 10, at = started, dispatch = decision}).ok)
+assert(K.dispatch_witness('probe', 10, started, kit_receipt).first_eligible == now)
 assert(K.report().pending == nil and K.report().done['10'].rows[1].weapon == 51)
 assert(squads[20].positions[0].equipment.uniform[0][0].item == -1)
 local E = setmetatable({MILITARY_PART_LOCALS = {U = U}, fort_squad = M.fort_squad, ai_uniforms = M.ai_uniforms,

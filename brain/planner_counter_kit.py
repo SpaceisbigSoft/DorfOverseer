@@ -276,7 +276,6 @@ def _live_queue(s, memory, recipe):
     total = 0
     now = abs_tick(s)
     orders = _d(_d(_d(getattr(memory, "ext", None)).get("order_life")).get("open"))
-    stalled = _d(getattr(memory, "stuck_cancelled", None))
     for o in map(_d, _l(s.get("orders"))):
         qty = _int(o.get("amount_left"))
         if o.get("recipe") != recipe or not qty or qty < 0:
@@ -295,7 +294,7 @@ def _live_queue(s, memory, recipe):
         active = o.get("active") is True and o.get("validated") is True
         if not (active or awaiting):
             continue
-        if not (_int(jobs.get("working")) or 0) and (recipe in stalled or o.get("blocked")
+        if not (_int(jobs.get("working")) or 0) and (o.get("blocked")
                 or moved is not None and now - moved > 7 * TICKS_PER_DAY):
             continue
         total += max(0, qty - suspended)
@@ -314,7 +313,8 @@ def protected(s, sid, cfg):
     report = _d(s.get(KEY))
     pending = _d(report.get("pending"))
     return (fitting(cfg) and str(sid) in _d(report.get("done"))) or (
-        pending.get("squad") == sid and (pending.get("owns") is True or pending.get("phase") == "prepared"))
+        pending.get("squad") == sid and not pending.get("lost")
+        and (pending.get("owns") is True or pending.get("phase") == "prepared"))
 
 
 def mark_pending(s, ctx, proposals, notes):
@@ -334,6 +334,54 @@ def mark_pending(s, ctx, proposals, notes):
 def clear_pending_view(s, ctx, proposals, notes):
     for q, _ in _pairs(s):
         q.pop("_counter_kit_fitting", None)
+    s.pop("_counter_kit_dispatch", None)
+
+
+def note_dispatch(s, memory, squads, able):
+    """Record the same dispatch result the military planner is about to use."""
+    report = _d(s.get(KEY))
+    probe = _d(report.get("probe"))
+    sid = _int(probe.get("squad"))
+    if sid is None or not isinstance(probe.get("run"), str):
+        return
+    p = _d(report.get("pending"))
+    fit = p if p.get("squad") == sid else _d(_d(report.get("done")).get(str(sid)))
+    q = next((q for q in squads if q.get("id") == sid), {})
+    if (_int(fit.get("at")) is None or not isinstance(fit.get("worn"), bool) or not isinstance(fit.get("receipt"), str)
+            or _int(_d(q.get("power")).get("in_hand")) is None or _int(q.get("orders")) is None):
+        return
+    d = {"run": probe["run"], "squad": sid, "at": fit["at"], "seen": abs_tick(s),
+         "receipt": fit["receipt"], "worn": fit["worn"], "eligible": any(x.get("id") == sid for x in able)}
+    b = _book(memory)
+    identity = [d[k] for k in ("run", "squad", "at", "receipt")]
+    trace = _d(b.get("dispatch_trace"))
+    if trace.get("identity") != identity or d["seen"] < (_int(trace.get("seen")) or 0):
+        trace = b["dispatch_trace"] = {"identity": identity}
+    trace["seen"] = d["seen"]
+    if d["eligible"]:
+        trace.setdefault("first_eligible", d["seen"])
+        if not d["worn"]:
+            trace["early"] = True
+    if _int(trace.get("first_eligible")) is not None:
+        d.update(first_eligible=trace["first_eligible"], early=trace.get("early", False))
+    s["_counter_kit_dispatch"] = d
+
+
+def _dispatch_snapshot(s, sid, at):
+    d = _d(s.get("_counter_kit_dispatch"))
+    return d if d.get("squad") == sid and d.get("at") == at else {}
+
+
+def _observe(s, proposals, sid, at):
+    d = _dispatch_snapshot(s, sid, at)
+    if not d:
+        return
+    probe = _d(_d(s.get(KEY)).get("probe"))
+    last = _d(probe.get("dispatch"))
+    if (last.get("at"), last.get("receipt"), last.get("worn"), last.get("eligible"), last.get("reloaded"),
+            last.get("first_eligible"), bool(last.get("early"))) != (
+            at, d["receipt"], d["worn"], d["eligible"], probe.get("reloaded"), d.get("first_eligible"), bool(d.get("early"))):
+        _fit_action(proposals, "observe", sid, "record the planner's dispatch decision for the fitting trial", at=at, dispatch=d)
 
 
 def _fit_action(proposals, mode, sid, why, **data):
@@ -347,21 +395,41 @@ def _pending(s, ctx, proposals, turned_off=False):
     if sid is None or at is None:
         return False
     calm = _safe(s, ctx.cfg, ctx.traits, stock=False)
-    q = next((q for q, _ in _pairs(s) if q["id"] == sid), {})
+    pair = _pairs(s)
+    q = next((q for q, _ in pair if q["id"] == sid), {})
+    control = _control(s, ctx.cfg, ctx.memory, pair, sid)
+    probe = _d(_d(s.get(KEY)).get("probe"))
+    observing = probe.get("squad") == sid
+    dispatch = _dispatch_snapshot(s, sid, at)
+    before = _int(_d(probe.get("dispatch")).get("before"))
     if (p.get("phase") == "prepared" or turned_off or not calm or not p.get("owns") or not q
             or q.get("orders") or q.get("members") != len(_l(p.get("rows")))
-            or _control(s, ctx.cfg, ctx.memory, _pairs(s), sid) is None or not 0 <= ctx.now - at <= 7 * TICKS_PER_DAY):
+            or control is None or not 0 <= ctx.now - at <= 7 * TICKS_PER_DAY):
         _fit_action(proposals, "cancel", sid, "end the pending counter-kit fitting", at=at,
-                    signature=p.get("signature"), retire=turned_off)
-    elif p.get("worn") is True and ctx.now > at:
-        _fit_action(proposals, "finish", sid, "the whole counter-kit is on this squad", at=at)
+                    signature=p.get("signature"), retire=turned_off, dispatch=dispatch or None)
+    elif (p.get("worn") is True and ctx.now > at and (not observing or probe.get("reloaded") is True
+            and dispatch.get("worn") is True and dispatch.get("eligible") is False and before is not None
+            and dispatch["seen"] > before)):
+        _fit_action(proposals, "finish", sid, "the whole counter-kit is on this squad", at=at, **control, dispatch=dispatch or None)
+    elif observing:
+        _observe(s, proposals, sid, at)
     return True
 
 
 def off(s, ctx, proposals, notes):
     clear_pending_view(s, ctx, proposals, notes)
-    if not _pending(s, ctx, proposals, turned_off=True) and _d(s.get(KEY)).get("policy") is True:
+    if _pending(s, ctx, proposals, turned_off=True):
+        return
+    if _d(s.get(KEY)).get("policy") is True:
         _fit_action(proposals, "retire", -1, "retire counter-kit ownership while fitting is off")
+    else:
+        _orphan_rule(s, ctx, proposals)
+
+
+def _orphan_rule(s, ctx, proposals):
+    again = _int(_d(s.get(KEY)).get("orphan_again"))
+    if again is not None and again <= ctx.now:
+        _fit_action(proposals, "orphans", -1, "recheck leftover item claims without changing squad equipment")
 
 
 def fit_rule(s, ctx, proposals, notes):
@@ -371,6 +439,12 @@ def fit_rule(s, ctx, proposals, notes):
         return
     if _pending(s, ctx, proposals):
         return
+    _orphan_rule(s, ctx, proposals)
+    probe = _d(_d(s.get(KEY)).get("probe"))
+    if (sid := _int(probe.get("squad"))) is not None:
+        fit = _d(_d(_d(s.get(KEY)).get("done")).get(str(sid)))
+        if (at := _int(fit.get("at"))) is not None:
+            _observe(s, proposals, sid, at)
     plan = _stock_plan(s, ctx, proposals)
     if not plan:
         return

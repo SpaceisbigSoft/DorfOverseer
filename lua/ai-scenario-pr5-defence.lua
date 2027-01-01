@@ -200,17 +200,17 @@ function sample(trial, a, st, R)
         end
         if checked ~= #squad(a.control) then n.ready_lost = math.max(n.ready_lost, 1) end
         st.kit_ready_lost = n.ready_lost
-        local fitting, now = K.fitting_witness(a.squad), reqscript('ai-util').abs_tick()
+        local fitting = K.fitting_witness(a.squad)
         local inv = K.witness(u)
-        local eligible = fitting and fitting.eligible
-        if eligible == nil then eligible = inv.ready end
-        if eligible and not st.kit_wear then st.kit_early_ready = true end
+        local proof = K.dispatch_witness(st.run, a.squad, fitting and fitting.at, fitting and fitting.receipt)
+        if proof and proof.early then st.kit_early_ready = true end
         n.exact_weapon, n.layered, n.mobile, n.worn_first, n.confirmed = 0, 0, 0, 0, 0
+        n.dispatch_before, n.dispatch_after = count(proof and proof.before), count(proof and proof.worn_after)
         n.early_ready = count(st.kit_early_ready)
         if fitting and fitting.weapon == a.weapon and fitting.at >= st.start then
             for _, row in ipairs(fitting.rows) do
                 if row.unit == a.unit and row.weapon and row.mail and row.plate then
-                    if not eligible and not fitting.done_at then
+                    if proof and proof.before and not proof.first_eligible and not fitting.done_at then
                         st.kit_identity = {squad = a.squad, unit = a.unit, at = fitting.at,
                                            weapon = row.weapon, mail = row.mail, plate = row.plate}
                     end
@@ -224,13 +224,10 @@ function sample(trial, a, st, R)
                     end
                     n.mobile = count(speed and speed.tile == base.tile and speed.z == base.z and speed.value <= base.value * 1.10)
                     n.weapon_id, n.mail_id, n.plate_id = row.weapon, row.mail, row.plate
-                    if fitting.worn and n.exact_weapon == 1 and n.layered == 1 and n.mobile == 1 and not eligible then
-                        st.kit_wear = st.kit_wear or {at = now, weapon = row.weapon, mail = row.mail, plate = row.plate}
-                    end
-                    local wear = st.kit_wear
-                    n.worn_first = count(not st.kit_early_ready and wear and eligible and wear.at < now
-                        and wear.weapon == row.weapon and wear.mail == row.mail and wear.plate == row.plate)
-                    n.confirmed = count(fitting.worn and fitting.done_at and eligible)
+                    n.worn_first = count(not st.kit_early_ready and st.checkpoint_pending and proof
+                        and proof.before and proof.worn_after and proof.first_eligible and proof.before < proof.worn_after
+                        and proof.worn_after < proof.first_eligible)
+                    n.confirmed = count(fitting.worn and fitting.done_at and proof and proof.first_eligible)
                     break
                 end
             end
@@ -273,10 +270,12 @@ function sample(trial, a, st, R)
     return n
 end
 
-function pending_kit(a, expected)
+function pending_kit(a, expected, run)
     local K = reqscript('ai-counter-kit')
     local fit = K.fitting_witness(a.squad)
-    if not fit or fit.at ~= expected.at or fit.weapon ~= a.weapon or fit.eligible or fit.done_at then return false end
+    local proof = fit and K.dispatch_witness(run, a.squad, expected.at, fit.receipt)
+    if not fit or fit.at ~= expected.at or fit.weapon ~= a.weapon or fit.done_at
+        or not proof or not proof.before or proof.first_eligible then return false end
     for _, row in ipairs(fit.rows) do
         if row.unit == a.unit and same(expected, {squad = a.squad, unit = a.unit, at = fit.at,
                                                  weapon = row.weapon, mail = row.mail, plate = row.plate}) then

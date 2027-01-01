@@ -10,6 +10,7 @@ local GRADE = {STEEL = true, IRON = true, BRONZE = true, BISMUTH_BRONZE = true, 
 local FIELDS = {'item', 'item_type', 'item_subtype', 'material_class', 'mattype', 'matindex', 'color', 'choice'}
 local SCAN_S, LIVE_S = 0.15, 0.9
 local extra_guard
+local ORPHAN_LIMIT, ORPHAN_AGE, ORPHAN_RETRY = 60, 33600, 8400
 
 local function reject(why) return {ok = false, rejected = true, error = why} end
 
@@ -180,6 +181,12 @@ local function scan_stock(M, G, eq, now)
         or scan.sizes[1] ~= #lists[1] or scan.sizes[2] ~= #lists[2] then
         local claimed = occupied(M, deadline)
         if not claimed then return nil end
+        for _, ty in ipairs({'WEAPON', 'ARMOR'}) do
+            for _, id in ipairs(eq.items_assigned[ty]) do
+                if os.clock() > deadline then return nil end
+                if not claimed[id] then claimed[id] = true end
+            end
+        end
         local home = reqscript('ai-bridge').citizen_anchor()
         if not home then return nil end
         scan = {site = site, at = now, sizes = {#lists[1], #lists[2]}, list = 1, index = 0,
@@ -279,7 +286,7 @@ local function fit_row(m, G, eq, a, claimed, taken, deadline, off)
     local u, p = m.unit, m.pos
     local old = inventory(u)
     if u.job.current_job or not healthy(u) or next(old.weapon) then return nil end
-    local row = {unit = u.id, slot = m.slot, speed = mobility(u), weapon_changes = {}, body_changes = {}}
+    local row = {unit = u.id, occupant = p.occupant, slot = m.slot, speed = mobility(u), weapon_changes = {}, body_changes = {}}
     if a.plate and not row.speed then return nil end
     local v, body = p.equipment.uniform[df.uniform_category.weapon], p.equipment.uniform[df.uniform_category.body]
     if #v > 1 or #body > (a.plate and 2 or 1) then return nil end
@@ -442,13 +449,83 @@ local function all_worn(sq, rec)
     return true
 end
 
+local function roster_lost(sq, rec)
+    if not sq then
+        local fort = U.fort_entity()
+        return fort and fort.squads and not has(fort.squads, rec.squad) or false
+    end
+    for _, row in ipairs(rec.rows) do
+        local p = row.slot < #sq.positions and position(sq, row)
+        if not p or p.occupant == -1 then return true end
+        if row.occupant ~= nil and p.occupant ~= row.occupant then return true end
+        if row.occupant == nil then
+            local hf = df.historical_figure.find(p.occupant)
+            if hf and hf.unit_id >= 0 and hf.unit_id ~= row.unit then return true end
+        end
+    end
+    return false
+end
+
 function protected(sid)
     local b, M = load_state(), reqscript('ai-military')
     local rec = b.pending and b.pending.squad == sid and b.pending
-    if rec and rec.phase == 'prepared' then return true end
+    if rec and rec.phase == 'prepared' then return not roster_lost(M.fort_squad(sid), rec) end
     rec = rec or (b.policy and b.done[tostring(sid)])
     local sq = rec and M.fort_squad(sid)
     return sq and still_owned(rec, M, sq) or false
+end
+
+local function orphan_ok(eq, claims, row)
+    local id, ty = row.id, row.kind
+    local assigned, free = eq.items_assigned[ty], eq.items_unassigned[ty]
+    if claims[id] then
+        -- A live uniform now owns the item. Never change that slot or its assignment here.
+        return has(assigned, id) and not has(free, id)
+    end
+    local it = df.item.find(id)
+    if not it then return not has(assigned, id) end
+    if not available_to_rebind(it) then return false end
+    if not has(free, id) then free:insert('#', id) end
+    for i = #assigned - 1, 0, -1 do if assigned[i] == id then assigned:erase(i) end end
+    return not has(assigned, id)
+end
+
+local function sweep_orphans(b, M, G, now, deadline)
+    local eq = G.equipment_lists()
+    local claims = eq and quiet(deadline) and occupied(M, deadline)
+    local remaining = {}
+    for _, row in ipairs(b.orphans or {}) do
+        if now >= row.at and now - row.at <= ORPHAN_AGE and #remaining < ORPHAN_LIMIT then
+            local ok, clear = false, false
+            if claims and os.clock() < deadline then ok, clear = pcall(orphan_ok, eq, claims, row) end
+            if not (ok and clear) then remaining[#remaining + 1] = row end
+        end
+    end
+    b.orphans = #remaining > 0 and remaining or nil
+    b.orphan_again = b.orphans and now + ORPHAN_RETRY or nil
+end
+
+local function abandon_prepared(a, b, M, now, deadline)
+    if a.dry_run then return {ok = true, dry_run = true} end
+    local orphans = {}
+    for _, row in ipairs(b.pending.rows) do
+        for _, edits in ipairs({row.weapon_changes, row.body_changes}) do
+            for _, e in ipairs(edits) do
+                if e.bind then orphans[#orphans + 1] = {id = e.after.item, kind = df.item_type[e.after.item_type], at = now} end
+            end
+        end
+    end
+    for _, row in ipairs(b.orphans or {}) do
+        if #orphans == ORPHAN_LIMIT then break end
+        orphans[#orphans + 1] = row
+    end
+    b.pending, b.orphans, b.orphan_again = nil, orphans, now
+    if a.retire then b.policy, b.done = false, {} end
+    if not U.site_put(KEY, b) then return reject('could not release the changed roster') end
+    -- The item receipts survive a failed reconciliation or save.
+    sweep_orphans(b, M, reqscript('ai-military-gear'), now, deadline)
+    U.site_put(KEY, b)
+    return {ok = true, abandoned = true}
 end
 
 local function baseline(sq, rec, eq)
@@ -530,11 +607,19 @@ local function may_rollback(sq, rec, eq, M, deadline)
     end)
 end
 
+local function receipt(rec)
+    local out = {}
+    for _, row in ipairs(rec.rows) do
+        out[#out + 1] = table.concat({row.unit, row.weapon, row.mail, row.plate or -1}, '/')
+    end
+    return table.concat(out, '|')
+end
+
 local function view(rec)
     local rows = {}
     for _, r in ipairs(rec.rows) do rows[#rows + 1] = {unit = r.unit, weapon = r.weapon, mail = r.mail, plate = r.plate, speed = r.speed} end
     return {squad = rec.squad, weapon = rec.weapon, rows = rows, at = rec.at, done_at = rec.done_at,
-            signature = rec.signature, phase = rec.phase or 'issued'}
+            signature = rec.signature, phase = rec.phase or 'issued', receipt = receipt(rec)}
 end
 
 function fitting_witness(sid)
@@ -543,17 +628,51 @@ function fitting_witness(sid)
     local sq = rec and M.fort_squad(sid)
     if not sq or rec.phase == 'prepared' or not still_owned(rec, M, sq) then return nil end
     local seen = view(rec)
-    local now, deadline = U.abs_tick(), os.clock() + SCAN_S
+    local now = U.abs_tick()
     seen.worn = now > rec.at and all_worn(sq, rec)
-    local n, mu = 0, reqscript('ai-feat-muster')
-    for _, m in ipairs(members(sq) or {}) do
-        if mu.soldier_state(m.unit).ready then n = n + 1 end
-    end
-    local guards = {squad_id = sid, controls = rec.controls, required = rec.required, minimum = rec.minimum}
-    local held = not rec.done_at and b.policy and #sq.orders == 0
-        and now - rec.at <= 8400 and quiet(deadline) and extra_guard(M, guards, deadline)
-    seen.eligible = n >= (rec.minimum or 3) and not held
     return seen
+end
+
+local function probe_watch()
+    local ok, p = pcall(function() return reqscript('ai-scenario-pr5').kit_watch() end)
+    return ok and p or nil
+end
+
+function dispatch_witness(run, sid, at, fitted_receipt)
+    local d = load_state().dispatch
+    if d and d.run == run and d.squad == sid and (at == nil or d.at == at and d.receipt == fitted_receipt) then return d end
+end
+
+local function remember_dispatch(b, a, now)
+    local p, d = probe_watch(), a.dispatch
+    if not p or type(d) ~= 'table' or d.run ~= p.run or d.squad ~= p.squad or a.squad_id ~= p.squad then return false end
+    local fit = b.pending and b.pending.squad == p.squad and b.pending or b.done[tostring(p.squad)]
+    local at = math.tointeger(d.seen)
+    if not fit or fit.phase == 'prepared' or fit.at ~= d.at or d.at ~= a.at or d.at < p.start or d.receipt ~= receipt(fit)
+        or not at or at < fit.at or at > now or now - at > 300
+        or type(d.worn) ~= 'boolean' or type(d.eligible) ~= 'boolean' then return false end
+    local first = math.tointeger(d.first_eligible)
+    if d.first_eligible ~= nil and (not first or first < fit.at or first > at) then return false end
+    local log = b.dispatch
+    if not log or log.run ~= p.run or log.squad ~= p.squad or log.at ~= fit.at or log.receipt ~= d.receipt then
+        log = {run = p.run, squad = p.squad, at = fit.at, receipt = d.receipt}
+        b.dispatch = log
+    end
+    if log.seen and at <= log.seen then return true end
+    log.seen, log.worn, log.eligible, log.reloaded = at, d.worn, d.eligible, p.reloaded
+    if first then
+        log.first_eligible = math.min(log.first_eligible or first, first)
+        if d.early == true then log.early = true end
+    end
+    if d.eligible then
+        log.early = log.early or not d.worn
+        log.first_eligible = log.first_eligible or at
+    elseif not p.reloaded then
+        log.before = log.before or at
+    elseif d.worn then
+        log.worn_after = log.worn_after or at
+    end
+    return true
 end
 
 local function existing_kits(M, G, eq, claims, deadline)
@@ -606,7 +725,13 @@ function report()
     local b, now = load_state(), U.abs_tick()
     local eq = G.equipment_lists()
     local ok, free, claims = pcall(function() if eq then return scan_stock(M, G, eq, now) end end)
-    local out = {ok = false, done = {}, policy = b.policy == true}
+    local out = {ok = false, done = {}, policy = b.policy == true, orphan_again = b.orphan_again}
+    local probe = probe_watch()
+    if probe then
+        local d = b.dispatch
+        if d and d.run == probe.run and d.squad == probe.squad then probe.dispatch = d end
+        out.probe = probe
+    end
     if not ok then scan = nil end
     if ok and free then
         local assigned_ok, assigned = pcall(existing_kits, M, G, eq, claims, os.clock() + SCAN_S)
@@ -618,18 +743,28 @@ function report()
         local sq = M.fort_squad(rec.squad)
         local read, owns = false, false
         if sq and rec.phase ~= 'prepared' then read, owns = pcall(still_owned, rec, M, sq) end
-        if read and owns then out.done[k] = view(rec) end
+        if read and owns then
+            out.done[k] = view(rec)
+            if probe and probe.squad == rec.squad then
+                local seen, worn = pcall(all_worn, sq, rec)
+                if seen then out.done[k].worn = worn end
+            end
+        end
     end
     local rec = b.pending
     if rec then
         local sq = M.fort_squad(rec.squad)
         out.pending = view(rec)
+        if rec.phase == 'prepared' then
+            local checked, lost = pcall(roster_lost, sq, rec)
+            out.pending.lost = checked and lost
+        end
         local read, owns = false, false
         if sq and rec.phase ~= 'prepared' then read, owns = pcall(still_owned, rec, M, sq) end
         out.pending.owns = read and owns
         local checked, worn = false, false
         if out.pending.owns and now > rec.at then checked, worn = pcall(all_worn, sq, rec) end
-        out.pending.worn = checked and worn
+        if checked then out.pending.worn = worn end
     end
     return out
 end
@@ -639,6 +774,7 @@ local function finish(a, b, M, sq, now, deadline)
     if not rec or rec.squad ~= a.squad_id then return {ok = true, noop = true} end
     if a.at ~= rec.at then return reject('the fitting attempt changed') end
     if rec.phase == 'prepared' then
+        if a.mode == 'cancel' and roster_lost(sq, rec) then return abandon_prepared(a, b, M, now, deadline) end
         local eq = reqscript('ai-military-gear').equipment_lists()
         if a.mode ~= 'cancel' or not (sq and eq and #sq.orders == 0 and quiet(deadline)) then
             return reject('the prepared fitting still needs recovery')
@@ -660,8 +796,14 @@ local function finish(a, b, M, sq, now, deadline)
     end
     local own = sq and still_owned(rec, M, sq)
     local calm = quiet(deadline)
-    if a.mode == 'finish' and not (own and calm and now > rec.at and all_worn(sq, rec)) then
-        return reject('the exact kit is not worn in safe conditions')
+    if a.mode == 'finish' then
+        if not (own and calm and now > rec.at and #sq.orders == 0 and reqscript('ai-army').on_mission(sq) == false
+            and all_worn(sq, rec) and extra_guard(M, a, deadline)) then
+            return reject('the exact kit, squad and defending squads must still be ready')
+        end
+        for _, m in ipairs(members(sq) or {}) do
+            if not healthy(m.unit) then return reject('a fitted soldier is unavailable') end
+        end
     end
     if a.dry_run then return {ok = true, dry_run = true} end
     b.pending = nil
@@ -716,6 +858,12 @@ end
 function act(a)
     local M, G = reqscript('ai-military'), reqscript('ai-military-gear')
     local deadline, now, b = os.clock() + LIVE_S, U.abs_tick(), load_state()
+    if a.mode == 'orphans' then
+        if a.dry_run then return {ok = true, dry_run = true} end
+        if now < (b.orphan_again or now) then return {ok = true, noop = true} end
+        sweep_orphans(b, M, G, now, deadline)
+        return U.site_put(KEY, b) and {ok = true} or reject('could not update the orphan claims')
+    end
     if a.mode == 'retire' then
         if b.pending then return reject('cancel the pending fitting before retiring ownership') end
         if a.dry_run then return {ok = true, dry_run = true} end
@@ -723,8 +871,23 @@ function act(a)
         return U.site_put(KEY, b) and {ok = true} or reject('could not retire the counter-kit ownership')
     end
     if not math.tointeger(a.squad_id) then return reject('a squad id is needed') end
+    if a.mode == 'observe' then
+        if not remember_dispatch(b, a, now) then return reject('the dispatch witness did not match the live fitting trial') end
+        if a.dry_run then return {ok = true, dry_run = true} end
+        return U.site_put(KEY, b) and {ok = true} or reject('could not save the dispatch witness')
+    end
     local sq = M.fort_squad(a.squad_id)
-    if a.mode == 'finish' or a.mode == 'cancel' then return finish(a, b, M, sq, now, deadline) end
+    if a.mode == 'finish' or a.mode == 'cancel' then
+        local observed = a.dispatch and remember_dispatch(b, a, now)
+        if a.mode == 'finish' then
+            local p = probe_watch()
+            if p and p.squad == a.squad_id and not (observed and p.reloaded and a.dispatch.worn and not a.dispatch.eligible
+                and b.dispatch.before and b.dispatch.worn_after and b.dispatch.before < b.dispatch.worn_after) then
+                return reject('the reloaded fitting needs a dispatch observation before confirmation')
+            end
+        end
+        return finish(a, b, M, sq, now, deadline)
+    end
     if a.mode ~= 'issue' or (a.weapon ~= HAMMER and a.weapon ~= SPEAR) or type(a.plate) ~= 'boolean' then
         return reject('a fitting needs a weapon and torso kit')
     end

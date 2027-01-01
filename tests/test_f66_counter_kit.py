@@ -236,6 +236,54 @@ def _():
         assert [p for p in received if p.get("type") != "counter_kit_fit"] == proposals(plain)
 
 
+@test("a historic same-recipe cancellation leaves the current progressing order and selector alone")
+def _():
+    from planner_select import select
+
+    s, m = bench()
+    learned(s, m)
+    now = abs_tick(s)
+    m.stuck_cancelled["metal_war_hammer"] = {"tick": now - 90 * DAY, "order_id": 11}
+    m.ext["order_life"] = {"open": {"21": {"at": now - DAY, "moved": now}}}
+    s["orders"] = [{"id": 21, "recipe": "metal_war_hammer", "amount_left": 2, "material": "INORGANIC:STEEL",
+                    "active": True, "validated": True, "by_ai": True}]
+    p, _ = plan(s, m, CFG)
+    assert not any(x.rule == "counter_kit_stock" for x in p)
+    allowed, _ = select(p, s, m, CFG)
+    assert not any(x.action.get("recipe") == "metal_war_hammer" for x in allowed)
+
+
+@test("the fitting trial observes the actual dispatch decision when survival supplies lift its hold")
+def _():
+    s, m = bench()
+    learned(s, m)
+    cfg = dict(CFG, counter_kit_fit_on=True)
+    q = s["military"]["squads"][0]
+    q["power"].update(in_hand=3, armed=3)
+    sid, now = q["id"], abs_tick(s)
+    s["counter_kit"].update(pending={"squad": sid, "owns": True, "worn": False, "at": now - 20, "receipt": "the-actual-kit",
+                                      "rows": [{"unit": n} for n in range(3)]},
+                              probe={"squad": sid, "run": "test-run", "reloaded": False})
+
+    def pilot(state, memory):
+        return [a.action for a in plan(state, memory, cfg)[0] if a.rule == "counter_kit_fit"]
+
+    [held] = pilot(deepcopy(s), Memory.from_dict(m.to_dict()))
+    assert held["mode"] == "observe" and held["dispatch"] == {
+        "run": "test-run", "squad": sid, "at": now - 20, "seen": now, "receipt": "the-actual-kit", "worn": False, "eligible": False}
+    s["stocks"]["drink"] = 0
+    [released] = pilot(s, m)
+    assert released["mode"] == "cancel" and released["dispatch"]["eligible"] is True and not released["dispatch"]["worn"]
+    # The action can lose its slot to survival work. A later good reading must carry that earlier eligibility.
+    m = Memory.from_dict(json.loads(json.dumps(m.to_dict())))
+    s["stocks"]["drink"] = 3000
+    s["date"]["tick"] += 100
+    s["counter_kit"]["pending"]["worn"] = True
+    [recovered] = pilot(s, m)
+    assert recovered["mode"] == "observe" and recovered["dispatch"]["first_eligible"] == now
+    assert recovered["dispatch"]["early"] is True and not recovered["dispatch"]["eligible"]
+
+
 @test("the melt reserve keeps one counter-kit and yields when the ordinary torso slots are short")
 def _():
     from planner_counter_kit import keep_stock
