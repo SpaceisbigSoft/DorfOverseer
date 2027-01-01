@@ -422,6 +422,14 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
   `test_120_*.py`, `test_1094_*.py`, `test_1095_*.py`
 
 - Round 2 `lua`: `ai-dry-front-claims.lua`, `ai-dry-front-plan.lua`, `ai-feat-siege_aftermath.lua`, `ai-ore-monument.lua`.
+- Round 3 brain: `features/f_apron_canopy.py`, `features/f_cottage_court.py`, `features/f_dry_front.py`,
+  `features/f_ore_monument.py`, `features/f_prayer_access.py`, `features/f_sheltered_hives.py`, `features/f_slow_years.py`,
+  `planner_apron_canopy.py`, `planner_cottage_court.py`, `planner_dry_front.py`, `planner_ore_monument.py`,
+  `planner_ready_bolts.py`, `planner_sheltered_hives.py`, `planner_slow_years.py`, `planner_trade_siege_lane.py`.
+- Round 3 lua: `ai-apron-canopy.lua`, `ai-builder-live-rock.lua`, `ai-cottage-court.lua`, `ai-dry-front-game.lua`,
+  `ai-dry-front.lua`, `ai-feat-apron_canopy.lua`, `ai-feat-cottage_court.lua`, `ai-feat-dry_front.lua`,
+  `ai-feat-ore_monument.lua`, `ai-feat-sheltered_hives.lua`, `ai-ready-bolts.lua`, `ai-sheltered-hives.lua`,
+  `ai-trade-siege-lane.lua`, `probes/probe-infant-carriers.lua`.
 - Round 2 `tests`: `test_blueprint_preview.py`, `test_dry_front_claims.py`, `test_dry_front_plan.py`, `test_event_atlas.py`,
   `test_m2_gear_inventory.py`, `test_m3_report_ammo.py`, `test_preflight.py`, `test_round2_announcement_tail.py`,
   `test_round2_bird_citizens.py`, `test_round2_bone_counts.py`, `test_round2_bridge_logging.py`, `test_round2_ghost_reader.py`,

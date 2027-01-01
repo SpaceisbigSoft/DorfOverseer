@@ -8,6 +8,134 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-save'] = '0.110.0' 
 
 local U, key, unkey, pull, DAY_TICKS = U, key, unkey, pull, DAY_TICKS   -- (13e) the hub's and earlier parts' locals
 
+-- (v35 fix) The tiles where the AI planned a gate piece (a door, hatch,
+-- wall, bridge), kept with the save ({"x,y,z", ...}): free_gate_jobs resumes
+-- the suspended jobs of these only, never of what the player planned.
+GATE_PLANNED_KEY = 'ai-overseer/gate_planned'
+GATE_PLANNED_MAX = 400
+
+-- (0.105.36, D2) a record is "x,y,z@building id" (the building the AI's
+-- plan made there), or "x,y,z" (v35's, or the building unread): set maps
+-- the tile to that id, or to true.
+function gate_planned_records()
+    local d = U.site_get(GATE_PLANNED_KEY, {})
+    local list = type(d) == 'table' and type(d.tiles) == 'table' and d.tiles or {}
+    local set = {}
+    for _, k in ipairs(list) do
+        local tile, id = tostring(k):match('^([%-%d]+,[%-%d]+,[%-%d]+)@(%d+)$')
+        if tile then set[tile] = tonumber(id) else set[tostring(k)] = true end
+    end
+    return set, list
+end
+
+-- (0.105.36, D2) Is this planned building still unbuilt? nil if unread.
+local function still_planned(b)
+    local ok, yes = pcall(function() return b:getBuildStage() < b:getMaxBuildStage() end)
+    if ok then return yes end
+    return nil
+end
+
+-- (0.105.36, D2) Records whose building is gone or built forgotten (a
+-- later building of the player's on that tile is theirs). One unread kept.
+function prune_gate_planned(list)
+    if not list then local _; _, list = gate_planned_records() end
+    local out = {}
+    for _, k in ipairs(list) do
+        local tile, id = tostring(k):match('^([%-%d]+,[%-%d]+,[%-%d]+)@(%d+)$')
+        local b, read = nil, false
+        if tile then
+            local okb, bb = pcall(df.building.find, tonumber(id))
+            if okb then b, read = bb, true end
+        else
+            local x, y, z = tostring(k):match('^([%-%d]+),([%-%d]+),([%-%d]+)$')
+            if x then
+                local okb, bb = pcall(dfhack.buildings.findAtTile, xyz2pos(tonumber(x), tonumber(y), tonumber(z)))
+                if okb then b, read = bb, true end
+            end
+        end
+        if not read or (b and still_planned(b) ~= false) then
+            table.insert(out, k)
+        elseif b then
+            pcall(name_built_gate, b)
+        end
+    end
+    return out
+end
+
+-- (0.105.48 round 2, A5 #15) The scan names only the AI's own gates "AI
+-- gate...": a door, hatch or bridge the AI planned, built and its record
+-- forgotten here, keeps the AI's mark by its name (renamed by the next scan).
+NAME_KINDS = {Door = true, Hatch = true, Bridge = true}
+function name_built_gate(b)
+    local okt, kind = pcall(function() return df.building_type[b:getType()] end)
+    if not (okt and NAME_KINDS[kind]) then return false end
+    if tostring(b.name or '') ~= '' then return false end
+    b.name = 'AI gate (built)'
+    return true
+end
+
+-- (0.105.36 fix) Since when the AI keeps its records: the first building id
+-- after it began (kept with the save). A gate piece planned with no record
+-- and an id below it predates the records (the AI's own, at an entrance it
+-- fortified); one at or above it, unrecorded, is the player's. Read (and,
+-- with write, kept) on the first look: the lowest of the next building id
+-- and the buildings already recorded. nil when none can be read.
+GATE_PLANNED_SINCE_KEY = 'ai-overseer/gate_planned_since'
+function gate_planned_since(write)
+    local d = U.site_get(GATE_PLANNED_SINCE_KEY, {})
+    if type(d) == 'table' and math.tointeger(d.id) then return math.tointeger(d.id) end
+    local okn, nxt = pcall(function() return df.global.building_next_id end)
+    local since = okn and math.tointeger(nxt) or nil
+    local okr, set = pcall(gate_planned_records)
+    for tile, v in pairs(okr and set or {}) do
+        local id = math.tointeger(v)
+        if not id then
+            local x, y, z = tostring(tile):match('^([%-%d]+),([%-%d]+),([%-%d]+)$')
+            if x then
+                local okb, b = pcall(dfhack.buildings.findAtTile, xyz2pos(tonumber(x), tonumber(y), tonumber(z)))
+                id = okb and b and math.tointeger(b.id) or nil
+            end
+        end
+        if id and (not since or id < since) then since = id end
+    end
+    if write and since then U.site_put(GATE_PLANNED_SINCE_KEY, {id = since}) end
+    return since
+end
+
+function note_gate_planned(pos)
+    if not (pos and pos.x and pos.y and pos.z) then return end
+    pcall(gate_planned_since, true)       -- (0.105.36 fix) before this record joins them
+    local k = ('%d,%d,%d'):format(pos.x, pos.y, pos.z)
+    -- (0.105.36, D2) with the id of the building planned there
+    local okb, b = pcall(dfhack.buildings.findAtTile, xyz2pos(pos.x, pos.y, pos.z))
+    local id = okb and b and tonumber(b.id) or nil
+    local set, list = gate_planned_records()
+    if set[k] ~= nil and (set[k] == true or set[k] == id) then return end
+    local okp, kept = pcall(prune_gate_planned, list)
+    local out = {}
+    for _, v in ipairs(okp and kept or list) do
+        if tostring(v) ~= k and not tostring(v):match('^' .. k:gsub('%-', '%%-') .. '@') then table.insert(out, v) end
+    end
+    table.insert(out, id and (k .. '@' .. id) or k)
+    while #out > GATE_PLANNED_MAX do table.remove(out, 1) end
+    U.site_put(GATE_PLANNED_KEY, {tiles = out})
+end
+
+-- (v35 fix) Is any tile of this planned building one the AI planned?
+-- (0.105.36, D2) a record with an id: only that building
+function ai_planned_building(b)
+    local okr, set = pcall(gate_planned_records)
+    if not okr or not b or b.x1 == nil or b.z == nil then return false end
+    for x = b.x1, b.x2 or b.x1 do
+        for y = b.y1, b.y2 or b.y1 do
+            local v = set[('%d,%d,%d'):format(x, y, b.z)]
+            if v == true or (v ~= nil and v == b.id) then return true end
+        end
+    end
+    return false
+end
+
+
 ---------------------------------------------------------------------------
 -- (0.105.0) The watcher's state kept with the save. GATES lives only in
 -- Lua memory and is cleared when the map unloads: a drawbridge the watcher
