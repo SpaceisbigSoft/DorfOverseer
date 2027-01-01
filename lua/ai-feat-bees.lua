@@ -140,7 +140,8 @@ local function live_rows(safe)
     if ctx then
         local ok, result, routes = pcall(function()
             local wild_pos, owned, homes = {}, U.site_get(KEY, {}), {}
-            for _, v in ipairs(df.global.world.event.vermin_colonies) do
+            local event = df.global.world.event
+            for _, v in ipairs(event and event.vermin_colonies or {}) do
                 if v.flags.is_colony and not v.flags.already_deleting and v.amount > 0 and bee(v.race) then
                     wild_pos[#wild_pos + 1] = v.pos
                 end

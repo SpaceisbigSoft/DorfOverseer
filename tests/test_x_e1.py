@@ -495,8 +495,10 @@ def _():
     s = B.landmark_step(1, False)
     assert s.ok and [(lv.level, lv.wave) for lv in lua_list(s.levels)] == [(1, 1)] and s.cut == 1, dict(s)
     dig_all()
-    s = B.landmark_step(1, False)
-    assert sorted((lv.level, lv.wave) for lv in lua_list(s.levels)) == [(1, 2), (2, 2)] and s.cut == 16, dict(s)
+    # one wave a step (31 Dec): a second one the game refuses can't lose the first from the saved record
+    for level in (1, 2):
+        s = B.landmark_step(1, False)
+        assert [(lv.level, lv.wave) for lv in lua_list(s.levels)] == [(level, 2)] and s.cut == 8, dict(s)
     ring = [map_xy(site, bp, gx, gy, k=1) for gx, gy in ((3, 3), (5, 5))]
     assert all(W.peek(*p).dig_text == "h" for p in ring)
     dig_all()
