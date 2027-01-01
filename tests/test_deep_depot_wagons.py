@@ -421,6 +421,50 @@ def _():
     assert plan is None and "wagon road" in why, (plan, why)
 
 
+@test("gatehouse uses verified apron overlaps and native clearances during a failed apron read")
+def _():
+    gsetup()
+    level = GL.table()
+    for y in range(19):
+        level[y] = "o" * 30
+    GW.map[0] = level
+    M.fort_starts(GL.table())
+    GL.execute("""
+        local gates, raw_claims = ...
+        local h = {x = 15, y = 9, z = 0}
+        local e = {inside_list = {}, equipment = {}}
+        local original = gates.reqscript
+        local native_fails, record = false
+        local store = {getSiteData = function()
+            if native_fails then error('unread apron') end
+            return record
+        end}
+        local claims = setmetatable({dfhack = {persistent = store}, reqscript = function() return {} end}, {__index = _G})
+        assert(load(raw_claims, 'apron claims', 't', claims))()
+        gates.reqscript = function(name)
+            if name == 'ai-dry-front-claims' then return claims end
+            return original(name)
+        end
+        local ok, why = pcall(function()
+            local empty = assert(gates.plan_gatehouse(e, h))
+            native_fails = true
+            local same = assert(gates.plan_gatehouse(e, h))
+            assert(same.bridge.x == empty.bridge.x and same.bridge.y == empty.bridge.y)
+            native_fails = false
+            local front = {x = 20, y = 9, z = 0, dx = 1, dy = 0, standing = true, arms = {{}, {}}}
+            local p = {x = 16, y = 8, z = 0, stands = {{x = 16, y = 7, z = 0}}}
+            record = {enabled = false, plan = {front = front, pave = {p}, jobs = {p}, cut = {},
+                work = {{x = h.x, y = h.y, z = h.z}}, support = {}, access = {}, approach = {},
+                bypasses = {{}, {}}, footprint = {}}}
+            assert(not gates.plan_gatehouse(e, h))
+            native_fails = true
+            assert(not gates.plan_gatehouse(e, h), 'gate ignored a verified overlap')
+        end)
+        gates.reqscript = original
+        assert(ok, why)
+    """, M, (ROOT / "lua/ai-dry-front-claims.lua").read_text(encoding="utf-8"))
+
+
 # --- the brain ----------------------------------------------------------------
 
 from planner import _deep_depot_watch, NEEDS_YOU  # noqa: E402

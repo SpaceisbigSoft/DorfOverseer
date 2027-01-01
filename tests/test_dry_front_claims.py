@@ -24,7 +24,14 @@ function xyz2pos(x, y, z) return p(x, y, z) end
 local function get(name, default) return w.site[name] or default or {} end
 local function put(name, data) w.site[name] = data; w.saves = w.saves + 1; return true end
 function w.claim(fields)
-    w.site['ai-overseer/dry-front'] = {plan = fields, paused = true, stage = 'complete'}
+    local center = p(9, 10, 9)
+    center.dx, center.dy, center.standing, center.arms = 1, 0, true, {{}, {}}
+    local pave = p(10, 12, 9)
+    pave.stands = {p(11, 12, 9)}
+    local plan = {front = center, pave = {pave}, cut = {}, jobs = {pave},
+                  work = {}, support = {}, access = {}, approach = {}, bypasses = {{}, {}}, footprint = {}}
+    for name, value in pairs(fields) do plan[name] = value end
+    w.site['ai-overseer/dry-front'] = {plan = plan, paused = true, stage = 'complete'}
 end
 local e = {id = 4, x = 9, y = 10, z = 9, kind = 'surface', sealed = true,
            inside_list = {k(9, 10, 9)}, outs = {[k(8, 10, 9)] = true}}
@@ -295,7 +302,7 @@ def _():
     """)
 
 
-@test("a known native claim read failure blocks fresh writes without confusing a missing record")
+@test("an unread apron keeps verified overlaps and leaves the ordinary wagon survey available")
 def _():
     fixture("""
         local native_fails = false
@@ -305,15 +312,51 @@ def _():
         end}
         local absent, ok = claims.load()
         assert(ok and not next(absent) and not claims.blocker() and #claims.boxes() == 0)
+        w.claim({work = {p(1, 2, 3)}})
+        assert(claims.blocker()(1, 2, 3, true))
         native_fails = true
         local unread, read = claims.load()
-        assert(unread == nil and read == false and claims.boxes() == nil)
-        assert(claims.blocker()(15, 20, 10, true):find('could not be read'))
-        assert(not way.step().ok and not yard.step({kind = 'plot'}).ok and w.saves == 0 and w.marks == 0)
-        w.world = 'roof'
-        assert(not roof.step({entrance_id = 4}).ok)
-        w.deck_world()
-        assert(not deck.step({entrance_id = 4}).ok and w.saves == 0 and w.marks == 0)
+        assert(unread == nil and read == false)
+        local blocked, verified = claims.blocker()
+        assert(verified == false and blocked(1, 2, 3, true) and not blocked(15, 20, 10, true),
+               'an unread apron denied an unrelated tile or discarded a verified overlap')
+        local boxes, boxes_verified = claims.boxes()
+        assert(boxes_verified == false and #boxes == 1 and boxes[1].z == 3)
+        assert(way.step().ok and w.saves == 1)
+        native_fails = false
+        w.site['ai-overseer/dry-front'] = nil
+        local cleared, cleared_read = claims.load()
+        assert(cleared_read and not next(cleared))
+        native_fails = true
+        blocked, verified = claims.blocker()
+        assert(not blocked and verified == false, 'record deletion left stale overlaps')
+    """)
+
+
+@test("a malformed footprint or pending job is unread and cannot replace verified claims")
+def _():
+    fixture("""
+        local k = 'ai-overseer/dry-front'
+        w.claim({support = {p(15, 20, 9)}})
+        assert(claims.blocker()(15, 20, 9, true))
+        for _, malformed in ipairs({
+            {plan = {work = 'unread'}},
+            {plan = {access = {p(8, 9, 10), false}}},
+            {plan = {support = {[3] = p(3, 4, 5)}}},
+            {plan = {bypasses = {false}}},
+            {plan = {work = {p(1, 2, 3)}}, pending = {id = 12}},
+            {plan = {front = {arms = {{false}}}}},
+        }) do
+            w.claim(malformed.plan)
+            w.site[k].pending = malformed.pending
+            local state, read = claims.load()
+            assert(not state and read == false, 'accepted a malformed apron')
+            local blocked, verified = claims.blocker()
+            assert(verified == false and blocked(15, 20, 9, true) and not blocked(1, 2, 3, true))
+        end
+        dfhack.onStateChange['ai-dry-front-claims'](SC_MAP_UNLOADED)
+        local blocked, verified = claims.blocker()
+        assert(not blocked and verified == false, 'a new map inherited the previous reservations')
     """)
 
 
