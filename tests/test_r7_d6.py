@@ -139,11 +139,11 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # (0.118y) re-pinned, new: dining_short_min, dining_first_tables
 # (0.120 B3) floor_gaps_on is stored with the round switches, before the floor grammar.
 # B6 and B7 added the default-on drain and second gate switches.
-DUMP_6298B4A = "96ff2dfcb382bfdc6e99d381dbda846a998be92294cd13a2fe9acdb926455c59"
-KEYS_6298B4A = "37e48187375446bea3bf6673de54c5db5a2a137efe0f1f371d56083c49cf20fd"
+DUMP_6298B4A = "e9461d007917d2f1ef0d552678795d7dbbbf672270f4432334d8674406ca36be"
+KEYS_6298B4A = "c5cce4bd481330be435d956bdc1daddd3f50576ed2109baa7ea42b4a8f43db21"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
 # (0.119) one deliberate key: all_out_any_odds_on (the owner, 28 Dec 19:33); (n4) cell_sure_on, caravan_shut_in_on, caravan_lift_days, caravan_lift_max
-COUNT_6298B4A = 1504
+COUNT_6298B4A = 1505
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 

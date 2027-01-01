@@ -191,6 +191,7 @@ PART = {
     "mood_shelter_cooldown_ticks": 100,   # a gathering mood's tiles put in the shelter again after this
     "mood_claim_cap_days": 6,             # no workshop claimed this long: one more built past the AI's cap
     # (0.105.47) meetings (brain/planner_meetings.py, lua/ai-meeting-open.lua)
+    "stuck_steps_on": True,               # (1 Jan 2027) unattended: the date stands still though unpaused: steps against it (overseer_stuck.py)
     "meeting_fast_on": True,              # (0.109.1) unattended: a meeting's screens answered seconds apart, not 30 (the game stands still)
     "upgrade_ease_on": True,              # (0.114) an old fort takes a new version's rules one after another (planner_ease)
     "upgrade_ask_again_on": True,         # (0.117) what the version before had given up for a time is tried once more (planner_ease)

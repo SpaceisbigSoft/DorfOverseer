@@ -245,7 +245,10 @@ function meeting_focus()
     local ok, f = pcall(function() return dfhack.gui.getCurFocus(true)[1] end)
     f = ok and tostring(f or '') or ''
     local low = f:lower()
-    return (low:find('meeting', 1, true) or low:find('diplomacy', 1, true)) and f or nil
+    if low:find('meeting', 1, true) or low:find('diplomacy', 1, true) then return f end
+    -- (1 Jan 2027) another name in front, or none to be read, and the meeting open all the same: not left yet
+    local okd, open = pcall(function() return df.global.game.main_interface.diplomacy.open end)
+    return okd and open == true and ('diplomacy, open behind ' .. (f ~= '' and f or 'an unread screen')) or nil
 end
 
 -- (0.104.95) a sand collection zone (for glass), placed by the builder

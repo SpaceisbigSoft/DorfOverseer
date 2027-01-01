@@ -800,6 +800,43 @@ function press_named(name, btn)
     return nil
 end
 
+-- (1 Jan 2027, night 7) Done on the Requests screen: the live word first, then the place shown or kept, then DF's key.
+-- One way a call; asked again on the same date (the first did nothing) the ways not yet tried follow one another,
+-- each only while the screen still stands. Twice the same stale place froze four forts.
+local DONE_TRIED = {}
+function press_done(btn, moved)
+    local date = ('%s/%s'):format(df.global.cur_year, df.global.cur_year_tick)
+    if DONE_TRIED.date ~= date then DONE_TRIED = {date = date, ways = {}} end
+    local ways = {
+        {'word', function()
+            local ok, hits = pcall(function() return reqscript('ai-meeting-open').find_word('Done') end)
+            if ok and type(hits) == 'table' and #hits == 1 then return click_found(hits, #'Done'), true end
+        end},
+        {'button', function() if btn and btn.Done then click(btn.Done); return btn.Done, true end end},
+        {'key', function()
+            pcall(function() require('gui').simulateInput(dfhack.gui.getDFViewscreen(true), KEY_FOR.Done) end)
+            return nil, true
+        end},
+    }
+    local again, how, place = next(DONE_TRIED.ways) ~= nil, nil, nil
+    for _, w in ipairs(ways) do
+        if not DONE_TRIED.ways[w[1]] then
+            local at, pressed = w[2]()
+            if pressed then
+                DONE_TRIED.ways[w[1]] = true
+                how, place = w[1], at
+                if not again or moved() then return how, place end
+            end
+        end
+    end
+    if how == nil then                     -- all tried: the key once more, and the next call begins anew
+        ways[3][2]()
+        DONE_TRIED = {date = date, ways = {}}
+        return 'key', nil
+    end
+    return how, place
+end
+
 -- (0.105.47) a place found by its word that worked: kept for every save
 local function keep_found(name, how, place)
     if how ~= 'word' or not place then return end
@@ -890,7 +927,7 @@ function answer_meeting(a, txt)
         if not ok then out.error = 'the requests could not be read: ' .. tostring(n):sub(1, 120) end
         if a.dry_run then out.ok = ok; return out end
         local before = fingerprint()
-        local how, place = press_named('Done', btn)
+        local how, place = press_done(btn, function() return fingerprint() ~= before end)
         if not how then
             out.ok, out.needs_button = false, 'Done'
             out.error = 'the AI doesn\'t know where the Done button is yet: python brain\\probe_meeting.py --here Done'

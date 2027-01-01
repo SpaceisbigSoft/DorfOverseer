@@ -482,3 +482,5 @@ For `ready_bolts_on`, verify native transfer from a covered source stockpile, th
 For `trade_siege_lane_on`, watch a wagon use the three-wide envelope while a side branch gains traps. Verify the travel lever targets only its gate and waits when a wagon is on the span.
 
 For `dry_front_on`, verify stone paving completes without blocking the center approach or either end bypass. The independent apron is live. Ditch designation still needs verified channel landings and walk links on the installed game.
+
+For `stuck_steps_on`, read the journal's `stuck` lines after the liaison's autumn visit: what lay over the map, which of the four steps set the date going, and whether the meeting was answered when it was opened again.

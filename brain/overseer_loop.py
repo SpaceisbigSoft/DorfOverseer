@@ -17,6 +17,7 @@ from planner import TICKS_PER_YEAR
 from planner_meetings import (meeting_answer_due, meeting_answer_wait, meeting_open_due, meeting_open_said,
                               meeting_reopen_wait, meeting_try_again)
 from planner_mood_kit import liaison_action
+from overseer_stuck import StuckWatch, stuck_allowed
 import fallen
 import game_speed
 import memstore
@@ -142,6 +143,7 @@ def _run(args) -> int:
     open_meeting_said = None     # (0.105.47) the last line said about it (not said again)
     world_since, world_tried = None, float("-inf")   # (0.105.48, K9) the World screen open since, last left
     stall_said = float("-inf")
+    stuck = StuckWatch()
     stall_wait = STALL_AFTER_S   # the wait before the next try at the same stall (doubles, up to 10 min)
     quieted = False              # (unattended) announcements told not to pause or pop up, this fort
     soak_at = float("-inf")      # (unattended) when the last soak row was written
@@ -380,6 +382,16 @@ def _run(args) -> int:
             controls["unattended"] = args.unattended
             controls["meeting_cant"] = bool(st.get("meeting")) and answer_cant is not None and answer_cant == held_since     # (0.119) tried, and it can't
             controls["save_seasons"] = args.save_seasons
+            free = bool(args.unattended and args.autopilot and not controls["halted"] and not held_pin
+                        and not _ov.STOP_FILE.exists() and not fallen_idle)
+            step = stuck.due(held_since, nowt - held_since, nowt) if stuck_allowed(st, free) else 0
+            if step:       # (1 Jan 2027) unpaused again and again and no tick: brain/overseer_stuck.py
+                try:
+                    if stuck.act(step, st, bridge, say, _ov.journal, nowt - held_since):
+                        answer_dead = answer_cant = answer_again = None
+                        open_meeting_tried = nowt
+                except (BridgeError, DFHackError):
+                    pass
             if (args.unattended and args.autopilot and st.get("in_fort") and st.get("paused")
                     and not controls["halted"] and not held_pin and not _ov.STOP_FILE.exists() and not fallen_idle):
                 paused_since = paused_since or nowt

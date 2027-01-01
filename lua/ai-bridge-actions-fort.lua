@@ -120,6 +120,46 @@ function saving_now()
     return ok and r == true
 end
 
+-- (1 Jan 2027, night 7) what stands over the map while the date won't move, for the journal: read only
+function stuck_look()
+    local out = {paused = df.global.pause_state == true, tick = df.global.cur_year_tick, year = df.global.cur_year}
+    pcall(function()
+        local f = dfhack.gui.getCurFocus(true)
+        out.focus = {}
+        for i = 1, math.min(#f, 4) do out.focus[i] = tostring(f[i]) end
+    end)
+    pcall(function()
+        local d = df.global.game.main_interface.diplomacy
+        out.diplomacy, out.requests = d.open == true, d.taking_requests == true
+    end)
+    pcall(function() out.popups = #df.global.world.status.popups end)
+    pcall(function() out.meetings = #df.global.plotinfo.dipscript_popups end)
+    return out
+end
+
+-- One step against such a stall (brain/overseer_stuck.py). 1 and 3 only look; 2 leaves a screen that lies over the
+-- map; 4 takes the waiting meetings off DF's light (their records stay in the game: nothing is freed).
+local function stuck_step(n, seen)
+    if n == 2 then
+        local f = seen.focus and seen.focus[1]
+        if f == nil or f:find('^dwarfmode/Default') then return 'no screen over the map' end
+        pcall(function() require('gui').simulateInput(dfhack.gui.getDFViewscreen(true), 'LEAVESCREEN') end)
+        return 'left ' .. f
+    elseif n == 4 then
+        local gone = 0
+        pcall(function()
+            local list = df.global.plotinfo.dipscript_popups
+            for i = #list - 1, 0, -1 do list:erase(i); gone = gone + 1 end
+        end)
+        pcall(function()
+            local d = df.global.game.main_interface.diplomacy
+            if d.open then d.open, d.taking_requests = false, false; gone = gone + 1 end
+        end)
+        return gone > 0 and (gone .. ' waiting meeting(s) given up') or 'no meeting waits'
+    end
+    return nil
+end
+
 function act_unpause(a)
     if saving_now() then return {ok = false, rejected = true, error = 'the game is saving'} end
     local was = df.global.pause_state
@@ -138,9 +178,14 @@ function act_unpause(a)
             end
         end)
     end
+    local seen, did
+    if a.stuck_step ~= nil then
+        seen = stuck_look()
+        did = stuck_step(a.stuck_step, seen)
+    end
     df.global.pause_state = false
     if was == true then pcall(function() reqscript('ai-camera').ai_unpaused() end) end      -- (0.118) no player's pause: the camera goes on
-    return {ok = true, was_paused = was == true, popups_cleared = cleared}
+    return {ok = true, was_paused = was == true, popups_cleared = cleared, seen = seen, did = did}
 end
 
 -- (unattended) No announcement pauses the game or opens a popup box while
