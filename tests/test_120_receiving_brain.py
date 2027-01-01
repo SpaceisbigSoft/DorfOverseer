@@ -69,6 +69,24 @@ def _():
         ]
 
 
+@test('F08 a plain Deep Mine reconciles a lost finished bay after reload')
+def _():
+    from design_rules import PRESET_SLIDERS
+
+    deep = {k.casefold(): v for k, v in PRESET_SLIDERS['Deep mine'].items()}
+    receiving = {'stage': 'store_lost', 'store': {'bay': True, 'state': 'done'},
+                 'options': {'want': False, 'guests': False, 'street': False}}
+    s = fort(receiving=receiving)
+    release = [{'type': 'receiving', 'want': False, 'guests': False, 'street': False, 'bays': False}]
+    with patch.object(P, 'young_fort', return_value=False), patch.object(L, 'lane_quiet', return_value=True):
+        assert actions(ask(P.court_rule, s, Ctx(deep))[0]) == release
+        s['inner_depot'] = {'joined': True}
+        for switch in ('deep_depot_bays_on', 'wagon_way_on'):
+            assert actions(ask(P.court_rule, s, Ctx(deep, **{switch: False}))[0]) == release
+        receiving['stage'] = 'done'
+        assert actions(ask(P.court_rule, s, Ctx(deep, deep_depot_bays_on=False))[0]) == []
+
+
 @test('F08 Merchant bays require the wagon switch and bay-only bridges do not reserve guest space')
 def _():
     from design_rules import PRESET_SLIDERS

@@ -222,7 +222,8 @@ def court_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     bays = live_join and _on(cfg, "wagon_way_on") and depot_bays(traits, cfg)
     reported = _d(sec.get("options"))
     store = _d(sec.get("store"))
-    pending_bay = store.get("bay") is True and store.get("state") == "ready"
+    stage = sec.get("stage")
+    pending_bay = store.get("bay") is True and (store.get("state") == "ready" or stage == "store_lost")
     if low is not None:
         book = _book(memory)
         if not book.get("plain"):
@@ -231,7 +232,6 @@ def court_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         if not bays and not pending_bay and reported.get("bays") is not True:
             return
 
-    stage = sec.get("stage")
     if not isinstance(stage, str) or not stage:
         return
 
