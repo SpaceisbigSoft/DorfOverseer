@@ -99,7 +99,10 @@ local src = ...
 local W = {now = 0, left = 0, fetched = 0, fetches = 0, closed = 0, asked = 0}
 local scenes, prey, T = {}, {}, {}
 local mods = {['ai-scenario-scenes'] = scenes, ['ai-scenario-prey'] = prey}
-local env = setmetatable({reqscript = function(name) return assert(mods[name], name) end}, {__index = _G})
+local env = setmetatable({reqscript = function(name) return assert(mods[name], name) end,
+    dfhack = {units = {getCitizens = function() return {} end}}}, {__index = _G})
+local kept = {}
+T.kept_now = function() return kept end
 assert(load(src, 'ai-scenario-lane', 't', env))()
 local G = env.GAME
 local function p(x) return {x = x, y = 100, z = 10} end
@@ -115,7 +118,7 @@ function scenes.begin_scene(op, data, beat, look, tools)
 end
 
 function prey.fetch_in(tools, apart)
-    assert(tools == T and apart == true)
+    assert(tools.kept_now() == kept and apart == true)
     W.fetches = W.fetches + 1
     if W.fetch_error then return nil, W.fetch_error end
     local n = math.min(W.left, 2)

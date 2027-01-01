@@ -138,18 +138,76 @@ function GAME.open(p)
     else reqscript('ai-siege-way').GAME.set({g = p.outer, b = b}, false) end
 end
 
-function GAME.people(T, p)
-    local home = T.interior_group()
-    if not home or home <= 0 or p.G.citizens_outside() ~= 0 then return nil end
-    local people = reqscript('ai-defence-works').GAME.everyone()
-    if #people == 0 then return nil end
-    for _, c in ipairs(people) do if T.group(c) ~= home then return nil end end
-    return people, home
+local function confined(u, kept)
+    return kept[u.id] or u.flags1.caged or u.flags1.chained
 end
 
--- (0.120) Bring the outside and cut-off citizens onto the home walk area.
+local function unplaced_reason(T, unplaced)
+    local kept = try(T.kept_now) or {}
+    local citizens, eligible = try(dfhack.units.getCitizens, true), {}
+    for _, u in ipairs(citizens or {}) do eligible[u.id] = true end
+    local blocked, waiting, cannot_fetch = {}, {}, false
+    local sample_limit = 4
+    for _, row in ipairs(unplaced) do
+        local u, g = row.unit, row.group
+        local reason, hard
+        if confined(u, kept) then
+            reason, hard = 'confined', type(g) == 'number'
+        elseif not g or g <= 0 then
+            reason = 'no walk area read'
+        elseif citizens and not eligible[u.id] then
+            reason, hard = 'outside the citizen fetch list', true
+        else
+            reason = 'outside the home walk area'
+        end
+        local list = hard and blocked or waiting
+        if hard then cannot_fetch = true end
+        if #list < sample_limit then list[#list + 1] = ('unit %d at %s (%s)'):format(u.id, key(u.pos), reason) end
+    end
+    local shown = {}
+    for _, list in ipairs({blocked, waiting}) do
+        for _, detail in ipairs(list) do
+            if #shown >= sample_limit then break end
+            shown[#shown + 1] = detail
+        end
+    end
+    local extra = #unplaced - #shown
+    if extra > 0 then shown[#shown + 1] = ('%d more'):format(extra) end
+    return table.concat(shown, ', '), cannot_fetch
+end
+
+function GAME.people(T, p)
+    local home = T.interior_group()
+    if not home or home <= 0 then return nil, nil, 'the fort\'s own walk area could not be read' end
+    local outside = p.G.citizens_outside()
+    -- The same roster as ai-defence-works.everyone, with IDs kept for the stage report.
+    local residents = assert(reqscript('ai-util').citizens(false), 'the resident list could not be read')
+    if #residents == 0 then return nil, nil, 'no residents could be read' end
+    local people, unplaced = {}, {}
+    for _, u in ipairs(residents) do
+        local g = T.group(u.pos)
+        if g == home then people[#people + 1] = pos(u.pos)
+        else unplaced[#unplaced + 1] = {unit = u, group = g} end
+    end
+    if #unplaced == 0 and outside == 0 then return people, home end
+    local detail, blocked
+    if #unplaced > 0 then detail, blocked = unplaced_reason(T, unplaced) end
+    if outside ~= 0 then
+        local gate = outside and ('the gate watch counts %d outside'):format(outside) or 'the gate count could not be read'
+        detail = detail and detail .. '. ' .. gate or gate
+    end
+    return nil, nil, detail, blocked
+end
+
+-- The lane may fetch only once it knows which units must be left in place.
 function GAME.fetch(T)
-    return reqscript('ai-scenario-prey').fetch_in(T, true)
+    local kept = try(T.kept_now)
+    if type(kept) ~= 'table' then return nil, 'confinement could not be read' end
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if confined(u, kept) then kept[u.id] = true end
+    end
+    local safe = setmetatable({kept_now = function() return kept end}, {__index = T})
+    return reqscript('ai-scenario-prey').fetch_in(safe, true)
 end
 
 -- Take the AI's own line and its pocket, including when the bench hurries it.
@@ -364,17 +422,19 @@ end
 local function prepare(run, s, t)
     local p = run.plan
     if t - run.start >= SETUP then return finish(run, s, s.why or 'the lane could not be staged') end
-    local people, home = GAME.people(run.T, p)
+    local people, home, detail, blocked = GAME.people(run.T, p)
     local no
     -- (0.120) Fetch only before the gates are held.
-    if not people and run.closed == nil then
+    if not people and not blocked and run.closed == nil then
         local n
         n, no = try(GAME.fetch, run.T)
         if n then s.fetched = (s.fetched or 0) + n end
-        people, home = GAME.people(run.T, p)
+        people, home, detail, blocked = GAME.people(run.T, p)
     end
     if not people then
-        s.why = 'everybody must be inside before the gates are held' .. (no and ': ' .. no or '')
+        s.why = 'everybody must be inside before the gates are held' .. (detail and ': ' .. detail or '')
+        if no then s.why = s.why .. (detail and '. ' or ': ') .. no end
+        if blocked and run.closed == nil then finish(run, s, s.why) end
         return
     end
     if not p.inner and not run.bridge then
@@ -511,12 +571,15 @@ local function look(run, s)
     s.meets, s.cuts = siege.meets, siege.cuts
     local rows, why, parley = GAME.invaders(run, siege, t)
     if not rows then return finish(run, s, why) end
-    local people, home = GAME.people(run.T, run.plan)
+    local people, home, detail = GAME.people(run.T, run.plan)
     local free = locate(run, rows, s, t, home)
     local area
     if #free > 0 then
         local p = run.plan
-        if not people or s.reached then return finish(run, s, 'one of ours was outside, reachable, or could not be placed inside') end
+        if not people or s.reached then
+            local reason = 'one of ours was outside, reachable, or could not be placed inside'
+            return finish(run, s, reason .. (detail and ': ' .. detail or ''))
+        end
         local other, no = GAME.other_gates(p)
         if not other then return finish(run, s, no) end
         if p.mode == 'held line' and GAME.piece(p.G, run.bridge) == true then

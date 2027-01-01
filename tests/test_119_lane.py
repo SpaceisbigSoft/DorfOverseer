@@ -24,7 +24,7 @@ import scenario_defs as SD  # noqa: E402
 SC = SD.SCENARIOS["open_lane"]
 DAY = 1200
 RIG = r"""
-local env, W, lane, scenes = ...
+local env, W, lane, scenes, prey, works = ...
 local old, mods = env.reqscript, {}
 env.reqscript = function(n) return mods[n] or old(n) end
 local function load_(src, name)
@@ -36,14 +36,17 @@ end
 load_(scenes, 'ai-scenario-scenes')
 local L = load_(lane, 'ai-scenario-lane')
 local G = L.GAME
+load_(prey, 'ai-scenario-prey')
+load_(works, 'ai-defence-works')
 local function p(x) return {x = x, y = 100, z = 10} end
 W.foes, W.asked, W.closed, W.released, W.looks = {}, 0, 0, 0, 0
 W.status, W.open, W.up, W.copy = 'waiting', false, true, 'copy'
 G.copy = function() return W.copy end
 G.now = function() return env.df.global.cur_year * 403200 + env.df.global.cur_year_tick end
 G.plan = function()
-    return {G = {}, mode = 'siegeway', at = '49,100,10', front = p(49), outer = {id = 1}}
+    return {G = W.G, mode = 'siegeway', at = '49,100,10', front = p(49), outer = {id = 1}}
 end
+local real_people = G.people
 G.people = function() if not W.exposed then return {p(56)}, 1 end end
 G.line = function() return {id = 2, work = 'line', at = p(52)}, {['50,100,10'] = p(50), ['51,100,10'] = p(51)} end
 G.close = function() W.closed = W.closed + 1 end
@@ -61,13 +64,44 @@ end
 W.group = function(q) return q.x >= 53 and 1 or q.x > 30 and 2 or 3 end
 local F = env
 local stage = F.STAGE.open_lane
+local tools = {group = W.group}
 F.STAGE.open_lane = function(a, dry)
     local function invite(args, probe)
         W.march_min, W.march_max = args.min_size, args.max_size
         if not probe then W.asked = W.asked + 1 end
         return {ok = true, was = {dig = {break_ = 20}}}
     end
-    return L.stage(a, dry, {group = W.group}, invite, F.run_mark)
+    return L.stage(a, dry, tools, invite, F.run_mark)
+end
+W.read_people = function()
+    local units, base_citizens = env.dfhack.units, env.dfhack.units.getCitizens
+    units.getCitizens = function(own)
+        local residents = base_citizens()
+        if own == false and W.resident then residents[#residents + 1] = W.resident end
+        return residents
+    end
+    env.reqscript('ai-util').citizens = units.getCitizens
+    W.G.inside_fort = function(q) return q.x < 50 end
+    W.G.citizens_outside = function()
+        local n = 0
+        for _, u in ipairs(units.getCitizens(true)) do
+            if u.pos.x >= 50 and not W.kept[u.id] then n = n + 1 end
+        end
+        return n
+    end
+    local base_group = env.dfhack.maps.getWalkableGroup
+    env.dfhack.maps.getWalkableGroup = function(q)
+        if q.x == 40 or q.x == 41 then return 3 end
+        if W.joined_outside and q.x >= 50 then return 1 end
+        return base_group(q)
+    end
+    local base_teleport = units.teleport
+    W.teleported = {}
+    units.teleport = function(u, q)
+        W.teleported[#W.teleported + 1] = u.id
+        return base_teleport(u, q)
+    end
+    G.people, tools = real_people, F.TOOLS
 end
 mods['ai-siege-way'] = {}
 G.siege = function() return {first_id = 1, state = W.status, meets = W.meets, cuts = W.cuts} end
@@ -100,8 +134,8 @@ class Fort:
     def __init__(self):
         self.ask, self.w, self.env, _ = W6.lua_world()
         self.env["load"](RIG)(self.env, self.w, *(
-            (ROOT / f"lua/ai-scenario-{name}.lua").read_text(encoding="utf-8")
-            for name in ("lane", "scenes")
+            (ROOT / "lua" / name).read_text(encoding="utf-8")
+            for name in ("ai-scenario-lane.lua", "ai-scenario-scenes.lua", "ai-scenario-prey.lua", "ai-defence-works.lua")
         ))
         self.base = self.ask("watch")
 
@@ -132,6 +166,73 @@ def _():
     assert r["ok"] and r["dry_run"], r
     assert f.w.asked == 0 and f.w.closed == 0
     assert (f.w.march_min, f.w.march_max) == (30, 40)
+
+
+@test("lane voids promptly with IDs for a confined citizen and a cut-off noncitizen")
+def _():
+    f = Fort()
+    f.w.read_people()
+    held = f.w.units[3]
+    held.pos.x, f.w.walled["3"] = 40, True
+    f.w.resident = f.w.unit(101, 41)
+    r = f.ask("open_lane", args={})
+    assert r["ok"], r
+    f.tr = SD.Track(SC, r, f.base)
+    f.w.run(25)
+    s = f.scene
+    assert s.get("done") is True, s
+    assert "unit 3 at 40,5,10 (confined)" in s["invalid"], s
+    assert "unit 101 at 41,5,10 (outside the citizen fetch list)" in s["invalid"], s
+    assert f.look() == ("void", [s["invalid"]])
+    assert len(f.w.teleported) == f.w.closed == f.w.asked == 0
+    assert (held.pos.x, f.w.resident.pos.x) == (40, 41)
+    assert f.w.walled["3"] is True
+
+
+@test("lane waits for a fetchable citizen after a failed fetch and stages once inside")
+def _():
+    f = Fort()
+    f.w.read_people()
+    f.w.units[3].pos.x, f.w.no_teleport = 60, True
+    r = f.ask("open_lane", args={})
+    assert r["ok"], r
+    f.w.run(25)
+    s = f.scene
+    assert not s.get("done") and "unit 3 at 60,5,10" in s["why"], s
+    assert "could not be fetched in" in s["why"], s
+    assert f.w.closed == f.w.asked == 0
+    f.w.no_teleport = False
+    f.w.run(50)
+    assert f.w.closed == f.w.asked == f.scene["fetched"] == 1
+
+
+@test("lane leaves units in place when it cannot verify confinement")
+def _():
+    f = Fort()
+    f.w.read_people()
+    f.w.units[3].pos.x, f.w.kept = 40, "error"
+    r = f.ask("open_lane", args={})
+    assert r["ok"], r
+    f.w.run(25)
+    s = f.scene
+    assert f.w.units[3].pos.x == 40
+    assert len(f.w.teleported) == f.w.closed == f.w.asked == 0
+    assert not s.get("done") and "confinement could not be read" in s.get("why", ""), s
+
+
+@test("the gate watch still blocks setup on the shared walk area")
+def _():
+    f = Fort()
+    f.w.read_people()
+    f.w.units[3].pos.x, f.w.joined_outside = 60, True
+    f.w.units[3].flags1.chained = True
+    r = f.ask("open_lane", args={})
+    assert r["ok"], r
+    f.w.run(25)
+    s = f.scene
+    assert f.w.units[3].pos.x == 60
+    assert len(f.w.teleported) == f.w.closed == f.w.asked == 0
+    assert not s.get("done") and "the gate watch counts 1 outside" in s.get("why", ""), s
 
 
 @test("25-tick samples separate the three places and record a death and a full day's lull")
