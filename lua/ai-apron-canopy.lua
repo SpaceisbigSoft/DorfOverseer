@@ -142,7 +142,15 @@ local function fell_job(p)
     local link = df.global.world.jobs.list.next
     while link do
         local j = link.item
-        if j and j.job_type == df.job_type.FellTree and same(p, j.pos) then return j end
+        if j and j.job_type == df.job_type.FellTree then
+            local q = j.pos
+            if same(p, q) then return j end
+            -- A wide trunk can carry the job on a tile other than the root.
+            if math.abs(q.x - p.x) <= p.rx and math.abs(q.y - p.y) <= p.ry then
+                local plant = plant_at(q)
+                if plant and same(p, plant.pos) then return j end
+            end
+        end
         link = link.next
     end
 end

@@ -35,5 +35,5 @@ def offer(s, ctx, proposals, notes):
 
 def off(s, ctx, proposals, notes):
     if _d(s.get("apron_canopy")).get("pending"):
-        proposals.append(Proposal("apron_canopy", {"type": "apron_canopy", "stop": True},
+        proposals.append(Proposal("apron_canopy_off", {"type": "apron_canopy", "stop": True},
                                   "lift the apron sweep's pending tree mark", 1))

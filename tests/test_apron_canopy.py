@@ -1,10 +1,13 @@
 """A rooted branch crossing, with live felling guards and a resumable sweep."""
+import json
+import sys
 from pathlib import Path
 
 from harness import finish, test
 from lupa.lua53 import LuaRuntime
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "brain"))
 
 
 @test("canopy work requires a connected live crossing and brings its own mark back on alarm")
@@ -56,6 +59,83 @@ def _():
         assert(not env.guard() and not marked, 'alarm lifted the owned mark')
         assert(env.step{stop = true}.ok and not marked, 'off')
     """, source)
+
+
+@test("a reloaded wide tree keeps its off-root felling job under the alarm and switch stop")
+def _():
+    lua = LuaRuntime()
+    source = (ROOT / "lua/ai-apron-canopy.lua").read_text(encoding="utf-8")
+    lua.execute(r"""
+        local tree = {pos = {x = 8, y = 9, z = 3}, material = 5, tree_info = {body_height = 4, dim_x = 3, dim_y = 3}}
+        local other = {pos = {x = 10, y = 9, z = 3}}
+        local a = {id = 21, job_type = 1, pos = {x = 9, y = 9, z = 3}}
+        local b = {id = 22, job_type = 1, pos = other.pos}
+        local link = {item = b, next = {item = a}}
+        local env = setmetatable({df = {job_type = {FellTree = 1}, global = {world = {jobs = {list = {next = link}}}}}},
+                                 {__index = _G})
+        local removed, beat = {}, nil
+        env.dfhack = {
+            maps = {getPlantAtTile = function(x) return x == 10 and other or tree end},
+            designations = {isPlantMarked = function() return false end},
+            job = {removeJob = function(j)
+                removed[#removed + 1] = j.id
+                if j == a then link.next = nil end
+                return true
+            end},
+            timeout = function(_, _, fn) beat = fn; return 1 end,
+        }
+        assert(load(..., 'ai-apron-canopy', 't', env))()
+        local root, calm = env.GAME.live(tree.pos), true
+        local state = {pending = root}
+        env.GAME.load = function() return state end
+        env.GAME.save = function(r) state = r; return true end
+        env.GAME.quiet = function() return calm end
+        env.GAME.clear = function() return true end
+        env.GAME.watch()
+        assert(beat and state.pending and #removed == 0, 'the quiet reload must still own the wide-tree job')
+        calm = false
+        beat()
+        assert(not state.pending and #removed == 1 and removed[1] == a.id and link.item == b)
+
+        state.pending, calm, link.next = root, true, {item = a}
+        assert(env.step{stop = true, dry_run = true}.ok and state.pending and #removed == 1)
+        assert(env.step{stop = true}.ok and not state.pending and #removed == 2 and removed[2] == a.id)
+    """, source)
+
+
+@test("switching the canopy sweep off sends its stop through crisis, cooldown and refusal backoff")
+def _():
+    import crisis
+    import features
+    from planner import Memory, PLANNER_CONFIG, Proposal
+    from planner_core_refusals import refusal_key
+    from planner_select import select
+
+    s = json.loads((ROOT / "tests/fixtures/test_fort.json").read_text(encoding="utf-8"))
+    s["apron_canopy"] = {"pending": True}
+    memory = Memory()
+    cfg = {**PLANNER_CONFIG, "apron_canopy_on": False}
+    ctx = features.context(s, memory, cfg, {}, 20, {})
+    proposals, notes = [], []
+
+    def apron_only(fn, *args):
+        if fn.__name__ == "feature_apron_canopy_off":
+            fn(*args)
+
+    features.run("safety", s, ctx, proposals, notes, apron_only)
+    stop, = proposals
+    assert stop.action == {"type": "apron_canopy", "stop": True}
+    memory.last_fired.update(apron_canopy=ctx.now, apron_canopy_off=ctx.now)
+    memory.refusals[refusal_key(stop)] = {"until": ctx.now + 2400, "at": ctx.now}
+    sweep = Proposal("apron_canopy", {"type": "apron_canopy", "count": 1}, "sweep", 7)
+    kept = crisis.apply([sweep, stop], ["low drink"], notes, cfg)
+    assert kept == [stop]
+    assert select(kept, s, memory, cfg)[0] == [stop]
+
+    s["apron_canopy"]["pending"] = False
+    proposals.clear()
+    features.run("safety", s, ctx, proposals, notes, apron_only)
+    assert not proposals
 
 
 @test("the fall footprint checks a newly claimed wagon level before a canopy cut")
