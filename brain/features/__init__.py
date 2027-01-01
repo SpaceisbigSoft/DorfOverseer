@@ -73,7 +73,7 @@ KEYS = {"name": str, "config": dict, "rules": (list, tuple), "classes": dict, "s
         "limit_exempt": (list, tuple, set, frozenset), "note_cycle": None, "record": None, "journal": None,
         "off": None}
 EXT_WARN = 4096                  # the contract: a feature's memory stays under this (said when over)
-EXT_BYTES = 32768                # the cap, for a runaway only: past it an update is refused (_settle)
+EXT_BYTES = 32768                # the cap, for a runaway only: past it an update is refused (_settle, "counter_kit")
 
 FEATURES: dict[str, dict] = {}   # name -> FEATURE, as loaded
 ERRORS: dict[str, str] = {}      # name -> why it was left out

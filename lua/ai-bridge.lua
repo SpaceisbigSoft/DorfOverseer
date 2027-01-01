@@ -287,7 +287,8 @@ BRIDGE_MODULES = {
     'ai-mission-send', 'ai-missions', 'ai-moods', 'ai-noble-demands', 'ai-nobles', 'ai-overlay',
     'ai-mandates', 'ai-court-rooms', 'ai-barony', 'ai-depot-spot', 'ai-agreements',   -- (0.110)
     'ai-overseer-settings', 'ai-paper', 'ai-pile-links', 'ai-ping', 'ai-provisions', 'ai-reports', 'ai-siege',
-    'ai-shelter-plan', 'ai-society', 'ai-society-burrows', 'ai-status', 'ai-syndromes', 'ai-threats', 'ai-title', 'ai-trade', 'ai-traffic',
+    'ai-shelter-plan', 'ai-society', 'ai-society-burrows', 'ai-status', 'ai-syndromes', 'ai-threats', 'ai-title', 'ai-trade', 'ai-trade-legal',
+    'ai-traffic',
     'ai-stuck',   -- (0.105.45)
     'ai-werecells',   -- (0.105.115 item24)
     'ai-util', 'ai-water', 'ai-waterworks', 'gui/ai-overseer',
@@ -298,14 +299,14 @@ BRIDGE_MODULES = {
     'ai-secrets',   -- (0.105.95)
     'ai-recovery',   -- (0.105.46, I4)
     'ai-shafts', 'ai-giveway', 'ai-farmfield', 'ai-bays', 'ai-seats', 'ai-stages', 'ai-stages-ways', 'ai-stages-book', 'ai-wagon-way', 'ai-receiving-plan', 'ai-receiving', 'ai-water-safe', 'ai-water-safe-works',
-    'ai-water-drain', 'ai-cistern-drain', 'ai-water-second-gate', 'ai-cells', 'ai-wards', 'ai-shrine', 'ai-cottage-court', 'ai-sheltered-hives', 'ai-memorial-row', 'ai-fire-deck', 'ai-walled-yards', 'ai-flush-roof',
+    'ai-water-drain', 'ai-cistern-drain', 'ai-water-second-gate', 'ai-cells', 'ai-wards', 'ai-ward-service', 'ai-shrine', 'ai-cottage-court', 'ai-sheltered-hives', 'ai-memorial-row', 'ai-fire-deck', 'ai-walled-yards', 'ai-flush-roof',
     'ai-dry-front-claims',
     'ai-inner-plan', 'ai-inner-bridge', 'ai-inner-game', 'ai-inner-watch', 'ai-core-plan', 'ai-core',   -- (0.120, package 6) the bridge inside the fort
     'ai-floorplan',   -- (layout B)
     'ai-dry-front-plan',
     'ai-slices', 'ai-cavern-scan',   -- (0.105.46, I6)
     'ai-cavern-feet', 'ai-cavern-ways', 'ai-cavern-lids', 'ai-breach-lids', 'ai-cavern-news', 'ai-cavern-garden',   -- (0.106)
-    'ai-mood-animals', 'ai-quiet', 'ai-worksteps',
+    'ai-mood-animals', 'ai-quiet', 'ai-worksteps', 'ai-working-halls', 'ai-counter-kit',
     'ai-cavern-junctions',   -- (0.105.138 G3)
     'ai-cavern-recall',   -- (fb-round)
     'ai-way-guard',   -- (fix2way)

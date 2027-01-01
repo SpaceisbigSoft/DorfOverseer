@@ -699,4 +699,8 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `lua/ai-apron-canopy.lua`, `lua/ai-feat-apron_canopy.lua`, `brain/planner_apron_canopy.py` | Sweep live gate walls for a rooted canopy crossing. Use the felling budget and watch the owned cut for alarms. |
 | `lua/ai-ready-bolts.lua`, `brain/planner_ready_bolts.py` | Site a private bin-free pile by a covered loader and stop its stockpile link and hauls on alarm. |
 | `lua/ai-trade-siege-lane.lua`, `brain/planner_trade_siege_lane.py` | Read the current wagon claim for trap siting. Check live and pending lever targets before ordinary travel moves. |
+| F28 `lua/ai-trade-legal.lua`, `lua/ai-bans.lua`, `lua/ai-trade-screen.lua` | Verify native export bans and the selected shipment before pressing Trade or accepting a counteroffer. |
 | `lua/ai-dry-front.lua`, `lua/ai-dry-front-game.lua`, `brain/planner_dry_front.py` | Claim and pave the supported stone apron by standing wings. Read the live wagon route, leave both end bypasses open and pause owned paving on alarm. |
+| `lua/ai-ward-service.lua` | (F21) `wards_zone_reads_on`: each hospital bay's beds, chest stock and care routes, read only. |
+| `brain/planner_working_halls.py`, `lua/ai-working-halls.lua` | (F53) `working_halls_on`: a needed shop beside civic rooms or nearer its supplies; a tavern keeps a clear 5x5 for dancing. |
+| `brain/planner_counter_kit.py`, `lua/ai-counter-kit.lua`, `lua/ai-feat-counter_kit.lua` | (F66) `counter_kit_on`: hammers against the undead, spears against beasts, after repeated fights. |

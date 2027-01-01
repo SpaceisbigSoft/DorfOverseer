@@ -154,6 +154,7 @@ No scene of tonight and no proof yet, the scene is in the next table: `gates_cal
 | `gear_life_share_on` (row added in 0.118; built in 0.111, on no list till now, so no fort and no night job could switch it on) | the squads' skill rises more slowly: 6 of 10 train at a time, three at least. No other cure for what soldiers miss is built (6.2: about 60% of B's badly miss friends, games 7 and 8) | none: it takes weeks. `long` on a copy of B, 60 days, `--switches-on gear_life_share_on`, beside the same `long` without it | decision `squad_share`, then the report's `soldiers.squads[].train` 6; `soldiers.doing.training.work` a fifth of the men; the share who badly miss friends down by 10 points, and each melee squad's skill still rising 1 a season. Fail: skill at a standstill, or no need falls |
 | `gear_bolts_stock_on` (0.118, 1.7) | wood: a War-hold's range takes what lies over 60 logs, not 40% of the orders' wood; eight lots a soldier a year stay the most | first `archers` (a pass, or leave it off), then `long`, B as War-hold, 84 days, with the switch and without | journal `bolts_season`: `link` none, `bow_gain` near `levels_due`; wood never under 60 by it, no more trees felled than without |
 | `tradefeel_home_envoy_on` (0.118, 4.2) | the messenger away for weeks for nothing: nobody has seen whether DF offers diplomacy at a hall of the fort's own people | `long`, B, a year, `--switches-on tradefeel_home_envoy_on`, with a messenger in office | journal `mission` `improve_trade` to a hall of The Moral Wire: "they agreed", then the next autumn's `trade_feeling` of our own people better than "terrible"; or DF's no, booked for a year |
+| `trade_mixed_bin_on` (F28) | Verify the exact mixed depot bin before native Trade. | P4.3 `p4_ban` on a marked save copy. | A late ban stops the restricted child from leaving. The named permitted child transfers while the bin and restricted sibling stay at the named depot. |
 | `orders_turns_work_on` | a squad on its month of work has no room to drill in | (row added in 0.118) none: the turn lasts a month. `long` on a copy of B, 60 days, `--switches-on orders_turns_work_on` | the squads' skill rises no slower than in the same `long` without it, the benches' orders go faster |
 | `drop_on` | the slab on dwarves | `beast_drop` | the beast killed by the fall |
 | `caverns_apart_on` | a beast up a stair or a well thought parted from it by rock ((0.112) it also walls a rescue stair's foot and lets our own out of a sealed well) | `long` on a copy of B (Alu in Cavern2) with `--switches-on caverns_apart_on` | the report's `cavern_way.apart` names Alu's layer as parted, the stair's foot walled, nothing came up |
@@ -484,3 +485,11 @@ For `trade_siege_lane_on`, watch a wagon use the three-wide envelope while a sid
 For `dry_front_on`, verify stone paving completes without blocking the center approach or either end bypass. The independent apron is live. Ditch designation still needs verified channel landings and walk links on the installed game.
 
 For `stuck_steps_on`, read the journal's `stuck` lines after the liaison's autumn visit: what lay over the map, which of the four steps set the date going, and whether the meeting was answered when it was opened again.
+
+For `working_halls_on`, watch a needed shop go beside a civic room or nearer its stock, meals carried a shorter way, and a dance on the tavern's clear 5x5.
+
+For `trade_live_bans_on`, look for a caravan deal made while a noble's export ban stands: no banned piece leaves. `trade_mixed_bin_on` stays on trial (P4.3).
+
+For `counter_kit_on`, after two fights with the undead or beasts look for hammer or spear orders beside the ordinary gear. `counter_kit_fit_on` stays on trial (P5.14).
+
+For `wards_zone_reads_on`, compare the report's bays, beds and chest stock with the hospital on the map.
