@@ -47,7 +47,9 @@ CHECK_FRAMES = 60              -- the timer: about every second or two
 HOLD_S = 60                    -- the player used the game: hands off this long
 KEEPER_STALE_S = 300           -- no unattended keeper this long: the camera stops
 DWELL = {fight = 45, event = 25, scene = 20, tour = 20, over = 0}
-DWELL_CAT = {mood = 40, caravan = 40, beast = 40, migrants = 30, tantrum = 30, artifact = 25}
+DWELL_CAT = {mood = 40, caravan = 40, beast = 40, migrants = 30, tantrum = 30, artifact = 25,
+             gp_heart = 35, grandplan = 25, waterworks = 30, tripod = 20, foreshadow = 22,
+             muster = 14, fight_aftermath = 20, artifact_display = 25}
 PACE = {slow = 1.6, normal = 1.0, fast = 0.6}
 FIGHT_RANGE = 15               -- a danger this near a citizen (and 2 levels) is a fight
 FOLLOW_STEP = 8                -- a followed unit this far from the centre: the view moves
@@ -99,7 +101,8 @@ local function fresh()
             scene_at = 0, slow_at = 0, art_n = nil, proj = nil, spouse = nil, legend = nil, nobles = nil,
             bad = {}, seen_act = {}, brain = {districts = {}, news = {}},
             run = os.time(), seq = 0, log = {}, moved_at = 0, hands_until = 0, fight_from = 0, rest_at = 0, blood_at = 0,
-            taste = {}, known = nil, folk = {}, legend_at = -math.huge, legends_more = 0, slew = {}, made = {}, restored = false}
+            taste = {}, known = nil, folk = {}, legend_at = -math.huge, legends_more = 0, slew = {}, made = {}, restored = false,
+            tripods = nil, foreshadow = nil, prev_pos = nil, gp = nil, ww_stages = nil, prune_at = 0, foreshadow_at = 0, ww_at = 0}
 end
 CAM = CAM or fresh()
 -- (0.104.90) a reload keeps the running camera's state: add what's new to it
@@ -110,6 +113,7 @@ dfhack.onStateChange[KEY] = function(sc)
         if CAM.timer then pcall(dfhack.timeout_active, CAM.timer, nil) end
         local brain = CAM.brain
         CAM = fresh()
+        TASTE_MOD, TASTE_AT = nil, -math.huge
         CAM.brain.director, CAM.brain.taste = brain.director, brain.taste      -- (0.118) not the last fort's districts, works and cast
         pcall(function()                                     -- (0.106) hooked again by ensure()
             eventful.onUnitDeath[KEY], eventful.onUnitNewActive[KEY] = nil, nil
@@ -137,11 +141,17 @@ end
 -- (0.106) the director's second version runs, unless the brain says no
 local function v2() return CAM.brain.director ~= false end
 
--- (0.110, 4.7) the taste (ai-camera-taste: stories to their end, people before places), when the brain says so
+-- (0.110, 4.7) the taste (ai-camera-taste), cached with 10s TTL (avoids 20-40 stat() calls per tour pick)
+local TASTE_MOD, TASTE_AT = nil, -math.huge
 local function taste()
     if not v2() or CAM.brain.taste ~= true then return nil end
-    local ok, t = pcall(reqscript, 'ai-camera-taste')
-    return ok and t or nil
+    local t = now()
+    if t - TASTE_AT >= 10 then
+        TASTE_AT = t
+        local ok, m = pcall(reqscript, 'ai-camera-taste')
+        TASTE_MOD = ok and m or nil
+    end
+    return TASTE_MOD
 end
 
 local HELP = {}                 -- for ai-camera-taste: filled below
@@ -267,9 +277,9 @@ function matters(u, skip)
     return #out > 0 and table.concat(out, ', ') or nil
 end
 
--- (0.106) kept with the save: what it showed, the slayers, the makers
+-- (0.106) kept with the save: what it showed, the slayers, the makers, the tripods
 local function put_kept()
-    U.site_put(KEEP_KEY, {history = CAM.history, slew = CAM.slew, made = CAM.made})
+    U.site_put(KEEP_KEY, {history = CAM.history, slew = CAM.slew, made = CAM.made, tripods = CAM.tripods})
 end
 
 local function restore()
@@ -286,6 +296,7 @@ local function restore()
     for _, k in ipairs({'slew', 'made'}) do
         for id, what in pairs(type(d[k]) == 'table' and d[k] or {}) do CAM[k][tostring(id)] = CAM[k][tostring(id)] or what end
     end
+    if CAM.tripods == nil and type(d.tripods) == 'table' then CAM.tripods = d.tripods end
 end
 
 local function remember(book, id, what)
@@ -490,7 +501,12 @@ function find_fight()
             end
         end
     end
-    return {sub = who, x = best.p.x, y = best.p.y, z = best.p.z, prio = 100, kind = 'fight', key = 'fight', cat = 'fight',
+    local fx, fy = best.p.x, best.p.y
+    if type(fight_cluster_frame) == 'function' then
+        local okf, cx, cy = pcall(fight_cluster_frame, best.p, cits)
+        if okf and cx and cy then fx, fy = cx, cy end
+    end
+    return {sub = who, x = fx, y = fy, z = best.p.z, prio = 100, kind = 'fight', key = 'fight', cat = 'fight',
             unit = best.u.id, ttl = 15, label = ('A fight: %s near %d %s'):format(name_of(best.u), bn, bn == 1 and 'dwarf' or 'dwarves')}
 end
 
@@ -555,77 +571,20 @@ end
 -- (0.113) The finds from artifacts on (find_artifacts, find_levels, find_scenes, find_legends, find_slow) and build_tour are in ai-camera-finds.lua.
 
 
--- (0.104.90) How busy a stop is now: dwarves in it, a workshop at work.
-local function busy_of(s, cits)
-    local n, at = 0, nil
-    for _, c in ipairs(cits) do
-        if c.z == s.z and c.x >= s.x1 - 3 and c.x <= s.x2 + 3 and c.y >= s.y1 - 3 and c.y <= s.y2 + 3 then n = n + 1 end
-    end
-    local working = false
-    for _, id in ipairs(s.bids or {}) do
-        local ok, b = pcall(function() return df.building.find(id) end)
-        if ok and b then
-            local okj, nj = pcall(function() return #b.jobs end)
-            if okj and nj > 0 then
-                working, at = true, {x = (b.x1 + b.x2) // 2, y = (b.y1 + b.y2) // 2, z = b.z}
-                break
-            end
-        end
-    end
-    return n, working, at
-end
-
+-- (v4) Visual-activity tour scoring & framing live in ai-camera-cinema.lua.
 local function next_tour_stop()
-    if now() - CAM.tour_built > TOUR_REBUILD_S or #CAM.tour == 0 then build_tour() end
-    if #CAM.tour == 0 then return nil end
-    local cits = {}
-    pcall(function()
-        for _, u in ipairs(dfhack.units.getCitizens(true)) do
-            local p = pos_of(u)
-            if p then table.insert(cits, p) end
-        end
-    end)
-    local best, bs
-    for i, s in ipairs(CAM.tour) do
-        if not CAM.recent[s.key] and not (taste() and taste().too_often(CAM, {label = s.label, kind = 'tour'})) then
-            local n, working, at = busy_of(s, cits)
-            local seen = CAM.last_seen[s.key]
-            -- (0.104.92) a crowd counts up to 4, a stop unseen up to 10 (1 a minute): the
-            -- barracks, always full, had come round every few stops (24 of 95 in an hour)
-            local novelty = seen and math.min(10, (now() - seen) / 60) or 10
-            local score = math.min(n, 4) + (working and 3 or 0) + novelty - i * 0.001
-            if n == 0 and not working and not s.always then score = score - 4 end
-            if not bs or score > bs then
-                bs = score
-                best = {x = at and at.x or s.x, y = at and at.y or s.y, z = at and at.z or s.z, prio = 10, kind = 'tour',
-                        key = s.key, cat = 'tour', label = s.label,
-                        sub = (n > 0 and ('%d %s here'):format(n, n == 1 and 'dwarf' or 'dwarves')) or (working and 'at work') or nil}
-            end
-        end
-    end
-    if not best and taste() then
-        local who = CAM.mode == 'on' and (taste().life(CAM, HELP) or taste().anyone(CAM, HELP))
-        if who then return who end
-    end
-    if not best and taste() then                             -- (0.110) every stop shown often enough lately: the longest unseen
-        for _, s in ipairs(CAM.tour) do
-            if not best or (CAM.last_seen[s.key] or 0) < (CAM.last_seen[best.key] or 0) then
-                best = {x = s.x, y = s.y, z = s.z, prio = 10, kind = 'tour', key = s.key, cat = 'tour', label = s.label}
-            end
-        end
-        return best
-    end
-    if not best then
-        CAM.recent = {}
-        return next_tour_stop()
-    end
-    return best
+    return cinema_tour_stop()
 end
 
 -- Moving the view ----------------------------------------------------------------
 
-local function centre_on(x, y, z)
-    local ok = pcall(dfhack.gui.revealInDwarfmodeMap, xyz2pos(x, y, z), true)
+local function centre_on(x, y, z, opts)
+    local fx, fy, fz = x, y, z
+    if type(smart_centre_offset) == 'function' then
+        local oks, sx, sy, sz = pcall(smart_centre_offset, x, y, z, opts)
+        if oks and sx and sy and sz then fx, fy, fz = sx, sy, sz end
+    end
+    local ok = pcall(dfhack.gui.revealInDwarfmodeMap, xyz2pos(fx, fy, fz), true)
     if ok then CAM.moved_at = now() end                      -- (0.106)
     if ok then CAM.set = {x = df.global.window_x, y = df.global.window_y, z = df.global.window_z} end
     return ok
@@ -649,28 +608,31 @@ local function open_shot(spot, sub, why)
     CAM.seq = CAM.seq + 1
     CAM.shot = {seq = CAM.seq, t = now(), when = game_date(), what = spot.label, sub = sub, kind = spot.kind,
                 cat = spot.cat, prio = spot.prio, why = why, unit = spot.unit or spot.about,
-                x = spot.x, y = spot.y, z = spot.z}
+                x = spot.x, y = spot.y, z = spot.z, tripod = spot.tripod, tripod_stamp = spot.tripod_stamp}
 end
 
 -- For the brain: the shots since the last one it said it has, and the one on screen.
 function shots()
     local h = CAM.shot
     return {run = CAM.run, seq = CAM.seq, director = v2(), mode = CAM.mode, queued = #CAM.queue, shots = CAM.log,
-            now = h and {what = h.what, kind = h.kind, why = h.why, secs = now() - h.t} or nil}
+            now = h and {what = h.what, kind = h.kind, why = h.why, secs = now() - h.t,
+                         tripod = h.tripod, tripod_stamp = h.tripod_stamp} or nil}
 end
 
 function show(spot, why)
-    if not centre_on(spot.x, spot.y, spot.z) then return false end
+    if not centre_on(spot.x, spot.y, spot.z, spot.exact_frame and {exact_frame = true} or nil) then return false end
     CAM.cur, CAM.since, CAM.shown = spot, now(), CAM.shown + 1
     spot.fx, spot.fy, spot.fz = spot.x, spot.y, spot.z
-    CAM.recent[spot.key or ''] = true
+    -- (v4) Only tour shots write CAM.recent (prevents life/event/scene shots from flushing tour cooldowns).
+    if spot.kind == 'tour' then
+        CAM.recent[spot.key or ''] = true
+        local n = 0
+        for _ in pairs(CAM.recent) do n = n + 1 end
+        if n > math.max(3, math.ceil(#CAM.tour / 2)) then CAM.recent = {[spot.key or ''] = true} end
+    end
     CAM.last_seen[spot.key or ''] = now()
     CAM.last_cat[spot.cat or spot.key or ''] = now()
     local T = taste()
-    local n = 0
-    for _ in pairs(CAM.recent) do n = n + 1 end
-    -- (0.104.92) a stop comes back only after half the tour has been shown (it was 4 stops)
-    if n > math.max(3, math.ceil(#CAM.tour / 2)) then CAM.recent = {[spot.key or ''] = true} end
     -- the caption: the label, and what's known about it (the district, the AI's reason)
     local where = district_of(spot.z)
     local sub = spot.sub
@@ -864,6 +826,11 @@ function step()
         if CAM.cur and CAM.cur.kind == 'fight' then
             if now() - (CAM.fight_seen or 0) < 10 then return 'fight' end
             CAM.cur.kind = 'over'
+            pcall(cinema_fight_aftermath)
+        end
+        if now() - (CAM.foreshadow_at or 0) >= FORESHADOW_POLL_S then
+            CAM.foreshadow_at = now()
+            pcall(find_foreshadow)
         end
         if now() - (CAM.mood_at or 0) >= 5 then
             CAM.mood_at = now()
@@ -875,11 +842,18 @@ function step()
             CAM.scene_at = now()
             find_scenes()
             find_levels()
+            pcall(find_grandplan)
+            pcall(find_tripod_beats)
+            pcall(find_waterworks)
             if taste() then taste().stories(CAM, HELP) end
         end
         if now() - CAM.slow_at >= SLOW_POLL_S then
             CAM.slow_at = now()
             find_slow()
+        end
+        if now() - (CAM.prune_at or 0) >= PRUNE_POLL_S then
+            CAM.prune_at = now()
+            pcall(prune_tables)
         end
     end
     local cur = CAM.cur
@@ -981,7 +955,7 @@ end
 function go(i)
     local h = CAM.history[tonumber(i) or 0]
     if not h then return false end
-    if centre_on(h.x, h.y, h.z) then
+    if centre_on(h.x, h.y, h.z, {exact_frame = true}) then
         close_shot('the player: back to an entry')
         CAM.pinned = true
         -- (0.118) this is what it shows now: the panel and the tab went on naming the shot before, and let go,
@@ -1005,11 +979,11 @@ function status()
 end
 
 -- (0.113) this file's locals ai-camera-finds uses, handed on: all functions, tables and fixed values, set once
-CAMERA_PART_LOCALS = {U = U, TOUR_ZONES = TOUR_ZONES, now = now, name_of = name_of, short_name = short_name, v2 = v2, taste = taste, HELP = HELP, pos_of = pos_of, remember = remember, elev_offset = elev_offset}
+CAMERA_PART_LOCALS = {U = U, TOUR_ZONES = TOUR_ZONES, now = now, name_of = name_of, short_name = short_name, v2 = v2, taste = taste, HELP = HELP, pos_of = pos_of, remember = remember, elev_offset = elev_offset, put_kept = put_kept}
 
 -- (0.113) A part beside this file (ai-camera-<part>.lua), run in this module's own environment, so its names stay
 -- reqscript('ai-camera').name. A change to a part alone is picked up once ai-camera.lua is touched too, or the game restarts.
-PARTS = {'finds'}
+PARTS = {'finds', 'cinema'}
 PART_VERSIONS = {['ai-camera'] = '0.110.0'}   -- bumped with BRIDGE_VERSION
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

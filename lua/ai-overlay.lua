@@ -27,6 +27,77 @@ local function status_module()
     return STATUS_MODULE
 end
 
+-- (v4) Cached module handles (avoids per-frame reqscript stat() churn).
+local CAM_MODULE = nil
+local function camera_module()
+    if not CAM_MODULE then
+        local ok, m = pcall(reqscript, 'ai-camera')
+        CAM_MODULE = ok and type(m) == 'table' and m or nil
+    end
+    return CAM_MODULE
+end
+
+local SETTINGS_MODULE = nil
+local function settings_module()
+    if not SETTINGS_MODULE then
+        local ok, m = pcall(reqscript, 'ai-overseer-settings')
+        SETTINGS_MODULE = (ok and type(m) == 'table' and type(m.load_settings) == 'function') and m or nil
+    end
+    return SETTINGS_MODULE
+end
+
+local function load_overlay_settings()
+    local S = settings_module()
+    if S then
+        local ok, s = pcall(S.load_settings)
+        if ok and type(s) == 'table' then return s end
+    end
+    return nil
+end
+
+local function remote_overlay_state()
+    local C = camera_module()
+    if not C then return nil, nil, nil end
+    local cam = C.CAM
+    local rem = type(cam) == 'table' and type(cam.remote) == 'table' and cam.remote or nil
+    local clean = type(cam) == 'table' and cam.broadcast_clean or nil
+    if rem then
+        return rem.overlay_status, rem.overlay_caption, clean
+    end
+    return nil, nil, clean
+end
+
+-- Effective AIStatusOverlay mode: 'full' | 'compact' | 'hidden'.
+-- Respects ephemeral CAM.remote.overlay_status / CAM.broadcast_clean first, then settings.overlay_mode.
+function effective_overlay_mode()
+    local r_status, _, clean = remote_overlay_state()
+    if r_status == 'full' or r_status == 'compact' or r_status == 'hidden' then
+        return r_status
+    end
+    if clean == true then return 'hidden' end
+    local s = load_overlay_settings()
+    local m = s and s.overlay_mode
+    if m == 'compact' or m == 'hidden' then return m end
+    return 'full'
+end
+
+-- Shared helper (also queried by ai-camera-cinema smart framing).
+function effective_overlay_hidden()
+    return effective_overlay_mode() == 'hidden'
+end
+
+-- Effective AICameraCaption visibility.
+function caption_enabled()
+    local _, r_cap, clean = remote_overlay_state()
+    if type(r_cap) == 'boolean' then return r_cap end
+    if clean == true then return false end
+    local mode = effective_overlay_mode()
+    if mode == 'hidden' or mode == 'compact' then return false end
+    local s = load_overlay_settings()
+    if s and s.camera_caption_in_game == false then return false end
+    return true
+end
+
 -- Text from the overseer is UTF-8; the game draws CP437.
 local function df_text(s)
     if type(s) ~= 'string' then return '' end
@@ -65,13 +136,13 @@ function AIStatusOverlay:init()
         -- (0.104.90) the camera's two buttons, while it runs
         widgets.HotkeyLabel{
             frame = {t = 0, r = 23, w = 6, h = 1}, label = '[Next]', auto_width = false, scroll_keys = {},
-            text_pen = COLOR_LIGHTCYAN, visible = function() return self:camera_on() end,
+            text_pen = COLOR_LIGHTCYAN, visible = function() return self.overlay_mode == 'full' and self:camera_on() end,
             on_activate = function() self:camera('skip') end,
         },
         widgets.HotkeyLabel{
             frame = {t = 0, r = 9, w = 13, h = 1}, auto_width = false, scroll_keys = {},
             label = function() return self.cam_pinned and '[Move on]' or '[Stay here]' end,
-            text_pen = COLOR_LIGHTCYAN, visible = function() return self:camera_on() end,
+            text_pen = COLOR_LIGHTCYAN, visible = function() return self.overlay_mode == 'full' and self:camera_on() end,
             on_activate = function() self:camera('stay') end,
         },
         widgets.HotkeyLabel{
@@ -80,7 +151,8 @@ function AIStatusOverlay:init()
             on_activate = function() self:toggle_halt() end,
         },
         widgets.Label{view_id = 'body', frame = {t = 1, l = 0, r = 0, h = BODY},
-                      auto_height = false, scroll_keys = {}, text = ''},
+                      auto_height = false, scroll_keys = {}, text = '',
+                      visible = function() return self.overlay_mode == 'full' end},
     }
     -- up to 3 questions from the co-pilot, each with Yes / No
     for i = 1, 3 do
@@ -88,28 +160,32 @@ function AIStatusOverlay:init()
         table.insert(views, widgets.Label{
             view_id = 'ask' .. i, frame = {t = row, l = 0, r = 12, h = 1},
             auto_height = false, scroll_keys = {}, text = '',
-            visible = function() return self:pending(i) ~= nil end,
+            visible = function() return self.overlay_mode == 'full' and self:pending(i) ~= nil end,
         })
         table.insert(views, widgets.HotkeyLabel{
             frame = {t = row, r = 6, w = 5, h = 1}, label = '[Yes]', auto_width = false, scroll_keys = {},
             text_pen = COLOR_LIGHTGREEN,
-            visible = function() return self:pending(i) ~= nil end,
+            visible = function() return self.overlay_mode == 'full' and self:pending(i) ~= nil end,
             on_activate = function() self:decide(i, true) end,
         })
         table.insert(views, widgets.HotkeyLabel{
             frame = {t = row, r = 0, w = 4, h = 1}, label = '[No]', auto_width = false, scroll_keys = {},
             text_pen = COLOR_LIGHTRED,
-            visible = function() return self:pending(i) ~= nil end,
+            visible = function() return self.overlay_mode == 'full' and self:pending(i) ~= nil end,
             on_activate = function() self:decide(i, false) end,
         })
     end
     panel:addviews(views)
+    self.panel = panel
+    self.overlay_mode = 'full'
     self:addviews{panel}
     self:refresh()
 end
 
 local function camera_status()
-    local ok, cam = pcall(function() return reqscript('ai-camera').status() end)
+    local C = camera_module()
+    if not (C and type(C.status) == 'function') then return nil end
+    local ok, cam = pcall(C.status)
     return ok and cam or nil
 end
 
@@ -120,7 +196,11 @@ function AIStatusOverlay:camera_on()
 end
 
 function AIStatusOverlay:camera(what)
-    pcall(function() local C = reqscript('ai-camera'); if what == 'skip' then C.skip() else C.stay() end end)
+    pcall(function()
+        local C = camera_module()
+        if not C then return end
+        if what == 'skip' then C.skip() else C.stay() end
+    end)
     self:refresh()
 end
 
@@ -149,11 +229,33 @@ function AIStatusOverlay:toggle_halt()
 end
 
 function AIStatusOverlay:refresh()
+    local mode = effective_overlay_mode()
+    self.overlay_mode = mode
+    if self.panel then self.panel.visible = (mode ~= 'hidden') end
+    if mode == 'hidden' then
+        if self.frame then self.frame.w, self.frame.h = 1, 1 end
+        return
+    end
     local st = status_module()
     if not st then return end
     local halted = st.is_halted()
     local s = st.STATUS
     self.subviews.halt:setLabel(halted and '[Resume]' or '[Halt]')
+    if mode == 'compact' then
+        if self.frame then self.frame.w, self.frame.h = 26, 3 end
+        local head
+        if halted then
+            head = {{text = 'AI: HALTED', pen = COLOR_LIGHTRED}}
+        elseif not st.LAST_SEEN or os.time() - st.LAST_SEEN > STALE_SECONDS then
+            head = {{text = 'AI: idle', pen = COLOR_GREY}}
+        else
+            head = {{text = 'AI: ' .. tostring(s and s.mode or 'on'), pen = COLOR_WHITE}}
+        end
+        self.subviews.head:setText(head)
+        if self.frame_parent_rect then self:updateLayout() end
+        return
+    end
+    if self.frame then self.frame.w, self.frame.h = WIDTH, 17 end
 
     local head
     if halted then
@@ -222,13 +324,21 @@ end
 
 -- Clicks anywhere on the panel stay on the panel (not on the map below).
 function AIStatusOverlay:onInput(keys)
+    if self.overlay_mode == 'hidden' or effective_overlay_hidden() then return false end
     if AIStatusOverlay.super.onInput(self, keys) then return true end
     if keys._MOUSE_L and self:getMousePos() then return true end
 end
 
+function AIStatusOverlay:render(dc)
+    if self.overlay_mode == 'hidden' or effective_overlay_hidden() then return end
+    if AIStatusOverlay.super and AIStatusOverlay.super.render then
+        return AIStatusOverlay.super.render(self, dc)
+    end
+end
+
 function AIStatusOverlay:overlay_onupdate()
-    -- (0.105.48, K3) the away watcher's timer, started here too: the panel
-    -- runs with no overseer at all (a reload, the keeper stopped)
+    -- (0.105.48, K3) CRITICAL INVARIANT: the away watcher's timer runs every 1s
+    -- unconditionally even when overlay rendering is suppressed ('hidden').
     local st = status_module()
     if st and st.away_watch_start then pcall(st.away_watch_start) end
     self:refresh()
@@ -243,18 +353,20 @@ AICameraCaption.ATTRS{
     default_enabled = true,
     viewscreens = 'dwarfmode/Default',
     frame = {w = 1, h = 1},
-    overlay_onupdate_max_freq_seconds = 0,
+    overlay_onupdate_max_freq_seconds = 0.5,
 }
 
 local CAPTION_PEN = nil
 local SUB_PEN = nil
 
 function AICameraCaption:overlay_onupdate()
+    if not caption_enabled() then self.cap = nil; return end
     local cam = camera_status()
     self.cap = cam and cam.mode ~= 'off' and cam.caption or nil
 end
 
 function AICameraCaption:render(dc)
+    if not caption_enabled() then return end
     local c = self.cap
     if not c or not c.text then return end
     CAPTION_PEN = CAPTION_PEN or dfhack.pen.parse{fg = COLOR_WHITE, bg = COLOR_BLUE, bold = true}

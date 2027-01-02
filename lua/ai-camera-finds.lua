@@ -35,9 +35,15 @@ function find_artifacts()
                     or dfhack.items.getDescription(item, 0, true))
             end)
             if maker then remember('made', maker.id, (okN and nm and nm ~= '') and nm or 'an artifact') end
+            local art_name = (okN and nm and nm ~= '') and nm or 'a masterwork'
+            local T = taste()
+            if T and type(T.watch_artifact) == 'function' then
+                pcall(T.watch_artifact, CAM, a.id, item and item.id or nil, art_name, maker and maker.id or nil)
+            end
             local by = maker and v2() and ('by ' .. short_name(maker)) or nil
             add_event({x = x, y = y, z = z, prio = 75, kind = 'event', key = 'art' .. tostring(a.id), cat = 'artifact',
-                       label = 'An artifact is made: ' .. ((okN and nm and nm ~= '') and nm or 'a masterwork'),
+                       unit = maker and maker.id or nil,
+                       label = 'An artifact is made: ' .. art_name,
                        sub = okD and desc and (desc .. (by and ', ' .. by or '')) or by})
         end)
     end
@@ -96,8 +102,21 @@ function find_levels()
             elseif was and was ~= 'done' and p.phase == 'done' and not (work and taste().his(CAM, id)) then
                 local whole = work and taste().done_label(CAM, p.id, work, open)
                 if work and not whole then goto next end
-                add_event({x = c.x, y = c.y, z = c.z, prio = work and 63 or 48, kind = 'event', key = 'done' .. id, cat = 'level',
-                           label = whole or ('The new %s is finished'):format(level_word(kind)), sub = (CAM.level_why or {})[id]})
+                local is_gp_heart = p.grand and CAM.gp and CAM.gp.genes
+                    and (p.heart == true or tostring(p.kind) == 'dining' or tostring(p.kind) == 'commons'
+                         or tostring(p.kind) == 'cloister' or tostring(p.kind) == 'street')
+                if is_gp_heart and not work then
+                    local g = CAM.gp.genes
+                    local shape = g.heart_shape and (g.heart_shape .. ' ') or ''
+                    add_event({x = c.x, y = c.y, z = c.z, prio = 66, kind = 'event', key = 'done' .. id, cat = 'gp_heart',
+                               unveil = true,
+                               label = ('The %s%s stands finished'):format(shape, g.heart or level_word(kind)),
+                               sub = (CAM.level_why or {})[id] or ('grand plan %s'):format(g.ways or 'heart')})
+                else
+                    add_event({x = c.x, y = c.y, z = c.z, prio = work and 63 or 48, kind = 'event', key = 'done' .. id, cat = 'level',
+                               unveil = p.grand and true or nil,
+                               label = whole or ('The new %s is finished'):format(level_word(kind)), sub = (CAM.level_why or {})[id]})
+                end
             end
         end
         ::next::
@@ -274,6 +293,7 @@ function build_tour()
             local a = p.area
             if (p.phase == 'dig' or p.phase == 'furnish') and a and a.x1 then
                 add({x1 = a.x1, x2 = a.x2, y1 = a.y1, y2 = a.y2, z = a.z, key = 'project' .. tostring(p.id),
+                     project_dig = (p.phase == 'dig'),
                      label = (taste() and taste().work_name(CAM, p.id) or 'A new ' .. level_word(tostring(p.kind)))
                          .. ', ' .. (PHASE_WORDS[p.phase] or 'under way')})
             end
@@ -335,4 +355,90 @@ function build_tour()
     end
     CAM.tour, CAM.tour_built = stops, now()
     return #stops
+end
+
+-- (v4) Phase 9 grand_plan architectural milestones (read-only on ai-builder.grand_report).
+function find_grandplan()
+    local ok, B = pcall(reqscript, 'ai-builder')
+    if not (ok and B and type(B.grand_report) == 'function') then return end
+    local okr, gp = pcall(B.grand_report)
+    if not (okr and type(gp) == 'table' and gp.genes and gp.stair) then return end
+    local first = CAM.gp == nil
+    CAM.gp = CAM.gp or {composed = false, void_step = nil, levels_full = {}}
+    local g = gp.genes
+    CAM.gp.genes = g
+    CAM.gp.stair = gp.stair
+    local zoff = elev_offset()
+    local z_top = gp.elevation_top and (gp.elevation_top - zoff) or nil
+    if not first and not CAM.gp.composed and z_top then
+        CAM.gp.composed = true
+        local shape = g.heart_shape and (g.heart_shape .. ' ') or ''
+        add_event({
+            x = gp.stair.x, y = gp.stair.y, z = z_top, prio = 56, kind = 'event',
+            key = 'gp_composed', cat = 'grandplan', unveil = true, allow_rock = true,
+            label = ('Grand plan laid: %s%s, %s ways'):format(shape, g.heart or 'hall', g.ways or 'cross'),
+            sub = ('%d levels planned for %d dwarves'):format(#(gp.levels or {}), gp.for_dwarves or 0),
+        })
+    elseif first then
+        CAM.gp.composed = true
+    end
+    if not first and gp.void and gp.void ~= CAM.gp.void_step
+            and (gp.void == 'cutting' or gp.void == 'done') and z_top then
+        local shape = g.heart_shape and (g.heart_shape .. ' ') or ''
+        add_event({
+            x = gp.stair.x, y = gp.stair.y, z = z_top, prio = 64, kind = 'event',
+            key = 'gp_void_' .. tostring(gp.void), cat = 'grandplan', unveil = true,
+            project_dig = (gp.void == 'cutting'),
+            label = gp.void == 'done' and 'The central void opens to the floor below'
+                or 'Cutting the central void of the grand plan',
+            sub = ('%s%s'):format(shape, g.heart or 'heart'),
+        })
+    end
+    CAM.gp.void_step = gp.void
+    for k, lv in ipairs(gp.levels or {}) do
+        if (lv.used or 0) > 0 and (lv.free or 0) == 0 and not CAM.gp.levels_full[k] then
+            CAM.gp.levels_full[k] = true
+            if not first and lv.elevation then
+                add_event({
+                    x = gp.stair.x, y = gp.stair.y, z = lv.elevation - zoff,
+                    prio = 58, kind = 'event', key = 'gp_lvl_' .. k, cat = 'grandplan', unveil = true,
+                    label = ('Grand plan %s level %d is complete'):format(lv.family or 'fort', k),
+                    sub = ('%s halls, %s symmetry'):format(g.hall_shape or 'square', g.symmetry or 'free'),
+                })
+            end
+        end
+    end
+end
+
+-- (v4) Waterworks / magma activation beats (read-only on ai-waterworks.report, 30s poll).
+local WW_ACTIVE_STAGES = {filling = 'filling', running = 'running', done = 'active'}
+function find_waterworks()
+    if now() - (CAM.ww_at or 0) < 30 then return end
+    CAM.ww_at = now()
+    local ok, W = pcall(reqscript, 'ai-waterworks')
+    if not (ok and W and type(W.report) == 'function') then return end
+    local okr, rep = pcall(W.report)
+    if not (okr and type(rep) == 'table' and type(rep.works) == 'table') then return end
+    local first = CAM.ww_stages == nil
+    CAM.ww_stages = CAM.ww_stages or {}
+    local zoff = elev_offset()
+    for id, wk in pairs(rep.works) do
+        local sid = tostring(id)
+        local st = type(wk) == 'table' and wk.stage or nil
+        local was = CAM.ww_stages[sid]
+        if not first and st and st ~= was and WW_ACTIVE_STAGES[st] then
+            local pt = wk.gate_at or wk.lever_at or wk.pos
+            local pz = pt and (pt.z or (pt.e and pt.e - zoff))
+            if pt and pt.x and pt.y and pz then
+                local kind = tostring(wk.kind or 'waterwork'):gsub('_', ' ')
+                add_event({
+                    x = pt.x, y = pt.y, z = pz, prio = 64, kind = 'event',
+                    key = 'ww_' .. sid .. '_' .. st, cat = 'waterworks', unveil = true,
+                    label = ('Waterworks %s: %s'):format(WW_ACTIVE_STAGES[st], kind),
+                    sub = wk.why or (kind:find('magma', 1, true) and 'magma flows into the works' or 'water flows into the works'),
+                })
+            end
+        end
+        CAM.ww_stages[sid] = st
+    end
 end

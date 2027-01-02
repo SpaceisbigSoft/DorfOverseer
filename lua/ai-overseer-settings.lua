@@ -157,6 +157,9 @@ CAMERA_NAMES = {on = 'follows what happens', tour = 'tours the fort only', off =
 -- (0.104.90) how long the camera stays at each place
 CAMERA_PACES = {'normal', 'slow', 'fast'}
 CAMERA_PACE_NAMES = {normal = 'normal (20-40 s a place)', slow = 'slow (longer at each place)', fast = 'fast (shorter stops)'}
+-- (v4) broadcast overlay mode and in-game camera caption toggle
+OVERLAY_MODES = {'full', 'compact', 'hidden'}
+OVERLAY_MODE_NAMES = {full = 'full panel', compact = 'compact corner pill', hidden = 'hidden (clean broadcast)'}
 -- (0.105.0) what the AI answers when a civilisation asks the fort for tribute
 TRIBUTE_CHOICES = {'small', 'pay', 'refuse'}
 -- (0.105.48 r2) 'small' refuses every tribute until the sum asked can be read
@@ -364,6 +367,8 @@ function defaults()
         clear_alerts = 'quiet',    -- (0.88) the alert icons the AI clears (CLEAR_ALERTS)
         camera = 'on',             -- (0.104.88) the camera director, when the keeper runs unattended (CAMERA_MODES)
         camera_pace = 'normal',    -- (0.104.90) how long it stays at each place (CAMERA_PACES)
+        camera_caption_in_game = true, -- (v4) draw AICameraCaption banner inside DF
+        overlay_mode = 'full',     -- (v4) AIStatusOverlay display: full | compact | hidden (OVERLAY_MODES)
         answer_locations = true,   -- (0.89) agree to and build the temples and guildhalls petitions ask for
         hospital_burrow = true,    -- (0.104.168) keep the wounded in the "AI hospital" burrow (off: all let out)
         syndrome_care = true,      -- (0.105.41, item 11) contact-syndrome carriers kept in the hospital burrow, the material cleaned off
@@ -552,6 +557,8 @@ function sanitize(s)
     out.peace = one_of(s.peace, PEACE_CHOICES, d.peace)              -- (0.105.41, item 8)
     out.camera = one_of(s.camera, CAMERA_MODES, d.camera)
     out.camera_pace = one_of(s.camera_pace, CAMERA_PACES, d.camera_pace)
+    if s.camera_caption_in_game ~= nil then out.camera_caption_in_game = s.camera_caption_in_game == true end
+    out.overlay_mode = one_of(s.overlay_mode, OVERLAY_MODES, d.overlay_mode)
     for _, k in ipairs({'fill_squads', 'train_squads', 'appoint_nobles', 'gate_lever', 'make_gear', 'engrave_slabs',
                         'import_smelting', 'alert_shelter', 'pasture_animals', 'build_gate_doors',
                         'fortify_entrances', 'set_pop_cap', 'ai_chronicle', 'give_trinkets', 'water_works', 'expel_vampires', 'accept_visitors', 'answer_locations',

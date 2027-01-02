@@ -43,18 +43,27 @@ JOBS = {
     PutItemOnDisplay = {'puts a treasure on display', 6}, PullLever = {'pulls a lever', 3},
 }
 
--- (0.118) and the rest, for one shown because nobody is at work worth a look: 28 of 59 lives of the War-hold's first year
--- "goes about the day"
-local PLAIN = {StoreItemInStockpile = 'carries goods to the stores', StoreItemInBarrel = 'fills a barrel', StoreItemInBin = 'fills a bin',
-               StoreOwnedItem = 'puts a thing of their own away', StoreItemInLocation = 'stocks a hall', BringItemToDepot = 'carries goods to the depot',
-               TradeAtDepot = 'trades at the depot', Eat = 'eats', Drink = 'has a drink', Sleep = 'sleeps', Rest = 'rests in bed', Clean = 'cleans up',
-               GatherPlants = 'gathers plants', PlantSeeds = 'sows a field', HarvestPlants = 'brings in the harvest', DumpItem = 'clears rubbish away',
-               PickupEquipment = 'fetches arms', SmoothWall = 'smooths a wall', SmoothFloor = 'smooths a floor', ConstructBlocks = 'cuts blocks',
-               ConstructBed = 'makes a bed', ConstructDoor = 'makes a door', ConstructTable = 'makes a table', ConstructThrone = 'makes a chair',
-               ConstructMechanisms = 'makes mechanisms', MakeBarrel = 'makes a barrel', MakeCharcoal = 'burns charcoal', SpinThread = 'spins thread',
-               ProcessPlants = 'works plants for thread', MakeCheese = 'makes cheese', PrepareRawFish = 'cleans fish', ManageWorkOrders = 'goes over the orders',
-               UpdateStockpileRecords = 'brings the books up to date', LinkBuildingToTrigger = 'links a lever', FillPond = 'fills a cistern',
-               CustomReaction = 'is at a workbench', CleanSelf = 'washes', CollectSand = 'gathers sand', DestroyBuilding = 'takes a building down'}
+-- (v4) Split active plain jobs vs. motionless DEAD_JOBS (no 30s "sleeps" / "goes about the day" filler).
+local DEAD_JOBS = {
+    Sleep = true, Rest = true, Eat = true, Drink = true, CleanSelf = true,
+    ManageWorkOrders = true, UpdateStockpileRecords = true,
+}
+
+local PLAIN_ACTIVE = {
+    StoreItemInStockpile = 'carries goods to the stores', StoreItemInBarrel = 'fills a barrel', StoreItemInBin = 'fills a bin',
+    StoreOwnedItem = 'puts a thing of their own away', StoreItemInLocation = 'stocks a hall', BringItemToDepot = 'carries goods to the depot',
+    TradeAtDepot = 'trades at the depot', Clean = 'cleans up',
+    GatherPlants = 'gathers plants', PlantSeeds = 'sows a field', HarvestPlants = 'brings in the harvest', DumpItem = 'clears rubbish away',
+    PickupEquipment = 'fetches arms', SmoothWall = 'smooths a wall', SmoothFloor = 'smooths a floor', ConstructBlocks = 'cuts blocks',
+    ConstructBed = 'makes a bed', ConstructDoor = 'makes a door', ConstructTable = 'makes a table', ConstructThrone = 'makes a chair',
+    ConstructMechanisms = 'makes mechanisms', MakeBarrel = 'makes a barrel', MakeCharcoal = 'burns charcoal', SpinThread = 'spins thread',
+    ProcessPlants = 'works plants for thread', MakeCheese = 'makes cheese', PrepareRawFish = 'cleans fish',
+    LinkBuildingToTrigger = 'links a lever', FillPond = 'fills a cistern',
+    CustomReaction = 'is at a workbench', CollectSand = 'gathers sand', DestroyBuilding = 'takes a building down',
+}
+
+local WATCH_ART_MAX = 8
+local WATCH_ART_TTL_S = 900
 
 local function now() return os.time() end
 local function cap(s) return (tostring(s):gsub('^%l', string.upper)) end
@@ -63,7 +72,7 @@ local function cap(s) return (tostring(s):gsub('^%l', string.upper)) end
 local function mine(C)
     if type(C.taste) ~= 'table' then C.taste = {} end
     local T = C.taste
-    for _, k in ipairs({'titles', 'spans', 'moods', 'person', 'work', 'squads', 'off', 'reports', 'works_done', 'his', 'tales'}) do
+    for _, k in ipairs({'titles', 'spans', 'moods', 'person', 'work', 'squads', 'off', 'reports', 'works_done', 'his', 'tales', 'watch_art'}) do
         if type(T[k]) ~= 'table' then T[k] = {} end
     end
     return T
@@ -208,24 +217,40 @@ local function job_of(u)
     return ok and name or nil
 end
 
+local function is_moving(C, u, p)
+    local lp = type(C.prev_pos) == 'table' and C.prev_pos[u.id] or nil
+    return lp ~= nil and p ~= nil and (lp.x ~= p.x or lp.y ~= p.y or lp.z ~= p.z)
+end
+
+local function is_social(u)
+    local ok, s = pcall(function() return u.social_activities ~= nil and #u.social_activities > 0 end)
+    return ok and s == true
+end
+
 function life(C, H)
     local T, t = mine(C), now()
     local best, top
     for i, u in ipairs(dfhack.units.getCitizens(true)) do
         local seen = T.person[u.id]
-        local job = JOBS[job_of(u) or '']
-        local line = (C.brain.cast or {})[u.id]
-        if (job or line) and (not seen or t - seen >= PERSON_GAP_S) then
-            local topic = job and job[1] or 'of note'
-            local last = T.work[topic]
-            local score = (job and job[2] or 0) + (line and 4 or 0) + (seen and 0 or 2)
-                + (last and math.min(6, (t - last) / 300) or 6) - i * 0.0001
-            if not top or score > top then
-                local p = H.pos_of(u)
-                local who = H.short_name(u)
-                local spot = p and {x = p.x, y = p.y, z = p.z, prio = 12, kind = 'life', cat = 'life', key = 'life' .. u.id,
-                                    unit = u.id, topic = topic, label = who .. ' ' .. (job and job[1] or 'goes about the day')}
-                if spot and not too_often(C, spot) then best, top = spot, score end
+        local jname = job_of(u)
+        if not DEAD_JOBS[jname or ''] and (not seen or t - seen >= PERSON_GAP_S) then
+            local job = JOBS[jname or '']
+            local plain = PLAIN_ACTIVE[jname or '']
+            local line = (C.brain.cast or {})[u.id]
+            local p = (job or line) and H.pos_of(u) or nil
+            local active_cast = line and (plain ~= nil or is_moving(C, u, p) or is_social(u))
+            if (job or active_cast) and p then
+                local phrase = (job and job[1]) or plain or (is_social(u) and 'in company') or 'on the move'
+                local topic = job and job[1] or (plain or 'of note')
+                local last = T.work[topic]
+                local score = (job and job[2] or 1) + (line and 4 or 0) + (seen and 0 or 2)
+                    + (last and math.min(6, (t - last) / 300) or 6) - i * 0.0001
+                if not top or score > top then
+                    local who = H.short_name(u)
+                    local spot = {x = p.x, y = p.y, z = p.z, prio = 12, kind = 'life', cat = 'life', key = 'life' .. u.id,
+                                  unit = u.id, topic = topic, label = who .. ' ' .. phrase}
+                    if not too_often(C, spot) then best, top = spot, score end
+                end
             end
         end
     end
@@ -236,18 +261,22 @@ function life(C, H)
     return best
 end
 
--- Nobody at work worth a look and the tour shown often enough: whoever was seen longest ago.
+-- Active citizen fallback: skips DEAD_JOBS and motionless idle dwarves; returns nil so tour picks a bustling hall.
 function anyone(C, H)
     local T, best, at = mine(C), nil, nil
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        local does = (JOBS[job_of(u) or ''] or {})[1] or PLAIN[job_of(u) or '']
-        local seen = T.person[u.id] or 0
-        if does and now() - seen >= PERSON_GAP_S then seen = seen - 1e12 end      -- (0.118) one doing something first
-        if not best or seen < at then
+        local jname = job_of(u)
+        if not DEAD_JOBS[jname or ''] then
+            local does = (JOBS[jname or ''] or {})[1] or PLAIN_ACTIVE[jname or '']
             local p = H.pos_of(u)
-            if p then
-                best, at = {x = p.x, y = p.y, z = p.z, prio = 11, kind = 'life', cat = 'life', key = 'life' .. u.id, unit = u.id,
-                            label = H.short_name(u) .. ' ' .. (does or 'goes about the day')}, seen
+            local moving = not does and is_moving(C, u, p)
+            if (does or moving) and p then
+                local seen = T.person[u.id] or 0
+                if does and now() - seen >= PERSON_GAP_S then seen = seen - 1e12 end
+                if not best or seen < at then
+                    best, at = {x = p.x, y = p.y, z = p.z, prio = 11, kind = 'life', cat = 'life', key = 'life' .. u.id, unit = u.id,
+                                label = H.short_name(u) .. ' ' .. (does or 'walks the halls')}, seen
+                end
             end
         end
     end
@@ -271,6 +300,21 @@ local function at_work(u)
     return ok and v == true
 end
 
+local function workshop_of_job(u)
+    local ok, nm = pcall(function()
+        local j = u.job and u.job.current_job
+        if not (j and dfhack.job and dfhack.job.getHolder) then return nil end
+        local b = dfhack.job.getHolder(j)
+        if not b then return nil end
+        local bt = df.building_type[b:getType()]
+        local sub = bt == 'Workshop' and df.workshop_type and df.workshop_type[b:getSubtype()]
+            or bt == 'Furnace' and df.furnace_type and df.furnace_type[b:getSubtype()] or bt
+        if not sub then return nil end
+        return tostring(sub):gsub('(%l)(%u)', '%1 %2'):lower()
+    end)
+    return ok and nm or nil
+end
+
 local function moods(C, H)
     local T, now_in = mine(C), {}
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
@@ -280,15 +324,145 @@ local function moods(C, H)
             if at_work(u) and T.moods[u.id] ~= 'shown' then
                 local p = H.pos_of(u)
                 if p then
+                    local shop = workshop_of_job(u)
                     H.add_event({x = p.x, y = p.y, z = p.z, prio = 68, kind = 'event', key = 'moodwork' .. u.id, cat = 'mood_work',
                                  unit = u.id, ttl = 600, label = H.short_name(u) .. ' has everything and begins the work',
-                                 sub = 'nobody knows yet what it will be'})
+                                 sub = shop and ('at the ' .. shop) or 'nobody knows yet what it will be'})
                 end
             end
         end
     end
     for id in pairs(T.moods) do if not now_in[id] then T.moods[id] = nil end end
     drop(C, function(e) return e.cat == 'mood_work' and not now_in[e.unit] end)      -- it is made: no 'begins the work' now
+end
+
+-- (v4) 4-Beat Mood -> Workshop -> Artifact -> Display / Carried arc.
+function watch_artifact(C, art_id, item_id, name, maker_id)
+    local T, t = mine(C), now()
+    if not art_id then return end
+    T.watch_art[art_id] = {art_id = art_id, item_id = item_id, name = tostring(name or 'an artifact'),
+                           maker = maker_id, at = t}
+    local n, old_k, old_t = 0, nil, math.huge
+    for k, w in pairs(T.watch_art) do
+        n = n + 1
+        if (w.at or 0) < old_t then old_k, old_t = k, w.at or 0 end
+    end
+    if n > WATCH_ART_MAX and old_k then T.watch_art[old_k] = nil end
+end
+
+local function artifacts_watch(C, H)
+    local T, t = mine(C), now()
+    for art_id, w in pairs(T.watch_art) do
+        if type(w) ~= 'table' or t - (w.at or 0) > WATCH_ART_TTL_S then
+            T.watch_art[art_id] = nil
+        else
+            local item = nil
+            pcall(function()
+                if w.item_id and df.item and df.item.find then item = df.item.find(w.item_id) end
+                if not item and df.artifact_record and df.artifact_record.find then
+                    local rec = df.artifact_record.find(art_id)
+                    item = rec and rec.item or nil
+                end
+            end)
+            if item then
+                local okB, b = pcall(function() return dfhack.items.getHolderBuilding and dfhack.items.getHolderBuilding(item) end)
+                local okBT, bt = false, nil
+                if okB and b then okBT, bt = pcall(function() return df.building_type[b:getType()] end) end
+                if okB and b and okBT and bt == 'DisplayFurniture' then
+                    local cx, cy = (b.x1 + (b.x2 or b.x1)) // 2, (b.y1 + (b.y2 or b.y1)) // 2
+                    H.add_event({x = cx, y = cy, z = b.z, prio = 62, kind = 'event',
+                                 key = 'artdisp' .. tostring(art_id), cat = 'artifact_display', unveil = true,
+                                 label = w.name .. ' goes on display', sub = 'set on a pedestal for the fort to see'})
+                    T.watch_art[art_id] = nil
+                else
+                    local okU, hu = pcall(function() return dfhack.items.getHolderUnit and dfhack.items.getHolderUnit(item) end)
+                    local okC, cit = false, false
+                    if okU and hu then okC, cit = pcall(dfhack.units.isCitizen, hu, true) end
+                    if okU and hu and okC and cit and hu.id ~= w.maker then
+                        local p = H.pos_of(hu)
+                        if p then
+                            H.add_event({x = p.x, y = p.y, z = p.z, prio = 60, kind = 'event',
+                                         key = 'artbear' .. tostring(art_id), cat = 'artifact_display', unit = hu.id,
+                                         label = H.short_name(hu) .. ' bears ' .. w.name, sub = 'a fort treasure carried into service'})
+                            T.watch_art[art_id] = nil
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- (v4) 3-Beat Siege Arc Beat 1: Civilian alert muster -> lead responding squad.
+local function muster(C, H)
+    local T = mine(C)
+    local ok, idx = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx end)
+    if not (ok and type(idx) == 'number') then return end
+    local was = T.civ_alert
+    T.civ_alert = idx
+    if was == nil or was ~= 0 or idx == 0 then return end
+    local lead, sq_name = nil, nil
+    pcall(function()
+        local ent = df.historical_entity.find(df.global.plotinfo.group_id)
+        if not (ent and ent.squads) then return end
+        for _, sid in ipairs(ent.squads) do
+            local sq = df.squad.find(sid)
+            if sq and sq.positions then
+                for _, pos in ipairs(sq.positions) do
+                    if pos.occupant >= 0 then
+                        local hf = df.historical_figure.find(pos.occupant)
+                        local u = hf and hf.unit_id >= 0 and df.unit.find(hf.unit_id) or nil
+                        if u and dfhack.units.isActive(u) and not dfhack.units.isDead(u) then
+                            lead = u
+                            local okN, nm = pcall(function()
+                                local a = dfhack.df2utf(sq.alias or '')
+                                return a ~= '' and a or dfhack.df2utf(dfhack.translation.translateName(sq.name, true))
+                            end)
+                            sq_name = okN and nm ~= '' and nm or (H.short_name(u) .. "'s squad")
+                            return
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    if lead then
+        local p = H.pos_of(lead)
+        if p then
+            H.add_event({x = p.x, y = p.y, z = p.z, prio = 76, kind = 'event', key = 'muster_' .. tostring(idx),
+                         cat = 'muster', unit = lead.id, ttl = 60,
+                         label = 'The fort sounds the alarm: ' .. sq_name .. ' moves to the gate',
+                         sub = 'civilians shelter as the militia musters'})
+        end
+    end
+end
+
+-- (v4) 3-Beat Siege Arc Beat 3: Battle aftermath (hauling wounded to hospital).
+function aftermath(C, H)
+    if not (C and (C.blood_at or 0) >= (C.fight_from or 1e18) and (C.fight_from or 0) > 0) then return end
+    local T = mine(C)
+    if T.aftermath_for == C.fight_from then return end
+    T.aftermath_for = C.fight_from
+    local hauler, hp = nil, nil
+    pcall(function()
+        for _, u in ipairs(dfhack.units.getCitizens(true)) do
+            if job_of(u) == 'RecoverWounded' then
+                local p = H.pos_of(u)
+                if p then hauler, hp = u, p; break end
+            end
+        end
+    end)
+    if hauler and hp then
+        H.add_event({x = hp.x, y = hp.y, z = hp.z, prio = 58, kind = 'event',
+                     key = 'aftermath_' .. tostring(C.fight_from), cat = 'fight_aftermath', unit = hauler.id, ttl = 90,
+                     label = 'After the battle: hauling the wounded to the hospital',
+                     sub = H.short_name(hauler) .. ' carries a fallen comrade'})
+    elseif C.cur and C.cur.x and C.cur.y and C.cur.z then
+        H.add_event({x = C.cur.x, y = C.cur.y, z = C.cur.z, prio = 58, kind = 'event',
+                     key = 'aftermath_' .. tostring(C.fight_from), cat = 'fight_aftermath', ttl = 90,
+                     label = 'After the battle: surveying the field',
+                     sub = 'the clash has ended'})
+    end
 end
 
 -- a mood's work on screen is stayed with until it is done (WORK_S at the most)
@@ -383,7 +557,7 @@ function stories(C, H)
     if now() - (T.polled or 0) < STORY_POLL_S then return end
     T.polled = now()
     T.errors = {}
-    for name, fn in pairs({moods = moods, squads = squads, thieves = thieves}) do
+    for name, fn in pairs({moods = moods, squads = squads, thieves = thieves, artifacts_watch = artifacts_watch, muster = muster}) do
         local ok, e = pcall(fn, C, H)
         if not ok then T.errors[name] = tostring(e):sub(1, 100) end
     end
