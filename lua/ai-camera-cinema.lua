@@ -219,7 +219,9 @@ function visual_score(spot, snap, role)
     local seen = CAM.last_seen[spot.key or '']
     local novelty_pts = seen and math.min(5.0, (now() - seen) / 120.0) or 5.0
     local avoid_pen = 0
-    if type(CAM.remote) == 'table' and type(CAM.remote.avoid_tour_keys) == 'table'
+    if type(remote_tour_penalty) == 'function' then
+        avoid_pen = remote_tour_penalty(spot) or 0
+    elseif type(CAM.remote) == 'table' and type(CAM.remote.avoid_tour_keys) == 'table'
             and CAM.remote.avoid_tour_keys[spot.key or ''] then
         avoid_pen = -8.0
     end
@@ -234,7 +236,7 @@ function cinema_tour_stop()
     if now() - CAM.tour_built > TOUR_REBUILD_S or #CAM.tour == 0 then build_tour() end
     if #CAM.tour == 0 then return nil end
     local snap = build_activity_snap()
-    local role = CAM.role or 'hero'
+    local role = (type(CAM.remote) == 'table' and CAM.remote.role) or CAM.role or 'hero'
     local T = taste()
     local best, bs
     local fallback, fs
@@ -295,7 +297,7 @@ end
 local OVERLAY_MOD, OVERLAY_AT = nil, 0
 local function overlay_is_hidden()
     if type(CAM.remote) == 'table' and CAM.remote.overlay_status ~= nil then
-        return CAM.remote.overlay_status == 'hidden'
+        return CAM.remote.overlay_status == false or CAM.remote.overlay_status == 'hidden'
     end
     if CAM.broadcast_clean == true then return true end
     if not OVERLAY_MOD or now() - OVERLAY_AT >= 10 then
