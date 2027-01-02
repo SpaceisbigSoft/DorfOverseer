@@ -967,6 +967,44 @@ function grand_step(dry_run)
     return {ok = true, step = s.step, level = s.k, wave = s.wave, waves = s.waves, tiles = #cells, elevation = ez(s.z), dry_run = dry_run or nil}
 end
 
+-- Cached compact planned boxes per level (~1.5 KB total) for 1-to-1 Planned-vs-Dug atlas diffs.
+local GRAND_BOX_CACHE = nil
+local function level_boxes(d, lost_sig)
+    local st = d.stair
+    if type(st) ~= 'table' or not (st.x and st.y) then return nil end
+    local kstr = ('%s|%s|%d|%d|%d|%d'):format(tostring(d.seed), tostring(d.z), st.x, st.y, #d.plan.levels, lost_sig or 0)
+    if GRAND_BOX_CACHE and GRAND_BOX_CACHE.key == kstr then return GRAND_BOX_CACHE.levels end
+    local levels = {}
+    for k, lv in ipairs(d.plan.levels) do
+        local uboxes = {}
+        for _, u in ipairs(lv.units or {}) do
+            if not u.lost and u.x and u.y and u.w and u.h then
+                table.insert(uboxes, {x1 = st.x + u.x, y1 = st.y + u.y,
+                                      x2 = st.x + u.x + u.w - 1, y2 = st.y + u.y + u.h - 1, kind = u.kind})
+            end
+        end
+        local hx1, hy1, hx2, hy2
+        for _, s in ipairs(lv.segs or {}) do
+            if s.heart or s.core then
+                for _, r in ipairs(s.runs or {}) do
+                    local y, a, b = r[1], r[2], r[3]
+                    if not hx1 then hx1, hy1, hx2, hy2 = a, y, b, y
+                    else
+                        if a < hx1 then hx1 = a end
+                        if b > hx2 then hx2 = b end
+                        if y < hy1 then hy1 = y end
+                        if y > hy2 then hy2 = y end
+                    end
+                end
+            end
+        end
+        local hbox = hx1 and {x1 = st.x + hx1, y1 = st.y + hy1, x2 = st.x + hx2, y2 = st.y + hy2} or nil
+        levels[k] = {units_box = uboxes, heart_box = hbox}
+    end
+    GRAND_BOX_CACHE = {key = kstr, levels = levels}
+    return levels
+end
+
 -- The report's words on it.
 function grand_report()
     local d = load_grand()
@@ -977,10 +1015,20 @@ function grand_report()
     end
     local out = {step = 'build', levels = {}, genes = d.plan.genes, for_dwarves = d.plan.n, likeness = d.plan.like, elevation_top = ez(d.z),
                  seed = d.seed, stair = d.stair, dir = d.plan.dir}
+    local lost_sig = 0
     for k, lv in ipairs(d.plan.levels) do
         local r = {family = lv.family, elevation = ez(d.z - k + 1), used = 0, free = 0}
-        for _, u in ipairs(lv.units) do if u.p then r.used = r.used + 1 elseif not u.lost then r.free = r.free + 1 end end
+        for _, u in ipairs(lv.units) do
+            if u.p then r.used = r.used + 1 elseif not u.lost then r.free = r.free + 1 else lost_sig = lost_sig + 1 end
+        end
         out.levels[k] = r
+    end
+    local boxes = level_boxes(d, lost_sig)
+    if boxes then
+        for k, b in ipairs(boxes) do
+            out.levels[k].units_box = b.units_box
+            out.levels[k].heart_box = b.heart_box
+        end
     end
     local ok, s = pcall(void_state, d)
     if ok then

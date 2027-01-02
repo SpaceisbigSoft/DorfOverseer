@@ -99,7 +99,8 @@ local function fresh()
             scene_at = 0, slow_at = 0, art_n = nil, proj = nil, spouse = nil, legend = nil, nobles = nil,
             bad = {}, seen_act = {}, brain = {districts = {}, news = {}},
             run = os.time(), seq = 0, log = {}, moved_at = 0, hands_until = 0, fight_from = 0, rest_at = 0, blood_at = 0,
-            taste = {}, known = nil, folk = {}, legend_at = -math.huge, legends_more = 0, slew = {}, made = {}, restored = false}
+            taste = {}, known = nil, folk = {}, legend_at = -math.huge, legends_more = 0, slew = {}, made = {}, restored = false,
+            base_mode = 'off', last_tick_at = nil, remote = nil}   -- [B2-remote]
 end
 CAM = CAM or fresh()
 -- (0.104.90) a reload keeps the running camera's state: add what's new to it
@@ -595,6 +596,7 @@ local function next_tour_stop()
             local novelty = seen and math.min(10, (now() - seen) / 60) or 10
             local score = math.min(n, 4) + (working and 3 or 0) + novelty - i * 0.001
             if n == 0 and not working and not s.always then score = score - 4 end
+            if remote_tour_penalty then score = score + remote_tour_penalty(s) end   -- [B2-remote]
             if not bs or score > bs then
                 bs = score
                 best = {x = at and at.x or s.x, y = at and at.y or s.y, z = at and at.z or s.z, prio = 10, kind = 'tour',
@@ -653,11 +655,7 @@ local function open_shot(spot, sub, why)
 end
 
 -- For the brain: the shots since the last one it said it has, and the one on screen.
-function shots()
-    local h = CAM.shot
-    return {run = CAM.run, seq = CAM.seq, director = v2(), mode = CAM.mode, queued = #CAM.queue, shots = CAM.log,
-            now = h and {what = h.what, kind = h.kind, why = h.why, secs = now() - h.t} or nil}
-end
+function shots() return remote_shots() end   -- [B2-remote]
 
 function show(spot, why)
     if not centre_on(spot.x, spot.y, spot.z) then return false end
@@ -688,7 +686,7 @@ function show(spot, why)
     open_shot(spot, sub, why or 'asked for')
     if T then T.shown(CAM, spot) end
     CAM.caption = {text = spot.label, sub = sub, at = now()}
-    if spot.kind ~= 'tour' and spot.kind ~= 'life' then
+    if spot.kind ~= 'tour' and spot.kind ~= 'life' and spot.kind ~= 'remote' then   -- [B2-remote]
         table.insert(CAM.history, 1, {date = game_date(), label = spot.label, sub = sub, kind = spot.kind,
                                       x = spot.x, y = spot.y, z = spot.z})
         while #CAM.history > HISTORY_MAX do table.remove(CAM.history) end
@@ -701,6 +699,7 @@ end
 local function follow()
     local cur = CAM.cur
     if not (cur and cur.unit) then return false end
+    if remote_allow_follow and not remote_allow_follow(cur) then return false end   -- [B2-remote]
     local u = df.unit.find(cur.unit)
     if not u then return false end
     local okD, dead = pcall(dfhack.units.isDead, u)
@@ -739,7 +738,7 @@ end
 
 local function dwell_of(spot)
     local base = taste() and taste().dwell(CAM, spot) or DWELL_CAT[spot.cat or ''] or DWELL[spot.kind] or DWELL.tour
-    return base * (spot.kind == 'fight' and 1 or CAM.pace)
+    return base * (spot.kind == 'fight' and 1 or CAM.pace) * (remote_dwell_mult and remote_dwell_mult(spot) or 1)   -- [B2-remote]
 end
 
 -- (0.106) A fight on the map: into view at once from the tour, never within
@@ -807,17 +806,19 @@ end
 
 -- One step: what to show now, if anything.
 function step()
-    local mode, why = wanted_mode()
-    CAM.mode, CAM.why = mode, why
-    if mode == 'off' then                                    -- (r9) the view is the player's again
+    local base_mode, why = wanted_mode()
+    CAM.base_mode, CAM.why = base_mode, why                  -- [B2-remote]
+    if base_mode == 'off' then                               -- (r9) the view is the player's again
+        CAM.mode = 'off'
         close_shot('off: ' .. tostring(why or 'the Camera rule'))
         CAM.set = nil
         return 'off'
     end
-    if not dfhack.isMapLoaded() then return 'no map' end
-    if CAM.pinned then CAM.why = 'staying here (' .. KEYS.stay .. ' to let go)' return 'pinned' end
+    if not dfhack.isMapLoaded() then CAM.mode = base_mode; return 'no map' end
+    local mode, r1 = remote_step_begin(base_mode)            -- [B2-remote]
+    if r1 then return r1 end
     local busy = player_busy()
-    if busy then
+    if busy and not remote_on_busy(busy) then
         if taste() and CAM.shot then taste().cut(CAM, CAM.cur, HELP) end      -- (0.111) (the AI's own World screen is a menu too)
         local ours = busy == 'a menu is open' and own_screen()
         if ours then busy = 'the AI sends a mission' end
@@ -834,18 +835,23 @@ function step()
     end
     CAM.own_at = nil                                        -- (0.119) its screen is shut: a menu from here on is the player's
     if CAM.pause_view then CAM.pause_view, CAM.hands_until = nil, CAM.hold_until end      -- (0.119) not the keeper: lifted by hand
+    remote_pre_hold()                                        -- [B2-remote]
     if CAM.skip then
         CAM.skip, CAM.hold_until, CAM.hands_until = false, 0, 0
         if CAM.cur then CAM.since = -math.huge end
     end
     if now() < CAM.hold_until then
+        remote_on_busy('held')                               -- [B2-remote]
         if still_moving() then CAM.hold_until, CAM.hands_until = now() + HOLD_S, now() + HOLD_S end
         return 'held'
     end
     CAM.why, CAM.hold_view = nil, nil
     -- (0.118) the view may stand elsewhere now: what was shown before is not on screen any more
     if CAM.was_busy then CAM.was_busy, CAM.cur = false, nil end
-    if mode == 'on' then
+    local r2 = remote_execute_phase2()                       -- [B2-remote]
+    if r2 then return r2 end
+    local active = (mode == 'on' or mode == 'drama')         -- [B2-remote]
+    if active then
         local f = find_fight()
         if f then
             CAM.fight_seen = now()
@@ -883,10 +889,10 @@ function step()
         end
     end
     local cur = CAM.cur
-    local top = mode == 'on' and CAM.queue[1] or nil
+    local top = active and CAM.queue[1] or nil
     local due = not cur or now() - CAM.since >= dwell_of(cur)
     if v2() then                                             -- (0.106) danger and drama first
-        top = mode == 'on' and pop_event(true) or nil
+        top = active and pop_event(true) or nil
         local on = cur and now() - CAM.since or math.huge
         if top and on < math.huge and on >= MIN_SHOT_S and (top.prio >= URGENT_PRIO and (cur.prio or 0) < URGENT_PRIO
                 or top.prio >= DRAMA_PRIO and on >= DRAMA_CUT_S
@@ -897,13 +903,15 @@ function step()
             CAM.cut = CAM.cut or (over and 'the fight was over' or 'cut short by: ' .. tostring(top.cat))
         end
     elseif top and top.prio >= 90 and (not cur or (cur.prio or 0) < 90) then due = true end
+    if remote_hold_blocks and remote_hold_blocks(cur, top) then due = false end      -- [B2-remote]
+    if due and remote_stagger_blocks and remote_stagger_blocks(cur, top) then due = false end
     if not due then
         if follow() then return 'follow' end
         return 'dwell'
     end
     local waiting = #CAM.queue
-    local ev = mode == 'on' and pop_event() or nil
-    local spot = ev or mode == 'on' and taste() and taste().between(CAM, HELP) or next_tour_stop()
+    local ev = active and pop_event() or nil
+    local spot = ev or (mode ~= 'drama' and (mode == 'on' and not (remote_prefer_tour and remote_prefer_tour()) and taste() and taste().between(CAM, HELP) or next_tour_stop())) or nil
     if spot then
         local shown = show(spot, ev and ('the biggest news waiting (%d of %d, %d s old)'):format(ev.prio or 0, waiting,
                 math.max(0, now() - (ev.at or now()))) or spot.kind == 'life' and 'nothing new: a life in the fort' or 'nothing new: the tour')
@@ -920,12 +928,15 @@ local function tick()
     CAM.timer = nil
     -- (0.108.1) at most one look a second: frames pass three times as fast at a cap of 300
     -- (ai-feat-fps), and each look goes over the settings, the dwarves and the units
-    if now() ~= CAM.looked_at then
-        CAM.looked_at = now()
+    local t = now()
+    if t ~= CAM.looked_at then
+        local stall_s = CAM.last_tick_at and (t - CAM.last_tick_at) or 0
+        CAM.looked_at, CAM.last_tick_at = t, t
+        if stall_s > 5 and remote_on_stall then remote_on_stall(stall_s, t) end      -- [B2-remote]
         local ok, r = pcall(step)
         CAM.error = (not ok) and tostring(r):sub(1, 160) or nil   -- (0.104.90) cleared once a step works
     end
-    if CAM.mode ~= 'off' then
+    if (CAM.base_mode or CAM.mode) ~= 'off' then             -- [B2-remote] keep timer alive during remote_off
         CAM.tick_ref = tick
         CAM.timer = dfhack.timeout(CHECK_FRAMES, 'frames', tick)
     end
@@ -945,7 +956,8 @@ end
 -- Started (if it isn't running) each time the keeper reports to the panel.
 function ensure()
     local mode = wanted_mode()
-    CAM.mode = mode
+    CAM.base_mode = mode                                     -- [B2-remote]
+    CAM.mode = (CAM.remote and CAM.remote.mode) or mode
     if mode == 'off' then return false end
     restore()                                                -- (0.106)
     hook_events()
@@ -998,18 +1010,20 @@ function status()
     local c = CAM.cur
     local cap = CAM.caption
     if cap and now() - cap.at > CAPTION_S then cap = nil end
+    if cap and CAM.remote and CAM.remote.overlay_caption == false then cap = nil end   -- [B2-remote]
     return {mode = CAM.mode, showing = c and c.label or nil, kind = c and c.kind or nil,
             since = c and (now() - CAM.since) or nil, held = CAM.why, queued = #CAM.queue,
             tour_stops = #CAM.tour, shown = CAM.shown, error = CAM.error, pinned = CAM.pinned,
-            caption = cap, history = CAM.history, keys = KEYS}
+            caption = cap, history = CAM.history, keys = KEYS,
+            overlay_status = not (CAM.remote and CAM.remote.overlay_status == false)}  -- [B2-remote]
 end
 
 -- (0.113) this file's locals ai-camera-finds uses, handed on: all functions, tables and fixed values, set once
-CAMERA_PART_LOCALS = {U = U, TOUR_ZONES = TOUR_ZONES, now = now, name_of = name_of, short_name = short_name, v2 = v2, taste = taste, HELP = HELP, pos_of = pos_of, remember = remember, elev_offset = elev_offset}
+CAMERA_PART_LOCALS = {U = U, TOUR_ZONES = TOUR_ZONES, now = now, name_of = name_of, short_name = short_name, v2 = v2, taste = taste, HELP = HELP, pos_of = pos_of, remember = remember, elev_offset = elev_offset, centre_on = centre_on, close_shot = close_shot, view_now = view_now, dwell_of = dwell_of}
 
 -- (0.113) A part beside this file (ai-camera-<part>.lua), run in this module's own environment, so its names stay
 -- reqscript('ai-camera').name. A change to a part alone is picked up once ai-camera.lua is touched too, or the game restarts.
-PARTS = {'finds'}
+PARTS = {'finds', 'remote'}
 PART_VERSIONS = {['ai-camera'] = '0.110.0'}   -- bumped with BRIDGE_VERSION
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')
