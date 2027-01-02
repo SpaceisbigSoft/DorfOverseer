@@ -72,6 +72,7 @@ if LuaRuntime:
                 maps = {getWalkableGroup = function(p) return p.x == 5 and 1 or p.x end,
                         getTileFlags = function() return {} end}}
     e.GATES = {scanned = true, inside = {}, entrances = {}, splits_at = 5000}
+    e.ours = function() return e.dfhack.units.getCitizens(true) end   -- the hub's (ai-gates.lua) fallback
     assert(load(src, 'ai-gates-save', 't', e))()
     e.STRANDED_SINCE[1] = 100
     return e

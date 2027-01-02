@@ -235,7 +235,7 @@ def _():
     # (1) the citizens are written after the buildings
     src = (ROOT / "lua/ai-waterworks.lua").read_text(encoding="utf-8")
     occ = src[src.index("function occupants(box)"):src.index("function designate(")]
-    assert occ.index("world.buildings.all") < occ.index("getCitizens(true)")
+    assert occ.index("world.buildings.all") < occ.index("getCitizens(false)")      # (1 Jan) residents too
     # (2) three tries, nothing left marked for a miner, then held
     g = filling()
     g.env.dig_now = g.lua.eval("function() end")

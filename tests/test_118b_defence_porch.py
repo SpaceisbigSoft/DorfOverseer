@@ -127,6 +127,7 @@ def _():
         local env = setmetatable({key = function(x) return x end, reqscript = function() return {kept_ids = function() return {} end} end,
             GATES = {inside = {[5] = true, [15] = true}, entrances = {{porch = {[5] = true}}}},
             dfhack = {units = {getCitizens = function() return {u} end, isCrazed = function() return false end}}}, {__index = _G})
+        env.ours = function() return env.dfhack.units.getCitizens(true) end   -- the hub's (ai-gates.lua) fallback
         local f = assert(load(body .. ' return odd_outside', 'o', 't', env))()
         return function(x) u.pos.x = x return f() end""", body)
     assert odd(5) is True and odd(15) is False and odd(-3) is True

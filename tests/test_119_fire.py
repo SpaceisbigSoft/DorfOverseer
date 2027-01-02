@@ -81,6 +81,8 @@ W.mods['ai-util'] = {
     site_get = function(k, d) return W.site[k] or d end,
     site_put = function(k, v) if W.reject_save then return false end W.site[k] = v return true end,
 }
+-- the gates hub (ai-gates.lua) gives its parts ours(): the fort's own, residents too (ai-util ours)
+function ours() return dfhack.units.getCitizens(false) end
 W.mods['ai-feat-weres'] = {kept_ids = function() return {[1] = true} end}
 W.mods['ai-defence-audit'] = {switch = function(n) return W[n] end}
 function reqscript(n) return assert(W.mods[n], n) end
